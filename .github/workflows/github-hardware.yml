@@ -1,0 +1,60 @@
+name: Replay 35 ARM64 hardware cases
+
+'on':
+  push:
+    branches: ['verify/arm64-hardware-35']
+    paths: ['.github/workflows/github-hardware.yml']
+
+permissions: {}
+
+jobs:
+  replay:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    steps:
+      - name: Check host and replay pinned Open Rattle cases
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          date -u
+          uname -srm
+          test "$RUNNER_ARCH" = ARM64
+          test "$(uname -s)-$(uname -m)" = Linux-aarch64
+          lscpu | grep -E '^(Architecture|Vendor ID|Model name|Hypervisor vendor|Virtualization type|Byte Order):'
+          grep -m1 '^CPU implementer' /proc/cpuinfo
+          grep -m1 '^CPU part' /proc/cpuinfo
+          printf 'Kernel page size in bytes: '
+          getconf PAGESIZE
+          /usr/bin/gcc --version
+          test "$(/usr/bin/gcc -dumpmachine)" = aarch64-linux-gnu
+
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          cd "$work"
+          src=https://raw.githubusercontent.com/openrattleorg/rattle/82c072b70c3a7b26b077e7c1910bddd1f765c112/arm64-model/test/hardware
+          for file in record.c record.sh cases.tsv; do
+            curl --disable --proto '=https' --fail --silent --show-error --retry 2 --max-time 20 \
+              --output "$file" "$src/$file"
+          done
+          sha256sum -c - <<'HASHES'
+          64f610b76588fa91cbd4dd803822589a8494ce149321a79e24a15ae1c29b7295  record.sh
+          692dde8558038cefb8794ff93422e89cbc24a3373bc3c39876163fbf0b1b4758  record.c
+          6cb4d55475d511a5326f6ba28961637b2edce4b2c0abe23b26ada9f2a3ddcdea  cases.tsv
+          HASHES
+          test "$(wc -l < cases.tsv)" -eq 35
+
+          # Check the exact binary before record.sh runs it twice and removes it.
+          cat >gcc <<'CHECK_ELF'
+          #!/bin/sh
+          set -eu
+          /usr/bin/gcc "$@"
+          while [ "$#" -gt 0 ] && [ "$1" != -o ]; do shift; done
+          test "$#" -ge 2
+          file "$2"
+          header=$(readelf -h "$2")
+          printf '%s\n' "$header" | grep -E 'Class:[[:space:]]+ELF64$'
+          printf '%s\n' "$header" | grep -E 'Machine:[[:space:]]+AArch64$'
+          CHECK_ELF
+          chmod 700 gcc
+          PATH="$work:$PATH" sh ./record.sh
