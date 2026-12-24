@@ -1,0 +1,5 @@
+# Rattle build artifacts
+*.elf
+build/
+bootstrap.work/
+examples/fib/fib.crates
