@@ -568,8 +568,24 @@ def write_tp(r, k):
     return Case('WriteThreadPointer %s' % X(n), 'msr tpidr_el0, x%d' % n, x=s.x, tpidr=r.next(), nzcv=r.below(16))
 
 
+def stack_immediate_cases(r, k):
+    """Fixed cases, in shapes that compiled programs use a lot and the random ones miss: `sp` moved by a number,
+    and a compare with a number shifted by 12."""
+    out = []
+    for op, mn in (('Add', 'add'), ('Sub', 'sub')):
+        out.append(Case('AluImm %s Sp Sp 16 false' % op, '%s sp, sp, #16' % mn, sp=WIN + 0x80, nzcv=r.below(16)))
+    for a in (64 << 12, (64 << 12) - 1, (64 << 12) + 1, 0, M64):
+        out.append(Case('AluImm SubFlags Zr X1 64 true', 'cmp x1, #64, lsl #12', x={1: a}, nzcv=r.below(16)))
+    # Register 31 as the source of an add: the address of a local.
+    for n in (0, 1, 8, 16, 4095):
+        out.append(Case('AluImm Add X9 Sp %d false' % n, 'add x9, sp, #%d' % n, x={9: r.next()}, sp=r.next(),
+                        nzcv=r.below(16)))
+    return out
+
+
 def integer_forms():
     f = []
+    f.append(('fixed: sp and shifted immediates', stack_immediate_cases, 0))
     for kind in ('MovZero', 'MovKeep', 'MovNot'):
         f.append((kind, mov_wide_form(kind), 1))
     f.append(('Mov', mov_form, 1))
@@ -911,8 +927,35 @@ def acquire_form(store, width, size):
     return gen
 
 
+def stack_offset_cases(r, k):
+    """Fixed cases: a load and a store of 8 bytes at `sp` plus a scaled offset, from the least to the greatest
+    that the instruction holds, and a store of the zero register. `sp` is 16-aligned and need not be mapped."""
+    out = []
+    for offset in (8, 1424, 32760):
+        eff = WIN + 0x40 + offset % 16
+        sp = eff - offset
+        address = addr_text(31, offset)
+        out.append(Case('Load Bits64 X30 %s' % address, 'ldr x30, [sp, #%d]' % offset,
+                        x={30: r.next()}, sp=sp, nzcv=r.below(16), mem=window(r)))
+        out.append(Case('Store Bits64 %s X30' % address, 'str x30, [sp, #%d]' % offset,
+                        x={30: r.next()}, sp=sp, nzcv=r.below(16), mem=window(r)))
+    out.append(Case('Store Bits64 %s Zr' % addr_text(0, 0), 'str xzr, [x0]',
+                    x={0: WIN + 40}, nzcv=r.below(16), mem=window(r)))
+    # The zero register stored at every width, through `sp` and through another base.
+    for width, mn, reg in (('Bits8', 'strb', 'wzr'), ('Bits16', 'strh', 'wzr'), ('Bits32', 'str', 'wzr'),
+                           ('Bits64', 'str', 'xzr')):
+        for offset in (0, 8, 24):
+            out.append(Case('Store %s %s Zr' % (width, addr_text(31, offset)),
+                            '%s %s, [sp, #%d]' % (mn, reg, offset), sp=WIN + 0x40, nzcv=r.below(16), mem=window(r)))
+            out.append(Case('Store %s %s Zr' % (width, addr_text(0, offset)),
+                            '%s %s, [x0, #%d]' % (mn, reg, offset), x={0: WIN + 40}, nzcv=r.below(16),
+                            mem=window(r)))
+    return out
+
+
 def memory_forms():
     f = []
+    f.append(('fixed: scaled offsets from sp', stack_offset_cases, 0))
     for (w, size) in WIDTHS:
         f.append(('Load %s' % w, load_store_form(False, w, size), 1))
         f.append(('Store %s' % w, load_store_form(True, w, size), 1))
@@ -1009,6 +1052,7 @@ def atomic_forms():
         for (w, size) in WIDTHS:
             f.append(('Atomic %s %s' % (op, w), atomic_form(op, w, size), 12))
     f.append(('Barrier', plain_form('Barrier', 'dmb ish'), 1))
+    f.append(('Prefetch', plain_form('Prefetch (record { base = X0; offset = pos 8 })', 'prfm pldl1keep, [x0, #8]'), 1))
     f.append(('Nop', plain_form('Nop', 'nop'), 1))
     f.append(('Pause', plain_form('Pause', 'yield'), 1))
     return f
@@ -1192,6 +1236,19 @@ def syscall_form(r, k):
     return Case('Syscall', 'svc #0', x=s.x, nzcv=r.below(16))
 
 
+def named_syscall_form(r, k):
+    """`svc #n` with n not 0, which the recorder does not run either. The form has no share of the class's
+    count and comes last, so that the other cases and their ids do not depend on it."""
+    numbers = [1, 2, 63, 64, 93, 94, 222, 0x7FF, 0x800, 0x7FFF, 0x8000, 0xFFFE, 0xFFFF]
+    for i in range(16):
+        n = numbers[i] if i < len(numbers) else 1 + r.below(0xFFFF)
+        s = State(r)
+        s.src(8, r.pick([0x7FFF, 0x1FFF, 57, 0x3FF]))
+        for reg in range(0, 8):
+            s.src(reg, r.next())
+        yield Case('SyscallNamed %d' % n, 'svc #%d' % n, x=s.x, nzcv=r.below(16))
+
+
 def undefined_form(r, k):
     s = State(r)
     for n in pick_distinct(r, 2):
@@ -1224,6 +1281,7 @@ def control_forms():
     f.append(('Syscall', syscall_form, 1))
     f.append(('Undefined', undefined_form, 1))
     f.append(('Breakpoint', breakpoint_form, 1))
+    f.append(('SyscallNamed', named_syscall_form, 0))
     return f
 
 
@@ -1516,11 +1574,196 @@ def vector_form(kind):
     return gen
 
 
+ARRANGEMENTS = {'Bits8': ('16b', 8), 'Bits16': ('8h', 16), 'Bits32': ('4s', 32), 'Bits64': ('2d', 64)}
+LANES_ASM = {'LanesAdd': 'add', 'LanesSub': 'sub', 'LanesMul': 'mul', 'LanesEqual': 'cmeq', 'LanesGreater': 'cmgt',
+             'LanesSignedMin': 'smin', 'LanesSignedMax': 'smax', 'LanesUnsignedMin': 'umin',
+             'LanesUnsignedMax': 'umax', 'LanesUnsignedAdd': 'uqadd', 'LanesUnsignedSub': 'uqsub',
+             'LanesSignedAdd': 'sqadd', 'LanesSignedSub': 'sqsub'}
+NO_64 = ('LanesMul', 'LanesSignedMin', 'LanesSignedMax', 'LanesUnsignedMin', 'LanesUnsignedMax')
+LANE_SHIFT_ASM = {'LaneLeft': 'shl', 'LaneRight': 'ushr', 'LaneRightSigned': 'sshr'}
+
+
+def lane_values(r, k):
+    """128 bits whose lanes of `k` bits are edges or random, with halves that differ."""
+    top = 1 << (k - 1)
+    while True:
+        x = 0
+        for i in range(128 // k):
+            lane = r.pick([0, 1, top, top - 1, 2 * top - 1, 2 * top - 2]) if r.chance(1, 2) else r.next()
+            x |= (lane & (2 * top - 1)) << (i * k)
+        if x >> 64 != x & M64:
+            return x
+
+
+def lanes_form(op, width):
+    arr, k = ARRANGEMENTS[width]
+
+    def gen(r, case):
+        d, n, m = r.pick(FP), r.pick(FP), r.pick(FP)
+        if r.chance(1, 5):
+            d = n
+        if r.chance(1, 16):
+            m = n
+        s = State(r)
+        a = lane_values(r, k)
+        b = lane_values(r, k)
+        if r.chance(1, 3):
+            # Some lanes of the two are equal, or one apart.
+            keep = 0
+            for i in range(128 // k):
+                if r.chance(1, 2):
+                    keep |= ((1 << k) - 1) << (i * k)
+            b = (a & keep) | (b & ~keep)
+            b ^= r.pick([0, 1, 1 << 64])
+        s.vsrc(n, a, 128)
+        s.vsrc(m, b, 128)
+        s.vdst(d)
+        return Case('VectorLanes %s %s %s %s %s' % (op, width, V(d), V(n), V(m)),
+                    '%s v%d.%s, v%d.%s, v%d.%s' % (LANES_ASM[op], d, arr, n, arr, m, arr),
+                    v=s.v, nzcv=r.below(16), fpsr=fpsr_in(r))
+    return gen
+
+
+def lane_shift_form(op, width):
+    arr, k = ARRANGEMENTS[width]
+
+    def gen(r, case):
+        d, n = r.pick(FP), r.pick(FP)
+        if r.chance(1, 5):
+            d = n
+        low = 0 if op == 'LaneLeft' else 1
+        high = low + k - 1
+        amount = [low, high, low + 1, k // 2][case] if case < 4 else low + r.below(k)
+        s = State(r)
+        s.vsrc(n, lane_values(r, k), 128)
+        s.vdst(d)
+        return Case('VectorShift %s %s %d %s %s' % (op, width, amount, V(d), V(n)),
+                    '%s v%d.%s, v%d.%s, #%d' % (LANE_SHIFT_ASM[op], d, arr, n, arr, amount),
+                    v=s.v, nzcv=r.below(16), fpsr=fpsr_in(r))
+    return gen
+
+
+PERMUTE_ASM = {'ZipLow': 'zip1', 'ZipHigh': 'zip2', 'UnzipEven': 'uzp1', 'UnzipOdd': 'uzp2',
+               'TransposeEven': 'trn1', 'TransposeOdd': 'trn2'}
+
+
+def permute_cases(op, width):
+    """Fixed cases of a permute: the destination apart, equal to either source and to both, and the sources equal,
+    each on lanes that can all be told apart, in order and shuffled."""
+    arr = ARRANGEMENTS[width][0]
+
+    def gen(r, k):
+        out = []
+        for d, n, m in ((1, 2, 3), (2, 2, 3), (3, 2, 3), (2, 2, 2), (1, 2, 2)):
+            for shuffled in (False, True):
+                if shuffled:
+                    pool = [0x00, 0x01, 0x7F, 0x80, 0xFF] + list(range(0x90, 0xAB))
+                    data = []
+                    while pool:
+                        data.append(pool.pop(r.below(len(pool))))
+                else:
+                    data = list(range(32))
+                s = State(r)
+                s.vsrc(n, int.from_bytes(bytes(data[:16]), 'little'), 128)
+                s.vsrc(m, int.from_bytes(bytes(data[16:]), 'little'), 128)
+                s.vdst(d)
+                text = '%s v%d.%s, v%d.%s, v%d.%s' % (PERMUTE_ASM[op], d, arr, n, arr, m, arr)
+                out.append(Case('VectorPermute %s %s %s %s %s' % (op, width, V(d), V(n), V(m)), text,
+                                v=s.v, nzcv=r.below(16)))
+        return out
+    return gen
+
+
+FLOAT_LANES_ASM = {'FloatsAdd': 'fadd', 'FloatsSub': 'fsub', 'FloatsMul': 'fmul', 'FloatsDiv': 'fdiv',
+                   'FloatsEqual': 'fcmeq', 'FloatsAtLeast': 'fcmge', 'FloatsAbove': 'fcmgt'}
+ROUND_WAYS = {'TiesEven': 'frintn', 'TowardNegative': 'frintm', 'TowardPositive': 'frintp',
+              'TowardZero': 'frintz', 'TiesAway': 'frinta'}
+FLOAT_ARRANGEMENTS = {'Single': ('4s', 32), 'Double': ('2d', 64)}
+
+
+def float_lanes(r, k):
+    """128 bits whose lanes of `k` bits are zeros, ones, halves, infinities, NaNs, subnormals or random."""
+    exp = 8 if k == 32 else 11
+    frac = k - 1 - exp
+    inf = ((1 << exp) - 1) << frac
+    one = ((1 << (exp - 1)) - 1) << frac
+    edges = [0, 1, one, one | 1 << (frac - 1), one - (1 << frac), inf, inf | 1, inf | 1 << (frac - 1), inf - 1,
+             1 << frac]
+    x = 0
+    for i in range(128 // k):
+        if r.chance(1, 2):
+            lane = r.pick(edges) | r.below(2) << (k - 1)
+        else:
+            lane = r.next() & ((1 << k) - 1)
+        x |= lane << (i * k)
+    return x
+
+
+def float_lanes_form(kind, op, prec):
+    """`kind` is the constructor; `op` is the operation or the way of rounding, where it has one."""
+    arr, k = FLOAT_ARRANGEMENTS[prec]
+
+    def gen(r, case):
+        d, n, m = r.pick(FP), r.pick(FP), r.pick(FP)
+        if r.chance(1, 5):
+            d = n
+        if r.chance(1, 8):
+            m = n
+        s = State(r)
+        a = float_lanes(r, k)
+        s.vsrc(n, a, 128)
+        two = kind == 'VectorFloats'
+        if two:
+            s.vsrc(m, a if r.chance(1, 4) else float_lanes(r, k), 128)
+        s.vdst(d)
+        if two:
+            inst = 'VectorFloats %s %s %s %s %s' % (op, prec, V(d), V(n), V(m))
+            text = '%s v%d.%s, v%d.%s, v%d.%s' % (FLOAT_LANES_ASM[op], d, arr, n, arr, m, arr)
+        elif kind == 'VectorRoot':
+            inst = 'VectorRoot %s %s %s' % (prec, V(d), V(n))
+            text = 'fsqrt v%d.%s, v%d.%s' % (d, arr, n, arr)
+        else:
+            inst = 'VectorRound %s %s %s %s' % (op, prec, V(d), V(n))
+            text = '%s v%d.%s, v%d.%s' % (ROUND_WAYS[op], d, arr, n, arr)
+        return Case(inst, text, v=s.v, nzcv=r.below(16), fpsr=fpsr_in(r))
+    return gen
+
+
+def select_form(r, case):
+    d, n, m = r.pick(FP), r.pick(FP), r.pick(FP)
+    if r.chance(1, 5):
+        d = n
+    if r.chance(1, 8):
+        m = n
+    s = State(r)
+    s.vsrc(d, r.bits128(), 128)
+    s.vsrc(n, r.bits128(), 128)
+    s.vsrc(m, r.bits128(), 128)
+    s.vdst(d)
+    return Case('VectorSelect %s %s %s' % (V(d), V(n), V(m)), 'bsl v%d.16b, v%d.16b, v%d.16b' % (d, n, m),
+                v=s.v, nzcv=r.below(16), fpsr=fpsr_in(r))
+
+
 def vector_forms():
     f = [('CountBytes', vector_form('CountBytes'), 2), ('AddBytes', vector_form('AddBytes'), 2),
          ('MoveVector', vector_form('MoveVector'), 1)]
     for op in ('VectorAnd', 'VectorAndNot', 'VectorOr', 'VectorXor'):
         f.append(('VectorBits ' + op, vector_form(op), 2))
+    for width in ARRANGEMENTS:
+        for op in LANES_ASM:
+            if width != 'Bits64' or op not in NO_64:
+                f.append(('VectorLanes %s %s' % (op, width), lanes_form(op, width), 1))
+        for op in LANE_SHIFT_ASM:
+            f.append(('VectorShift %s %s' % (op, width), lane_shift_form(op, width), 1))
+        for op in PERMUTE_ASM:
+            f.append(('VectorPermute %s %s' % (op, width), permute_cases(op, width), 0))
+    for prec in FLOAT_ARRANGEMENTS:
+        for op in FLOAT_LANES_ASM:
+            f.append(('VectorFloats %s %s' % (op, prec), float_lanes_form('VectorFloats', op, prec), 1))
+        f.append(('VectorRoot %s' % prec, float_lanes_form('VectorRoot', None, prec), 1))
+        for way in ROUND_WAYS:
+            f.append(('VectorRound %s %s' % (way, prec), float_lanes_form('VectorRound', way, prec), 1))
+    f.append(('VectorSelect', select_form, 1))
     return f
 
 

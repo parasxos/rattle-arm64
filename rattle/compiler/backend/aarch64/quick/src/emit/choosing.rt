@@ -4,9 +4,9 @@
 //! What follows from a comparison with no branch: the choice between two words, and a carry.
 
 use crate::emit::Place;
-use crate::emit::places::{is_in, source};
+use crate::emit::places::{in_register, is_in, source};
 use crate::emit::words::{from_flags, weigh};
-use crate::encode::{Encoder, Rm, direct, memory, words};
+use crate::encode::{DIRECT, Encoder, NO_INDEX, Rm, direct, memory, words};
 use crate::fold::widened;
 use flat_ir::*;
 
@@ -55,10 +55,15 @@ fn is_better_first(operand: Place, other: Place, to: u8) -> bool {
     is_in(operand, to) || matches!(operand, Place::Constant(_)) && !is_in(other, to)
 }
 
-/// Fetches the first, and then the second if the flags meet the condition.
+/// Fetches the first, and then the second if the flags meet the condition. The second is read into `r11`
+/// if it is in memory.
 fn replace_if(out: &mut Encoder, condition: u8, to: u8, first: Place, second: Place) {
     fetch_quietly(out, to, first);
     let from = source_quietly(out, second, R11);
+    let from = if from.scale == DIRECT { from } else {
+        words::mov(out, 8, R11, from);
+        direct(R11)
+    };
     words::move_if(out, condition, to, from);
 }
 
@@ -93,12 +98,15 @@ fn right_of(op: Op, first: Place, second: Place, third: Place) -> Place {
     }
 }
 
-/// Compares the low byte with zero.
+/// Compares the low byte with zero. An indexed byte goes through `rax`.
 fn test_byte(out: &mut Encoder, test: Place) {
     if let Place::Register(own) = test {
         words::test(out, 1, own);
     } else {
-        let from = source(out, test, RAX);
+        let mut from = source(out, test, RAX);
+        if from.scale != DIRECT && from.index != NO_INDEX {
+            from = direct(in_register(out, test, RAX));
+        }
         words::immediate(out, CMP, 1, from, 0);
     }
 }

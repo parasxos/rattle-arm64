@@ -4,7 +4,7 @@
 -- The calls that take a time in an older form. AArch64 has `ppoll`, `pselect6` and `utimensat`, which
 -- take a `struct timespec`, a second count and a nanosecond count. The routines of `poll`, `select`,
 -- `utime`, `utimes` and `futimesat` make that from the time that the program gives, and `select` makes
--- the program's time again from what is left. `time` is `clock_gettime` of the real-time clock, and
+-- the program's time again from what is left. `time` is `clock_gettime` of the coarse real-time clock, and
 -- gives its seconds.
 
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌

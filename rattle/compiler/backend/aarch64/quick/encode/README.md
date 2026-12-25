@@ -26,7 +26,7 @@ To decline is to set a flag: `finish` gives `None`, and the generator leaves the
 
 ## Tests
 
-`tests/src/main.rt` writes the code of each case. `tests/run.sh` writes `src/semantics.rt` (it is not in git: 20,000 lines from `semantics.py`), builds the program with Bazel, and runs three checks, on AArch64 Linux, in the `rattle` container if this isn't one (the top of the file says how):
+`tests/src/main.rt` writes the code of each case. `tests/run.sh` writes `src/semantics.rt` (it is not in git: 20,000 lines from `semantics.py`), builds the program with Bazel, and runs three checks, on AArch64 Linux:
 
 - `check.py` assembles the expected text of each case in `cases.tsv` with the GNU assembler, and compares words and relocations: stacks, calls, branches below and above a megabyte in both directions, code that is moved out of line with its relocations, tables, a stack check.
 - `run.py` runs the code in `cases.tsv` that is runnable, on the core: far branches, loops, out-of-line code, a table, a far `b`, a stack check.

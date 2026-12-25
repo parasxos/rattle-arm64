@@ -19,11 +19,6 @@ use flat_ir::*;
 use mid::BinOp;
 use mir::{BinaryOp, IntTy, Mode, Ty, UnaryOp, WideOp};
 
-/// Whether the flat operations may divide 128 bits by 64, which `Kind::DivideLong` does. AArch64 has no
-/// such instruction, so a function that divides 128-bit integers declines, and the one-pass generator
-/// compiles it.
-const HAS_LONG_DIVIDE: bool = false;
-
 const BOOL: Type = Type {
     form: Form::Bool,
     size: 1,
@@ -153,12 +148,12 @@ fn on_words(
         BinaryOp::Add(mode) if wraps(mode) => both(l, programs::sum(), &words),
         BinaryOp::Sub(mode) if wraps(mode) => both(l, programs::difference(), &words),
         BinaryOp::Mul(mode) if wraps(mode) => both(l, programs::product(), &words),
-        BinaryOp::Div(mode) if HAS_LONG_DIVIDE && wraps(mode) => {
+        BinaryOp::Div(mode) if wraps(mode) => {
             let (x, y) = ((words[0], words[1]), (words[2], words[3]));
             let (low, high) = division::quotient(&mut l.b, is_signed, x, y);
             paired(l, low, high)
         }
-        BinaryOp::Rem(mode) if HAS_LONG_DIVIDE && wraps(mode) => {
+        BinaryOp::Rem(mode) if wraps(mode) => {
             let (x, y) = ((words[0], words[1]), (words[2], words[3]));
             let (low, high) = division::remainder(&mut l.b, is_signed, x, y);
             paired(l, low, high)

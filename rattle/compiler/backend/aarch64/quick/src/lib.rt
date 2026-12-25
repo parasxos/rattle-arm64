@@ -239,6 +239,7 @@ impl Backend {
         };
         emitter.run();
         let written = emitter.out.finish();
+        debug_assert!(!emitter.out.is_refused(), "the virtual assembler refused what quick wrote");
         drop(emitter);
         written
     }

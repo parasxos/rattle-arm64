@@ -8,9 +8,10 @@
 //! what C takes by address, and for C's stack arguments, at `sp`.
 //!
 //! A call from C is in two parts. The first runs on C's stack. It saves the registers there, in the
-//! same order, and goes to `_enter`, with `x16` at the second part. `_enter` calls that part with `x6`
-//! at the saved registers, on this stack or on another. The second part has a frame of the same kind,
-//! but for the saved registers, which it reaches through `x6`, kept in the word above its `x29`.
+//! same order, and goes to `_enter`, with `SECOND_PART` at the second part. `_enter` calls that
+//! part with `x6` at the saved registers, on this stack or on another. The second part has a frame
+//! of the same kind, but for the saved registers, which it reaches through `x6`, kept in the word
+//! above its `x29`.
 
 use crate::classes::Value;
 use crate::plan::{Part, Piece, Plan, Slot, aligned};
@@ -57,6 +58,12 @@ const RESULT_WORDS: [Register; 7] = [X9, X2, X3, X1, X0, X4, X5];
 /// The distance from the instruction that loads the second part's address to that part.
 const SECOND_PART_BYTES: u32 = 8;
 
+/// Has the second part's address on the way to `_enter`. The link may put a stub on that branch,
+/// and a stub may change `x16` or `x17`, so it is neither. `x9` is free in a call from C: C passes
+/// `x0` to `x8`, `x9` to `x15` hold nothing for the function that is called, and the first part
+/// keeps nothing there.
+pub const SECOND_PART: Register = X9;
+
 /// An address for an empty slice of any type.
 const DANGLING: u16 = 4096;
 
@@ -86,7 +93,7 @@ pub fn call(plan: &Plan, callee: Option<ItemId>) -> Option<Code> {
 pub fn entry(plan: &Plan, function: ItemId) -> Option<Code> {
     let mut adapter = Adapter::new(plan, Direction::FromC);
     adapter.save_on_c_stack();
-    adapter.emit(Relative(LoadAddress(X16), SECOND_PART_BYTES));
+    adapter.emit(Relative(LoadAddress(SECOND_PART), SECOND_PART_BYTES));
     adapter.steps.push(Step::Jump(crate::enter().symbol()));
 
     adapter.open_frame()?;
@@ -327,8 +334,8 @@ impl<'a> Adapter<'a> {
         }
     }
 
-    /// Where a word that the adapter was given lies, once it is saved. This may set `scratch`, which
-    /// isn't `x17`.
+    /// Where a word that the adapter was given lies, once it is saved. This may set `scratch`,
+    /// which isn't `x17`.
     fn home(&mut self, slot: Slot, scratch: Register) -> Address {
         match slot {
             Slot::Word(index) => self.saved(8 * index as i32, scratch),

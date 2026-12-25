@@ -411,7 +411,10 @@ def shifts():
         cs.append(Case(f'andn {s}', [('three', 'andn', s, DST, R(8), 3)], two(64, 8, 3), 'accept'))
         cs.append(Case(f'andn {s} mem', [('three', 'andn', s, DST, B(PTR, 8), 3)], with_ptrs(B(PTR, 8), [{3: b} for b in (0, 3, M64)]), 'accept'))
         for op in ('pdep', 'pext'):
-            cs.append(Case(f'{op} {s}', [('three', op, s, DST, R(8), 3)], [{}], 'refuse'))
+            cs.append(Case(f'{op} {s}', [('three', op, s, DST, R(8), 3)], two(64, 8, 3), 'accept'))
+            cs.append(Case(f'{op} {s} mem', [('three', op, s, DST, B(PTR, 8), 3)], with_ptrs(B(PTR, 8), [{3: b} for b in (0, 5, M64)]), 'accept'))
+            cs.append(Case(f'{op} {s} dst=mask', [('three', op, s, 8, R(8), 3)], two(64, 8, 3), 'accept'))
+            cs.append(Case(f'{op} {s} dst=value', [('three', op, s, 3, R(8), 3)], two(64, 8, 3), 'accept'))
     return cs
 
 

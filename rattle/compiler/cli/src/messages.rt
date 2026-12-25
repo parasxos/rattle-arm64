@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified for the independent Linux ARM64 port by parasxos, 2026-12-22.
+// Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 //! The wording of errors.
 
 mod compile;
@@ -43,6 +43,11 @@ pub fn unproved_executable(target: BuildTarget) -> String {
         "the theorem covers the program's MIR for `{}`, and no theorem covers this executable",
         target.name()
     )
+}
+
+/// What a verdict says where the theorem of its executable would hold but for one of its system calls.
+pub fn uncovered_call(name: &str) -> String {
+    format!("no theorem covers this executable: it calls `{name}`")
 }
 
 pub fn load_error(path: &str, error: &LoadError) -> String {

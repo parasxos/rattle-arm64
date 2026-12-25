@@ -5,7 +5,7 @@
 
 use crate::emit::Place;
 use crate::emit::places::{fetch, fetch_as, in_register, is_in, small, source};
-use crate::encode::{Encoder, Rm, control, direct, memory, words};
+use crate::encode::{NO_INDEX, DIRECT, Encoder, Rm, control, direct, memory, words};
 use flat_ir::*;
 use object::Symbol;
 
@@ -99,6 +99,7 @@ pub fn compare(out: &mut Encoder, width: u8, left: Place, right: Place) {
     weigh(out, width, left, right);
 }
 
+/// An indexed operand against a constant goes through `rax`.
 pub fn weigh(out: &mut Encoder, width: u8, left: Place, right: Place) {
     let first = left;
     if let Place::Register(own) = first
@@ -106,7 +107,10 @@ pub fn weigh(out: &mut Encoder, width: u8, left: Place, right: Place) {
     {
         words::test(out, width, own);
     } else if let Some(word) = small(right, width) {
-        let rm = source(out, left, RAX);
+        let mut rm = source(out, left, RAX);
+        if rm.scale != DIRECT && rm.index != NO_INDEX {
+            rm = direct(in_register(out, left, RAX));
+        }
         words::immediate(out, CMP, width, rm, word);
     } else {
         let left = in_register(out, left, RAX);
@@ -115,11 +119,9 @@ pub fn weigh(out: &mut Encoder, width: u8, left: Place, right: Place) {
     }
 }
 
-/// Whether the flags meet the condition. A byte is merged with what its register had, so that is
-/// cleared first, and waits for nothing.
+/// Whether the flags meet the condition.
 pub fn from_flags(out: &mut Encoder, condition: u8, to: u8) {
-    words::constant(out, to, 0);
-    words::set_byte(out, condition, to);
+    words::set_word(out, condition, to);
 }
 
 /// An `Alu` or a `Multiply`.
@@ -247,8 +249,9 @@ pub fn count(out: &mut Encoder, op: Op, value: Place, to: u8) {
     words::count(out, op.x, op.width, to, from);
 }
 
+/// The operand that is in neither `rax` nor `rdx` is taken in a register, `r11` if it has none.
 pub fn multiply_high(out: &mut Encoder, op: Op, left: Place, right: Place) -> u8 {
-    let from = source(out, left, R11);
+    let from = direct(in_register(out, left, R11));
     fetch(out, RAX, right);
     words::wide(out, product_by(op.x), 8, from);
     RDX
@@ -257,6 +260,15 @@ pub fn multiply_high(out: &mut Encoder, op: Op, left: Place, right: Place) -> u8
 #[inline(always)]
 fn product_by(how: u8) -> u8 {
     if how == SIGNED { 5 } else { 4 }
+}
+
+/// `DivideLong`: the quotient of `high:low` by `divisor`, which is above `high`.
+pub fn divide_long(out: &mut Encoder, low: Place, divisor: Place, high: Place) -> u8 {
+    fetch(out, R11, divisor);
+    fetch(out, RAX, low);
+    fetch(out, RDX, high);
+    words::divide_long(out, R11);
+    RAX
 }
 
 pub fn divide(out: &mut Encoder, op: Op, left: Place, right: Place) -> u8 {

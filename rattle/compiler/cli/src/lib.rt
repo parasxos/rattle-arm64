@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified for the independent Linux ARM64 port by parasxos, 2026-12-22.
+// Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 //! The command line, and the steps that compile with the baseline generator. Each run does one step for
 //! one crate, and Bazel schedules the steps.
 //!
@@ -17,6 +17,7 @@ pub mod arguments;
 pub mod disk;
 pub mod exports;
 pub mod header;
+pub mod macos;
 pub mod messages;
 pub mod mir_file;
 pub mod render;
@@ -42,7 +43,13 @@ pub fn compile(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String> {
             _ => Err(String::from("error: the bootstrap compiler needs `--baseline`")),
         },
         Step::Imports => steps::imports(arguments, pool),
-        Step::Link => steps::link(arguments, pool),
+        Step::Link => {
+            steps::link(arguments, pool)?;
+            if arguments.is_macos {
+                macos::rewrite(arguments.output)?;
+            }
+            Ok(())
+        }
         _ => Err(String::from("error: the bootstrap compiler doesn't have this step")),
     }
 }

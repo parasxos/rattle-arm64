@@ -11,7 +11,7 @@ from Rattle.assembler.specs.Assembler use Appends, Binds, Draft, ForEach, Fragme
     offset_or_zero, prefix, resolve, ◌▹◌
 from Rattle.assembler.specs.Encoding use AllEncode, InRange, encode
 from Rattle.assembler.specs.Instructions use
-    Call, Instruction, Jump, JumpIf, LoadAddress, Relative, RelativeOp
+    Call, Instruction, Jump, JumpIf, JumpIfNear, LoadAddress, Relative, RelativeOp
 from Rattle.assembler.specs.Lemmas.Detours use all_apart, arrive_apart, inside_aiming, width-positive
 from Rattle.assembler.specs.Lemmas.Jumps use
     jumps_larger, jumps_with, length-resolve, resolve-append, resolve-more
@@ -388,6 +388,7 @@ encode-Relative Call n = append-nil _
 encode-Relative (JumpIf c) n =
     ap (λ (rest : List ℕ). prefix (JumpIf c) ++ rest)
       (append-nil (encode_native (A.Relative (jump_op (JumpIf c)) (from_start 4 n))))
+encode-Relative (JumpIfNear c) n = append-nil _
 encode-Relative (LoadAddress r) n = append-nil _
 
 pub from_start-distance : (place target : ℕ)
@@ -402,6 +403,7 @@ unfolding lower_spec encode_native Rattle.a64_assembler.specs.Encoding.relative 
 all_encode_relative Jump d word = (word, tt)
 all_encode_relative Call d word = (word, tt)
 all_encode_relative (JumpIf c) d word = (refl, (word, tt))
+all_encode_relative (JumpIfNear c) d word = (word, tt)
 all_encode_relative (LoadAddress r) d word = (word, tt)
 
 pub takes_room : (n : ℕ) → InRange (Relative Jump n) → 0 < length (encode (Relative Jump n))
@@ -425,6 +427,7 @@ unfolding encode_native Rattle.a64_assembler.specs.Encoding.relative Rattle.a64_
 whole-prefix Jump = refl
 whole-prefix Call = refl
 whole-prefix (JumpIf _) = refl
+whole-prefix (JumpIfNear _) = refl
 whole-prefix (LoadAddress _) = refl
 
 mod _ (draft : Draft) (op : RelativeOp) where

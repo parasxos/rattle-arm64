@@ -1,0 +1,290 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod VirtMemory ⦃this_target : ThisTarget⦄ where
+
+from Rattle.assembler.specs.Instructions use Bits16, Bits32, Bits64, Bits8, Condition
+from Rattle.o3_bytes.specs.Rows.Comparing use Numbered
+from Rattle.x64_assemble.crate.needs use virt_memory-after_floats-returns-clause-floats-goal
+from Rattle.x64_assemble.crate.needs use virt_memory-number-returns-clause-numbered-goal
+from Rattle.x64_assemble.specs.Virt use bits_of
+from Rattle.x64_assemble.specs.VirtMemory use AfterFloats
+from RattleLemmas.Options use IfSome
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use refl, subst⁻¹, ◌≡◌
+
+from Rattle.assembler.specs.Instructions use Instruction, Register
+from Rattle.assembler.specs.Machine use immediate_word
+from Rattle.assembler.specs.Lowering use is_rsp
+from Rattle.assembler.specs.Machine use register_number
+from Rattle.machine.types use Reg, Scale, Size, Width
+from Rattle.machine.specs.Sizes use factor
+from Rattle.o3_bytes.specs.Behaves use Matches, Setter, Upper
+from Rattle.o3_bytes.specs.Rows.Addressing use Addressing, scaled_is
+from Rattle.o3_bytes.specs.Rows.Moves use MoveLine
+from Rattle.o3_bytes.specs.Rows.Translated use Row
+from Rattle.x64.types use Cond
+use Rattle.x64.types as X
+use Rattle.x64.specs.State as S
+use Rattle.x64_lower.types as L
+from Rattle.x64_assemble.crate.needs use virt_memory-set_floats-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt_memory-cmov_floats-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt_memory-scaled-returns-clause-rows-goal
+from Rattle.x64_assemble.specs.Virt use somes
+from Rattle.x64_assemble.specs.VirtGives use keeps
+from Rattle.x64_assemble.specs.VirtMemory use CmovLine, ScaledLine, SetLine, pair_line
+from Rattle.x64_assemble.specs.VirtRows use exponent
+from RattleIntegers.Integer use ℤ
+from RattleLemmas.Widths use of_ℤ, w64
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌
+from std.List use List, [], ◌∷◌
+from std.Path use ap, ap₂, subst, sym, ◌∙◌
+from std.Bool use false
+
+pub virt_memory-number-returns-clause-numbered {𝓁} : virt_memory-number-returns-clause-numbered-goal {𝓁}
+virt_memory-number-returns-clause-numbered known =
+    elim (known.match-imm.branch) [
+      inl way ↦
+        subst⁻¹ (λ v. Numbered known.args.imm (bits_of v.0)) way.value-is
+          (subst⁻¹ (λ i. Numbered i Bits8) way.in-I8.is
+            (Numbered.byte_ way.in-I8.bits (known.ranges.imm-variants.I8 way.in-I8.bits way.in-I8.is)))
+    | inr rest ↦ elim rest [
+        inl way ↦
+          subst⁻¹ (λ v. Numbered known.args.imm (bits_of v.0)) way.value-is
+            (subst⁻¹ (λ i. Numbered i Bits16) way.in-I16.is
+              (Numbered.two_ way.in-I16.bits (known.ranges.imm-variants.I16 way.in-I16.bits way.in-I16.is)))
+      | inr more ↦ elim more [
+          inl way ↦
+            subst⁻¹ (λ v. Numbered known.args.imm (bits_of v.0)) way.value-is
+              (subst⁻¹ (λ i. Numbered i Bits32) way.in-I32.is
+                (Numbered.four_ way.in-I32.bits (known.ranges.imm-variants.I32 way.in-I32.bits way.in-I32.is)))
+        | inr way ↦
+            subst⁻¹ (λ v. Numbered known.args.imm (bits_of v.0)) way.value-is
+              (subst⁻¹ (λ i. Numbered i Bits64) way.in-I64.is (Numbered.eight_ way.in-I64.value))
+        ]
+      ]
+    ]
+
+pub virt_memory-after_floats-returns-clause-floats {𝓁} : virt_memory-after_floats-returns-clause-floats-goal {𝓁}
+virt_memory-after_floats-returns-clause-floats known =
+    elim (known.match-cond.branch) [
+      inl way ↦
+        subst⁻¹ (λ v. IfSome v (λ p. AfterFloats known.args.cond p.0 p.1)) way.value-is
+          (subst⁻¹ (λ c. AfterFloats c Condition.FloatEqual (some Condition.Parity)) way.in-E.is
+            AfterFloats.float_equal)
+    | inr rest ↦ elim rest [
+        inl way ↦
+          subst⁻¹ (λ v. IfSome v (λ p. AfterFloats known.args.cond p.0 p.1)) way.value-is
+            (subst⁻¹ (λ c. AfterFloats c Condition.FloatLess (some Condition.FloatGreater)) way.in-Ne.is
+              AfterFloats.float_unequal)
+      | inr way ↦ subst⁻¹ (λ v. IfSome v (λ p. AfterFloats known.args.cond p.0 p.1)) way.value-is tt
+      ]
+    ]
+
+-- ## `set` and `cmov` after a comparison of floats
+
+set_pair : (cond : Cond) (c d : Condition) → AfterFloats cond c (some d)
+    → (dst : Reg) (left : Register) → dst.n ≡ register_number left → is_rsp left ≡ false
+    → SetLine L.flags-Flags.Floats cond dst [ Instruction.SetEither c d left ]
+set_pair _ _ _ AfterFloats.float_equal dst left is_left not_stack wanted upper =
+    pair_line wanted upper (X.Op-Type.Set Cond.E (X.Rm.Reg dst))
+      [ Instruction.SetEither Condition.FloatEqual Condition.Parity left ] Cond.E Condition.FloatEqual Condition.Parity
+      refl refl refl refl (Row.moved (MoveLine.set_either dst left is_left not_stack))
+set_pair _ _ _ AfterFloats.float_unequal dst left is_left not_stack wanted upper =
+    pair_line wanted upper (X.Op-Type.Set Cond.Ne (X.Rm.Reg dst))
+      [ Instruction.SetEither Condition.FloatLess Condition.FloatGreater left ] Cond.Ne Condition.FloatLess
+      Condition.FloatGreater refl refl refl refl (Row.moved (MoveLine.set_either_ne dst left is_left not_stack))
+
+both : (cond : Cond) (c : Condition) → AfterFloats cond c none → ⊥
+both cond c is = elim is [ ]
+
+cmov_pair64 : (cond : Cond) (c d : Condition) → AfterFloats cond c (some d)
+    → (dst src : Reg) (left right : Register) → dst.n ≡ register_number left → src.n ≡ register_number right
+    → is_rsp left ≡ false
+    → CmovLine L.flags-Flags.Floats cond Size.S64 dst src
+        [ Instruction.Cmov c left right, Instruction.Cmov d left right ]
+cmov_pair64 _ _ _ AfterFloats.float_equal dst src left right is_left is_right not_stack wanted upper =
+    pair_line wanted upper (X.Op-Type.Cmov Cond.E Size.S64 dst (X.Rm.Reg src))
+      [ Instruction.Cmov Condition.FloatEqual left right, Instruction.Cmov Condition.Parity left right ]
+      Cond.E Condition.FloatEqual Condition.Parity refl refl refl refl
+      (Row.moved (MoveLine.cmov_e dst src left right is_left is_right not_stack))
+cmov_pair64 _ _ _ AfterFloats.float_unequal dst src left right is_left is_right not_stack wanted upper =
+    pair_line wanted upper (X.Op-Type.Cmov Cond.Ne Size.S64 dst (X.Rm.Reg src))
+      [ Instruction.Cmov Condition.FloatLess left right, Instruction.Cmov Condition.FloatGreater left right ]
+      Cond.Ne Condition.FloatLess Condition.FloatGreater refl refl refl refl
+      (Row.moved (MoveLine.cmov_ne dst src left right is_left is_right not_stack))
+
+cmov_pair32 : (cond : Cond) (c d : Condition) → AfterFloats cond c (some d)
+    → (dst src : Reg) (left right : Register) → dst.n ≡ register_number left → src.n ≡ register_number right
+    → is_rsp left ≡ false
+    → CmovLine L.flags-Flags.Floats cond Size.S32 dst src
+        [ Instruction.Cmov c left right, Instruction.Cmov d left right,
+          Instruction.ZeroExtend left (bits_of Width.W32) ]
+cmov_pair32 _ _ _ AfterFloats.float_equal dst src left right is_left is_right not_stack wanted upper =
+    pair_line wanted upper (X.Op-Type.Cmov Cond.E Size.S32 dst (X.Rm.Reg src))
+      [ Instruction.Cmov Condition.FloatEqual left right, Instruction.Cmov Condition.Parity left right,
+        Instruction.ZeroExtend left (bits_of Width.W32) ]
+      Cond.E Condition.FloatEqual Condition.Parity refl refl refl refl
+      (Row.moved (MoveLine.cmov_e32 dst src left right is_left is_right not_stack))
+cmov_pair32 _ _ _ AfterFloats.float_unequal dst src left right is_left is_right not_stack wanted upper =
+    pair_line wanted upper (X.Op-Type.Cmov Cond.Ne Size.S32 dst (X.Rm.Reg src))
+      [ Instruction.Cmov Condition.FloatLess left right, Instruction.Cmov Condition.FloatGreater left right,
+        Instruction.ZeroExtend left (bits_of Width.W32) ]
+      Cond.Ne Condition.FloatLess Condition.FloatGreater refl refl refl refl
+      (Row.moved (MoveLine.cmov_ne32 dst src left right is_left is_right not_stack))
+
+pub virt_memory-set_floats-returns-clause-rows {𝓁} : virt_memory-set_floats-returns-clause-rows-goal {𝓁}
+virt_memory-set_floats-returns-clause-rows known =
+    let flags = known.args.lower.now.state.flags in
+    let cond = known.args.cond in
+    let dst = known.args.dst in
+    let named = subst (λ v. IfSome v (λ x. (register_number x ≡ dst.n) × (is_rsp x ≡ false)))
+        known.in_ok-r.is known.general-r.ensures.named in
+    let floats = subst (λ v. IfSome v (λ p. AfterFloats cond p.0 p.1)) known.in_ok-after_floats.is
+        known.after_floats.ensures.floats in
+    let after : flags ≡ L.flags-Flags.Floats =
+      subst (λ v. IfSome v (λ _. flags ≡ L.flags-Flags.Floats)) known.in_ok-after_floats.is
+        known.after_floats.ensures.after in
+    subst⁻¹ (λ f. SetLine f cond dst [ known.match-after_floats.value ]) after
+      (elim (known.match-after_floats.branch) [
+        inl way ↦
+          subst⁻¹ (λ i. SetLine L.flags-Flags.Floats cond dst [ i ]) way.value-is
+            (set_pair cond known.in_ok-after_floats.field-0.0 way.in-Some.field-0
+              (subst (λ s. AfterFloats cond known.in_ok-after_floats.field-0.0 s) way.in-Some.is floats)
+              dst known.in_ok-r.field-0 (sym named.0) named.1)
+      | inr way ↦
+          absurd (both cond known.in_ok-after_floats.field-0.0
+            (subst (λ s. AfterFloats cond known.in_ok-after_floats.field-0.0 s) way.in-None.is floats))
+      ])
+
+pub virt_memory-cmov_floats-returns-clause-rows {𝓁} : virt_memory-cmov_floats-returns-clause-rows-goal {𝓁}
+virt_memory-cmov_floats-returns-clause-rows known =
+    let flags = known.args.lower.now.state.flags in
+    let cond = known.args.cond in
+    let dst = known.args.dst in
+    let src = known.args.src in
+    let left = known.in_ok-general.field-0 in
+    let right = known.in_ok-general-2.field-0 in
+    let c = known.in_ok-first.field-0.0 in
+    let d_named = subst (λ v. IfSome v (λ x. (register_number x ≡ dst.n) × (is_rsp x ≡ false)))
+        known.in_ok-general.is known.general.ensures.named in
+    let s_named = subst (λ v. IfSome v (λ x. (register_number x ≡ src.n) × (is_rsp x ≡ false)))
+        known.in_ok-general-2.is known.general-2.ensures.named in
+    let floats = subst (λ v. IfSome v (λ p. AfterFloats cond p.0 p.1)) known.in_ok-first.is
+        known.after_floats-first.ensures.floats in
+    let after : flags ≡ L.flags-Flags.Floats =
+      subst (λ v. IfSome v (λ _. flags ≡ L.flags-Flags.Floats)) known.in_ok-first.is
+        known.after_floats-first.ensures.after in
+    let code = somes (some (Instruction.Cmov c left right) ∷ known.match-second.second ∷ known.match-s.low ∷ []) in
+    subst⁻¹ (λ f. CmovLine f cond known.args.s dst src code) after
+      (elim (known.match-second.branch) [
+        inr way ↦
+          absurd (both cond c (subst (λ s. AfterFloats cond c s) way.in-None.is floats))
+      | inl way ↦
+          let d = way.in-Some.field-0 in
+          let is = subst (λ s. AfterFloats cond c s) way.in-Some.is floats in
+          elim (known.match-s.branch) [
+            inl half ↦
+              subst⁻¹ (λ z. CmovLine L.flags-Flags.Floats cond z dst src code) half.in-S32.is
+                (subst⁻¹ (λ l. CmovLine L.flags-Flags.Floats cond Size.S32 dst src l)
+                  (ap₂ (λ x y. somes (some (Instruction.Cmov c left right) ∷ x ∷ y ∷ [])) way.second-is
+                    (half.low-is ∙ ap (λ b. some (Instruction.ZeroExtend left b)) half.bits.ensures.value))
+                  (cmov_pair32 cond c d is dst src left right (sym d_named.0) (sym s_named.0) d_named.1))
+          | inr full ↦
+              subst⁻¹ (λ z. CmovLine L.flags-Flags.Floats cond z dst src code) full.in-S64.is
+                (subst⁻¹ (λ l. CmovLine L.flags-Flags.Floats cond Size.S64 dst src l)
+                  (ap₂ (λ x y. somes (some (Instruction.Cmov c left right) ∷ x ∷ y ∷ [])) way.second-is
+                    full.low-is)
+                  (cmov_pair64 cond c d is dst src left right (sym d_named.0) (sym s_named.0) d_named.1))
+          ]
+      ])
+
+-- ## `lea` with no base
+
+immediate_is : (d : ℤ) → immediate_word d ≡ of_ℤ w64 d
+immediate_is (ℤ.pos _) = refl
+immediate_is (ℤ.negsuc n) = grind_qf
+
+twice : (n : ℕ) → n % 2 ^ 64 % 2 ^ 64 ≡ n % 2 ^ 64
+twice n = omega
+
+scaled_stands : (index : Reg) (y : Register) (scale : Scale) (disp : ℤ) → register_number y ≡ index.n
+    → scaled_is (X.Mem-Type.Scaled index scale disp) y (exponent scale) disp
+scaled_stands index y Scale.X1 disp is_y _ core v matches =
+    let at_index : core.gpr index.n ≡ v.register y = ap core.gpr (sym is_y) ∙ matches.registers y in
+    let sum : core.gpr index.n * factor Scale.X1 ≡ v.register y * 2 ^ exponent Scale.X1 =
+      ap (λ (i : ℕ). i * 1) at_index in
+    ap₂ (λ (s d : ℕ). (s + d) % 2 ^ 64 % 2 ^ 64) sum (sym (immediate_is disp))
+      ∙ twice (v.register y * 2 ^ exponent Scale.X1 + immediate_word disp)
+scaled_stands index y Scale.X2 disp is_y _ core v matches =
+    let at_index : core.gpr index.n ≡ v.register y = ap core.gpr (sym is_y) ∙ matches.registers y in
+    let sum : core.gpr index.n * factor Scale.X2 ≡ v.register y * 2 ^ exponent Scale.X2 =
+      ap (λ (i : ℕ). i * 2) at_index in
+    ap₂ (λ (s d : ℕ). (s + d) % 2 ^ 64 % 2 ^ 64) sum (sym (immediate_is disp))
+      ∙ twice (v.register y * 2 ^ exponent Scale.X2 + immediate_word disp)
+scaled_stands index y Scale.X4 disp is_y _ core v matches =
+    let at_index : core.gpr index.n ≡ v.register y = ap core.gpr (sym is_y) ∙ matches.registers y in
+    let sum : core.gpr index.n * factor Scale.X4 ≡ v.register y * 2 ^ exponent Scale.X4 =
+      ap (λ (i : ℕ). i * 4) at_index in
+    ap₂ (λ (s d : ℕ). (s + d) % 2 ^ 64 % 2 ^ 64) sum (sym (immediate_is disp))
+      ∙ twice (v.register y * 2 ^ exponent Scale.X4 + immediate_word disp)
+scaled_stands index y Scale.X8 disp is_y _ core v matches =
+    let at_index : core.gpr index.n ≡ v.register y = ap core.gpr (sym is_y) ∙ matches.registers y in
+    let sum : core.gpr index.n * factor Scale.X8 ≡ v.register y * 2 ^ exponent Scale.X8 =
+      ap (λ (i : ℕ). i * 8) at_index in
+    ap₂ (λ (s d : ℕ). (s + d) % 2 ^ 64 % 2 ^ 64) sum (sym (immediate_is disp))
+      ∙ twice (v.register y * 2 ^ exponent Scale.X8 + immediate_word disp)
+
+pub virt_memory-scaled-returns-clause-rows {𝓁} : virt_memory-scaled-returns-clause-rows-goal {𝓁}
+virt_memory-scaled-returns-clause-rows known =
+    let dst = known.args.dst in
+    let index = known.args.index in
+    let scale = known.args.scale in
+    let disp = known.args.disp in
+    let left = known.in_ok-d.field-0 in
+    let right = known.in_ok-general.field-0 in
+    let by = known.match-scale.by in
+    let place = X.Mem-Type.Scaled index scale disp in
+    let d_named = subst (λ v. IfSome v (λ x. (register_number x ≡ dst.n) × (is_rsp x ≡ false)))
+        known.in_ok-d.is known.general-d.ensures.named in
+    let i_named = subst (λ v. IfSome v (λ x. (register_number x ≡ index.n) × (is_rsp x ≡ false)))
+        known.in_ok-general.is known.general.ensures.named in
+    let exact : by ≡ exponent scale =
+      elim (known.match-scale.branch) [
+        inl a ↦ a.by-is ∙ sym (ap exponent a.in-X1.is)
+      | inr rest ↦ elim rest [
+          inl a ↦ a.by-is ∙ sym (ap exponent a.in-X2.is)
+        | inr more ↦ elim more [
+            inl a ↦ a.by-is ∙ sym (ap exponent a.in-X4.is)
+          | inr a ↦ a.by-is ∙ sym (ap exponent a.in-X8.is)
+          ]
+        ]
+      ] in
+    let is : scaled_is place right by disp =
+      subst⁻¹ (λ e. scaled_is place right e disp) exact
+        (scaled_stands index right scale disp i_named.0) in
+    let code = somes (some (Instruction.LeaScaled left right by disp) ∷ known.match-s.low ∷ none ∷ []) in
+    elim (known.match-s.branch) [
+      inl half ↦
+        subst⁻¹ (λ z. ScaledLine z dst index scale disp code) half.in-S32.is
+          (subst⁻¹ (λ l. ScaledLine Size.S32 dst index scale disp l)
+            (ap (λ x. somes (some (Instruction.LeaScaled left right by disp) ∷ x ∷ none ∷ []))
+              (half.low-is ∙ ap (λ b. some (Instruction.ZeroExtend left b)) half.bits.ensures.value))
+            (λ flags wanted upper.
+              keeps flags wanted upper (X.Op-Type.Lea Size.S32 dst place)
+                [ Instruction.LeaScaled left right by disp, Instruction.ZeroExtend left (bits_of Width.W32) ]
+                refl refl
+                (λ before. Row.addresses
+                  (Addressing.lea_scaled32 before dst place left right by disp (sym d_named.0) d_named.1 is))))
+    | inr full ↦
+        subst⁻¹ (λ z. ScaledLine z dst index scale disp code) full.in-S64.is
+          (subst⁻¹ (λ l. ScaledLine Size.S64 dst index scale disp l)
+            (ap (λ x. somes (some (Instruction.LeaScaled left right by disp) ∷ x ∷ none ∷ [])) full.low-is)
+            (λ flags wanted upper.
+              keeps flags wanted upper (X.Op-Type.Lea Size.S64 dst place)
+                [ Instruction.LeaScaled left right by disp ] refl refl
+                (λ before. Row.addresses
+                  (Addressing.lea_scaled before dst place left right by disp (sym d_named.0) d_named.1 is))))
+    ]

@@ -1,0 +1,52 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- How a translated call is read back. A translated routine makes another call than the program's,
+-- with `svc #n`, where n is x86-64's number for the program's call, and the model puts n last in the
+-- request's list. The trace names what the program asked for, which is not what `strace` shows.
+--
+-- This table is part of what a reader of the theorem believes: that Linux does for the request on the
+-- right what x86-64's call on the left does. A row checks each constant; where one differs, nothing
+-- is rewritten, and a request that no row fits is no ordinary request.
+--
+--   x86-64's call    its arguments    AArch64's request    its arguments
+--   access (21)      path mode        faccessat (48)       AT_FDCWD path mode, label 21
+
+from Prim.Native.Nat use ℕ, ◌%◌
+from X86.Base.Bits use toNat
+from X86User.Linux.Interface use Arg, label, value
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌≡◌
+
+-- AT_FDCWD, -100, in the 32 bits that Linux reads of a directory.
+abbrev pub is_working_directory : Arg → Bool
+is_working_directory (value directory) = eqb (toNat directory % 4294967296) 4294967196
+is_working_directory _ = false
+
+-- The AArch64 numbers that a row has.
+abbrev pub has_row : (call : ℕ) → Bool
+has_row call = eqb call 48
+
+abbrev pub read_row : (call : ℕ) → List Arg → Option (ℕ × List Arg)
+read_row _ (directory ∷ path ∷ mode ∷ label n ∷ []) =
+    cond (eqb n 21 && is_working_directory directory) (some (21, [ path, mode ])) none
+read_row _ _ = none
+
+-- x86-64's number and arguments of the call that a request stands for, if a row fits it.
+-- `is_plain` is that every argument is an ordinary one, so a request with no label is left as it is.
+abbrev pub read_back : (call : ℕ) → (is_plain : Bool) → List Arg → Option (ℕ × List Arg)
+read_back call is_plain args = cond (has_row call) (cond is_plain none (read_row call args)) none
+
+gate : (row is_plain : Bool) (found : Option (ℕ × List Arg))
+    → is_plain ≡ true
+    → cond row (cond is_plain none found) none ≡ none
+gate true _ found plain = ap (λ (test : Bool). cond test none found) plain
+gate false _ _ _ = refl
+
+pub read_back_plain : (call : ℕ) (is_plain : Bool) (args : List Arg)
+    → is_plain ≡ true
+    → read_back call is_plain args ≡ none
+read_back_plain call is_plain args plain = gate (has_row call) is_plain (read_row call args) plain

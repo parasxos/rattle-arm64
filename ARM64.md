@@ -1,86 +1,71 @@
 # Rattle on ARM64 Linux
 
-This independent source preview adds a native Linux AArch64 compiler and target to the [original Rattle release](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). Rattle emits AArch64 instructions and links a Linux ELF executable. The ARM64 backend uses Rattle's own assembler and linker. Apple Silicon users need an ARM64 Linux environment to run the output.
+This independent source preview adds a native Linux AArch64 compiler and target to the [original Rattle release](https://github.com/anthropics/rattle/tree/3237c1496bb7566637d2bacf51c67d8c984d4e56). Rattle emits AArch64 instructions and links a Linux ELF executable with its own assembler and linker. Apple Silicon users need an ARM64 Linux environment. No binary is distributed. See [preview 2 results](RESULTS.md) for executable hashes, checker output and the differences between the tested and published trees.
 
-## What was checked
+## The proof about one executable
 
-Run this from the repository root with Python 3 and a checkout that preserves symlinks.
+There is a machine-checked proof that one ARM64 program, a copy of Unix `cat` written in Rattle, keeps its specification: whatever it writes is what it read, and it reports success only after copying everything. Apart from the tools and tables that are trusted ([below](#trusted)), it holds on two conditions: that the descriptions of the ARM64 processor and of Linux are right, and that memory is ordered as on x86-64, which is stricter than what ARM promises. The stricter of the checker's two cores has a soundness proof of its own, which is not published and which we have not checked.
+
+It does **not** say that `cat` finishes or copies anything, that it cannot crash, or that the compiler is correct: the compiler only makes `cat`'s intermediate program, and a small code generator written for this proof, computed inside the checker, writes the executable. **Nothing is proved about what `rattle build` writes.**
+
+A second theorem, by [another route](rattle/compiler/backend/aarch64/proofs/cat/README.md), says more about crashes and less about the file. `meets_when_built`, applied to `cat`: any bytes for which `IsBuiltFrom` holds of `cat`'s 14 crates meet `cat`'s claim on the modelled Linux, so such a file does not panic or fault; it may stop with `SIGTRAP` for lack of stack or memory. No proof shows that a given file satisfies `IsBuiltFrom`: `proofs/cat/verify.sh` writes the file that the unproved driver computes and compares bytes.
+
+## Check the sources without building
+
+From the repository root, with Python 3 and a checkout that keeps symlinks.
 
 ```sh
 python3 check-arm64.py
 ```
 
-The preview passed these checks on 22 December 2026.
-
-| Check | Result | What it checks |
-| --- | --- | --- |
-| [Address bounds](rattle/compiler/backend/aarch64/proofs/addresses.py) | 11 crates | The generated copies of the shared proofs match the generator and its recorded inputs. |
-| [System call table](rattle/compiler/backend/aarch64/runtime/tests/rows.py) | 301 entries | Regenerating the specification from the implementation gives the same file byte for byte. |
-| [Runtime](rattle/compiler/backend/aarch64/runtime/tests/spec_lint.py) | 99 comparisons | Instruction sequences and constants match their descriptions. |
-
-These are source consistency checks. The table comparison does not establish that all 301 system calls have proofs. Earlier development builds compiled Rattle on ARM64 Linux and produced matching compiler binaries at bootstrap stages 4 and 5. The full bootstrap, native execution tests and proof suite have **not** been repeated on this release commit. No binary is distributed.
-
-## Compare the recorded instruction bytes with LLVM
-
-The [hardware recorder and samples](rattle/compiler/backend/aarch64/model/tests/vectors/) include initial and final register and memory states, instruction words and fault cases. With Clang, LLD and llvm-objcopy on your path, run this optional check from the root.
-
-```sh
-python3 check-arm64.py --llvm
-```
-
-All **281 recorded instruction words** matched after assembling and linking the sample instructions with LLVM. Linking resolves the page-relative address in `adrp`. This comparison uses saved recordings and checks only the encoding. It does not execute the instructions or validate the model's predicted state. The preview check used `--linker /path/to/rust-lld`, the LLD bundled with Rust, in place of `ld.lld`.
-
-To collect fresh integer samples in an isolated ARM64 Linux environment with GCC, static libc and binutils, use the recorder. It executes generated instructions, including intentional fault cases. The following command writes to a new temporary directory and leaves the saved samples alone.
-
-```sh
-work=$(mktemp -d)
-WORK="$work" OUT="$work/vectors" rattle/compiler/backend/aarch64/model/tests/vectors/run.sh --only integer --count 200 --no-sample
-```
-
-## What the proof covers
-
-A program proof checks the contract against MIR, Rattle's intermediate representation. The [ARM64 backend](rattle/compiler/backend/aarch64/) includes separate proof targets for the assembler, generator, linker, runtime, processor and Linux model. The [final theorem](rattle/compiler/backend/aarch64/theory/final/README.md) is conditional. The compiler still needs to show that the actual linked image satisfies its premises, including `Unproved` and `TableRuntime`. **This preview gives no end-to-end guarantee for an ARM64 executable.**
-
-The model assumes stronger memory ordering than real ARM64 permits. In particular it cannot justify general shared-memory concurrency. Some translated Linux calls and foreign code fall outside the proof. The development generator and optimized paths have different coverage from the baseline. This is research software. Use an isolated environment and trusted inputs.
-
-## Compare encodings without building the Rattle compiler
-
-On native AArch64 Linux with rustup, GNU binutils, a C toolchain, Bash 4.4 or newer and GNU command line tools, start at the repository root. This builds AnTT and uses the [encoding test](rattle/compiler/backend/aarch64/assembler/tests/encoding/check.sh) to compare 280 examples with GNU binutils and check that 30 invalid forms produce no bytes.
-
-```sh
-(cd antt && cargo build --release --locked -p antt)
-ANTT="$PWD/antt/target/release/antt" rattle/compiler/backend/aarch64/assembler/tests/encoding/check.sh
-```
+It checks that generated copies of shared proofs, the system call table and the runtime's instruction constants agree with their sources. These are consistency checks, not proofs. With Clang, LLD and llvm-objcopy, `python3 check-arm64.py --llvm` also compares the recorded instruction words with LLVM.
 
 ## Build the compiler and run hello
 
-Use a fresh checkout on ARM64 Linux with 4 KiB pages and ARMv8.1-A LSE atomics. The bootstrap checks the page size. Keep the sibling directories together in a path without spaces. Install rustup, GNU coreutils, binutils, GCC, Python 3 and Bazelisk as `bazel`. Allow network access for dependencies, several hours, at least 32 GiB of RAM and about 100 GB of free disk for the build and tests.
+Use a fresh checkout on ARM64 Linux with 4 KiB pages and ARMv8.1-A LSE atomics, in a path without spaces. Install rustup, GNU coreutils, binutils, GCC, Python 3 and Bazelisk as `bazel`. Allow network access for dependencies, several hours, at least 32 GiB of memory and about 100 GB of disk for the build and tests.
 
 ```sh
-set -e
-test "$(uname -m)" = aarch64
-test "$(getconf PAGESIZE)" = 4096
-grep -qw atomics /proc/cpuinfo
 rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t aarch64-unknown-linux-musl
 cd rattle
 ./bootstrap.sh
-file build/rattle
 bazel run //tests/programs/hello:hello
 ```
 
-The executable should be AArch64 ELF. The sample prints `hello`. Matching bootstrap stages show that the compiler reproduces itself. They do not prove that the compiler is correct.
+Matching bootstrap stages show that the compiler reproduces itself. They do not prove that it is correct.
 
-## Check the backend proofs
+## Repeat the cat proof and the other checks
 
-From the same `rattle/` directory, start with the assembler. The second command requests the [broader suite](rattle/compiler/backend/aarch64/BUILD.bazel). Both can take significant time and memory. Use a fresh Bazel output directory and disable any shared caches for a clean run.
+From `rattle/`, with the compiler built. `OUT`, `OUT2`, `OUT3` are new folders.
 
 ```sh
-bazel test --run_validations --disk_cache= --define=a64_logic=on //compiler/backend/aarch64/assembler:a64_assembler_test
-bazel test --run_validations --disk_cache= --define=a64_logic=on //compiler/backend/aarch64:proved
+bootstrap/aarch64/mini/run.sh OUT                          # computes OUT/cat and checks the proofs about it
+bootstrap/aarch64/mini/final.sh OUT2 OUT                   # default checker core: accepts the file, refuses altered ones
+KERNEL=proved bootstrap/aarch64/mini/final.sh OUT3 OUT     # the stricter core; its soundness proof is unpublished and unchecked by us
+bazel test --define=a64_logic=on //compiler/backend/aarch64:proved
 ```
 
-The [port notes](rattle/compiler/backend/aarch64/PORT.md) explain the calling convention and the assumptions behind the model. Some standalone development scripts still default to paths under `/home/dev`. The checks above use the repository layout.
+[REPRODUCE.md](rattle/compiler/backend/aarch64/REPRODUCE.md) lists each claim with its command and what it does not show. [PORT.md](rattle/compiler/backend/aarch64/PORT.md) says what is proved and what is open.
+
+## Limits
+
+The optimiser writes its instructions without a proof, and the development generator has none as a whole. For one thread and one-byte accesses the memory of the Linux model is shown to serve what ARM allows; this is not yet joined to the `cat` proof. Nothing is proved for several threads. The model of Linux has 4 KiB pages only. In the part about the order of memory, the fetching of instructions is assumed, not proved. Some Linux system calls that are translated, foreign code and programs over 4 GiB are outside the proofs. This is research software. Use an isolated environment and trusted inputs.
+
+## Trusted
+
+The evaluator that computes `cat`'s bytes, the script that assembles the file and the writing to disk; the descriptions of the processor and of Linux, the table that names system calls, and that `cat`'s specification says what is meant; the checker's program and the arithmetic it does in ordinary code, and for the stricter core a soundness proof that is not published and that we have not checked.
+
+## Changed files and licence
+
+Files of the upstream release that this port changes carry a line saying so. These have no comment syntax and are listed here instead:
+
+- `rattle/tools/frames/README.md`
+- `rattle/tools/profile/README.md`
+- `rattle/tools/profile/counting.patch`
+- `rattle/tools/tracer/README.md`
+- `rattle/README.md` (says so in its first lines)
+
+The upstream [license](LICENSE), [notices](NOTICE) and third-party credits are kept. The licences needed to distribute a compiled binary are collected by `rattle/bootstrap/notices.sh`, which needs network access.
 
 ## Origin
 
-Paris Moschovakos developed this port with AI coding assistance. The fork is independent of Anthropic and Open Rattle. It retains the upstream [license](LICENSE), [notices](NOTICE) and third-party credits. The original documentation describes the upstream x86-64 release. For ARM64, use this page.
+Paris Moschovakos developed this port with AI coding assistance. The fork is independent of Anthropic and Open Rattle. The original documentation describes the upstream x86-64 release. For ARM64, use this page.

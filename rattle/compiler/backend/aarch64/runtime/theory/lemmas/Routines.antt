@@ -31,12 +31,13 @@ from Rattle.runtime_theory.specs.Lemmas.Bridge use At, shows_itself
 from Rattle.runtime_theory.specs.Lemmas.Messages use
     at_back, header_is_shared, in_front, indirect_is_named, never_exits, own_list_is_shared,
     uses_list
+from Rattle.runtime_theory.specs.Lemmas.Named use asks_named, on_named_result
 from Rattle.runtime_theory.specs.Lemmas.Report use does_report
 from Rattle.runtime_theory.specs.Lemmas.Requests use HasFrame, Returning
-from Rattle.runtime_theory.specs.Lemmas.Runs use does_nothing
+from Rattle.runtime_theory.specs.Lemmas.Runs use does_nothing, ◌◁◌
 from Rattle.runtime_theory.specs.Lemmas.Simple use
     asks_to_remap, has_no_time, passed_words, runs_discard, runs_remap, skips_remap, runs_empty_unmap, 
-    runs_system_call, runs_unmap, runs_wait, runs_wake, runs_yield, timeout_address
+    runs_access, runs_system_call, runs_unmap, runs_wait, runs_wake, runs_yield, timeout_address
 from Rattle.runtime_theory.specs.Lemmas.SystemCalls use
     AreHeld, IsExit, IsHeldAs, are_passed, at_front, is_a_transfer, is_cleared, is_exit, same_front,
     still_exits, which_exit
@@ -49,7 +50,7 @@ from Rattle.runtime_theory.specs.Lemmas.Words use
     read_bool, read_u8, sign_of, takes_a_register, times_out, wakes_enough, word_of_register,
     words_taken, write_i64, write_pointer, write_unit
 from Rattle.runtime_theory.specs.Linux use
-    Means, to_clone, to_discard, to_exit, to_map, to_map_stack, to_remap, to_transfer, to_unmap,
+    IsNamedLinux, Means, MeansNamed, program_arguments, to_clone, to_translated, to_discard, to_exit, to_map, to_map_stack, to_remap, to_transfer, to_unmap,
     to_wait, to_wake, to_yield
 from Rattle.runtime_theory.specs.Lemmas.Routines.Regions use
     does_map, does_spawn
@@ -437,6 +438,58 @@ mod _ {chip : Chip64} {interface : Interface} {linked : Linked}
         (λ _ waiting. (λ _ never. cc only never, tt,
           λ result is_i64.
             on_result built result _ waiting
+              λ word pc s. gives_word row.name values result word pc s is_i64))
+        start.registers (shows_itself built.follows start)
+
+  -- `access(path, mode)` asks Linux for `faccessat` of the working directory, and names x86-64's
+  -- call 21 in the `svc`. No theorem assumes `IsNamedLinux` yet.
+  asks_access : {row : Row} {service : Service} (values : List Value)
+      → IsNamedLinux chip (abi_for chip interface) build.host.kernel build.host.image
+      → row ∈ rows
+      → row ∈ all_rows
+      → built.routines.has_call row.name ≡ true
+      → IsCalledAs (Routine.system_call row.name) values
+      → routine_of row.name ≡ (48, 2, 12)
+      → row.number ≡ 21
+      → service_for row (λ i. get_or [ first.register X0, first.register X1 % 2 ^ 32 ] i 0)
+          ≡ some service
+      → let routine = Routine.system_call row.name in
+        Requests build
+          (Stubs.scratch_of build region known routine values start)
+          service
+          (λ cpu.
+            HasBuilt [] (λ _. 0) cpu.bytes
+            × Unit {0}
+            × ((result : ℤ)
+                → fits i64 result ≡ true
+                → ReturnsOn build region known routine values start result (int i64 result) cpu))
+          start
+  asks_access {row} {service} values named listed member has (is_at, passed) shape is_numbered serves =
+      let routine = Routine.system_call row.name in
+      let code =
+        subst (λ text. HasFragment linked
+            (linked.address (Symbols.Runtime (Runtime.SystemCall (interface.system_call_id row.name))))
+            text)
+          (ap (λ (it : ℕ × ℕ × ℕ). CallCode it.0 it.1 it.2) shape)
+          (built.routines.calls member has) in
+      let means =
+        to_translated {number = 48}
+          {words = [ 2 ^ 64 - 100, first.register X0, first.register X1 % 2 ^ 32 ]} listed
+          (ap (λ (it : ℕ × ℕ × ℕ). it.0) shape)
+          (ap (λ (it : ℕ × ℕ × ℕ).
+              program_arguments it.2
+                [ 2 ^ 64 - 100, first.register X0, first.register X1 % 2 ^ 32 ]) shape)
+          serves in
+      asks_named built named _
+        (starts code (sym (built.entry routine refl) ∙ is_at) (does_nothing
+          ◁ runs_access (site_of build.host.image built.has_code code)
+              (has_whole_frame row.name values (is_at, passed)) (refl, refl, refl)))
+        (subst (λ label. MeansNamed label
+            [ 48, 2 ^ 64 - 100, first.register X0, first.register X1 % 2 ^ 32 ] service)
+          is_numbered means)
+        (λ _ waiting. (λ _ never. cc only never, tt,
+          λ result is_i64.
+            on_named_result built named result _ waiting
               λ word pc s. gives_word row.name values result word pc s is_i64))
         start.registers (shows_itself built.follows start)
 

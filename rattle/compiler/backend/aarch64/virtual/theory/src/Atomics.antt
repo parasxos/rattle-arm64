@@ -1,7 +1,7 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Unit E5. Atomics: what the lowered code of `Locked`, `Fence` and `LoadAcquire` does on the small
+-- Atomics: what the lowered code of `Locked`, `Fence` and `LoadAcquire` does on the small
 -- machine, against what `Machine.antt` says, and that its steps can run.
 --
 -- A lowering here makes exactly one access, under the virtual instruction's rights, and its other steps
@@ -15,6 +15,7 @@ use A64Small.Core64 as C
 use A64Small.Flags64 as F
 use Rattle.assembler.specs.Instructions as Instructions
 use A64Small.Machine64 as N
+from VirtualTheory.Addressing use vectors
 from A64.Base use load as base_load, stored as base_stored
 from A64Native.Chip64 use Allows, Suits
 from A64Small.Core64 use Core64, StackOk, set_flags, set_register
@@ -173,12 +174,12 @@ written LockedOp.CompareSwap _ = Rax
 pub record Updated (op : LockedOp) (w : Width) (a : Address) (r : Register) (s : V.Core)
     (n n' : Core64) : Type 0 where
   pub result : ℕ
-  pub given : result % 256 ^ V.byte_count w ≡ V.load (V.byte_count w) (V.effective a s) s.bytes
+  pub given : result ≡ V.load (V.byte_count w) (V.effective a s) s.bytes
   pub matches : Matches (V.update_with op (V.byte_count w) (V.effective a s) r result s) n'
   -- Nothing changes but the register that is written and the two scratch registers.
   pub others : (x : A.Register) → eqb (number x) (number (real (written op r))) ≡ false
       → eqb (number x) 16 ≡ false → eqb (number x) 17 ≡ false → n'.register x ≡ n.register x
-  pub vector : n'.vector ≡ n.vector
+  pub vector : vectors n' ≡ vectors n
   pub tpidr : n'.tpidr ≡ n.tpidr
 
 -- The word that the chip reads is the virtual machine's.
@@ -255,7 +256,7 @@ swap_lowered w a r s n m ws h e =
     rw ran
       (record {
         result = V.load (V.byte_count w) (V.effective a s) s.bytes;
-        given = old_is_given w _ _;
+        given = refl;
         matches = record {
           registers = updated_registers {s = s} {n1 = n1} {n' = t} r _ m1 (grind_qf (is_old))
             (λ q hq. rw hq refl);
@@ -306,7 +307,7 @@ add_lowered w a r s n m ws h e =
     rw ran
       (record {
         result = V.load (V.byte_count w) (V.effective a s) s.bytes;
-        given = old_is_given w _ _;
+        given = refl;
         matches = record {
           registers = updated_registers {s = s} {n1 = n1} {n' = t} r _ m1 (grind_qf (is_old))
             (λ q hq. rw hq refl);
@@ -394,7 +395,7 @@ compare_swap_lowered w a r s n m ws h e =
     rw ran
       ((record {
         result = V.load (V.byte_count w) (V.effective a s) s.bytes;
-        given = old_is_given w _ _;
+        given = refl;
         matches = record {
           registers = updated_registers {s = s} {n1 = n1} {n' = t6} Rax _ m1 back
             (λ q hq.

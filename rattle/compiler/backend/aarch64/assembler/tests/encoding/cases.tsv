@@ -71,6 +71,7 @@ Atomic FetchClear Bits8 X1 X2 (record { base = Sp; offset = pos 0 })	ldclralb w1
 Atomic FetchXor Bits16 X1 X2 (record { base = X3; offset = pos 0 })	ldeoralh w1, w2, [x3]
 Atomic FetchSet Bits64 X1 X2 (record { base = X3; offset = pos 0 })	ldsetal x1, x2, [x3]
 Barrier	dmb ish
+Prefetch (record { base = X0; offset = pos 8 })	prfm pldl1keep, [x0, #8]
 ToFp Double V0 X1	fmov d0, x1
 ToFp Single V1 X2	fmov s1, w2
 FromFp Double X3 V4	fmov x3, d4
@@ -250,6 +251,85 @@ VectorBits VectorAnd V0 V1 V2	and v0.16b, v1.16b, v2.16b
 VectorBits VectorAndNot V3 V4 V5	bic v3.16b, v4.16b, v5.16b
 VectorBits VectorOr V6 V7 V16	orr v6.16b, v7.16b, v16.16b
 VectorBits VectorXor V20 V21 V22	eor v20.16b, v21.16b, v22.16b
+VectorPermute ZipLow Bits8 V0 V1 V2	zip1 v0.16b, v1.16b, v2.16b
+VectorPermute ZipLow Bits16 V3 V4 V5	zip1 v3.8h, v4.8h, v5.8h
+VectorPermute ZipLow Bits32 V20 V21 V22	zip1 v20.4s, v21.4s, v22.4s
+VectorPermute ZipLow Bits64 V31 V30 V29	zip1 v31.2d, v30.2d, v29.2d
+VectorPermute ZipHigh Bits8 V0 V1 V2	zip2 v0.16b, v1.16b, v2.16b
+VectorPermute ZipHigh Bits16 V3 V4 V5	zip2 v3.8h, v4.8h, v5.8h
+VectorPermute ZipHigh Bits32 V20 V21 V22	zip2 v20.4s, v21.4s, v22.4s
+VectorPermute ZipHigh Bits64 V31 V30 V29	zip2 v31.2d, v30.2d, v29.2d
+VectorPermute UnzipEven Bits8 V0 V1 V2	uzp1 v0.16b, v1.16b, v2.16b
+VectorPermute UnzipEven Bits16 V3 V4 V5	uzp1 v3.8h, v4.8h, v5.8h
+VectorPermute UnzipEven Bits32 V20 V21 V22	uzp1 v20.4s, v21.4s, v22.4s
+VectorPermute UnzipEven Bits64 V31 V30 V29	uzp1 v31.2d, v30.2d, v29.2d
+VectorPermute UnzipOdd Bits8 V0 V1 V2	uzp2 v0.16b, v1.16b, v2.16b
+VectorPermute UnzipOdd Bits16 V3 V4 V5	uzp2 v3.8h, v4.8h, v5.8h
+VectorPermute UnzipOdd Bits32 V20 V21 V22	uzp2 v20.4s, v21.4s, v22.4s
+VectorPermute UnzipOdd Bits64 V31 V30 V29	uzp2 v31.2d, v30.2d, v29.2d
+VectorPermute TransposeEven Bits8 V0 V1 V2	trn1 v0.16b, v1.16b, v2.16b
+VectorPermute TransposeEven Bits16 V3 V4 V5	trn1 v3.8h, v4.8h, v5.8h
+VectorPermute TransposeEven Bits32 V20 V21 V22	trn1 v20.4s, v21.4s, v22.4s
+VectorPermute TransposeEven Bits64 V31 V30 V29	trn1 v31.2d, v30.2d, v29.2d
+VectorPermute TransposeOdd Bits8 V0 V1 V2	trn2 v0.16b, v1.16b, v2.16b
+VectorPermute TransposeOdd Bits16 V3 V4 V5	trn2 v3.8h, v4.8h, v5.8h
+VectorPermute TransposeOdd Bits32 V20 V21 V22	trn2 v20.4s, v21.4s, v22.4s
+VectorPermute TransposeOdd Bits64 V31 V30 V29	trn2 v31.2d, v30.2d, v29.2d
+VectorFloats FloatsAdd Single V0 V1 V2	fadd v0.4s, v1.4s, v2.4s
+VectorFloats FloatsAdd Double V0 V1 V2	fadd v0.2d, v1.2d, v2.2d
+VectorFloats FloatsSub Single V3 V4 V5	fsub v3.4s, v4.4s, v5.4s
+VectorFloats FloatsSub Double V3 V4 V5	fsub v3.2d, v4.2d, v5.2d
+VectorFloats FloatsMul Single V20 V21 V22	fmul v20.4s, v21.4s, v22.4s
+VectorFloats FloatsMul Double V20 V21 V22	fmul v20.2d, v21.2d, v22.2d
+VectorFloats FloatsDiv Single V31 V30 V29	fdiv v31.4s, v30.4s, v29.4s
+VectorFloats FloatsDiv Double V31 V30 V29	fdiv v31.2d, v30.2d, v29.2d
+VectorFloats FloatsEqual Single V16 V17 V18	fcmeq v16.4s, v17.4s, v18.4s
+VectorFloats FloatsEqual Double V16 V17 V18	fcmeq v16.2d, v17.2d, v18.2d
+VectorFloats FloatsAtLeast Single V6 V7 V23	fcmge v6.4s, v7.4s, v23.4s
+VectorFloats FloatsAtLeast Double V6 V7 V23	fcmge v6.2d, v7.2d, v23.2d
+VectorFloats FloatsAbove Single V24 V25 V26	fcmgt v24.4s, v25.4s, v26.4s
+VectorFloats FloatsAbove Double V24 V25 V26	fcmgt v24.2d, v25.2d, v26.2d
+VectorRoot Single V0 V31	fsqrt v0.4s, v31.4s
+VectorRoot Double V17 V3	fsqrt v17.2d, v3.2d
+VectorRound TiesEven Single V0 V31	frintn v0.4s, v31.4s
+VectorRound TiesEven Double V16 V0	frintn v16.2d, v0.2d
+VectorRound TowardNegative Single V1 V30	frintm v1.4s, v30.4s
+VectorRound TowardNegative Double V17 V1	frintm v17.2d, v1.2d
+VectorRound TowardPositive Single V2 V29	frintp v2.4s, v29.4s
+VectorRound TowardPositive Double V18 V2	frintp v18.2d, v2.2d
+VectorRound TowardZero Single V3 V28	frintz v3.4s, v28.4s
+VectorRound TowardZero Double V19 V3	frintz v19.2d, v3.2d
+VectorRound TiesAway Single V4 V27	frinta v4.4s, v27.4s
+VectorRound TiesAway Double V20 V4	frinta v20.2d, v4.2d
+VectorSelect V0 V1 V2	bsl v0.16b, v1.16b, v2.16b
+VectorSelect V31 V30 V29	bsl v31.16b, v30.16b, v29.16b
+VectorLanes LanesAdd Bits8 V0 V1 V2	add v0.16b, v1.16b, v2.16b
+VectorLanes LanesAdd Bits64 V3 V4 V5	add v3.2d, v4.2d, v5.2d
+VectorLanes LanesSub Bits16 V6 V7 V16	sub v6.8h, v7.8h, v16.8h
+VectorLanes LanesMul Bits32 V20 V21 V22	mul v20.4s, v21.4s, v22.4s
+VectorLanes LanesEqual Bits64 V31 V30 V29	cmeq v31.2d, v30.2d, v29.2d
+VectorLanes LanesGreater Bits32 V0 V1 V2	cmgt v0.4s, v1.4s, v2.4s
+VectorLanes LanesSignedMin Bits8 V3 V4 V5	smin v3.16b, v4.16b, v5.16b
+VectorLanes LanesSignedMax Bits16 V6 V7 V16	smax v6.8h, v7.8h, v16.8h
+VectorLanes LanesUnsignedMin Bits32 V20 V21 V22	umin v20.4s, v21.4s, v22.4s
+VectorLanes LanesUnsignedMax Bits8 V31 V30 V29	umax v31.16b, v30.16b, v29.16b
+VectorLanes LanesUnsignedAdd Bits8 V0 V1 V2	uqadd v0.16b, v1.16b, v2.16b
+VectorLanes LanesUnsignedSub Bits16 V3 V4 V5	uqsub v3.8h, v4.8h, v5.8h
+VectorLanes LanesSignedAdd Bits32 V6 V7 V16	sqadd v6.4s, v7.4s, v16.4s
+VectorLanes LanesSignedSub Bits64 V20 V21 V22	sqsub v20.2d, v21.2d, v22.2d
+VectorShift LaneLeft Bits8 0 V0 V1	shl v0.16b, v1.16b, #0
+VectorShift LaneLeft Bits8 7 V2 V3	shl v2.16b, v3.16b, #7
+VectorShift LaneLeft Bits16 15 V4 V5	shl v4.8h, v5.8h, #15
+VectorShift LaneLeft Bits32 17 V6 V7	shl v6.4s, v7.4s, #17
+VectorShift LaneLeft Bits64 63 V31 V30	shl v31.2d, v30.2d, #63
+VectorShift LaneRight Bits8 1 V0 V1	ushr v0.16b, v1.16b, #1
+VectorShift LaneRight Bits16 16 V2 V3	ushr v2.8h, v3.8h, #16
+VectorShift LaneRight Bits32 31 V4 V5	ushr v4.4s, v5.4s, #31
+VectorShift LaneRight Bits64 64 V6 V7	ushr v6.2d, v7.2d, #64
+VectorShift LaneRightSigned Bits8 8 V16 V17	sshr v16.16b, v17.16b, #8
+VectorShift LaneRightSigned Bits16 1 V20 V21	sshr v20.8h, v21.8h, #1
+VectorShift LaneRightSigned Bits32 32 V22 V23	sshr v22.4s, v23.4s, #32
+VectorShift LaneRightSigned Bits64 9 V24 V25	sshr v24.2d, v25.2d, #9
 Float (FRound TiesAway) Double V0 V1 V2	frinta d0, d1
 Float (FRound TiesAway) Single V2 V3 V4	frinta s2, s3
 Alu SubFlags Zr X3 X4	cmp x3, x4

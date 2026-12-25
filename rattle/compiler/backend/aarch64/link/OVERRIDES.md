@@ -4,9 +4,9 @@ The files of this package that are real files beside the x86-64 crate's, with th
 
 <!-- addresses.py: begin -->
 - `lemmas/Mapping.antt`: AArch64's segments of the headers.
-- `proofs/Invariants/Elf/Sections.antt`: generated: `2 ^ 47` is `2 ^ 48` on 1 line (an address bound: user space is 48 bits, B.4), and no other line differs from x86-64's `link/proofs/Invariants/Elf/Sections.antt`. <!-- sha256 56fb20d8652e94ddfd379cd5a9a118fb57738ed778973c1c6167876cfe8cbb24 -->
+- `proofs/Invariants/Elf/Sections.antt`: generated: `2 ^ 47` is `2 ^ 48` on 1 line (an address bound: user space is 48 bits), and no other line differs from x86-64's `link/proofs/Invariants/Elf/Sections.antt`. <!-- sha256 56fb20d8652e94ddfd379cd5a9a118fb57738ed778973c1c6167876cfe8cbb24 -->
 - `specs/Internal/Elf.antt`: the image may end where user space does, `base + locals_end sizes ≤ 2 ^ 48`: AArch64 Linux has no guard page. `specs/Placement.antt` and `lemmas/Mapping.antt` say the same.
-- `specs/Placement.antt`: generated: `2 ^ 47` is `2 ^ 48` on 1 line (an address bound: user space is 48 bits, B.4), and no other line differs from x86-64's `link/specs/Placement.antt`. <!-- sha256 575573a85edd2e99f91d57219817ee37f2ee99dcc9fd5b5ae32e1b270d466eaf -->
+- `specs/Placement.antt`: generated: `2 ^ 47` is `2 ^ 48` on 1 line (an address bound: user space is 48 bits), and no other line differs from x86-64's `link/specs/Placement.antt`. <!-- sha256 575573a85edd2e99f91d57219817ee37f2ee99dcc9fd5b5ae32e1b270d466eaf -->
 <!-- addresses.py: end -->
 
 ## Edited by hand

@@ -1,14 +1,15 @@
 --- a/lemmas/Follows/Transfers/Lists.antt
 +++ b/lemmas/Follows/Transfers/Lists.antt
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
  
  from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
  from Prim.Native.String use String
++from Rattle.linux.specs.Observe use name_is_numbered, own_is_given, request_is_given
 +from Rattle.linux.specs.Observe use name_numbered
  from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult, Never
  from Rattle.linux.specs.Lemmas.Follows.Follows use Stay, Wp
  from Rattle.linux.specs.Lemmas.Follows.Rules use
-@@ -104,7 +105,7 @@
+@@ -104,7 +106,7 @@
  
  pub record IsListCall (word : ℕ → U64) (fills : Bool) (it : ListCall) (old : ℕ → ℕ)
      (later_args : List Marshalled) : Type 0 where
@@ -17,7 +18,7 @@
    pub has_list : takes_list it.name ≡ true
    pub is_traced : (args : List Arg) → sizes_stack it.call args ≡ false
    pub is_listed : linux_calls it.extras.name ≡ some it.meaning
-@@ -125,7 +126,7 @@
+@@ -125,7 +127,7 @@
  pub record HasPages (kernel : State) (wants : Transfer) : Type 0 where
    pub are_low : (address : ℕ)
        → in_ranges wants.sent address || in_ranges wants.filled address ≡ true
@@ -26,3 +27,35 @@
    pub are_mapped : (start : U64) (size : ℕ)
        → AreWithin [ range (toNat start) size ] wants.sent
        → 0 < size
+@@ -412,7 +414,10 @@
+           let answer = λ (given : SyscallReply).
+             is_answer old sizes later_args allowed was_listed row.rooms given.result given.outputs
+               given.signal in
+-          let has_name = row.has_name (map as_number (sent_args args)) in
++          let ordinary = request.is_ordinary ∙ row.is_ordinary in
++          let has_name =
++            name_is_numbered it.call (sent_args args) ordinary
++            ∙ row.has_name (map as_number (sent_args args)) in
+           let is_name = ap (λ found. Option.get_or found "") has_name in
+           let has_count = length_of_listed old (number_at 2) (number_at 1) in
+           let are_last =
+@@ -435,7 +440,8 @@
+             number_at 0 % 2 ^ 32 ∷ number_at 2 ∷ it.extras.options ++ sizes_of the_parts in
+           record {
+             is_named =
+-                ap₂ named (ap takes_list is_name ∙ row.has_list) is_name
++                request_is_given it.call (sent_args args) ordinary
++                ∙ ap₂ named (ap takes_list is_name ∙ row.has_list) is_name
+                 ∙ (λ i. as_report (record {
+                   name = it.name;
+                   arguments =
+@@ -450,7 +456,8 @@
+             is_traced = row.is_traced (sent_args args);
+             is_usual = λ _ i.
+                 (is_some (has_name i) || sizes_stack it.call (sent_args args))
+-                && (request.is_ordinary ∙ row.is_ordinary) i;
++                && (ap (λ (own : List Arg). List.all own is_ordinary_arg)
++                  (own_is_given it.call (sent_args args) ordinary) ∙ ordinary) i;
+             row = it.meaning;
+             has_row = row.is_listed;
+             allows = λ trace given holds.

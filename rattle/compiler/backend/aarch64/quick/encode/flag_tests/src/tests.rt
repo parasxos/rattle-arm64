@@ -1,0 +1,59 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+use a64_encode::{ALWAYS, Encoder, Flags, NEVER, RAX, RDI, codes, memory, words};
+use x64::Cond;
+use x64_lower::{Flags as Lowered, Test, test_of};
+
+/// x86-64's conditions, at their numbers.
+const CONDITIONS: [Cond; 16] = [
+    Cond::O, Cond::No, Cond::B, Cond::Ae, Cond::E, Cond::Ne, Cond::Be, Cond::A,
+    Cond::S, Cond::Ns, Cond::P, Cond::Np, Cond::L, Cond::Ge, Cond::Le, Cond::G,
+];
+
+#[test]
+fn each_answer_of_x64_lower_has_one_here() {
+    let kinds = [
+        (Flags::Integers, Lowered::Subtracted),
+        (Flags::Logical, Lowered::Logical),
+        (Flags::Added, Lowered::Added),
+        (Flags::Floats, Lowered::Floats),
+    ];
+    let mut wrong = 0;
+    for (kind, (ours, theirs)) in kinds.into_iter().enumerate() {
+        for number in 0..16u8 {
+            // After an add, "above" takes two tests that both must hold, and virtual keeps no sign.
+            if kind == 2 && (number == 7 || number == 8 || number == 9) {
+                continue;
+            }
+            let Ok(test) = test_of(theirs, CONDITIONS[number as usize]) else {
+                continue;
+            };
+            let (first, _) = codes(ours, number);
+            let agrees = match test {
+                Test::Never => first == Some(NEVER),
+                Test::Always => first == Some(ALWAYS),
+                _ => first.is_some() && first != Some(NEVER) && first != Some(ALWAYS),
+            };
+            if !agrees {
+                println!("flags {kind}, condition {number}");
+                wrong += 1;
+            }
+        }
+    }
+    assert_eq!(wrong, 0);
+}
+
+/// A read of a shared word is `ldar` at each width. A plain `ldr` gives the same value to one
+/// thread, so no test that runs the code tells the two apart for certain.
+#[test]
+fn a_shared_load_acquires() {
+    // `ldar` of `x9`, `w9`, and the low half and byte of `w9`, from `[x0]`.
+    for (bytes, expected) in [(8u8, 0xC8DF_FC09u32), (4, 0x88DF_FC09), (2, 0x48DF_FC09), (1, 0x08DF_FC09)] {
+        let mut out = Encoder::new();
+        words::sync(&mut out, 0, bytes, memory(RDI, 0), RAX);
+        let code = out.finish().expect("it is written");
+        let word = |it: &[u8]| u32::from_le_bytes([it[0], it[1], it[2], it[3]]);
+        assert!(code.bytes().chunks_exact(4).map(word).any(|it| it == expected));
+    }
+}

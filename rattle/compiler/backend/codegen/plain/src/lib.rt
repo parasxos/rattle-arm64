@@ -1,0 +1,20 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Finds a system call that the theorem of a program's executable leaves out. x86-64's leaves none out;
+//! `aarch64/plain` is what AArch64 has in this crate's place.
+
+#![targets("x86_64-linux", "aarch64-linux")]
+#![never_panics]
+
+ghost { from std.Option use none };
+
+use codegen::Unit;
+
+/// The name of the first call that leaves the program uncovered.
+#[total]
+pub fn unplain_call(_units: &[Unit]) -> Option<String>
+    ensures { result ≡ none }
+{
+    None
+}

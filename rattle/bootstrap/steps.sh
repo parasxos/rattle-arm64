@@ -1,6 +1,6 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-# Modified for the independent Linux ARM64 port by parasxos, 2026-12-22.
+# Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 # The steps of ../bootstrap.sh. A crate is named by its Bazel label, without the leading slashes.
 #
 # Each compiler runs under $RUN_UNDER, if that is set. That has to let it write only to its stage's folder,
@@ -104,7 +104,7 @@ hash_compiler() {
   for crate in $(crates compiler/cli/rattle | grep -v cli/source-hash); do
     folders+=("$(dirname "$(root "$crate")")")
   done
-  bazel/hash_sources.sh $(find "${folders[@]}" -name '*.rt')
+  bazel/hash_sources.sh $(find -L "${folders[@]}" -name '*.rt')
 }
 
 # The license header of a file of the model of x86, if it has one. The locks' sums leave it out, so it has only comments.

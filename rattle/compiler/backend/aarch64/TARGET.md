@@ -8,7 +8,7 @@ Every step that reads source takes it, and every step of one build has to be giv
 
 - **The default** is the machine's own target, `machine_constants::TARGET` (`cli::arguments::machine_target`). The AArch64 build replaces that crate with its twin, as it does the backend.
 - **A step that makes machine code takes only that target.** These are `object`, `imports`, `link`, `build`, and a `verdict` with no `--mir`. Asked for the other one, they stop with `this compiler writes code for ... only, and --target says ...`. The steps that check source or write MIR (`interface`, `codegen-interface`, `contracts`, `theorem`, `typing`, `verdict --mir`, `interpret` and the rest) take either, so an x86-64 compiler can check a program for AArch64 and write its MIR.
-- **A verdict for `aarch64-linux`** on an AArch64 compiler writes the executable and notes that the theorem covers the program's MIR, and that no theorem covers the executable: the AArch64 backend has no proof. On an x86-64 compiler it needs `--mir`.
+- **A verdict for `aarch64-linux`** on an AArch64 compiler writes the executable and notes that the theorem covers the program's MIR, and that no theorem covers the executable. The proved theorem (`IsBuiltFrom`, `proofs/codegen:codegen_test`) is about what `codegen`'s `executable_for` returns from the baseline generator. A verdict writes its executable with `backend::build`, whose contracts are not proved on arm64 ([PORT.md](PORT.md#what-is-open)). On an x86-64 compiler it needs `--mir`.
 
 ## An `asm fn` on AArch64
 
@@ -23,7 +23,7 @@ An `asm fn`'s machine code is x86-64's, so it is never linked into an AArch64 ex
 
 - `Arguments.target` holds it. `cli/src/steps.rt` and the build step's `new_session` (`cli/rattle/src/build/jobs.rt`) give it to the `Session` with `set_target`, before the first `load`.
 - The `Session` keeps it in `Configuration.processor`, so `cfg` and the layout check read one value. `lay_out` refuses a crate whose `#![targets]` lacks the session's target (`UnsupportedTarget`).
-- A crate lists its targets in `#![targets(...)]`, and each crate it depends on has to list them too (`DependencyLacksTarget`).
+- A crate lists its targets in `#![targets(...)]`. Each crate it depends on has to support the target of the build (`DependencyLacksTarget`).
 - `inputs.rt` adds `--target` to a crate's options checksum only when the target isn't the machine's, so what builds recorded before `--target` stays current.
 - `--processor x86-64-v4+...` needs `--target x86_64-linux`, so it can't make an executable on an AArch64 compiler.
 - Which backend writes the code is not read from the target. The host's overlay picked it (`overlay`, `PORT.md`), and the check above makes the two agree.
@@ -42,38 +42,20 @@ Two things stay x86-64. The routines of an `asm fn` use `for_the_build`, which i
 
 A theorem's stored typing (`typed_with`) isn't marked with its target, so a typing step and its verdict must be run for the same one.
 
-## `add-target.sh [--dry-run] [--keep-defaults]`
+## `add-target.sh [--dry-run]`
 
-Run it once, when nobody else is editing those files, and **before** an AArch64 compiler is built from these sources: that compiler's default target is `aarch64-linux`, and it refuses every crate that doesn't list it (`UnsupportedTarget`). Compilers built earlier keep their default. It does two things:
+It changes each line `#![targets("x86_64-linux")]` of the tree to list `"aarch64-linux"` as well. A line with no target and one inside a string are left alone, and running it again changes nothing. `--dry-run` only names the files.
 
-- It changes each line `#![targets("x86_64-linux")]` to list `"aarch64-linux"` as well. A line with no target and one inside a string are left alone.
-- It makes `Edition::default_targets` list both, in `resolve/src/collect/options.rt`. A crate with no `#![targets]` line, such as each of the library's and each that the bootstrap generates, has the default. Without this, every crate that lists both is refused for depending on one that doesn't, an x86-64 build too. `--keep-defaults` skips it.
+A crate with no `#![targets]` line, such as each of the library's and each that the bootstrap generates, supports the target that it is built for and no other (`Edition::default_targets`). A dependency is asked only for the target of the build, so a crate that lists both may depend on one with no line. What it says of the other target is checked when it is built for that one.
 
-`--dry-run` only names the files. Running it again changes nothing.
+## Limits
 
-## Proofs to recheck
-
-- `RattleLanguage`: `Target.antt` has a new definition, so the logic hashes change. `antt check` of the library passes.
-- `resolve`: `specs/Formats/CollectOptionsBuildTarget.antt` has two cases. Recheck the three Encode goals in `proofs/Answers/Collect/Options.antt` (their text is the same as for `Namespace`), and the encode and decode proofs of `Interface`, which use that format through `specs/Formats/InterfaceContents.antt`.
-- `syntax/expand`: the new entries of `specs/Allows.antt` for `Processor`, and the derived drop of `Configuration`, which has a new field.
-- `proving/prover`, in `specs/Verdict.antt`: `target_instance` and `for_target` are new. `for_the_build` is now defined through them, and `statement_of`, `statement` and `WasChecked` take the target.
-  - `target::instance` (new, a `match`) and `target::for_target` (new).
-  - `target::for_the_build`: its contract is as it was, but its spec unfolds through `for_target`.
-  - `verdict::statement`, and `program_theorem` with its clauses `stated` and `assembled`.
-  - `check_program`'s invariant, and the clause `stated` in `proofs/Answers/Verdict.antt`, whose facts are now named `for_target`.
-  - `Verdict::target`.
-  - `proofs/Answers/Verdict/Assembling.antt` and `lemmas/Quoted.antt` (`assembles`, `HasRoutines`, `still_assembles`) are unchanged, but they unfold `for_the_build`.
-
-- `cli/rattle`: `proofs::note_executable` is new, a `#[never_panics]` function that writes a note like `note_limits`, with the same kind of entry in `rattle/specs/Allows.antt`. `verdict` and `conditional_verdict` call it and `Verdict::target`, which are total. Nothing in `cli` has a contract on the target, the default or the checks of `Arguments`.
-
-- `cli/rattle/src/proved.rt`: `executable` has a branch on `IS_AARCH64` that returns early. On x86-64 it is dead, so its contracts (`alone`, `with_routines`) need `IS_AARCH64 ≡ false`. The new `executable_running_references` and `Verdict::crates_with_references` have no contracts, only `#[never_panics]`.
-
-None of the AnTT of `resolve`, `syntax/expand` or the prover has been checked; that needs the full compiler. The Rattle code compiles with `rattle-check`, and the new tests compile with `--tests` but have not been run.
-
-## Not done
-
-- `verdict --mir` of a program with an `asm fn` is refused for `aarch64-linux` too. It could write the references.
+- `verdict --mir` of a program with an `asm fn` is refused for `aarch64-linux` too.
 - `cli/verified` builds its `Session` for x86-64.
-- `tests/prover/files/inputs.sh` has no `--target` case.
-- An expected difference on AArch64: `tests/language/errors/target.stderr` names `x86_64-linux`, the default of an x86-64 compiler, so an AArch64 compiler says `aarch64-linux` there. The file stays as it is.
-- `docs/REFERENCE.md`, `docs/GUIDE.md`, `logic/semantics/README.md` and `compiler/proving/statements/README.md` still say that x86-64 is the only target.
+- `tests/language/errors/target.stderr` names `x86_64-linux`, the default of an x86-64 compiler, so an AArch64 compiler says `aarch64-linux` there.
+
+## `aarch64-macos`
+
+`--target aarch64-macos` is not a third target of the language. The crates are built for `aarch64-linux`, `cfg`
+answers as there, and `build` and `link` then write the assembly that a Mac makes an executable of. No theorem
+covers it. See [macos/README.md](macos/README.md).

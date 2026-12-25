@@ -3,7 +3,7 @@
 
 //! Leaves out a jump that only comes after another jump, and sends what came to it on.
 
-use crate::{ALWAYS, Jump, Point, UNUSED};
+use crate::{ALWAYS, Jump, NO_JUMP, Point, UNUSED, is_invertible};
 use crate::table::Table;
 
 #[derive(Drop)]
@@ -31,7 +31,7 @@ impl Routes {
     /// There is one more entry in `self.jumps` after this, for the size of all.
     pub fn find(&mut self, jumps: &Table<Jump>, labels: &Table<Point>, _size: usize) {
         let count = jumps.len();
-        self.jumps.fill(count + 1, crate::finish::NO_JUMP);
+        self.jumps.fill(count + 1, NO_JUMP);
         self.targets.fill(count, Point { bytes: 0, jumps: 0 });
         self.finals.fill(count + 1, UNUSED);
         self.are_pinned.fill(count + 1, false);
@@ -61,7 +61,7 @@ impl Routes {
 
         let next = at(jump.bytes, index + 1);
         let (end, after) = (self.resolve(jumps, to), self.resolve(jumps, next));
-        if jump.condition != ALWAYS && after.jumps != next.jumps {
+        if is_invertible(jump.condition) && after.jumps != next.jumps {
             self.put(index, jump.bytes, jump.condition ^ 1, after);
         } else if self.may_drop(jumps, labels, index, solid) {
             self.finals.put(index, end);
@@ -85,7 +85,7 @@ impl Routes {
         let before = jumps.item(index - 1);
         if before.bytes != jump.bytes {
             return false;
-        } else if before.condition >= ALWAYS {
+        } else if !is_invertible(before.condition) {
             return before.condition == ALWAYS;
         }
         let over = labels.item(before.label);
@@ -114,7 +114,6 @@ impl Routes {
                 bytes,
                 label: index,
                 condition,
-                before: 0,
             },
         );
         self.targets.put(index, target);

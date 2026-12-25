@@ -6,7 +6,7 @@
 use crate::data::memory::LONGEST_UNROLLED;
 use crate::emit::places::{fetch, in_register};
 use crate::emit::{Place, places};
-use crate::encode::{Encoder, Rm, floats, memory, words};
+use crate::encode::{RSP, Encoder, Rm, floats, memory, words};
 use flat_ir::*;
 use limits::MAX_OFFSET;
 
@@ -88,9 +88,15 @@ fn copy_bytes(out: &mut Encoder, size: u32, to: Rm, from: Rm) {
     }
 }
 
-/// Gives the register with the result, of which only the low bytes mean anything.
+/// Gives the register with the result, of which only the low bytes mean anything. An address on the
+/// stack goes to `r11`.
 pub fn atomic(out: &mut Encoder, op: Op, pointer: Place, operand: Place, new: Place) -> u8 {
-    let word = displaced(out, pointer, R11, 0);
+    let mut word = displaced(out, pointer, R11, 0);
+    // No atomic of virtual's has `rsp` for its base, so the address goes to `r11`.
+    if word.base == RSP {
+        words::lea(out, 8, R11, word);
+        word = memory(R11, 0);
+    }
     fetch(out, RAX, operand);
 
     match op.x {

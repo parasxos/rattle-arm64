@@ -1,7 +1,6 @@
 # What differs from x86-64's model
 
-`generate.py` writes the arm64 model from x86-64's generated text. One line for each file here. This is work
-in progress: the kernel's model does not check yet.
+`generate.py` writes the arm64 model from x86-64's generated text. One line for each file here. `aarch64/proofs/a64_linux_*` check it.
 
 ## chip/ (library `X86`)
 

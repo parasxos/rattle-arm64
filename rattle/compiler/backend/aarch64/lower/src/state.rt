@@ -107,11 +107,15 @@ pub fn flags_wanted(uses: &[FlagUse]) -> Vec<bool> {
     let mut k = uses.len();
     while k > 0 {
         k -= 1;
-        out[k] = live;
-        match uses[k] {
-            FlagUse::Reads => live = true,
-            FlagUse::Kills => live = false,
-            FlagUse::Passes => {}
+        if let Some(slot) = out.get_mut(k) {
+            *slot = live;
+        }
+        if let Some(&next) = uses.get(k) {
+            match next {
+                FlagUse::Reads => live = true,
+                FlagUse::Kills => live = false,
+                FlagUse::Passes => {}
+            }
         }
     }
     out
@@ -152,7 +156,9 @@ pub fn to_sp(op: Op) -> bool {
     }
 }
 
-fn bits_of(s: Size) -> u32 {
+fn bits_of(s: Size) -> u32
+    ensures bounds { (32 ≤ result) × (result ≤ 64) }
+{
     if s == Size::S32 { 32 } else { 64 }
 }
 

@@ -1,0 +1,3 @@
+# AArch64's runtime looks a call up in its table, one row at a time. The table has 301 rows.
+302 runtime::is_plain_in
+302 runtime::is_translated_in

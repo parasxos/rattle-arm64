@@ -489,6 +489,17 @@ class X86:
             res = (~by & m) & v
             self.cf = self.of = 0
             self.set_result(res, bits)
+        elif op in ('pdep', 'pext'):
+            # `v` is the mask and `by` the value. No flag changes.
+            res, rest, place = 0, v, 0
+            while rest:
+                low = rest & -rest
+                rest ^= low
+                if op == 'pext':
+                    res |= (1 << place) if by & low else 0
+                else:
+                    res |= low if (by >> place) & 1 else 0
+                place += 1
         elif op == 'shlx':
             res = (v << (by & (bits - 1))) & m
         elif op == 'shrx':

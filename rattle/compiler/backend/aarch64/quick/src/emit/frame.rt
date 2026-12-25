@@ -98,7 +98,9 @@ pub fn prologue(e: &mut Emitter<'_>) {
         return;
     }
 
-    let size = (e.a.frame_size + 15) / 16 * 16;
+    // With no kept register, 16 more bytes may be needed: the area must end below the caller's `rsp`.
+    let spare = ((e.a.frame_size != 0) & (pushed(e.a.used) == 0)) as u32;
+    let size = (e.a.frame_size + spare + 15) / 16 * 16;
     let checks_late = may_check_late(e, size);
     e.frame = Frame {
         size,
@@ -226,9 +228,9 @@ fn save_all(e: &mut Emitter<'_>) {
 /// The last pair that was pushed is the first to come back.
 fn restore_all(e: &mut Emitter<'_>) {
     let (used, links) = (e.a.used, saves_link(e));
-    let mut pair = pairs_saved(used, links);
-    while pair > 0 {
-        pair -= 1;
+    let pairs = pairs_saved(used, links);
+    for back in 0..pairs {
+        let pair = pairs - 1 - back;
         let (first, second) = (nth_saved(used, links, 2 * pair), nth_saved(used, links, 2 * pair + 1));
         control::pop_pair(e.out, first, second);
     }

@@ -1,6 +1,6 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
+# Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 load("//compiler/test-harness:defs.bzl", "printing_test")
 
 # Not proved, so run it only in a sandbox. It reads library and tests/programs.
@@ -9,10 +9,12 @@ printing_test(
     name = "specialized_floor",
     const_eval = True,
     in_source = True,
+    a64_stdout = "stdout.aarch64",
     proved = False,
     deps = [
         "//compiler/backend/build/specializing",
         "//compiler/backend/codegen",
+        "//compiler/backend/machine:machine_constants",
         "//compiler/backend/passes/quick-specialize/tests/programs:specializer_programs",
         "//compiler/backend/passes/quick-specialize:specializer",
         "//compiler/base",

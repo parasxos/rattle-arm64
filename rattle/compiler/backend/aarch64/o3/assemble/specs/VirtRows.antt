@@ -1,0 +1,184 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What `virt.rt` ensures of `place`, `with_memory`, `shift` and `by_number`, with the rows of emit's that the lines are.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌
+from Rattle.assembler.specs.Instructions use
+    Address, AluOp, And, Bits16, Bits32, Bits64, Bits8, Cmp, CompareMemory, Instruction, Reg as Operand, Register, Source
+from Rattle.assembler.types use instruction-Indexed as IndexedAddress
+from Rattle.assembler.specs.Lowering use is_rsp
+from std.Bool use false
+from Rattle.assembler.specs.Machine use effective, indexed_effective, immediate_word, register_number
+from Rattle.o3_bytes.specs.Behaves use Matches, Setter
+from Rattle.o3_bytes.specs.Rows.Accesses use StandsFor
+from Rattle.o3_bytes.specs.Rows.Comparing use Comparing, operand
+from Rattle.o3_bytes.specs.Rows.Moves use MoveLine
+from Rattle.assembler.specs.Instructions use Sar, ShiftImm, ShiftImm32, Shl, Shr, ZeroExtend
+use Rattle.assembler.specs.Instructions as A
+from Rattle.o3_bytes.specs.Rows.Shifting use Plain, Shifting
+from Rattle.o3_bytes.specs.Rows.Translated use Row
+from Rattle.o3_bytes.specs.Lemmas.Addressing use indexed_is
+from Rattle.x64_assemble.specs.Virt use HasRow, bits_of
+from Rattle.machine.types use Reg, Scale, Size, Width
+from Rattle.machine.specs.Sizes use factor
+use Rattle.x64.specs.State as S
+use Rattle.x64.types as X
+from RattleIntegers.Integer use ℤ
+from RattleLemmas.Widths use of_ℤ, w64
+from Rattle.x64_assemble.specs.VirtGives use GivesOp, sets_flags
+from Rattle.x64_assemble.specs.Walk use Exact
+from Rattle.o3_bytes.specs.Behaves use Upper
+use Rattle.x64_lower.types as L
+from std.Bool use Bool
+from std.List use List, [], ◌∷◌
+from std.Path use ap, ap₂, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+-- ## Addresses
+
+immediate_is : (d : ℤ) → immediate_word d ≡ of_ℤ w64 d
+immediate_is (ℤ.pos _) = refl
+immediate_is (ℤ.negsuc n) = grind_qf
+
+pub based_stands : (base : Reg) (x : Register) (disp : ℤ)
+    → register_number x ≡ base.n
+    → StandsFor (record { base = x; offset = disp }) (X.Mem-Type.Base base disp)
+based_stands base x disp is_x _ core v matches =
+    let register : core.gpr base.n ≡ v.register x =
+      ap core.gpr (sym is_x) ∙ matches.registers x in
+    ap₂ (λ (at by : ℕ). (at + by) % 2 ^ 64) register (sym (immediate_is disp))
+
+abbrev pub exponent : Scale → ℕ
+exponent Scale.X1 = 0
+exponent Scale.X2 = 1
+exponent Scale.X4 = 2
+exponent Scale.X8 = 3
+
+twice : (n : ℕ) → n % 2 ^ 64 % 2 ^ 64 ≡ n % 2 ^ 64
+twice n = omega
+
+pub indexed_stands : (base index : Reg) (x y : Register) (scale : Scale) (disp : ℤ)
+    → register_number x ≡ base.n
+    → register_number y ≡ index.n
+    → indexed_is (X.Mem-Type.Indexed base index scale disp)
+        (record { base = x; index = y; scale = exponent scale; offset = disp })
+indexed_stands base index x y Scale.X1 disp is_x is_y _ core v matches =
+    let at_base : core.gpr base.n ≡ v.register x = ap core.gpr (sym is_x) ∙ matches.registers x in
+    let at_index : core.gpr index.n ≡ v.register y = ap core.gpr (sym is_y) ∙ matches.registers y in
+    let sum : core.gpr base.n + core.gpr index.n * factor Scale.X1
+          ≡ v.register x + v.register y * 2 ^ exponent Scale.X1 =
+      ap₂ (λ (b i : ℕ). b + i * 1) at_base at_index in
+    ap₂ (λ (s d : ℕ). (s + d) % 2 ^ 64 % 2 ^ 64) sum (sym (immediate_is disp))
+      ∙ twice (v.register x + v.register y * 2 ^ exponent Scale.X1 + immediate_word disp)
+indexed_stands base index x y Scale.X2 disp is_x is_y _ core v matches =
+    let at_base : core.gpr base.n ≡ v.register x = ap core.gpr (sym is_x) ∙ matches.registers x in
+    let at_index : core.gpr index.n ≡ v.register y = ap core.gpr (sym is_y) ∙ matches.registers y in
+    let sum : core.gpr base.n + core.gpr index.n * factor Scale.X2
+          ≡ v.register x + v.register y * 2 ^ exponent Scale.X2 =
+      ap₂ (λ (b i : ℕ). b + i * 2) at_base at_index in
+    ap₂ (λ (s d : ℕ). (s + d) % 2 ^ 64 % 2 ^ 64) sum (sym (immediate_is disp))
+      ∙ twice (v.register x + v.register y * 2 ^ exponent Scale.X2 + immediate_word disp)
+indexed_stands base index x y Scale.X4 disp is_x is_y _ core v matches =
+    let at_base : core.gpr base.n ≡ v.register x = ap core.gpr (sym is_x) ∙ matches.registers x in
+    let at_index : core.gpr index.n ≡ v.register y = ap core.gpr (sym is_y) ∙ matches.registers y in
+    let sum : core.gpr base.n + core.gpr index.n * factor Scale.X4
+          ≡ v.register x + v.register y * 2 ^ exponent Scale.X4 =
+      ap₂ (λ (b i : ℕ). b + i * 4) at_base at_index in
+    ap₂ (λ (s d : ℕ). (s + d) % 2 ^ 64 % 2 ^ 64) sum (sym (immediate_is disp))
+      ∙ twice (v.register x + v.register y * 2 ^ exponent Scale.X4 + immediate_word disp)
+indexed_stands base index x y Scale.X8 disp is_x is_y _ core v matches =
+    let at_base : core.gpr base.n ≡ v.register x = ap core.gpr (sym is_x) ∙ matches.registers x in
+    let at_index : core.gpr index.n ≡ v.register y = ap core.gpr (sym is_y) ∙ matches.registers y in
+    let sum : core.gpr base.n + core.gpr index.n * factor Scale.X8
+          ≡ v.register x + v.register y * 2 ^ exponent Scale.X8 =
+      ap₂ (λ (b i : ℕ). b + i * 8) at_base at_index in
+    ap₂ (λ (s d : ℕ). (s + d) % 2 ^ 64 % 2 ^ 64) sum (sym (immediate_is disp))
+      ∙ twice (v.register x + v.register y * 2 ^ exponent Scale.X8 + immediate_word disp)
+
+-- ## Rows
+
+-- `cmp` or `test` of a number in memory with a register: `compare_row` and `test_row` of
+-- `Rows/Comparing.antt`. `op` is virtual's: `Cmp` for `cmp`, `And` for `test`.
+abbrev pub ComparesMemory : AluOp → Width → X.Mem-Type → Source → List Instruction → Type 0
+ComparesMemory op w mem right code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → (s : Reg) (value : Register) → right ≡ Operand value → register_number value ≡ s.n
+    → (op ≡ AluOp.Cmp → GivesOp flags wanted upper (X.Op-Type.AluTo X.AluOp.Cmp w (X.Rm.Mem mem) s) code)
+      × (op ≡ AluOp.And → GivesOp flags wanted upper (X.Op-Type.Test w (X.Rm.Mem mem) s) code)
+
+operand_bits : (w : Width) → operand (bits_of w) ≡ w
+operand_bits Width.W8 = refl
+operand_bits Width.W16 = refl
+operand_bits Width.W32 = refl
+operand_bits Width.W64 = refl
+
+pub compares_memory : (op : AluOp) (w : Width) (mem : X.Mem-Type) (right : Source) (a : Address)
+    → StandsFor a mem
+    → ComparesMemory op w mem right [ CompareMemory op (bits_of w) a right ]
+compares_memory op w mem right a stands flags wanted upper s value is_right is_value =
+    let number : s.n ≡ register_number value = sym is_value in
+    ((λ is_cmp.
+        subst⁻¹
+          (λ (by : AluOp × Source). GivesOp flags wanted upper (X.Op-Type.AluTo X.AluOp.Cmp w (X.Rm.Mem mem) s)
+              [ CompareMemory by.0 (bits_of w) a by.1 ])
+          (ap₂ (λ (o : AluOp) (r : Source). (o, r)) is_cmp is_right)
+          (subst (λ (to : Width). GivesOp flags wanted upper (X.Op-Type.AluTo X.AluOp.Cmp to (X.Rm.Mem mem) s)
+                [ CompareMemory Cmp (bits_of w) a (Operand value) ])
+            (operand_bits w)
+            (sets_flags flags wanted upper _ _ Setter.subtracted refl Exact.after_subtract
+              (λ before. Row.compares (Comparing.compare_row before (bits_of w) value s a mem number stands))))),
+     (λ is_and.
+        subst⁻¹
+          (λ (by : AluOp × Source). GivesOp flags wanted upper (X.Op-Type.Test w (X.Rm.Mem mem) s)
+              [ CompareMemory by.0 (bits_of w) a by.1 ])
+          (ap₂ (λ (o : AluOp) (r : Source). (o, r)) is_and is_right)
+          (subst (λ (to : Width). GivesOp flags wanted upper (X.Op-Type.Test to (X.Rm.Mem mem) s)
+                [ CompareMemory And (bits_of w) a (Operand value) ])
+            (operand_bits w)
+            (sets_flags flags wanted upper _ _ Setter.tested refl Exact.after_test
+              (λ before. Row.compares (Comparing.test_row before (bits_of w) value s a mem number stands))))))
+
+-- ## Shifts by a number
+
+-- The row of a shift or a rotation by a number.
+abbrev pub ShiftRow : X.ShiftOp → Size → Reg → ℕ → List Instruction → Type 0
+ShiftRow op s dst count code = HasRow (X.Op-Type.Shift op s (X.Rm.Reg dst) count) code
+
+-- What `by_number` returns. Only `by_row` has a row of emit's: the others are left out by name.
+pub data ByNumber : X.ShiftOp → Size → Reg → ℕ → List Instruction → Type 0 where
+  by_row : {op : X.ShiftOp} {s : Size} {dst : Reg} {count : ℕ} {code : List Instruction}
+      → ShiftRow op s dst count code → ByNumber op s dst count code
+  -- A shift whose flags are read is the shift and a `test`.
+  tested_left_out : {op : X.ShiftOp} {s : Size} {dst : Reg} {count : ℕ} (shifted tested : Instruction)
+      → ByNumber op s dst count [ shifted, tested ]
+
+pub wide_shift : (op : X.ShiftOp) (vop : A.ShiftOp) (dst : Reg) (left : Register) (count : ℕ)
+    → Plain op vop → dst.n ≡ register_number left
+    → ShiftRow op Size.S64 dst count [ ShiftImm vop left (count % 64) ]
+wide_shift _ _ dst left count Plain.shl_ is_left =
+    λ before _. (Setter.nothing, Row.moved (MoveLine.shl_imm dst left count is_left))
+wide_shift _ _ dst left count Plain.shr_ is_left =
+    λ before _. (Setter.nothing, Row.moved (MoveLine.shr_imm dst left count is_left))
+wide_shift _ _ dst left count Plain.sar_ is_left =
+    λ before _. (Setter.nothing, Row.moved (MoveLine.sar_imm dst left count is_left))
+
+pub narrow_shift : (op : X.ShiftOp) (vop : A.ShiftOp) (dst : Reg) (left : Register) (count : ℕ)
+    → Plain op vop → dst.n ≡ register_number left
+    → ShiftRow op Size.S32 dst count [ ShiftImm32 vop left (count % 32) ]
+narrow_shift op vop dst left count plain is_left =
+    λ before _. (Setter.nothing, Row.shifts (Shifting.by_number before op vop dst left count plain is_left))
+
+-- 32 bits by 0 mod 32: the upper half is cleared.
+pub narrow_nothing : (op : X.ShiftOp) (dst : Reg) (left : Register) (count : ℕ)
+    → dst.n ≡ register_number left → count % 32 ≡ 0
+    → ByNumber op Size.S32 dst count [ ZeroExtend left Bits32 ]
+narrow_nothing op dst left count is_left zero =
+    ByNumber.by_row (λ before _.
+      (before, Row.shifts (Shifting.by_nothing before op dst left count is_left zero)))
+
+-- 64 bits by 0 mod 64: nothing changes.
+pub wide_nothing : (op : X.ShiftOp) (dst : Reg) (left : Register) (count : ℕ)
+    → dst.n ≡ register_number left → is_rsp left ≡ false → count % 64 ≡ 0
+    → ByNumber op Size.S64 dst count [ Instruction.Mov left (Operand left) ]
+wide_nothing op dst left count is_left not_stack zero =
+    ByNumber.by_row (λ before _.
+      (before, Row.shifts (Shifting.by_nothing64 before op dst left count is_left not_stack zero)))

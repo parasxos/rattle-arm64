@@ -11,11 +11,15 @@ compiler/backend/machine compiler/backend/aarch64/machine:machine_constants
 compiler/backend/link compiler/backend/aarch64/link:link
 # The x86-64 listings share their crate name with the AArch64 ones, and crates of proofs still name them.
 compiler/backend/abi/tables/listings compiler/backend/aarch64/tables/listings:table_listings
-# The O3 twins. Off until unit 8 of the O3 plan (o3/README.md) switches O3 on; o3-map turns them on:
-#compiler/backend/codegen/optimizing/x86/asm compiler/backend/aarch64/o3/asm:x64_asm
-#compiler/backend/codegen/optimizing/x86/layout compiler/backend/aarch64/o3/layout:x64_layout
-#compiler/backend/codegen/optimizing/x86/assemble compiler/backend/aarch64/o3/assemble:x64_assemble
-#compiler/backend/codegen/optimizing/emit compiler/backend/aarch64/o3/emit:o3_emit
-# The AArch64 wrapper. Only O3 reaches it, so it is on, and does nothing until O3 is.
-compiler/backend/codegen/optimizing/lowering/a64_wrapper compiler/backend/aarch64/o3/wrapper:a64_wrapper
+# A tool's: the items of O3's assembler that only one machine has.
+tools/frames/items tools/frames/aarch64:frame_items
+# The O3 twins.
+compiler/backend/codegen/optimizing/x86/asm compiler/backend/aarch64/o3/asm:x64_asm
+compiler/backend/codegen/optimizing/x86/layout compiler/backend/aarch64/o3/layout:x64_layout
+compiler/backend/codegen/optimizing/x86/assemble compiler/backend/aarch64/o3/assemble:x64_assemble
+compiler/backend/codegen/optimizing/emit compiler/backend/aarch64/o3/emit:o3_emit
+# Lowering, with AArch64's wrapper for shared generic code.
+compiler/backend/codegen/optimizing/lowering compiler/backend/aarch64/o3/lowering:to_mid
 compiler/backend/x86/assembler compiler/backend/aarch64/virtual:assembler
+compiler/backend/codegen/plain compiler/backend/aarch64/plain:plain
+compiler/backend/build compiler/backend/aarch64/build:backend

@@ -1,0 +1,166 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What `virt.rt`'s arms promise the walk (`Gives`, `Walk.antt`). A line of a move leaves the flags and
+-- the setter as they were.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌^◌
+from RattleIntegers.Integer use ℤ
+from Rattle.assembler.specs.Machine use byte_count, immediate_word, register_number
+from Rattle.x64.specs.Places use imm_val
+from Rattle.assembler.specs.Instructions use Address, Bits16, Bits32, Bits8, Indexed, Instruction, Register
+from Rattle.a64_assembler.specs.Instructions use Width as VWidth
+from Rattle.assembler.specs.Instructions use UnaryOp as VOp
+from Rattle.machine.types use Reg, Size, Width
+from Rattle.o3_bytes.specs.Behaves use Setter, Upper
+from Rattle.o3_bytes.specs.Lines use item
+from Rattle.o3_bytes.specs.Rows.Translated use Row, Translated
+from Rattle.x64.types use Coding, Inst
+use Rattle.x64.types as X
+from Rattle.x64_asm.types use Item
+use Rattle.x64_lower.types as L
+from Rattle.x64_assemble.specs.Virt use bits_of, reads, tests
+from Rattle.o3_bytes.specs.Rows.Odds use Swapped
+from Rattle.x64_assemble.specs.Walk use AllPicked, Exact, Gives, Leaves, flags_after
+from std.Bool use Bool, false, true
+from RattleLemmas.Options use IfSome
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+from std.Logic use inl, inr
+from std.Bool use false≢true
+from std.Path use refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+abbrev pub GivesOp : L.flags-Flags → Bool → Upper → X.Op-Type → List Instruction → Type 0
+GivesOp flags wanted upper op code = Gives flags wanted upper (Inst.Op Coding.Plain op) code
+
+pub keeps : (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (op : X.Op-Type) (code : List Instruction)
+    → reads op ≡ none
+    → flags_after flags op wanted ≡ flags
+    → ((before : Setter) → Row before (Inst.Op Coding.Plain op) code before)
+    → GivesOp flags wanted upper op code
+keeps flags wanted upper op code no_reads same row =
+  (subst⁻¹ (λ r. AllPicked flags r (tests code)) no_reads tt,
+   λ before _ _. (before,
+     λ _. Translated.plain (Inst.Op Coding.Plain op) tt (row before), inl (same, refl)))
+
+-- ## The arms
+
+abbrev pub MovLine : Size → Reg → X.Rm → Instruction → Type 0
+MovLine s dst src code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (r : Reg) → src ≡ X.Rm.Reg r
+    → GivesOp flags wanted upper (X.Op-Type.Mov s dst src) [ code ]
+
+abbrev pub ConstLine : Reg → ℕ → Instruction → Type 0
+ConstLine dst value code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → GivesOp flags wanted upper (X.Op-Type.Const dst value) [ code ]
+
+-- What `extend_instruction` writes, by the width it extends from and by its sign.
+abbrev pub extend_op : VWidth → Bool → Reg → X.Rm → Option X.Op-Type
+extend_op Bits8 false dst src = some (X.Op-Type.Movzx X.Narrow.N8 dst src)
+extend_op Bits16 false dst src = some (X.Op-Type.Movzx X.Narrow.N16 dst src)
+extend_op Bits8 true dst src = some (X.Op-Type.Movsx X.Narrow.N8 Size.S64 dst src)
+extend_op Bits16 true dst src = some (X.Op-Type.Movsx X.Narrow.N16 Size.S64 dst src)
+extend_op Bits32 true dst src = some (X.Op-Type.Movsxd dst src)
+extend_op _ _ _ _ = none
+
+abbrev pub ExtendLine : VWidth → Reg → X.Rm → Bool → Instruction → Type 0
+ExtendLine from dst src signed code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (r : Reg)
+    → src ≡ X.Rm.Reg r
+    → IfSome (extend_op from signed dst src) (λ op. GivesOp flags wanted upper op [ code ])
+
+abbrev pub StoreLine : Width → X.Mem-Type → Reg → Instruction → Type 0
+StoreLine w dst src code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → GivesOp flags wanted upper (X.Op-Type.Store w dst src) [ code ]
+
+abbrev pub MulxLine : Size → Reg → Reg → Reg → List Instruction → Type 0
+MulxLine s high low reg code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → GivesOp flags wanted upper (X.Op-Type.Mulx s high low (X.Rm.Reg reg)) code
+
+abbrev pub CdqLine : Size → List Instruction → Type 0
+CdqLine s code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → GivesOp flags wanted upper (X.Op-Type.Cdq s) code
+
+abbrev pub MovsxLine : X.Narrow → Reg → X.Rm → List Instruction → Type 0
+MovsxLine from dst src code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (r : Reg)
+    → src ≡ X.Rm.Reg r → GivesOp flags wanted upper (X.Op-Type.Movsx from Size.S32 dst src) code
+
+-- A line that sets the flags: the setter after it says what `State` says.
+pub sets_flags : (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (op : X.Op-Type) (code : List Instruction)
+    (after : Setter)
+    → reads op ≡ none
+    → Exact (flags_after flags op wanted) after
+    → ((before : Setter) → Row before (Inst.Op Coding.Plain op) code after)
+    → GivesOp flags wanted upper op code
+sets_flags flags wanted upper op code after no_reads exact row =
+  (subst⁻¹ (λ r. AllPicked flags r (tests code)) no_reads tt,
+   λ before _ _. (after,
+     λ _. Translated.plain (Inst.Op Coding.Plain op) tt (row before), inr (λ _. exact)))
+
+abbrev pub virtual_unary : X.UnaryOp → VOp
+virtual_unary X.UnaryOp.Not = VOp.Not
+virtual_unary X.UnaryOp.Neg = VOp.Neg
+virtual_unary X.UnaryOp.Swap = VOp.Swap
+virtual_unary X.UnaryOp.Inc = VOp.Inc
+virtual_unary X.UnaryOp.Dec = VOp.Dec
+
+-- A line whose flags nothing reads, after which the setter needn't say anything.
+pub unread_line : (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (op : X.Op-Type) (code : List Instruction)
+    (after : Setter)
+    → reads op ≡ none
+    → wanted ≡ false
+    → ((before : Setter) → Row before (Inst.Op Coding.Plain op) code after)
+    → GivesOp flags wanted upper op code
+unread_line flags wanted upper op code after no_reads unread row =
+  (subst⁻¹ (λ r. AllPicked flags r (tests code)) no_reads tt,
+   λ before _ _. (after,
+     λ _. Translated.plain (Inst.Op Coding.Plain op) tt (row before),
+     inr (λ read. absurd (false≢true (sym unread ∙ read)))))
+
+abbrev pub TestLine : Width → Reg → Reg → Instruction → Type 0
+TestLine w a b code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → GivesOp flags wanted upper (X.Op-Type.Test w (X.Rm.Reg a) b) [ code ]
+
+-- virtual's `inc` and `dec` leave no setter that says what `State` says after them, so their line is
+-- owed only where nothing reads the flags. `bswap` is of 32 and 64 bits.
+abbrev pub UnaryLine : X.UnaryOp → Width → Reg → Instruction → Type 0
+UnaryLine op w dst code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → (op ≡ X.UnaryOp.Swap → Swapped w (bits_of w))
+    → GivesOp flags wanted upper (X.Op-Type.Unary op w (X.Rm.Reg dst)) [ code ]
+
+-- A number that an instruction holds: its bytes are those of `value`.
+abbrev pub SameNumber : X.Imm → VWidth → ℤ → Type 0
+SameNumber imm bits value =
+    imm_val imm % 256 ^ byte_count bits ≡ immediate_word value % 256 ^ byte_count bits
+
+abbrev pub StoreNumberLine : X.Mem-Type → X.Imm → Instruction → Type 0
+StoreNumberLine dst imm code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → GivesOp flags wanted upper (X.Op-Type.StoreImm dst imm) [ code ]
+
+-- A number of 8 or 16 bits goes to `lines`.
+abbrev pub TestNumberLine : Reg → X.Imm → Instruction → Type 0
+TestNumberLine a imm code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → ((n : ℕ) → imm ≡ X.Imm.I8 n → ⊥) → ((n : ℕ) → imm ≡ X.Imm.I16 n → ⊥)
+    → GivesOp flags wanted upper (X.Op-Type.TestImm (X.Rm.Reg a) imm) [ code ]
+
+-- A base and a distance are those of the address as it stands.
+abbrev pub BasedOn : X.Mem-Type → Address → Type 0
+BasedOn mem a = (base : Reg) × (disp : ℤ) × (mem ≡ X.Mem-Type.Base base disp)
+    × (register_number a.base ≡ base.n) × (a.offset ≡ disp)
+
+abbrev pub LeaLine : Reg → X.Mem-Type → Instruction → Type 0
+LeaLine dst src code = (flags : L.flags-Flags) (wanted : Bool) (upper : Upper)
+    → GivesOp flags wanted upper (X.Op-Type.Lea Size.S64 dst src) [ code ]
+
+-- The lines of more than one of virtual's, or of another where nothing reads the flags.
+
+abbrev pub WideLine : X.WideOp → Reg → Bool → List Instruction → Type 0
+WideLine op reg wanted code = (flags : L.flags-Flags) (upper : Upper)
+    → GivesOp flags wanted upper (X.Op-Type.Wide op Size.S64 (X.Rm.Reg reg)) code
+
+abbrev pub ImulLine : Size → Reg → X.Rm → Bool → List Instruction → Type 0
+ImulLine s dst src wanted code = (flags : L.flags-Flags) (upper : Upper) (r : Reg) → src ≡ X.Rm.Reg r
+    → GivesOp flags wanted upper (X.Op-Type.Imul s dst src) code
+
+-- A count whose flags are read has no row.
+abbrev pub BitsLine : X.BitsOp → Size → Reg → Reg → Bool → List Instruction → Type 0
+BitsLine op s dst reg wanted code = (flags : L.flags-Flags) (upper : Upper) → wanted ≡ false
+    → GivesOp flags wanted upper (X.Op-Type.Bits op s dst (X.Rm.Reg reg)) code

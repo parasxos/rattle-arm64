@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified for the independent Linux ARM64 port by parasxos, 2026-12-22.
+// Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 //! Makes a proved program's executable. [`executable`] ensures that its bytes are built from the
 //! verdict's crates, and [`write_built`] writes only such bytes. Two things are trusted: that what antt
 //! accepted (`WasChecked`) makes those `IsVerified`, or `IsVerifiedWith` routines whose bytes are
@@ -8,10 +8,11 @@
 
 ghost { from Rattle.assembled.specs.Assembled use IsBuiltWithRoutines };
 ghost { from Rattle.backend.specs.Build use Builds };
+ghost { from Rattle.cli.specs.TheConstants use arguments-IS_AARCH64 as IS_AARCH64 };
 ghost { from Rattle.sparse_file.specs.Writing use MayWrite, Writes };
 ghost { from Rattle.codegen.specs.Program use IsBuiltFrom, code_of };
 ghost { from RattleLemmas.Results use IfOk };
-ghost { from std.List use map };
+ghost { from std.List use map, [] };
 
 use crate::ids::Ids;
 use crate::{bodies, config, notes};
@@ -35,6 +36,12 @@ pub fn write_executable(
     config: RuntimeConfig,
     pool: &Pool,
 ) -> Result<(), String> {
+    // An `asm fn`'s machine code is x86-64's, so on AArch64 its body runs in its place, as in an unproved
+    // build. This is dead on x86-64.
+    if IS_AARCH64 && !verdict.assembly().is_empty() {
+        return write_running_references(arguments, verdict, ids, config, pool);
+    }
+
     let bytes = executable(arguments, verdict, config, pool)?;
     ids.with_own()?;
 
@@ -45,6 +52,22 @@ pub fn write_executable(
         &error,
     ));
     disk::end_executable(arguments.output, file, &partial, outcome)
+}
+
+/// AArch64 only, for a verdict with an `asm fn`. No theorem covers the executable that this writes, though each
+/// reference that runs in an `asm fn`'s place is proved to meet its function's contract.
+#[never_panics]
+#[unconfined]
+fn write_running_references(
+    arguments: &Arguments<'_>,
+    verdict: &Verdict,
+    ids: Ids,
+    config: RuntimeConfig,
+    pool: &Pool,
+) -> Result<(), String> {
+    let bytes = executable_running_references(arguments, verdict, config, pool)?;
+    ids.with_own()?;
+    disk::write_executable(arguments.output, &bytes)
 }
 
 /// The last `requires` is for a verdict with an `asm fn`.
@@ -106,6 +129,7 @@ fn executable<level l>(
 where
     l >= 1,
     logic l
+    requires no_assembly_on_aarch64 { IS_AARCH64 ≡ true → verdict.now.assembly ≡ [] }
     ensures alone {
         let it = verdict.now in
         let config = record sizes { uses_avx512 = it.uses_avx512 } in
@@ -122,12 +146,6 @@ where
             it.main)
     }
 {
-    // An `asm fn`'s machine code is x86-64's, so on AArch64 its body runs in its place, as in an unproved
-    // build. This is dead on x86-64.
-    if IS_AARCH64 && !verdict.assembly().is_empty() {
-        return executable_running_references(arguments, verdict, sizes, pool);
-    }
-
     let Some(assembly) = assembled::definitions_of(verdict.assembly()) else {
         return Err(String::from("error: an `asm fn` has no machine code"));
     };

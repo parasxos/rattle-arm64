@@ -1,0 +1,74 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What the instructions on the lanes of a vector register give, in x86-64's terms.
+
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from Rattle.assembler.specs.Instructions use
+    LaneAdd, LaneEqual, LaneGreater, LaneMul, LaneOp, LaneSignedAdd, LaneSignedMax, LaneSignedMin, LaneSignedSub,
+    LaneShiftOp, LaneShl, LaneShr, LaneSar, LaneSub, LaneUnsignedAdd, LaneUnsignedMax, LaneUnsignedMin, LaneUnsignedSub, LaneWidth, Lanes16, Lanes32,
+    Lanes64, Lanes8, Logic
+from native.Bool use eqb, ltb
+from std.Bool use cond
+
+-- One half of the register. The bits don't carry, so each half comes from the same half of the
+-- operands.
+abbrev pub logic_word : Logic → (a b : ℕ) → ℕ
+logic_word Logic.And a b = bit_and a b
+logic_word Logic.AndNot a b = bit_and b (2 ^ 64 - 1 - a)
+logic_word Logic.Or a b = bit_or a b
+logic_word Logic.Xor a b = bit_xor a b
+
+-- `f` of each pair of lanes of `k` bits, for `count` lanes from the low end, cut to `k` bits.
+unfoldable pub on_lanes : (f : ℕ → ℕ → ℕ) (k count a b : ℕ) → ℕ
+on_lanes f k zero a b = 0
+on_lanes f k (suc count) a b =
+    f (a % 2 ^ k) (b % 2 ^ k) % 2 ^ k + 2 ^ k * on_lanes f k count (a / 2 ^ k) (b / 2 ^ k)
+
+-- Half a lane's range added to it, which orders signed lanes as unsigned ones.
+abbrev pub ordered : (k x : ℕ) → ℕ
+ordered k x = (x + 2 ^ (k - 1)) % 2 ^ k
+
+abbrev pub at_most : (k v : ℕ) → ℕ
+at_most k v = cond (ltb v (2 ^ k)) v (2 ^ k - 1)
+
+abbrev pub lane_value : LaneOp → (k x y : ℕ) → ℕ
+lane_value LaneAdd k x y = x + y
+lane_value LaneSub k x y = x + 2 ^ k - y
+lane_value LaneMul k x y = x * y
+lane_value LaneEqual k x y = cond (eqb x y) (2 ^ k - 1) 0
+lane_value LaneGreater k x y = cond (ltb (ordered k y) (ordered k x)) (2 ^ k - 1) 0
+lane_value LaneSignedMin k x y = cond (ltb (ordered k y) (ordered k x)) y x
+lane_value LaneSignedMax k x y = cond (ltb (ordered k x) (ordered k y)) y x
+lane_value LaneUnsignedMin k x y = cond (ltb y x) y x
+lane_value LaneUnsignedMax k x y = cond (ltb x y) y x
+lane_value LaneUnsignedAdd k x y = at_most k (x + y)
+lane_value LaneUnsignedSub k x y = x - y
+lane_value LaneSignedAdd k x y = ordered k (at_most k (ordered k x + ordered k y - 2 ^ (k - 1)))
+lane_value LaneSignedSub k x y = ordered k (at_most k (ordered k x + 2 ^ (k - 1) - ordered k y))
+
+abbrev pub width_bits : LaneWidth → ℕ
+width_bits Lanes8 = 8
+width_bits Lanes16 = 16
+width_bits Lanes32 = 32
+width_bits Lanes64 = 64
+
+abbrev pub in_half : LaneWidth → ℕ
+in_half Lanes8 = 8
+in_half Lanes16 = 4
+in_half Lanes32 = 2
+in_half Lanes64 = 1
+
+-- One half of the register, as with `logic_word`.
+abbrev pub lanes_word : LaneOp → LaneWidth → (a b : ℕ) → ℕ
+lanes_word op w a b = on_lanes (lane_value op (width_bits w)) (width_bits w) (in_half w) a b
+
+-- x86-64's shift of one lane by a number: a count of the width or more leaves 0, or the sign.
+abbrev pub shifted_lane : LaneShiftOp → (k c x : ℕ) → ℕ
+shifted_lane LaneShl k c x = cond (ltb c k) (x * 2 ^ c) 0
+shifted_lane LaneShr k c x = cond (ltb c k) (x / 2 ^ c) 0
+shifted_lane LaneSar k c x = cond (ltb x (2 ^ (k - 1))) (x / 2 ^ c) (2 ^ k - 1 - (2 ^ k - 1 - x) / 2 ^ c)
+
+abbrev pub shift_word : LaneShiftOp → LaneWidth → (c a : ℕ) → ℕ
+shift_word op w c a =
+    on_lanes (λ x _. shifted_lane op (width_bits w) c x) (width_bits w) (in_half w) a a

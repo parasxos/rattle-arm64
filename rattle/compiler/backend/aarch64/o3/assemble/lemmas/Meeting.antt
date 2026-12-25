@@ -1,0 +1,1866 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What the object that `relocate` makes is, when `o3/assemble` wrote its words: it meets `Written`.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌*◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use
+    Draft, IsPlaced, JumpsReach, Meets, Placement, empty, resolve
+from Rattle.machine.types use Reg
+from Rattle.assembler.specs.Instructions use Condition, Instruction
+from Rattle.object.specs.Code use Code
+from Rattle.x64_assemble.specs.Drafted use Drafted
+from Rattle.x64_assemble.specs.Settled use
+    Each, InstShape, JumpShape, Settled, Shape, ToLabel, branches_away, calls_away, covered, is_short_at, jumps_away,
+    sizes_below, takes_address
+from Rattle.o3_bytes.specs.Behaves use is_declined_vector
+from Rattle.o3_bytes.specs.Lemmas.Loading use Written
+from Rattle.o3_bytes.specs.Lines use Line, Referent, address_of, branch_to, call_to, item, jump_to
+from Rattle.o3_bytes.specs.Lines use pool as ThePool, symbol as TheSymbol
+from Rattle.o3_relocate.specs.Relocated use
+    adr_word, constants, filled, item_of, listed, patched, pool_start_of, pooled, refs
+from Rattle.o3_relocate.types use
+    AddressOf, BranchTo, CallTo, Item as PlainItem, JumpTo,
+    line-Line as Laid, line-Referent as Waits
+from Rattle.assembler.specs.Assembler use HasLabels
+from Rattle.assembler.specs.Assembler use Label, shifted
+from Rattle.a64_assembler.specs.Assembler use encode_all
+from Rattle.a64_assembler.specs.Assembler use InRange as InRange64
+from Rattle.a64_assembler.specs.Encoding use encode as encode_native
+use Rattle.a64_assembler.specs.Instructions as A
+from Rattle.assembler.specs.Assembler use Is, RefersTo, RefersToLabel
+from Rattle.assembler.specs.Encoding use AllEncode, encode
+from Rattle.assembler.specs.Instructions use
+    Call, Jump, JumpIf, LoadAddress, R10, R11, R12, R13, R14, R15, R8, R9, Rax, Rbp, Rbx, Rcx, Rdi,
+    Rdx, Register, RelativeOp, Rsi, Rsp
+from Rattle.assembler.specs.Lemmas.Symbols use Names, length-placeholder, loaded_refers, reference_code, reference_size
+from Rattle.assembler.specs.Assembler use RefersToAddress, placeholder
+from Rattle.a64_assembler.specs.Encoding use number
+from Rattle.machine.types use Width
+from Rattle.image_theory.specs.Lemmas.Patches use poked
+from Rattle.wide_run.specs.Little use bytes_of
+from Rattle.x64_assemble.specs.Drafted use entry_word, patched_entries, patched_entry
+from Rattle.assembler.specs.Lemmas.Symbols use lands, word-is
+from Rattle.assembler.specs.Lemmas.Appends use all_encode_relative
+from Rattle.object.specs.Code use distance
+from Rattle.assembler.specs.Assembler use jump_op
+from Rattle.assembler.specs.Instructions use Relative
+from Rattle.assembler.specs.Lowering use from_start, lower_spec
+from native.Bits use
+    bit_and-div-two-pow, bit_and-mod-two-pow, bit_and-two-pow-sub-one, bit_and-zero, bit_and_comm,
+    bit_or-eq-add, mul-two-pow-bit_and
+from Rattle.assembler.specs.Lowering use condition, is_rsp, opposite, real
+from Rattle.x64_assemble_theory.specs.Assembled use Words
+from Rattle.assembler.specs.Loaded use
+    Arrives, Detours, HasText, IsLoaded, Linked, Reaches, aimed, aiming, is_branch, linked_bytes
+from Rattle.object.specs.Code use fill, field_value, kept_bits, little_endian, overwrite, relocate, word_at
+from Rattle.object.specs.Lemmas.Aarch64 use IsFilled, fill-is-merged, width_filled
+from Rattle.object.types use relocation-Field as Field, relocation-Relocation as Relocation, symbol-Symbol as Symbol
+from Rattle.object.specs.Lemmas.Relocate use length-fill, length-little_endian, overwrite-after
+from Rattle.object.specs.Lemmas.Aarch64 use length-overwrite, little_number-little_endian
+from RattleLemmas.Proofs.Quantifiers use All-append, All-cons, All-head, All-nil, All-tail
+from RattleLemmas.Quantifiers use All
+from std.Logic use ◌⊎◌, inr
+from Rattle.x64.types use Inst, Rel
+from Rattle.x64_asm.specs.Fine use items_of
+from Rattle.x64_asm.types use Code as Items, Item
+from Rattle.x64_assemble.types use places-Places as Places
+from RattleIntegers.Integer use pos
+from native.Bool use leb, ltb
+from native.List use drop, drop_left, take_left, get_elem?, get_or, length, length-append, length-drop, length-replicate, length-take, replicate, take
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from RattleLemmas.Tests use if◌then◌else◌
+from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
+from std.Option use none, none-ne-some, some, some-injective
+from std.Logic use inl
+from RattleLists.Cases use below_or_beyond
+from RattleLists.Elements use at_front
+from Rattle.o3_bytes.specs.Lines use byte_of, pool_byte
+from Prim.Native.Nat use ◌%◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from native.Nat use suc-add, zero-add
+from Prim.Native.Nat use bit_and, bit_or
+from RattleLemmas.Proofs.Lists.Appending use get_elem?-append_from
+
+-- A line of `relocate.rt`'s as `o3_bytes` names it.
+abbrev pub named : Waits → Referent
+named (Waits.Symbol it) = TheSymbol it
+named Waits.Pool = ThePool
+
+abbrev pub spec_line : Laid → Line
+spec_line (PlainItem it) = item it
+spec_line (CallTo it) = call_to (named it)
+spec_line (JumpTo it) = jump_to (named it)
+spec_line (BranchTo cond it) = branch_to cond (named it)
+spec_line (AddressOf dst it) = address_of dst (named it)
+
+-- What `assemble` and `encode` are to give: the walk's answer, its words with the jumps filled in, and
+-- where each line ends.
+pub record Encoded (lines : List Laid) (code : Items) (places : Places) (draft : Draft)
+    (bytes ends : List ℕ) : Type 0 where
+  pub items : items_of code ≡ map item_of lines
+  pub drafted : Drafted code places draft bytes
+  pub ends_length : length ends ≡ length lines
+  pub ends_are : (i : ℕ) → i < length lines → get_elem? ends i ≡ some (sizes_below places (suc i))
+  pub bytes_length : length bytes ≡ sizes_below places (length lines)
+  pub undeclined : (i : ℕ) (it : Inst) → get_elem? lines i ≡ some (PlainItem (Item.Inst it))
+      → is_declined_vector it ≡ false
+
+-- ## The object is no shorter than the words
+
+longer_overwrite : (at word : ℕ) (bytes : List ℕ) → length bytes ≤ length (overwrite at word bytes)
+unfolding overwrite
+longer_overwrite at word bytes =
+    grind (length-append, length-little_endian 4 word, length-take at bytes,
+        length-drop (at + 4) bytes)
+
+longer_filled : (line : Laid) (end start : ℕ) (bytes : List ℕ)
+    → length bytes ≤ length (filled line end start bytes)
+longer_filled (AddressOf _ Waits.Pool) end start bytes = longer_overwrite _ _ bytes
+longer_filled (AddressOf _ (Waits.Symbol _)) end start bytes = omega
+longer_filled (PlainItem _) end start bytes = omega
+longer_filled (CallTo _) end start bytes = omega
+longer_filled (JumpTo _) end start bytes = omega
+longer_filled (BranchTo _ _) end start bytes = omega
+
+longer_patched : (lines : List Laid) (ends : List ℕ) (start : ℕ) (bytes : List ℕ)
+    → length bytes ≤ length (patched lines ends start bytes)
+longer_patched [] [] start bytes = omega
+longer_patched [] (e ∷ es) start bytes = omega
+longer_patched (l ∷ ls) [] start bytes = omega
+longer_patched (l ∷ ls) (e ∷ es) start bytes =
+    omega only (longer_filled l e start bytes, longer_patched ls es start (filled l e start bytes))
+
+longer_pooled : (pool bytes : List ℕ) → length bytes ≤ length (pooled pool bytes)
+longer_pooled [] bytes = omega
+longer_pooled (c ∷ cs) bytes = grind (length-append)
+
+-- ## A field or an `adr` changes its own word only
+
+-- Four bytes in the middle of a list change no other.
+same_outside : (at a : ℕ) (word bytes : List ℕ) → length word ≡ 4 → at + 4 ≤ length bytes
+    → (a < at) ⊎ (at + 4 ≤ a)
+    → get_elem? (take at bytes ++ word ++ drop (at + 4) bytes) a ≡ get_elem? bytes a
+same_outside zero a [] bytes four fits apart = grind
+same_outside zero a (w ∷ []) bytes four fits apart = grind
+same_outside zero a (w ∷ x ∷ []) bytes four fits apart = grind
+same_outside zero a (w ∷ x ∷ y ∷ []) bytes four fits apart = grind
+same_outside zero a (w ∷ x ∷ y ∷ z ∷ v ∷ more) bytes four fits apart = grind
+same_outside zero zero (w ∷ x ∷ y ∷ z ∷ []) bytes four fits apart = grind
+same_outside zero (suc zero) (w ∷ x ∷ y ∷ z ∷ []) bytes four fits apart = grind
+same_outside zero (suc (suc zero)) (w ∷ x ∷ y ∷ z ∷ []) bytes four fits apart = grind
+same_outside zero (suc (suc (suc zero))) (w ∷ x ∷ y ∷ z ∷ []) bytes four fits apart = grind
+same_outside zero (suc (suc (suc (suc a)))) (w ∷ x ∷ y ∷ z ∷ []) [] four fits apart = grind
+same_outside zero (suc (suc (suc (suc a)))) (w ∷ x ∷ y ∷ z ∷ []) (p ∷ []) four fits apart = grind
+same_outside zero (suc (suc (suc (suc a)))) (w ∷ x ∷ y ∷ z ∷ []) (p ∷ q ∷ []) four fits apart =
+    grind
+same_outside zero (suc (suc (suc (suc a)))) (w ∷ x ∷ y ∷ z ∷ []) (p ∷ q ∷ r ∷ []) four fits apart =
+    grind
+same_outside zero (suc (suc (suc (suc a)))) (w ∷ x ∷ y ∷ z ∷ []) (p ∷ q ∷ r ∷ t ∷ rest) four fits
+    apart = refl
+same_outside (suc at) a word [] four fits apart = grind
+same_outside (suc at) zero word (b ∷ rest) four fits apart = refl
+same_outside (suc at) (suc a) word (b ∷ rest) four fits apart =
+    grind (same_outside at a word rest four (grind (fits)) (grind (apart)))
+
+overwrite_apart : (at a w : ℕ) (bytes : List ℕ) → at + 4 ≤ length bytes → (a < at) ⊎ (at + 4 ≤ a)
+    → get_elem? (overwrite at w bytes) a ≡ get_elem? bytes a
+unfolding overwrite
+overwrite_apart at a w bytes fits apart =
+    same_outside at a (little_endian 4 w) bytes (length-little_endian 4 w) fits apart
+
+-- Where a relocation is filled, and that it is apart from `a`.
+abbrev pub Away : (a size : ℕ) → Relocation Symbol → Type 0
+Away a size r =
+    IsFilled r.field × ((r.offset + 4 ≤ size) × ((a < r.offset) ⊎ (r.offset + 4 ≤ a)))
+
+fill_apart : {field : Field} → IsFilled field → (offset place target a : ℕ) (bytes : List ℕ)
+    → offset + 4 ≤ length bytes → (a < offset) ⊎ (offset + 4 ≤ a)
+    → (get_elem? (fill field offset place target bytes) a ≡ get_elem? bytes a)
+      × (length (fill field offset place target bytes) ≡ length bytes)
+fill_apart is_field offset place target a bytes fits apart =
+    let merges = fill-is-merged is_field offset place target bytes in
+    ( ap (λ it. get_elem? it a) merges ∙ overwrite_apart offset a _ bytes fits apart,
+      length-fill offset place target bytes _ (omega only (fits, width_filled is_field)) )
+
+relocate_apart : (address : Relocation Symbol → ℕ) (base a : ℕ) (rs : List (Relocation Symbol))
+    (bytes : List ℕ) → All (Away a (length bytes)) rs
+    → get_elem? (relocate address base (map aiming rs) bytes) a ≡ get_elem? bytes a
+relocate_apart address base a [] bytes away = refl
+relocate_apart address base a (r ∷ rest) bytes away =
+    let here = All-head (Away a (length bytes)) r rest away in
+    let step =
+      fill_apart here.0 r.offset (base + r.offset) (address r) a bytes here.1.0 here.1.1 in
+    relocate_apart address base a rest
+        (fill r.field r.offset (base + r.offset) (address r) bytes)
+        (rw step.1 (All-tail (Away a (length bytes)) r rest away))
+    ∙ step.0
+
+-- ## The walk's words, where the object is
+
+-- The linked program with the words as `assemble` gave them in place of the object's first bytes. The
+-- walk's fragments speak of those, and `relocate` changes only the words that wait.
+abbrev pub unlinked : Linked → (base : ℕ) → List ℕ → Linked
+unlinked image base bytes =
+    record image {
+      text = λ a.
+          cond (leb base a && ltb a (base + length bytes)) (some (get_or bytes (a - base) 0))
+            (image.text a);
+    }
+
+-- What the walk's words say where `image` holds the object at `base`.
+pub placed : (image : Linked) (base : ℕ) (draft : Draft) (bytes : List ℕ) (at : ℕ → ℕ)
+    (object : Code)
+    → IsLoaded image base object
+    → length bytes ≤ length object.bytes
+    → bytes ≡ resolve at draft.jumps draft.code.bytes
+    → draft.code.relocations ≡ []
+    → ((label : ℕ) → at label ≤ length bytes)
+    → ((label offset : ℕ) → get_elem? draft.labels label ≡ some (some offset) → at label ≡ offset)
+    → length draft.code.bytes < 2 ^ 30
+    → length bytes < 2 ^ 30
+    → JumpsReach at draft.jumps
+    → draft.failed ≡ false
+    → (there : Placement) × (IsPlaced there draft × ((there.base ≡ base) × (there.offset ≡ at)))
+placed image base draft bytes at object loaded longer words norel bounded agree short short_bytes
+    reached fine =
+    let inside : base + length bytes ≤ image.end = omega only (loaded.is_inside.1, longer) in
+    let has : HasLabels (unlinked image base bytes) base at =
+      λ label. (omega only (bounded label, inside), omega only (bounded label, short_bytes)) in
+    let there : Placement =
+      record { image = unlinked image base bytes; base = base; offset = at; has_label = has } in
+    let is_there : HasText (unlinked image base bytes).text base bytes = record {
+      in_user_space = omega only (inside, image.in_user_space);
+      byte = λ i small.
+          let lower : leb base (base + i) ≡ true = grind in
+          let upper : ltb (base + i) (base + length bytes) ≡ true = grind in
+          grind (lower, upper);
+    } in
+    let is_loaded : IsLoaded (unlinked image base bytes) base
+            (record draft.code { bytes = resolve at draft.jumps draft.code.bytes }) =
+      record {
+        detours = λ _. none;
+        is_inside = grind (loaded.is_inside.0, inside, words);
+        is_aligned = loaded.is_aligned;
+        has_text = grind (is_there, words, norel);
+        reaches = grind (norel, All-nil);
+      } in
+    ( there,
+      ( record {
+        is_loaded = is_loaded;
+        labels_agree = agree;
+        is_short = omega only short;
+        is_reached = reached;
+        is_encoded = fine;
+      },
+      (refl, refl) ) )
+
+-- ## The pool is where `adr` says
+
+-- How far before its end a line may change its words.
+abbrev pub room : Laid → ℕ
+room (AddressOf _ (Waits.Symbol _)) = 8
+room (AddressOf _ Waits.Pool) = 4
+room (CallTo _) = 4
+room (JumpTo _) = 4
+room (BranchTo _ _) = 4
+room (PlainItem _) = 0
+
+-- Each line ends before `limit`, with room for what waits in it.
+abbrev pub Fits : List Laid → List ℕ → ℕ → Type 0
+Fits (line ∷ lines) (end ∷ ends) limit =
+    (room line ≤ end) × ((end ≤ limit) × Fits lines ends limit)
+Fits _ _ _ = Unit
+
+beyond_filled : (line : Laid) (end start a : ℕ) (bytes : List ℕ)
+    → room line ≤ end → end ≤ a → end ≤ length bytes
+    → get_elem? (filled line end start bytes) a ≡ get_elem? bytes a
+beyond_filled (AddressOf _ Waits.Pool) end start a bytes has before inside =
+    let first : (end - 4) + 4 ≤ length bytes = omega only (has, inside) in
+    let second : (end - 4) + 4 ≤ a = omega only (has, before) in
+    overwrite_apart (end - 4) a _ bytes first (inr second)
+beyond_filled (AddressOf _ (Waits.Symbol _)) end start a bytes has before inside = refl
+beyond_filled (PlainItem _) end start a bytes has before inside = refl
+beyond_filled (CallTo _) end start a bytes has before inside = refl
+beyond_filled (JumpTo _) end start a bytes has before inside = refl
+beyond_filled (BranchTo _ _) end start a bytes has before inside = refl
+
+beyond_patched : (lines : List Laid) (ends : List ℕ) (start a limit : ℕ) (bytes : List ℕ)
+    → Fits lines ends limit → limit ≤ a → limit ≤ length bytes
+    → get_elem? (patched lines ends start bytes) a ≡ get_elem? bytes a
+beyond_patched [] [] start a limit bytes fits past inside = refl
+beyond_patched [] (e ∷ es) start a limit bytes fits past inside = refl
+beyond_patched (l ∷ ls) [] start a limit bytes fits past inside = refl
+beyond_patched (l ∷ ls) (e ∷ es) start a limit bytes fits past inside =
+    let before : e ≤ a = omega only (fits.1.0, past) in
+    let within : e ≤ length bytes = omega only (fits.1.0, inside) in
+    let longer : limit ≤ length (filled l e start bytes) =
+      omega only (inside, longer_filled l e start bytes) in
+    beyond_patched ls es start a limit (filled l e start bytes) fits.1.1 past longer
+    ∙ beyond_filled l e start a bytes fits.0 before within
+
+away_of : {field : Field} → IsFilled field → (offset a size : ℕ) (target : Symbol)
+    → offset + 4 ≤ size → offset + 4 ≤ a
+    → Away a size (record { offset = offset; field = field; target = target })
+away_of filled_here offset a size target inside past = (filled_here, (inside, inr past))
+
+refs_away : (line : Laid) (end a limit size : ℕ) → room line ≤ end → end ≤ limit → limit ≤ a
+    → limit ≤ size → All (Away a size) (refs line end)
+refs_away (CallTo (Waits.Symbol s)) end a limit size has within past inside =
+    let fits : (end - 4) + 4 ≤ size = omega only (has, within, inside) in
+    let before : (end - 4) + 4 ≤ a = omega only (has, within, past) in
+    All-cons (Away a size) (record { offset = end - 4; field = Field.Branch26; target = s }) []
+      (away_of IsFilled.fills_branch (end - 4) a size s fits before) (All-nil (Away a size))
+refs_away (JumpTo (Waits.Symbol s)) end a limit size has within past inside =
+    let fits : (end - 4) + 4 ≤ size = omega only (has, within, inside) in
+    let before : (end - 4) + 4 ≤ a = omega only (has, within, past) in
+    All-cons (Away a size) (record { offset = end - 4; field = Field.Branch26; target = s }) []
+      (away_of IsFilled.fills_branch (end - 4) a size s fits before) (All-nil (Away a size))
+refs_away (BranchTo _ (Waits.Symbol s)) end a limit size has within past inside =
+    let fits : (end - 4) + 4 ≤ size = omega only (has, within, inside) in
+    let before : (end - 4) + 4 ≤ a = omega only (has, within, past) in
+    All-cons (Away a size) (record { offset = end - 4; field = Field.Branch26; target = s }) []
+      (away_of IsFilled.fills_branch (end - 4) a size s fits before) (All-nil (Away a size))
+refs_away (AddressOf _ (Waits.Symbol s)) end a limit size has within past inside =
+    let first : (end - 8) + 4 ≤ size = omega only (has, within, inside) in
+    let first' : (end - 8) + 4 ≤ a = omega only (has, within, past) in
+    let second : (end - 4) + 4 ≤ size = omega only (has, within, inside) in
+    let second' : (end - 4) + 4 ≤ a = omega only (has, within, past) in
+    let low : Relocation Symbol = record { offset = end - 4; field = Field.Low12; target = s } in
+    All-cons (Away a size) (record { offset = end - 8; field = Field.Page21; target = s }) [ low ]
+      (away_of IsFilled.fills_page (end - 8) a size s first first')
+      (All-cons (Away a size) low [] (away_of IsFilled.fills_low (end - 4) a size s second second')
+        (All-nil (Away a size)))
+refs_away (CallTo Waits.Pool) end a limit size has within past inside = All-nil (Away a size)
+refs_away (JumpTo Waits.Pool) end a limit size has within past inside = All-nil (Away a size)
+refs_away (BranchTo _ Waits.Pool) end a limit size has within past inside = All-nil (Away a size)
+refs_away (AddressOf _ Waits.Pool) end a limit size has within past inside = All-nil (Away a size)
+refs_away (PlainItem _) end a limit size has within past inside = All-nil (Away a size)
+
+listed_away : (lines : List Laid) (ends : List ℕ) (a limit size : ℕ) → Fits lines ends limit
+    → limit ≤ a → limit ≤ size → All (Away a size) (listed lines ends)
+listed_away [] [] a limit size fits past inside = All-nil (Away a size)
+listed_away [] (e ∷ es) a limit size fits past inside = All-nil (Away a size)
+listed_away (l ∷ ls) [] a limit size fits past inside = All-nil (Away a size)
+listed_away (l ∷ ls) (e ∷ es) a limit size fits past inside =
+    All-append (Away a size) (refs l e) (listed ls es)
+      (refs_away l e a limit size fits.0 fits.1.0 past inside)
+      (listed_away ls es a limit size fits.1.1 past inside)
+
+-- What lies after the lines is in the linked program as `pooled` had it.
+pub after_lines : (address : Relocation Symbol → ℕ) (base start a limit : ℕ) (lines : List Laid)
+    (ends : List ℕ) (bytes : List ℕ)
+    → Fits lines ends limit → limit ≤ a → limit ≤ length bytes
+    → get_elem?
+        (relocate address base (map aiming (listed lines ends)) (patched lines ends start bytes)) a
+      ≡ get_elem? bytes a
+after_lines address base start a limit lines ends bytes fits past inside =
+    let longer : limit ≤ length (patched lines ends start bytes) =
+      omega only (inside, longer_patched lines ends start bytes) in
+    relocate_apart address base a (listed lines ends) (patched lines ends start bytes)
+        (listed_away lines ends a limit _ fits past longer)
+    ∙ beyond_patched lines ends start a limit bytes fits past inside
+
+-- ## The constants' bytes
+
+little_get : (count n i : ℕ) → i < count
+    → get_elem? (little_endian count n) i ≡ some (byte_of n i)
+unfolding little_endian
+little_get zero n i inside = grind
+little_get (suc count) n zero inside = grind
+little_get (suc count) n (suc i) inside = grind (little_get count (n / 256) i)
+
+constants_get : (pool : List ℕ) (i : ℕ) → i < 8 * length pool
+    → get_elem? (constants pool) i ≡ some (pool_byte pool i)
+constants_get [] i inside = absurd (omega only (inside))
+constants_get (first ∷ rest) i inside =
+    let eight : length (little_endian 8 first) ≡ 8 = length-little_endian 8 first in
+    elim (below_or_beyond i 8) [
+      | inl low ↦
+          let zeroth : i / 8 ≡ 0 = omega only (low) in
+          let within : i % 8 ≡ i = omega only (low) in
+          let head : pool_byte (first ∷ rest) i ≡ byte_of first i =
+            ap (λ k. byte_of (get_or (first ∷ rest) k 0) (i % 8)) zeroth
+            ∙ ap (byte_of first) within in
+          at_front (little_endian 8 first) (constants rest) i (omega only (low, eight))
+          ∙ little_get 8 first i low
+          ∙ sym (ap some head)
+      | inr high ↦
+          let quotient : i / 8 ≡ suc ((i - 8) / 8) = omega only (high) in
+          let remainder : i % 8 ≡ (i - 8) % 8 = omega only (high) in
+          let shift : pool_byte (first ∷ rest) i ≡ pool_byte rest (i - 8) =
+            ap (λ k. byte_of (get_or (first ∷ rest) k 0) (i % 8)) quotient
+            ∙ ap (byte_of (get_or rest ((i - 8) / 8) 0)) remainder in
+          get_elem?-append_from (little_endian 8 first) (constants rest) 8 i eight high
+          ∙ constants_get rest (i - 8) (omega only (inside, high))
+          ∙ sym (ap some shift)
+    ]
+
+pub pooled_get : (pool bytes : List ℕ) (i : ℕ) → i < 8 * length pool
+    → get_elem? (pooled pool bytes) (pool_start_of pool (length bytes) + i)
+      ≡ some (pool_byte pool i)
+pooled_get [] bytes i inside = absurd (omega only (inside))
+pooled_get (first ∷ rest) bytes i inside =
+    let up : ℕ = (length bytes + 15) / 16 * 16 in
+    let pad : List ℕ = replicate (up - length bytes) 0 in
+    let past : length bytes ≤ up + i = omega in
+    let padded : length pad ≡ up - length bytes = length-replicate (up - length bytes) 0 in
+    let beyond : up - length bytes ≤ up + i - length bytes = omega in
+    let back : up + i - length bytes - (up - length bytes) ≡ i = omega in
+    ap (λ l. get_elem? l (up + i)) (append_assoc bytes pad (constants (first ∷ rest)))
+    ∙ get_elem?-append_from bytes (pad ++ constants (first ∷ rest)) (length bytes) (up + i) refl past
+    ∙ get_elem?-append_from pad (constants (first ∷ rest)) (up - length bytes)
+        (up + i - length bytes) padded beyond
+    ∙ ap (λ k. get_elem? (constants (first ∷ rest)) k) back
+    ∙ constants_get (first ∷ rest) i inside
+
+-- ## Each line has room for what waits in it
+
+-- An item whose line waits is wide enough for what `relocate` writes there.
+wide : (line : Laid) (name : ℕ → Label) (code : List Instruction) (tested : Condition)
+    (is_short : Bool) (at : Placement) (from to : ℕ)
+    → Shape name code tested is_short (item_of line) at from to
+    → from ≤ to → from + room line ≤ to
+wide (PlainItem it) name code tested is_short at from to shape le = omega only (le)
+wide (CallTo it) name code tested is_short at from to (covered _ real _) le = absurd real
+wide (CallTo it) name code tested is_short at from to (calls_away words) le = grind (words.ends)
+wide (JumpTo it) name code tested is_short at from to (covered _ real _) le = absurd real
+wide (JumpTo it) name code tested is_short at from to (jumps_away words) le = grind (words.ends)
+wide (BranchTo c it) name code tested is_short at from to (covered _ real _) le = absurd real
+wide (BranchTo c it) name code tested is_short at from to (branches_away _ words) le =
+    grind (words.ends)
+wide (AddressOf r Waits.Pool) name code tested is_short at from to shape le =
+    grind ((shape.2).ends)
+wide (AddressOf r (Waits.Symbol it)) name code tested is_short at from to (covered _ real _) le =
+    absurd real
+wide (AddressOf r (Waits.Symbol it)) name code tested is_short at from to
+    (takes_address _ _ _ words) le = grind (words.ends)
+
+size_grows : (places : Places) (a d : ℕ) → sizes_below places a ≤ sizes_below places (a + d)
+unfolding sizes_below
+size_grows places a zero = grind
+size_grows places a (suc d) = grind (size_grows places a d)
+
+fits_from : (lines : List Laid) (ends : List ℕ) (limit : ℕ)
+    → length ends ≡ length lines
+    → ((i : ℕ) (line : Laid) → get_elem? lines i ≡ some line
+        → (end : ℕ) → get_elem? ends i ≡ some end → (room line ≤ end) × (end ≤ limit))
+    → Fits lines ends limit
+fits_from [] ends limit same each = tt
+fits_from (line ∷ lines) [] limit same each = tt
+fits_from (line ∷ lines) (end ∷ ends) limit same each =
+    let here = each zero line refl end refl in
+    (here.0, (here.1, fits_from lines ends limit (omega only (same)) (λ i. each (suc i))))
+
+found_below : (lines : List Laid) (i : ℕ) (line : Laid) → get_elem? lines i ≡ some line
+    → i < length lines
+found_below [] i line found = absurd (none-ne-some line found)
+found_below (head ∷ rest) zero line found = omega
+found_below (head ∷ rest) (suc i) line found = omega only (found_below rest i line found)
+
+items_found : (lines : List Laid) (i : ℕ) (line : Laid) → get_elem? lines i ≡ some line
+    → get_elem? (map item_of lines) i ≡ some (item_of line)
+items_found [] i line found = absurd (none-ne-some line found)
+items_found (head ∷ rest) zero line found = ap (λ l. some (item_of l)) (some-injective head line found)
+items_found (head ∷ rest) (suc i) line found = items_found rest i line found
+
+pub lines_fit : (lines : List Laid) (code : Items) (places : Places) (draft : Draft)
+    (bytes ends : List ℕ) → Settled code places draft → Encoded lines code places draft bytes ends
+    → (there : Placement) → IsPlaced there draft
+    → Fits lines ends (length bytes)
+lines_fit lines code places draft bytes ends settled encoded there placed_there =
+    fits_from lines ends (length bytes) encoded.ends_length λ i line found end is_end.
+        let words = settled.words.adds there placed_there in
+        let item = encoded.items ∙ refl in
+        let listed : get_elem? (items_of code) i ≡ some (item_of line) =
+          ap (λ l. get_elem? l i) encoded.items ∙ items_found lines i line found in
+        let shape = words.1 i (item_of line) listed in
+        let small : i < length lines = found_below lines i line found in
+        let is_next : end ≡ sizes_below places (suc i) =
+          some-injective _ _ (sym is_end ∙ encoded.ends_are i small) in
+        let one : i + 1 ≡ suc i = omega in
+        let step : sizes_below places i ≤ sizes_below places (suc i) =
+          subst (λ n. sizes_below places i ≤ sizes_below places n) one (size_grows places i 1) in
+        let room_here = wide line (settled.name) (settled.virtual i) (settled.tested i)
+              (is_short_at places i) there _ _ shape (omega only (step)) in
+        let rest : length lines ≡ suc i + (length lines - suc i) = omega only (small) in
+        let below : sizes_below places (suc i) ≤ sizes_below places (length lines) =
+          subst (λ n. sizes_below places (suc i) ≤ sizes_below places n) (sym rest)
+            (size_grows places (suc i) (length lines - suc i)) in
+        (omega only (room_here, is_next), omega only (below, is_next, encoded.bytes_length))
+
+-- ## Every item is a whole number of words
+
+advanced : (from to n : ℕ) → from % 4 ≡ 0 → to ≡ from + n → n % 4 ≡ 0 → to % 4 ≡ 0
+advanced from to n even ends four = omega only (even, ends, four)
+
+all_encode_four : (words : List A.Instruction) → AllEncode words
+    → length (encode_all words) % 4 ≡ 0
+all_encode_four [] each = refl
+all_encode_four (w ∷ rest) each =
+    let tail = all_encode_four rest each.1 in
+    grind (length-append, each.0, tail)
+
+is_four : (i : Instruction) (at : Placement) (from to : ℕ) → Is i at from to → from % 4 ≡ 0
+    → to % 4 ≡ 0
+unfolding encode
+is_four i at from to is even =
+    advanced from to (length (encode i)) even is.ends (all_encode_four _ is.in_range.2)
+
+nothing_four : (from to : ℕ) → to ≡ from → from % 4 ≡ 0 → to % 4 ≡ 0
+nothing_four from to same even = omega only (same, even)
+
+each_four : (code : List Instruction) (at : Placement) (from to : ℕ) → Each code at from to
+    → from % 4 ≡ 0 → to % 4 ≡ 0
+each_four [] at from to same even = nothing_four from to same even
+each_four (i ∷ rest) at from to chain even =
+    each_four rest at chain.middle to chain.rest (is_four i at from chain.middle chain.first even)
+
+encoded_four : (words : List A.Instruction) → All InRange64 words
+    → length (encode_all words) % 4 ≡ 0
+encoded_four [] each = refl
+encoded_four (w ∷ rest) each =
+    let head : length (encode_native w) ≡ 4 = All-head InRange64 w rest each in
+    let tail = encoded_four rest (All-tail InRange64 w rest each) in
+    grind (length-append, head, tail)
+
+words_four : (words : List A.Instruction) (at : Placement) (from to : ℕ) → Words words at from to
+    → to % 4 ≡ 0
+words_four words at from to found =
+    advanced from to (length (encode_all words)) found.is_aligned found.ends
+      (encoded_four words found.in_range)
+
+refers_four : (op : RelativeOp) (address : ℕ) (at : Placement) (from to : ℕ)
+    → RefersTo op address at from to → from % 4 ≡ 0 → to % 4 ≡ 0
+refers_four op address at from to found even =
+    is_four _ at from to found.1 even
+
+label_four : (op : RelativeOp) (label : Label) (at : Placement) (from to : ℕ)
+    → RefersToLabel op label at from to → from % 4 ≡ 0 → to % 4 ≡ 0
+label_four op label at from to found even = refers_four _ _ at from to found even
+
+to_label_four : (is_short : Bool) (c : Condition) (label : Label) (at : Placement) (from to : ℕ)
+    → ToLabel is_short c label at from to → from % 4 ≡ 0 → to % 4 ≡ 0
+to_label_four false c label at from to found even = label_four _ label at from to found even
+to_label_four true c label at from to found even = refers_four _ _ at from to found even
+
+branch_four : (tested : Condition) (is_short : Bool) (label : Label) (at : Placement) (from to : ℕ)
+    → JumpShape tested is_short label at from to → from % 4 ≡ 0 → to % 4 ≡ 0
+branch_four Condition.FloatEqual is_short label at from to chain even =
+    to_label_four is_short _ label at chain.middle to chain.rest
+      (to_label_four is_short _ label at from chain.middle chain.first even)
+branch_four Condition.FloatNotEqual is_short label at from to found even =
+    to_label_four is_short _ label at found.0 to found.2
+      (refers_four _ _ at from found.0 found.1 even)
+branch_four tested is_short label at from to found even =
+    to_label_four is_short tested label at from to found even
+
+inst_four : (x : Inst) (code : List Instruction) (tested : Condition) (at : Placement) (from to : ℕ)
+    → InstShape code tested at from to x → from % 4 ≡ 0 → to % 4 ≡ 0
+inst_four _ code tested at from to (covered x _ each) even = each_four code at from to each even
+inst_four _ code tested at from to (jumps_away words) even = words_four _ at from to words
+inst_four _ code tested at from to (branches_away _ words) even = words_four _ at from to words
+inst_four _ code tested at from to (calls_away words) even = words_four _ at from to words
+inst_four _ code tested at from to (takes_address _ _ _ words) even = words_four _ at from to words
+
+shape_four : (it : Item) (name : ℕ → Label) (code : List Instruction) (tested : Condition)
+    (is_short : Bool) (at : Placement) (from to : ℕ)
+    → Shape name code tested is_short it at from to → from % 4 ≡ 0 → to % 4 ≡ 0
+shape_four (Item.Inst x) name code tested is_short at from to found even =
+    inst_four x code tested at from to found even
+shape_four (Item.Here l) name code tested is_short at from to found even =
+    nothing_four from to found.0 even
+shape_four (Item.Jmp l) name code tested is_short at from to found even =
+    label_four Jump (name l.id) at from to found even
+shape_four (Item.Jcc c l) name code tested is_short at from to found even =
+    branch_four tested is_short (name l.id) at from to found even
+shape_four (Item.Call t) name code tested is_short at from to found even = absurd found
+shape_four (Item.CallVia t) name code tested is_short at from to found even = absurd found
+shape_four (Item.Tail t) name code tested is_short at from to found even = absurd found
+shape_four (Item.AddrOf r l) name code tested is_short at from to found even =
+    label_four _ (name l.id) at from to found.2 even
+shape_four (Item.Address r d) name code tested is_short at from to found even =
+    words_four _ at from to found.2
+shape_four (Item.Entry t o) name code tested is_short at from to found even =
+    words_four _ at from to found
+shape_four (Item.Enter size link) name code tested is_short at from to found even =
+    words_four _ at from to found
+shape_four (Item.Leave size link) name code tested is_short at from to found even =
+    words_four _ at from to found
+shape_four (Item.StoreRelease w base value) name code tested is_short at from to found even =
+    words_four _ at from to found.4
+
+line_at : (lines : List Laid) (k : ℕ) → k < length lines
+    → (line : Laid) × (get_elem? lines k ≡ some line)
+line_at [] k small = absurd omega
+line_at (head ∷ rest) zero small = (head, refl)
+line_at (head ∷ rest) (suc k) small = line_at rest k (omega only (small))
+
+-- Every item's end is at a multiple of four from the start, which is at one.
+pub ends_aligned : (lines : List Laid) (code : Items) (places : Places) (draft : Draft)
+    (bytes ends : List ℕ) → Settled code places draft → Encoded lines code places draft bytes ends
+    → (there : Placement) → IsPlaced there draft → there.base % 4 ≡ 0 → (k : ℕ) → k ≤ length lines
+    → (there.base + sizes_below places k) % 4 ≡ 0
+unfolding sizes_below
+ends_aligned lines code places draft bytes ends settled encoded there placed_there even zero small =
+    let none : there.base + sizes_below places 0 ≡ there.base = omega in
+    subst (λ n. n % 4 ≡ 0) (sym none) even
+ends_aligned lines code places draft bytes ends settled encoded there placed_there even (suc k) small =
+    let words = settled.words.adds there placed_there in
+    let found = line_at lines k (omega only (small)) in
+    let listed : get_elem? (items_of code) k ≡ some (item_of found.0) =
+      ap (λ l. get_elem? l k) encoded.items ∙ items_found lines k found.0 found.1 in
+    let shift : (n : ℕ) → there.base + 0 + n ≡ there.base + n = λ n. omega in
+    let before : (there.base + 0 + sizes_below places k) % 4 ≡ 0 =
+      subst (λ n. n % 4 ≡ 0) (sym (shift (sizes_below places k)))
+        (ends_aligned lines code places draft bytes ends settled encoded there placed_there even k
+          (omega only (small))) in
+    let after = shape_four (item_of found.0) settled.name (settled.virtual k) (settled.tested k)
+          (is_short_at places k) there _ _ (words.1 k (item_of found.0) listed) before in
+    subst (λ n. n % 4 ≡ 0) (shift (sizes_below places (suc k))) after
+
+-- ## One line's own bytes
+
+-- `b` has the bytes `v` from `s` on.
+abbrev pub Window : (s : ℕ) → (v b : List ℕ) → Type 0
+Window s v b = (i : ℕ) → i < length v → get_elem? b (s + i) ≡ get_elem? v i
+
+-- Each line begins where the one before ended and has room for what waits in it.
+abbrev pub Steps : List Laid → List ℕ → (prev limit : ℕ) → Type 0
+Steps (line ∷ lines) (end ∷ ends) prev limit =
+    (prev + room line ≤ end) × ((end ≤ limit) × Steps lines ends end limit)
+Steps _ _ _ _ = Unit
+
+abbrev pub start_of : (prev : ℕ) → List ℕ → (k : ℕ) → ℕ
+start_of prev ends zero = prev
+start_of prev (e ∷ es) (suc k) = start_of e es k
+start_of prev [] (suc k) = prev
+
+get_or_get : (l : List ℕ) (i : ℕ) → i < length l → get_elem? l i ≡ some (get_or l i 0)
+get_or_get [] i small = absurd (omega only (small))
+get_or_get (x ∷ l) zero small = refl
+get_or_get (x ∷ l) (suc i) small = get_or_get l i (omega only (small))
+
+word_at_after : (front x : List ℕ) (o : ℕ) → word_at (length front + o) (front ++ x) ≡ word_at o x
+word_at_after [] x o = ap (λ n. word_at n x) (zero-add o)
+word_at_after (f ∷ front) x o =
+    ap (λ n. word_at n (f ∷ (front ++ x))) (suc-add (length front) o) ∙ word_at_after front x o
+
+word_at_within : (o : ℕ) (v post : List ℕ) → o + 4 ≤ length v → word_at o (v ++ post) ≡ word_at o v
+word_at_within zero [] post inside = absurd (omega only (inside))
+word_at_within zero (a ∷ []) post inside = absurd (omega only (inside))
+word_at_within zero (a ∷ b ∷ []) post inside = absurd (omega only (inside))
+word_at_within zero (a ∷ b ∷ c ∷ []) post inside = absurd (omega only (inside))
+word_at_within zero (a ∷ b ∷ c ∷ d ∷ rest) post inside = refl
+word_at_within (suc o) [] post inside = absurd (omega only (inside))
+word_at_within (suc o) (a ∷ v) post inside = word_at_within o v post (omega only (inside))
+
+overwrite_within : (o w : ℕ) (v post : List ℕ) → o + 4 ≤ length v
+    → overwrite o w (v ++ post) ≡ overwrite o w v ++ post
+unfolding overwrite
+overwrite_within zero w [] post inside = absurd (omega only (inside))
+overwrite_within zero w (a ∷ []) post inside = absurd (omega only (inside))
+overwrite_within zero w (a ∷ b ∷ []) post inside = absurd (omega only (inside))
+overwrite_within zero w (a ∷ b ∷ c ∷ []) post inside = absurd (omega only (inside))
+overwrite_within zero w (a ∷ b ∷ c ∷ d ∷ rest) post inside =
+    sym (append_assoc (little_endian 4 w) rest post)
+overwrite_within (suc o) w [] post inside = absurd (omega only (inside))
+overwrite_within (suc o) w (a ∷ v) post inside =
+    let fits : o + 4 ≤ length v = omega only (inside) in
+    let there : suc o + 4 ≡ suc (o + 4) = suc-add o 4 in
+    let step = overwrite_within o w v post fits in
+    rw there (ap (λ l. a ∷ l) step)
+
+overwrite_inside : (front v post : List ℕ) (o w : ℕ) → o + 4 ≤ length v
+    → overwrite (length front + o) w (front ++ (v ++ post)) ≡ front ++ (overwrite o w v ++ post)
+overwrite_inside front v post o w inside =
+    overwrite-after front (v ++ post) o w
+    ∙ ap (λ l. front ++ l) (overwrite_within o w v post inside)
+
+fill_inside : (field : Field) → IsFilled field → (front v post : List ℕ) (o place target : ℕ)
+    → o + 4 ≤ length v
+    → fill field (length front + o) place target (front ++ (v ++ post))
+      ≡ front ++ (fill field o place target v ++ post)
+fill_inside field is_field front v post o place target inside =
+    let same : word_at (length front + o) (front ++ (v ++ post)) ≡ word_at o v =
+      word_at_after front (v ++ post) o ∙ word_at_within o v post inside in
+    fill-is-merged is_field (length front + o) place target (front ++ (v ++ post))
+    ∙ ap (λ word. overwrite (length front + o)
+          (bit_and word (kept_bits field) + field_value field place target) (front ++ (v ++ post))) same
+    ∙ overwrite_inside front v post o _ inside
+    ∙ ap (λ l. front ++ (l ++ post)) (sym (fill-is-merged is_field o place target v))
+
+record Split (s : ℕ) (v b : List ℕ) : Type 0 where
+  front : List ℕ
+  post : List ℕ
+  whole : b ≡ front ++ (v ++ post)
+  long : length front ≡ s
+
+split_at : (s : ℕ) (v b : List ℕ) → Window s v b → s + length v ≤ length b → Split s v b
+split_at zero [] b window inside = record { front = []; post = b; whole = refl; long = refl }
+split_at zero (x ∷ v) [] window inside = absurd (omega only (inside))
+split_at zero (x ∷ v) (y ∷ b) window inside =
+    let same : y ≡ x = some-injective _ _ (window zero omega) in
+    let later : Window zero v b = λ i small.
+          let w : get_elem? b i ≡ get_elem? v i =
+            rw (zero-add (suc i)) at (window (suc i) (omega only (small))) in
+          rw (zero-add i) w in
+    let rest = split_at zero v b later (omega only (inside)) in
+    record { front = []; post = rest.post; whole = grind (rest.whole, rest.long); long = refl }
+split_at (suc s) v [] window inside = absurd (omega only (inside))
+split_at (suc s) v (y ∷ b) window inside =
+    let rest = split_at s v b
+          (λ i small. rw (suc-add s i) at (window i small)) (omega only (inside)) in
+    record {
+      front = y ∷ rest.front;
+      post = rest.post;
+      whole = ap (λ l. y ∷ l) rest.whole;
+      long = ap suc rest.long;
+    }
+
+joined_window : (front v post : List ℕ) (s : ℕ) → length front ≡ s → Window s v (front ++ (v ++ post))
+joined_window front v post s long i small =
+    let past : length front ≤ s + i = omega only (long) in
+    let back : s + i - length front ≡ i = omega only (long) in
+    get_elem?-append_from front (v ++ post) (length front) (s + i) refl past
+    ∙ ap (λ k. get_elem? (v ++ post) k) back
+    ∙ at_front v post i small
+
+-- Relocations apart from the whole of a window leave it.
+length_relocated : (address : Relocation Symbol → ℕ) (base a : ℕ) (rs : List (Relocation Symbol))
+    (bytes : List ℕ) → All (Away a (length bytes)) rs
+    → length (relocate address base (map aiming rs) bytes) ≡ length bytes
+length_relocated address base a [] bytes away = refl
+length_relocated address base a (r ∷ rest) bytes away =
+    let here = All-head (Away a (length bytes)) r rest away in
+    let step =
+      fill_apart here.0 r.offset (base + r.offset) (address r) a bytes here.1.0 here.1.1 in
+    length_relocated address base a rest
+        (fill r.field r.offset (base + r.offset) (address r) bytes)
+        (rw step.1 (All-tail (Away a (length bytes)) r rest away))
+    ∙ step.1
+
+abbrev Fitting : (size : ℕ) → Relocation Symbol → Type 0
+Fitting size r = IsFilled r.field × (r.offset + 4 ≤ size)
+
+-- What the relocations of one line, told from the line's start, do in the object.
+relocate_inside : (address : Relocation Symbol → ℕ) (base s : ℕ) (rs : List (Relocation Symbol))
+    (front v post : List ℕ) → length front ≡ s
+    → All (Fitting (length v)) rs
+    → (relocate address base (map aiming (map (shifted s) rs)) (front ++ (v ++ post))
+        ≡ front
+          ++ (relocate (λ r. address (shifted s r)) (base + s) (map aiming rs) v ++ post))
+      × (length (relocate (λ r. address (shifted s r)) (base + s) (map aiming rs) v) ≡ length v)
+relocate_inside address base s [] front v post long each = (refl, refl)
+relocate_inside address base s (r ∷ rest) front v post long each =
+    let here = All-head (Fitting (length v)) r rest each in
+    let filled_v = fill r.field r.offset (base + s + r.offset) (address (shifted s r)) v in
+    let kept : length filled_v ≡ length v =
+      length-fill r.offset (base + s + r.offset) (address (shifted s r)) v _
+        (omega only (here.1, width_filled here.0)) in
+    let offset_is : s + r.offset ≡ length front + r.offset = omega only (long) in
+    let place_is : base + (s + r.offset) ≡ base + s + r.offset = omega in
+    let step : fill r.field (s + r.offset) (base + (s + r.offset)) (address (shifted s r))
+          (front ++ (v ++ post)) ≡ front ++ (filled_v ++ post) =
+      ap (λ o. fill r.field o (base + (s + r.offset)) (address (shifted s r)) (front ++ (v ++ post)))
+          offset_is
+      ∙ ap (λ p. fill r.field (length front + r.offset) p (address (shifted s r))
+            (front ++ (v ++ post))) place_is
+      ∙ fill_inside r.field here.0 front v post r.offset (base + s + r.offset) (address (shifted s r)) here.1 in
+    let after = relocate_inside address base s rest front filled_v post long
+          (rw kept (All-tail (Fitting (length v)) r rest each)) in
+    ( ap (λ l. relocate address base (map aiming (map (shifted s) rest)) l) step ∙ after.0,
+      after.1 ∙ kept )
+
+refs_fit : (line : Laid) (n : ℕ) → room line ≤ n → All (Fitting n) (refs line n)
+refs_fit (CallTo (Waits.Symbol it)) n has =
+    let fits : n - 4 + 4 ≤ n = omega only (has) in
+    All-cons (Fitting n) (record { offset = n - 4; field = Field.Branch26; target = it }) []
+      (IsFilled.fills_branch, fits) (All-nil (Fitting n))
+refs_fit (JumpTo (Waits.Symbol it)) n has =
+    let fits : n - 4 + 4 ≤ n = omega only (has) in
+    All-cons (Fitting n) (record { offset = n - 4; field = Field.Branch26; target = it }) []
+      (IsFilled.fills_branch, fits) (All-nil (Fitting n))
+refs_fit (BranchTo _ (Waits.Symbol it)) n has =
+    let fits : n - 4 + 4 ≤ n = omega only (has) in
+    All-cons (Fitting n) (record { offset = n - 4; field = Field.Branch26; target = it }) []
+      (IsFilled.fills_branch, fits) (All-nil (Fitting n))
+refs_fit (AddressOf _ (Waits.Symbol it)) n has =
+    let first : n - 8 + 4 ≤ n = omega only (has) in
+    let second : n - 4 + 4 ≤ n = omega only (has) in
+    let low : Relocation Symbol = record { offset = n - 4; field = Field.Low12; target = it } in
+    All-cons (Fitting n) (record { offset = n - 8; field = Field.Page21; target = it }) [ low ]
+      (IsFilled.fills_page, first)
+      (All-cons (Fitting n) low [] (IsFilled.fills_low, second) (All-nil (Fitting n)))
+refs_fit (CallTo Waits.Pool) n has = All-nil (Fitting n)
+refs_fit (JumpTo Waits.Pool) n has = All-nil (Fitting n)
+refs_fit (BranchTo _ Waits.Pool) n has = All-nil (Fitting n)
+refs_fit (AddressOf _ Waits.Pool) n has = All-nil (Fitting n)
+refs_fit (PlainItem _) n has = All-nil (Fitting n)
+
+refs_shift : (line : Laid) (s n end : ℕ) → room line ≤ n → end ≡ s + n
+    → refs line end ≡ map (shifted s) (refs line n)
+refs_shift (CallTo (Waits.Symbol it)) s n end has is =
+    let at : end - 4 ≡ s + (n - 4) = omega only (has, is) in
+    ap (λ o. [ record { offset = o; field = Field.Branch26; target = it } ]) at
+refs_shift (JumpTo (Waits.Symbol it)) s n end has is =
+    let at : end - 4 ≡ s + (n - 4) = omega only (has, is) in
+    ap (λ o. [ record { offset = o; field = Field.Branch26; target = it } ]) at
+refs_shift (BranchTo _ (Waits.Symbol it)) s n end has is =
+    let at : end - 4 ≡ s + (n - 4) = omega only (has, is) in
+    ap (λ o. [ record { offset = o; field = Field.Branch26; target = it } ]) at
+refs_shift (AddressOf _ (Waits.Symbol it)) s n end has is =
+    let page : end - 8 ≡ s + (n - 8) = omega only (has, is) in
+    let low : end - 4 ≡ s + (n - 4) = omega only (has, is) in
+    ap (λ o. record { offset = o; field = Field.Page21; target = it }
+          ∷ [ record { offset = end - 4; field = Field.Low12; target = it } ]) page
+    ∙ ap (λ o. record { offset = s + (n - 8); field = Field.Page21; target = it }
+          ∷ [ record { offset = o; field = Field.Low12; target = it } ]) low
+refs_shift (CallTo Waits.Pool) s n end has is = refl
+refs_shift (JumpTo Waits.Pool) s n end has is = refl
+refs_shift (BranchTo _ Waits.Pool) s n end has is = refl
+refs_shift (AddressOf _ Waits.Pool) s n end has is = refl
+refs_shift (PlainItem _) s n end has is = refl
+
+-- The relocations of a later line are past `a`.
+refs_behind : (line : Laid) (prev end a size : ℕ) → prev + room line ≤ end → end ≤ size → a < prev
+    → All (Away a size) (refs line end)
+refs_behind (CallTo (Waits.Symbol s)) prev end a size has within before =
+    let fits : end - 4 + 4 ≤ size = omega only (has, within) in
+    let past : a < end - 4 = omega only (has, before) in
+    All-cons (Away a size) (record { offset = end - 4; field = Field.Branch26; target = s }) []
+      (IsFilled.fills_branch, (fits, inl past)) (All-nil (Away a size))
+refs_behind (JumpTo (Waits.Symbol s)) prev end a size has within before =
+    let fits : end - 4 + 4 ≤ size = omega only (has, within) in
+    let past : a < end - 4 = omega only (has, before) in
+    All-cons (Away a size) (record { offset = end - 4; field = Field.Branch26; target = s }) []
+      (IsFilled.fills_branch, (fits, inl past)) (All-nil (Away a size))
+refs_behind (BranchTo _ (Waits.Symbol s)) prev end a size has within before =
+    let fits : end - 4 + 4 ≤ size = omega only (has, within) in
+    let past : a < end - 4 = omega only (has, before) in
+    All-cons (Away a size) (record { offset = end - 4; field = Field.Branch26; target = s }) []
+      (IsFilled.fills_branch, (fits, inl past)) (All-nil (Away a size))
+refs_behind (AddressOf _ (Waits.Symbol s)) prev end a size has within before =
+    let first : end - 8 + 4 ≤ size = omega only (has, within) in
+    let first' : a < end - 8 = omega only (has, before) in
+    let second : end - 4 + 4 ≤ size = omega only (has, within) in
+    let second' : a < end - 4 = omega only (has, before) in
+    let low : Relocation Symbol = record { offset = end - 4; field = Field.Low12; target = s } in
+    All-cons (Away a size) (record { offset = end - 8; field = Field.Page21; target = s }) [ low ]
+      (IsFilled.fills_page, (first, inl first'))
+      (All-cons (Away a size) low [] (IsFilled.fills_low, (second, inl second')) (All-nil (Away a size)))
+refs_behind (CallTo Waits.Pool) prev end a size has within before = All-nil (Away a size)
+refs_behind (JumpTo Waits.Pool) prev end a size has within before = All-nil (Away a size)
+refs_behind (BranchTo _ Waits.Pool) prev end a size has within before = All-nil (Away a size)
+refs_behind (AddressOf _ Waits.Pool) prev end a size has within before = All-nil (Away a size)
+refs_behind (PlainItem _) prev end a size has within before = All-nil (Away a size)
+
+listed_behind : (lines : List Laid) (ends : List ℕ) (prev a limit size : ℕ)
+    → Steps lines ends prev limit → a < prev → limit ≤ size → All (Away a size) (listed lines ends)
+listed_behind [] [] prev a limit size steps before inside = All-nil (Away a size)
+listed_behind [] (e ∷ es) prev a limit size steps before inside = All-nil (Away a size)
+listed_behind (l ∷ ls) [] prev a limit size steps before inside = All-nil (Away a size)
+listed_behind (l ∷ ls) (e ∷ es) prev a limit size steps before inside =
+    let within : e ≤ size = omega only (steps.1.0, inside) in
+    let later : a < e = omega only (before, steps.0) in
+    All-append (Away a size) (refs l e) (listed ls es)
+      (refs_behind l prev e a size steps.0 within before)
+      (listed_behind ls es e a limit size steps.1.1 later inside)
+
+starts_later : (lines : List Laid) (ends : List ℕ) (prev limit k : ℕ) → Steps lines ends prev limit
+    → (line : Laid) → get_elem? lines k ≡ some line → prev ≤ start_of prev ends k
+starts_later lines ends prev limit zero steps line found = omega
+starts_later [] ends prev limit (suc k) steps line found = absurd (none-ne-some line found)
+starts_later (l ∷ ls) [] prev limit (suc k) steps line found = omega
+starts_later (l ∷ ls) (e ∷ es) prev limit (suc k) steps line found =
+    omega only (steps.0, starts_later ls es e limit k steps.1.1 line found)
+
+relocate_append : (address : Relocation Symbol → ℕ) (base : ℕ) (xs ys : List (Relocation Symbol))
+    (bytes : List ℕ)
+    → relocate address base (map aiming (xs ++ ys)) bytes
+      ≡ relocate address base (map aiming ys) (relocate address base (map aiming xs) bytes)
+relocate_append address base [] ys bytes = refl
+relocate_append address base (r ∷ xs) ys bytes =
+    relocate_append address base xs ys (fill r.field r.offset (base + r.offset) (address r) bytes)
+
+-- A line's window after all the relocations is what its own, told from its start, make of it.
+relocated_window : (address : Relocation Symbol → ℕ) (base : ℕ) (lines : List Laid)
+    (ends : List ℕ) (prev limit k : ℕ) → Steps lines ends prev limit
+    → (line : Laid) → get_elem? lines k ≡ some line
+    → (end : ℕ) → get_elem? ends k ≡ some end
+    → (v b : List ℕ) → limit ≤ length b → Window (start_of prev ends k) v b
+    → start_of prev ends k + length v ≡ end → room line ≤ length v
+    → Window (start_of prev ends k)
+        (relocate (λ r. address (shifted (start_of prev ends k) r)) (base + start_of prev ends k)
+            (map aiming (refs line (length v))) v)
+        (relocate address base (map aiming (listed lines ends)) b)
+relocated_window address base [] ends prev limit k steps line found end is_end v b long window
+    reaches has =
+    absurd (none-ne-some line found)
+relocated_window address base (l ∷ ls) [] prev limit k steps line found end is_end v b long window
+    reaches has =
+    absurd (none-ne-some end is_end)
+relocated_window address base (l ∷ ls) (e ∷ es) prev limit zero steps line found end is_end v b long
+    window reaches has =
+    let same : l ≡ line = some-injective l line found in
+    let same_end : e ≡ end = some-injective e end is_end in
+    let here : e ≡ prev + length v = omega only (same_end, reaches) in
+    let inside : prev + length v ≤ length b = omega only (here, steps.1.0, long) in
+    let parts = split_at prev v b window inside in
+    let done = relocate_inside address base prev (refs line (length v)) parts.front v parts.post
+          parts.long (refs_fit line (length v) has) in
+    let mine = relocate (λ r. address (shifted prev r)) (base + prev)
+          (map aiming (refs line (length v))) v in
+    let own : relocate address base (map aiming (refs l e)) b ≡ parts.front ++ (mine ++ parts.post) =
+      ap (λ q. relocate address base (map aiming q) b)
+          (ap (λ x. refs x e) same ∙ refs_shift line prev (length v) e has here)
+      ∙ ap (λ x. relocate address base (map aiming (map (shifted prev) (refs line (length v)))) x)
+          parts.whole
+      ∙ done.0 in
+    let sized : length (parts.front ++ (mine ++ parts.post)) ≡ length b =
+      grind (length-append, parts.whole, done.1) in
+    let after = parts.front ++ (mine ++ parts.post) in
+    λ i small.
+      let position : prev + i < e = omega only (small, here, done.1) in
+      let room_after : limit ≤ length after = omega only (long, sized) in
+      let behind : All (Away (prev + i) (length after)) (listed ls es) =
+        listed_behind ls es e (prev + i) limit (length after) steps.1.1 position room_after in
+      ap (λ x. get_elem? x (prev + i))
+          (relocate_append address base (refs l e) (listed ls es) b
+            ∙ ap (λ x. relocate address base (map aiming (listed ls es)) x) own)
+      ∙ relocate_apart address base (prev + i) (listed ls es) after behind
+      ∙ joined_window parts.front mine parts.post prev parts.long i small
+relocated_window address base (l ∷ ls) (e ∷ es) prev limit (suc k) steps line found end is_end v b
+    long window reaches has =
+    let s = start_of e es k in
+    let later : e ≤ s = starts_later ls es e limit k steps.1.1 line found in
+    let ends_in : e ≤ length b = omega only (steps.1.0, long) in
+    let apart : (a : ℕ) → e ≤ a → All (Away a (length b)) (refs l e) =
+      λ a past.
+        let has_room : room l ≤ e = omega only (steps.0) in
+        let own_end : e ≤ e = omega in
+        refs_away l e a e (length b) has_room own_end past ends_in in
+    let first = relocate address base (map aiming (refs l e)) b in
+    let sized : length first ≡ length b =
+      length_relocated address base (length b) (refs l e) b (apart (length b) ends_in) in
+    let still : Window s v first = λ i small.
+          let past : e ≤ s + i = omega only (later) in
+          relocate_apart address base (s + i) (refs l e) b (apart (s + i) past) ∙ window i small in
+    let inner = relocated_window address base ls es e limit k steps.1.1 line found end is_end v first
+          (omega only (long, sized)) still reaches has in
+    λ i small.
+      ap (λ x. get_elem? x (s + i)) (relocate_append address base (refs l e) (listed ls es) b)
+      ∙ inner i small
+
+-- ## The words that go to a symbol
+
+-- What `filled` leaves of a line's own words, where the line ends at `end`.
+abbrev pub local : (line : Laid) → (end pool_start : ℕ) → List ℕ → List ℕ
+local (AddressOf _ Waits.Pool) end pool_start v =
+    overwrite (length v - 4)
+      (adr_word (word_at (length v - 4) v) ((pool_start - 16 + 2 ^ 21 - (end - 4)) % 2 ^ 21)) v
+local _ _ _ v = v
+
+length_local : (line : Laid) (end pool_start : ℕ) (v : List ℕ) → room line ≤ length v
+    → length (local line end pool_start v) ≡ length v
+length_local (AddressOf _ Waits.Pool) end pool_start v has =
+    let fits : length v - 4 + 4 ≤ length v = omega only (has) in
+    length-overwrite _ _ v fits
+length_local (AddressOf _ (Waits.Symbol _)) end pool_start v has = refl
+length_local (PlainItem _) end pool_start v has = refl
+length_local (CallTo _) end pool_start v has = refl
+length_local (JumpTo _) end pool_start v has = refl
+length_local (BranchTo _ _) end pool_start v has = refl
+
+filled_inside : (line : Laid) (end s start : ℕ) (front v post : List ℕ) → length front ≡ s
+    → room line ≤ length v → end ≡ s + length v
+    → filled line end start (front ++ (v ++ post)) ≡ front ++ (local line end start v ++ post)
+filled_inside (AddressOf _ Waits.Pool) end s start front v post long has is =
+    let o = length v - 4 in
+    let inside : o + 4 ≤ length v = omega only (has) in
+    let at : end - 4 ≡ length front + o = omega only (has, is, long) in
+    let same : word_at (length front + o) (front ++ (v ++ post)) ≡ word_at o v =
+      word_at_after front (v ++ post) o ∙ word_at_within o v post inside in
+    let bits = (start - 16 + 2 ^ 21 - (end - 4)) % 2 ^ 21 in
+    ap (λ a. overwrite a (adr_word (word_at a (front ++ (v ++ post))) bits) (front ++ (v ++ post))) at
+    ∙ ap (λ w. overwrite (length front + o) (adr_word w bits) (front ++ (v ++ post))) same
+    ∙ overwrite_inside front v post o _ inside
+filled_inside (AddressOf _ (Waits.Symbol _)) end s start front v post long has is = refl
+filled_inside (PlainItem _) end s start front v post long has is = refl
+filled_inside (CallTo _) end s start front v post long has is = refl
+filled_inside (JumpTo _) end s start front v post long has is = refl
+filled_inside (BranchTo _ _) end s start front v post long has is = refl
+
+length_filled : (line : Laid) (end start : ℕ) (bytes : List ℕ) → room line ≤ end
+    → end ≤ length bytes → length (filled line end start bytes) ≡ length bytes
+length_filled (AddressOf _ Waits.Pool) end start bytes has within =
+    let fits : end - 4 + 4 ≤ length bytes = omega only (has, within) in
+    length-overwrite _ _ bytes fits
+length_filled (AddressOf _ (Waits.Symbol _)) end start bytes has within = refl
+length_filled (PlainItem _) end start bytes has within = refl
+length_filled (CallTo _) end start bytes has within = refl
+length_filled (JumpTo _) end start bytes has within = refl
+length_filled (BranchTo _ _) end start bytes has within = refl
+
+-- A later line's `filled` writes past `a`.
+filled_behind : (line : Laid) (prev end start a : ℕ) (bytes : List ℕ) → prev + room line ≤ end
+    → end ≤ length bytes → a < prev
+    → (get_elem? (filled line end start bytes) a ≡ get_elem? bytes a)
+      × (length (filled line end start bytes) ≡ length bytes)
+filled_behind (AddressOf _ Waits.Pool) prev end start a bytes has within before =
+    let fits : end - 4 + 4 ≤ length bytes = omega only (has, within) in
+    let past : a < end - 4 = omega only (has, before) in
+    (overwrite_apart (end - 4) a _ bytes fits (inl past), length-overwrite _ _ bytes fits)
+filled_behind (AddressOf _ (Waits.Symbol _)) prev end start a bytes has within before = (refl, refl)
+filled_behind (PlainItem _) prev end start a bytes has within before = (refl, refl)
+filled_behind (CallTo _) prev end start a bytes has within before = (refl, refl)
+filled_behind (JumpTo _) prev end start a bytes has within before = (refl, refl)
+filled_behind (BranchTo _ _) prev end start a bytes has within before = (refl, refl)
+
+patched_behind : (lines : List Laid) (ends : List ℕ) (prev limit start a : ℕ) (bytes : List ℕ)
+    → Steps lines ends prev limit → limit ≤ length bytes → a < prev
+    → get_elem? (patched lines ends start bytes) a ≡ get_elem? bytes a
+patched_behind [] [] prev limit start a bytes steps inside before = refl
+patched_behind [] (e ∷ es) prev limit start a bytes steps inside before = refl
+patched_behind (l ∷ ls) [] prev limit start a bytes steps inside before = refl
+patched_behind (l ∷ ls) (e ∷ es) prev limit start a bytes steps inside before =
+    let within : e ≤ length bytes = omega only (steps.1.0, inside) in
+    let first = filled_behind l prev e start a bytes steps.0 within before in
+    patched_behind ls es e limit start a (filled l e start bytes) steps.1.1
+        (rw first.1 inside) (omega only (before, steps.0))
+    ∙ first.0
+
+patched_window : (lines : List Laid) (ends : List ℕ) (prev limit start k : ℕ)
+    → Steps lines ends prev limit
+    → (line : Laid) → get_elem? lines k ≡ some line
+    → (end : ℕ) → get_elem? ends k ≡ some end
+    → (v b : List ℕ) → limit ≤ length b → Window (start_of prev ends k) v b
+    → start_of prev ends k + length v ≡ end → room line ≤ length v
+    → Window (start_of prev ends k) (local line end start v) (patched lines ends start b)
+patched_window [] ends prev limit start k steps line found end is_end v b long window reaches has =
+    absurd (none-ne-some line found)
+patched_window (l ∷ ls) [] prev limit start k steps line found end is_end v b long window reaches has =
+    absurd (none-ne-some end is_end)
+patched_window (l ∷ ls) (e ∷ es) prev limit start zero steps line found end is_end v b long window
+    reaches has =
+    let same : l ≡ line = some-injective l line found in
+    let same_end : e ≡ end = some-injective e end is_end in
+    let here : e ≡ prev + length v = omega only (same_end, reaches) in
+    let inside : prev + length v ≤ length b = omega only (here, steps.1.0, long) in
+    let parts = split_at prev v b window inside in
+    let mine = local line end start v in
+    let kept : length mine ≡ length v = length_local line end start v has in
+    let own : filled l e start b ≡ parts.front ++ (mine ++ parts.post) =
+      ap (λ x. filled x e start b) same
+      ∙ ap (λ x. filled line x start b) same_end
+      ∙ ap (λ x. filled line end start x) parts.whole
+      ∙ filled_inside line end prev start parts.front v parts.post parts.long has (sym reaches) in
+    let after = parts.front ++ (mine ++ parts.post) in
+    let sized : length after ≡ length b = grind (length-append, parts.whole, kept) in
+    λ i small.
+      let position : prev + i < e = omega only (small, here, kept) in
+      let room_after : limit ≤ length after = omega only (long, sized) in
+      ap (λ x. get_elem? (patched ls es start x) (prev + i)) own
+      ∙ patched_behind ls es e limit start (prev + i) after steps.1.1 room_after position
+      ∙ joined_window parts.front mine parts.post prev parts.long i small
+patched_window (l ∷ ls) (e ∷ es) prev limit start (suc k) steps line found end is_end v b long window
+    reaches has =
+    let s = start_of e es k in
+    let later : e ≤ s = starts_later ls es e limit k steps.1.1 line found in
+    let ends_in : e ≤ length b = omega only (steps.1.0, long) in
+    let first = filled l e start b in
+    let sized : length first ≡ length b =
+      length_filled l e start b (omega only (steps.0)) ends_in in
+    let still : Window s v first = λ i small.
+          let past : e ≤ s + i = omega only (later) in
+          let has_room : room l ≤ e = omega only (steps.0) in
+          beyond_filled l e start (s + i) b has_room past ends_in ∙ window i small in
+    patched_window ls es e limit start k steps.1.1 line found end is_end v first
+        (omega only (long, sized)) still reaches has
+
+-- ## The object's bytes, loaded
+
+pooled_under : (pool bytes : List ℕ) (i : ℕ) → i < length bytes
+    → get_elem? (pooled pool bytes) i ≡ get_elem? bytes i
+pooled_under [] bytes i inside = refl
+pooled_under (first ∷ rest) bytes i inside =
+    let pad : List ℕ = replicate ((length bytes + 15) / 16 * 16 - length bytes) 0 in
+    ap (λ l. get_elem? l i) (append_assoc bytes pad (constants (first ∷ rest)))
+    ∙ at_front bytes (pad ++ constants (first ∷ rest)) i inside
+
+below_of : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → i < length l
+below_of [] i x found = absurd (none-ne-some x found)
+below_of (y ∷ l) zero x found = omega
+below_of (y ∷ l) (suc i) x found = omega only (below_of l i x found)
+
+get_or_of : (l : List ℕ) (i x : ℕ) → get_elem? l i ≡ some x → get_or l i 0 ≡ x
+get_or_of [] i x found = absurd (none-ne-some x found)
+get_or_of (y ∷ l) zero x found = some-injective y x found
+get_or_of (y ∷ l) (suc i) x found = get_or_of l i x found
+
+-- What the walk's words say at `base + s` of the unlinked program is in the bytes from `s` on.
+unlinked_window : (image : Linked) (base s : ℕ) (bytes w : List ℕ) → s + length w ≤ length bytes
+    → HasText (unlinked image base bytes).text (base + s) w
+    → Window s w bytes
+unlinked_window image base s bytes w inside has i small =
+    let lower : leb base (base + s + i) ≡ true = grind in
+    let upper : ltb (base + s + i) (base + length bytes) ≡ true = grind (inside, small) in
+    let back : base + s + i - base ≡ s + i = omega in
+    let read : (unlinked image base bytes).text (base + s + i) ≡ some (get_or bytes (s + i) 0) =
+      grind only (lower, upper, back) in
+    let same : get_or bytes (s + i) 0 ≡ get_or w i 0 =
+      some-injective _ _ (sym read ∙ has.byte i small) in
+    get_or_get bytes (s + i) (omega only (inside, small))
+    ∙ ap some same
+    ∙ sym (get_or_get w i small)
+
+arrives_shifted : (address : Symbol → ℕ) (image : Linked) (detours : Detours) (base s : ℕ)
+    (rs : List (Relocation Symbol))
+    → All (Arrives image detours base) (map (shifted s) rs)
+    → All (Arrives image detours (base + s)) rs
+arrives_shifted address image detours base s [] all = All-nil _
+arrives_shifted address image detours base s (r ∷ rest) all =
+    let P = Arrives image detours base in
+    let here = All-head P (shifted s r) (map (shifted s) rest) all in
+    let place : base + (s + r.offset) ≡ base + s + r.offset = omega in
+    let moved : Arrives image detours (base + s) r =
+      λ limited.
+        subst (λ p. Reaches image (detours p) r.field p (image.address r.target)) place
+          (here limited) in
+    All-cons (Arrives image detours (base + s)) r rest moved
+      (arrives_shifted address image detours base s rest
+        (All-tail P (shifted s r) (map (shifted s) rest) all))
+
+aimed_shifted : (image : Linked) (detours : Detours) (base s : ℕ)
+    → ◌≡◌ {A = Relocation Symbol → ℕ} (λ r. aimed image detours base (shifted s r))
+        (λ r. aimed image detours (base + s) r)
+aimed_shifted image detours base s i r =
+    let place : base + (s + r.offset) ≡ base + s + r.offset = omega in
+    ap (λ p. elim (detours p) [
+        | none ↦ image.address r.target
+        | some gap ↦ if is_branch r.field then p + gap else image.address r.target
+      ]) place i
+
+all_split : (P : Relocation Symbol → Type 0) (xs ys : List (Relocation Symbol)) → All P (xs ++ ys)
+    → All P xs × All P ys
+all_split P [] ys all = (All-nil P, all)
+all_split P (x ∷ xs) ys all =
+    let rest = all_split P xs ys (All-tail P x (xs ++ ys) all) in
+    (All-cons P x xs (All-head P x (xs ++ ys) all) rest.0, rest.1)
+
+arrives_line : (image : Linked) (detours : Detours) (base : ℕ) (lines : List Laid) (ends : List ℕ)
+    (k : ℕ) (line : Laid) → get_elem? lines k ≡ some line
+    → (end : ℕ) → get_elem? ends k ≡ some end
+    → All (Arrives image detours base) (listed lines ends)
+    → All (Arrives image detours base) (refs line end)
+arrives_line image detours base [] ends k line found end is_end all =
+    absurd (none-ne-some line found)
+arrives_line image detours base (l ∷ ls) [] k line found end is_end all =
+    absurd (none-ne-some end is_end)
+arrives_line image detours base (l ∷ ls) (e ∷ es) zero line found end is_end all =
+    let same : l ≡ line = some-injective l line found in
+    let same_end : e ≡ end = some-injective e end is_end in
+    let here = (all_split (Arrives image detours base) (refs l e) (listed ls es) all).0 in
+    subst (λ x. All (Arrives image detours base) (refs x end)) same
+      (subst (λ x. All (Arrives image detours base) (refs l x)) same_end here)
+arrives_line image detours base (l ∷ ls) (e ∷ es) (suc k) line found end is_end all =
+    arrives_line image detours base ls es k line found end is_end
+      (all_split (Arrives image detours base) (refs l e) (listed ls es) all).1
+
+-- ## The words that go to a symbol, in the loaded object
+
+mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked entry object)
+    (lines : List Laid) (constants : List ℕ) (bytes ends : List ℕ)
+    (relocations : object.relocations ≡ listed lines ends)
+    (contents : object.bytes
+      ≡ patched lines ends (pool_start_of constants (length bytes)) (pooled constants bytes))
+    (steps : Steps lines ends 0 (length bytes))
+    (k : ℕ) (line : Laid) (found : get_elem? lines k ≡ some line)
+    (end : ℕ) (is_end : get_elem? ends k ≡ some end)
+    (v : List ℕ) (window : Window (start_of 0 ends k) v bytes)
+    (reaches : start_of 0 ends k + length v ≡ end) (has : room line ≤ length v)
+    (ends_in : end ≤ length bytes) where
+  -- The line's words in the loaded program, from its start: `filled`, then its own relocations.
+  line_window : Window (start_of 0 ends k)
+      (relocate (λ r. aimed linked loaded.detours entry (shifted (start_of 0 ends k) r))
+          (entry + start_of 0 ends k) (map aiming (refs line (length v)))
+          (local line end (pool_start_of constants (length bytes)) v))
+      (linked_bytes linked loaded.detours entry object)
+  line_window =
+      let s = start_of 0 ends k in
+      let start = pool_start_of constants (length bytes) in
+      let pool_room : length bytes ≤ length (pooled constants bytes) =
+        longer_pooled constants bytes in
+      let under : Window s v (pooled constants bytes) = λ i small.
+            pooled_under constants bytes (s + i) (omega only (small, reaches, ends_in))
+            ∙ window i small in
+      let filled_window =
+        patched_window lines ends 0 (length bytes) start k steps line found end is_end v
+          (pooled constants bytes) pool_room under reaches has in
+      let mine = local line end start v in
+      let sized : length mine ≡ length v = length_local line end start v has in
+      let longer : length bytes ≤ length object.bytes =
+        subst (λ x. length bytes ≤ length x) (sym contents)
+          (omega only (pool_room, longer_patched lines ends start (pooled constants bytes))) in
+      let here : Window s mine object.bytes = λ i small.
+            ap (λ x. get_elem? x (s + i)) contents
+            ∙ filled_window i (omega only (small, sized)) in
+      let relocated =
+        relocated_window (aimed linked loaded.detours entry) entry lines ends 0 (length bytes) k
+          steps line found end is_end mine object.bytes longer here (omega only (reaches, sized))
+          (omega only (has, sized)) in
+      let same_refs : refs line (length mine) ≡ refs line (length v) =
+        ap (λ n. refs line n) sized in
+      let whole : linked_bytes linked loaded.detours entry object
+          ≡ relocate (aimed linked loaded.detours entry) entry (map aiming (listed lines ends))
+              object.bytes =
+        ap (λ rs. relocate (aimed linked loaded.detours entry) entry (map aiming rs) object.bytes)
+          relocations in
+      let moved =
+        subst (λ rs. Window s
+            (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+                (map aiming rs) mine)
+            (relocate (aimed linked loaded.detours entry) entry (map aiming (listed lines ends))
+                object.bytes))
+          same_refs relocated in
+      subst (λ b. Window s
+          (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+              (map aiming (refs line (length v))) mine) b)
+        (sym whole) moved
+
+-- ## The four that wait for a symbol
+
+sub_loaded : (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked entry object)
+    (s : ℕ) (v : List ℕ) (rs : List (Relocation Symbol)) (mine : List ℕ)
+    → mine ≡ v → length (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+        (map aiming rs) v) ≡ length v
+    → Window s (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+        (map aiming rs) v) (linked_bytes linked loaded.detours entry object)
+    → s + length v ≤ length object.bytes → (entry + s) % 4 ≡ 0
+    → All (Arrives linked loaded.detours entry) (map (shifted s) rs)
+    → IsLoaded linked (entry + s) (record { bytes = v; relocations = rs })
+sub_loaded linked entry object loaded s v rs mine same sized window inside even arrives =
+    let near = loaded.is_inside in
+    let low : linked.end < 2 ^ 48 = linked.in_user_space in
+    let moved : relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+          (map aiming rs) v
+        ≡ linked_bytes linked loaded.detours (entry + s) (record { bytes = v; relocations = rs }) =
+      ap (λ f. relocate f (entry + s) (map aiming rs) v)
+        (aimed_shifted linked loaded.detours entry s) in
+    let sized' : length (linked_bytes linked loaded.detours (entry + s)
+          (record { bytes = v; relocations = rs })) ≡ length v =
+      ap length (sym moved) ∙ sized in
+    record {
+      detours = loaded.detours;
+      is_inside = (omega only (near.0), omega only (near.1, inside));
+      is_aligned = even;
+      has_text = record {
+        in_user_space = omega only (near.1, inside, low, sized');
+        byte = λ i small.
+          let below : i < length v = omega only (small, sized') in
+          let w = relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+                (map aiming rs) v in
+          let here : get_elem? (linked_bytes linked loaded.detours entry object) (s + i)
+              ≡ some (get_or w i 0) =
+            window i (omega only (below, sized)) ∙ get_or_get w i (omega only (below, sized)) in
+          let whole : s + i < length (linked_bytes linked loaded.detours entry object) =
+            below_of (linked_bytes linked loaded.detours entry object) (s + i) (get_or w i 0) here in
+          let read = loaded.has_text.byte (s + i) whole in
+          let same_byte : get_or (linked_bytes linked loaded.detours entry object) (s + i) 0
+              ≡ get_or w i 0 =
+            get_or_of (linked_bytes linked loaded.detours entry object) (s + i) (get_or w i 0) here in
+          let place : entry + (s + i) ≡ entry + s + i = omega in
+          subst (λ a. linked.text a ≡ some (get_or (linked_bytes linked loaded.detours entry object) (s + i) 0))
+              place read
+          ∙ ap some (same_byte ∙ ap (λ b. get_or b i 0) moved);
+      };
+      reaches = arrives_shifted linked.address linked loaded.detours entry s rs arrives;
+    }
+
+-- ## A reference's words, as `refer` writes them
+
+call_words : encode_all [ A.Relative A.BranchLink 0 ] ≡ placeholder Call
+unfolding little_endian encode_native Rattle.a64_assembler.specs.Encoding.relative Rattle.a64_assembler.specs.Encoding.encode_word
+call_words = refl
+
+jump_words : encode_all [ A.Relative A.Branch 0 ] ≡ placeholder Jump
+unfolding little_endian encode_native Rattle.a64_assembler.specs.Encoding.relative Rattle.a64_assembler.specs.Encoding.encode_word
+jump_words = refl
+
+branch_words : (c : Condition)
+    → encode_all (A.Relative (A.BranchIf (opposite (condition c))) 8 ∷ A.Relative A.Branch 0 ∷ [])
+      ≡ placeholder (JumpIf c)
+unfolding little_endian encode_native Rattle.a64_assembler.specs.Encoding.relative Rattle.a64_assembler.specs.Encoding.encode_word
+branch_words c = grind
+
+address_words : (into : Register) → is_rsp into ≡ false
+    → encode_all (A.Relative (A.LoadPage (real into)) 0
+        ∷ A.AluImm A.Add (real into) (real into) 0 false ∷ [])
+      ≡ placeholder (LoadAddress into)
+unfolding little_endian encode_native Rattle.a64_assembler.specs.Encoding.relative Rattle.a64_assembler.specs.Encoding.encode_word
+address_words Rax not = refl
+address_words Rcx not = refl
+address_words Rdx not = refl
+address_words Rbx not = refl
+address_words Rsp not = absurd (grind)
+address_words Rbp not = refl
+address_words Rsi not = refl
+address_words Rdi not = refl
+address_words R8 not = refl
+address_words R9 not = refl
+address_words R10 not = refl
+address_words R11 not = refl
+address_words R12 not = refl
+address_words R13 not = refl
+address_words R14 not = refl
+address_words R15 not = refl
+
+address_named : (into : Register) → is_rsp into ≡ false → number (real into) < 31
+address_named Rax not = grind
+address_named Rcx not = grind
+address_named Rdx not = grind
+address_named Rbx not = grind
+address_named Rsp not = grind
+address_named Rbp not = grind
+address_named Rsi not = grind
+address_named Rdi not = grind
+address_named R8 not = grind
+address_named R9 not = grind
+address_named R10 not = grind
+address_named R11 not = grind
+address_named R12 not = grind
+address_named R13 not = grind
+address_named R14 not = grind
+address_named R15 not = grind
+
+length_relocated_fit : (address : Relocation Symbol → ℕ) (base : ℕ) (rs : List (Relocation Symbol))
+    (v : List ℕ) → All (Fitting (length v)) rs
+    → length (relocate address base (map aiming rs) v) ≡ length v
+length_relocated_fit address base [] v each = refl
+length_relocated_fit address base (r ∷ rest) v each =
+    let here = All-head (Fitting (length v)) r rest each in
+    let after = fill r.field r.offset (base + r.offset) (address r) v in
+    let kept : length after ≡ length v =
+      length-fill r.offset (base + r.offset) (address r) v _
+        (omega only (here.1, width_filled here.0)) in
+    length_relocated_fit address base rest after
+        (rw kept (All-tail (Fitting (length v)) r rest each))
+    ∙ kept
+
+-- A line that goes to a symbol, in the loaded object: its words reach it, or its veneer.
+mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked entry object)
+    (lines : List Laid) (constants : List ℕ) (bytes ends : List ℕ)
+    (relocations : object.relocations ≡ listed lines ends)
+    (contents : object.bytes
+      ≡ patched lines ends (pool_start_of constants (length bytes)) (pooled constants bytes))
+    (steps : Steps lines ends 0 (length bytes))
+    (k : ℕ) (line : Laid) (found : get_elem? lines k ≡ some line)
+    (end : ℕ) (is_end : get_elem? ends k ≡ some end)
+    (ends_in : end ≤ length bytes) where
+  symbol_line : (there : Placement) → there.image ≡ linked
+      → (op : RelativeOp) → Names op → (symbol : Symbol)
+      → reference_code op symbol
+        ≡ record { bytes = placeholder op; relocations = refs line (length (placeholder op)) }
+      → local line end (pool_start_of constants (length bytes)) (placeholder op) ≡ placeholder op
+      → room line ≤ length (placeholder op)
+      → Window (start_of 0 ends k) (placeholder op) bytes
+      → start_of 0 ends k + reference_size op ≡ end
+      → (entry + start_of 0 ends k) % 4 ≡ 0
+      → RefersToAddress op (linked.address symbol) there (entry + start_of 0 ends k)
+          (entry + start_of 0 ends k + reference_size op)
+  symbol_line there same_image op named symbol code keeps has window reaches even =
+      let s = start_of 0 ends k in
+      let v = placeholder op in
+      let size : length v ≡ reference_size op = length-placeholder op in
+      let is_end_at : s + length v ≡ end = omega only (size, reaches) in
+      let rs = refs line (length v) in
+      let line_has =
+        line_window linked entry object loaded lines constants bytes ends relocations contents steps k
+          line found end is_end v window is_end_at has ends_in in
+      let here : Window s
+            (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+                (map aiming rs) v)
+            (linked_bytes linked loaded.detours entry object) =
+        subst (λ w. Window s
+            (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+                (map aiming rs) w)
+            (linked_bytes linked loaded.detours entry object))
+          keeps line_has in
+      let sized =
+        length_relocated_fit (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s) rs v
+          (refs_fit line (length v) has) in
+      let inside : s + length v ≤ length object.bytes =
+        let pool_room : length bytes ≤ length (pooled constants bytes) =
+          longer_pooled constants bytes in
+        subst (λ x. s + length v ≤ length x) (sym contents)
+          (omega only (is_end_at, ends_in, pool_room,
+              longer_patched lines ends (pool_start_of constants (length bytes))
+                (pooled constants bytes))) in
+      let arrives : All (Arrives linked loaded.detours entry) (map (shifted s) rs) =
+        let whole : All (Arrives linked loaded.detours entry) (listed lines ends) =
+          subst (λ x. All (Arrives linked loaded.detours entry) x) relocations loaded.reaches in
+        subst (λ x. All (Arrives linked loaded.detours entry) x)
+          (refs_shift line s (length v) end has (sym is_end_at))
+          (arrives_line linked loaded.detours entry lines ends k line found end is_end whole) in
+      let part =
+        sub_loaded linked entry object loaded s v rs v refl sized here inside even arrives in
+      let whole_part : IsLoaded linked (entry + s) (reference_code op symbol) =
+        subst (λ c. IsLoaded linked (entry + s) c) (sym code) part in
+      let moved : IsLoaded there.image (entry + s) (reference_code op symbol) =
+        subst (λ image. IsLoaded image (entry + s) (reference_code op symbol)) (sym same_image)
+          whole_part in
+      let done = loaded_refers there op named symbol (entry + s) (entry + s + reference_size op) refl
+            moved in
+      subst (λ image. RefersToAddress op (image.address symbol) there (entry + s)
+          (entry + s + reference_size op)) same_image done
+
+-- ## The `adr` of the pool
+
+adr_keeps : (r : ℕ) → r < 32 → bit_and (0x10000000 + r) 2667577375 ≡ 0x10000000 + r
+adr_keeps r small =
+    let w = 0x10000000 + r in
+    let w_low : w % 2 ^ 24 ≡ r = omega only (small) in
+    let w_high : w / 2 ^ 24 ≡ 16 = omega only (small) in
+    let mask_low : 2667577375 % 2 ^ 24 ≡ 2 ^ 5 - 1 = refl in
+    let mask_high : 2667577375 / 2 ^ 24 ≡ 159 = refl in
+    let top : bit_and 16 159 ≡ 16 = refl in
+    let low : bit_and w 2667577375 % 2 ^ 24 ≡ r =
+      bit_and-mod-two-pow 24 w 2667577375
+      ∙ ap (λ p. bit_and p (2667577375 % 2 ^ 24)) w_low
+      ∙ ap (bit_and r) mask_low
+      ∙ bit_and-two-pow-sub-one 5 r
+      ∙ omega only (small) in
+    let high : bit_and w 2667577375 / 2 ^ 24 ≡ 16 =
+      bit_and-div-two-pow 24 w 2667577375
+      ∙ ap (λ p. bit_and p (2667577375 / 2 ^ 24)) w_high
+      ∙ ap (bit_and 16) mask_high
+      ∙ top in
+    omega only (low, high, small)
+
+-- The word of `adr` with `relocate`'s 21 bits: the fields do not meet the opcode or the register.
+adr_bits : (r bits : ℕ) → r < 32 → bits < 2 ^ 21
+    → adr_word (0x10000000 + r) bits
+      ≡ 0x10000000 + (bits % 4) * 2 ^ 29 + (bits / 4) * 2 ^ 5 + r
+adr_bits r bits small fits =
+    let w = 0x10000000 + r in
+    let a = bits % 4 in
+    let b = bits / 4 in
+    let low : a < 4 = omega only ([]) in
+    let high : b < 2 ^ 19 = omega only (fits) in
+    let keeps : bit_and w 2667577375 ≡ w =
+      adr_keeps r small in
+    let first : (a * 2 ^ 29) % (2 ^ 32) ≡ a * 2 ^ 29 = omega only (low) in
+    let second : (b * 2 ^ 5) % (2 ^ 32) ≡ b * 2 ^ 5 = omega only (high) in
+    let one : bit_or w (a * 2 ^ 29) ≡ w + a * 2 ^ 29 =
+      bit_or-eq-add w (a * 2 ^ 29)
+        (bit_and_comm w (a * 2 ^ 29) ∙ mul-two-pow-bit_and 29 a w (omega only (small))) in
+    let x = w + a * 2 ^ 29 in
+    let y = b * 2 ^ 5 in
+    let y_low : y % 2 ^ 24 ≡ y = omega only (high) in
+    let y_high : y / 2 ^ 24 ≡ 0 = omega only (high) in
+    let x_low : x % 2 ^ 24 ≡ r = omega only (small) in
+    let low_apart : bit_and x y % 2 ^ 24 ≡ 0 =
+      bit_and-mod-two-pow 24 x y
+      ∙ ap (λ p. bit_and p (y % 2 ^ 24)) x_low
+      ∙ ap (bit_and r) y_low
+      ∙ bit_and_comm r y
+      ∙ mul-two-pow-bit_and 5 b r small in
+    let high_apart : bit_and x y / 2 ^ 24 ≡ 0 =
+      bit_and-div-two-pow 24 x y
+      ∙ ap (bit_and (x / 2 ^ 24)) y_high
+      ∙ bit_and-zero (x / 2 ^ 24) in
+    let apart : bit_and x y ≡ 0 = omega only (low_apart, high_apart) in
+    let two : bit_or x y ≡ x + y = bit_or-eq-add x y apart in
+    ap (λ p. bit_or (bit_or p ((a * 2 ^ 29) % (2 ^ 32))) ((b * 2 ^ 5) % (2 ^ 32))) keeps
+    ∙ rw (first, second, one, two) (omega only ([]))
+
+start_inside : (pool bytes : List ℕ)
+    → pool_start_of pool (length bytes) ≤ length (pooled pool bytes)
+start_inside [] bytes = omega
+start_inside (first ∷ rest) bytes =
+    grind (length-append, length-replicate {A = ℕ} ((length bytes + 15) / 16 * 16 - length bytes) 0)
+
+adr_ok : (d : ℕ) → (from_start 4 d < 2 ^ 20) ⊎ (2 ^ 32 - 2 ^ 20 ≤ from_start 4 d)
+    → from_start 4 d < 2 ^ 32
+    → ((ltb (from_start 4 d) (2 ^ 20) || leb (2 ^ 32 - 2 ^ 20) (from_start 4 d))
+        && ltb (from_start 4 d) (2 ^ 32)) ≡ true
+adr_ok d reach below = grind (reach, below)
+
+adr_encoded : (into : Register) → is_rsp into ≡ false → (d : ℕ)
+    → (from_start 4 d < 2 ^ 20) ⊎ (2 ^ 32 - 2 ^ 20 ≤ from_start 4 d) → from_start 4 d < 2 ^ 32
+    → encode (Relative (LoadAddress into) d)
+      ≡ little_endian 4
+        (0x10000000 + (from_start 4 d % 4) * 2 ^ 29 + ((from_start 4 d / 4) % 2 ^ 19) * 32
+          + number (real into))
+unfolding encode lower_spec encode_native Rattle.a64_assembler.specs.Encoding.relative Rattle.a64_assembler.specs.Encoding.encode_word
+adr_encoded Rax not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded Rcx not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded Rdx not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded Rbx not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded Rsp not d reach below = absurd (grind)
+adr_encoded Rbp not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded Rsi not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded Rdi not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded R8 not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded R9 not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded R10 not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded R11 not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded R12 not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded R13 not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded R14 not d reach below = rw (adr_ok d reach below) (word-is _)
+adr_encoded R15 not d reach below = rw (adr_ok d reach below) (word-is _)
+
+adr_one : (into : Register) → (d : ℕ)
+    → length (encode_native (A.Relative (jump_op (LoadAddress into)) (from_start 4 d)))
+      ≡ length (encode (Relative (LoadAddress into) d))
+unfolding encode lower_spec
+adr_one into d = grind (length-append)
+
+adr_refers : (at : Placement) (into : Register) → is_rsp into ≡ false → (from pool_at : ℕ)
+    → from % 4 ≡ 0 → from ≤ pool_at + 2 ^ 20 → pool_at < from + 2 ^ 20
+    → pool_at < 2 ^ 48
+    → HasText at.image.text from
+        (little_endian 4
+          (adr_word (0x10000000 + number (real into)) ((pool_at + 2 ^ 21 - from) % 2 ^ 21)))
+    → RefersTo (LoadAddress into) pool_at at from (from + 4)
+adr_refers at into named from pool_at even before after pool_low has =
+    let d = distance (from + 4) pool_at in
+    let bits = (pool_at + 2 ^ 21 - from) % 2 ^ 21 in
+    let n = number (real into) in
+    let small : n < 32 = omega only (address_named into named) in
+    let moved = from_start 4 d in
+    let in_reach : (moved < 2 ^ 20) ⊎ (2 ^ 32 - 2 ^ 20 ≤ moved) = omega in
+    let same_bits : moved % 2 ^ 21 ≡ bits = omega in
+    let word_is : encode (Relative (LoadAddress into) d)
+        ≡ little_endian 4 (adr_word (0x10000000 + n) bits) =
+      adr_encoded into named d in_reach (omega only ([]))
+      ∙ ap (λ w. little_endian 4 w) (
+          (omega only (same_bits)
+            ∙ sym (adr_bits n bits small (omega only ([])))))  in
+    let size : length (encode (Relative (LoadAddress into) d)) ≡ 4 =
+      ap length word_is ∙ length-little_endian 4 (adr_word (0x10000000 + n) bits) in
+    let one : length (encode_native (A.Relative (jump_op (LoadAddress into)) (from_start 4 d))) ≡ 4 =
+      adr_one into d ∙ size in
+    let user : from + 4 < 2 ^ 48 =
+      omega only (has.in_user_space,
+        length-little_endian 4 (adr_word (0x10000000 + n) bits)) in
+    (d,
+      record {
+        has_text = subst⁻¹ (HasText at.image.text from) word_is has;
+        ends = omega only (size);
+        in_range = (refl, omega, all_encode_relative (LoadAddress into) d one);
+        is_aligned = even;
+      },
+      lands (from + 4) pool_at (omega only (user, before, after)))
+
+pool_zero : (into : Register) → is_rsp into ≡ false
+    → encode_all [ A.Relative (A.LoadAddress (real into)) 0 ]
+      ≡ little_endian 4 (0x10000000 + number (real into))
+unfolding little_endian encode_native Rattle.a64_assembler.specs.Encoding.relative Rattle.a64_assembler.specs.Encoding.encode_word
+pool_zero Rax not = refl
+pool_zero Rcx not = refl
+pool_zero Rdx not = refl
+pool_zero Rbx not = refl
+pool_zero Rsp not = absurd (grind)
+pool_zero Rbp not = refl
+pool_zero Rsi not = refl
+pool_zero Rdi not = refl
+pool_zero R8 not = refl
+pool_zero R9 not = refl
+pool_zero R10 not = refl
+pool_zero R11 not = refl
+pool_zero R12 not = refl
+pool_zero R13 not = refl
+pool_zero R14 not = refl
+pool_zero R15 not = refl
+
+word_at_four : (m : ℕ) → m < 2 ^ 32 → word_at 0 (little_endian 4 m) ≡ m
+unfolding little_endian
+word_at_four m small = omega only (small)
+
+overwrite_whole : (w n : ℕ) → overwrite (4 - 4) w (little_endian 4 n) ≡ little_endian 4 w
+unfolding overwrite little_endian
+overwrite_whole w n = refl
+
+-- The line that takes the pool's address: its `adr` reaches the pool's header.
+mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked entry object)
+    (lines : List Laid) (constants : List ℕ) (bytes ends : List ℕ)
+    (relocations : object.relocations ≡ listed lines ends)
+    (contents : object.bytes
+      ≡ patched lines ends (pool_start_of constants (length bytes)) (pooled constants bytes))
+    (steps : Steps lines ends 0 (length bytes))
+    (k : ℕ) (r : Reg) (found : get_elem? lines k ≡ some (AddressOf r Waits.Pool))
+    (end : ℕ) (is_end : get_elem? ends k ≡ some end)
+    (ends_in : end ≤ length bytes) where
+  pool_line : (there : Placement) → there.image ≡ linked
+      → (into : Register) → is_rsp into ≡ false
+      → Window (start_of 0 ends k) (encode_all [ A.Relative (A.LoadAddress (real into)) 0 ]) bytes
+      → start_of 0 ends k + 4 ≡ end
+      → (entry + start_of 0 ends k) % 4 ≡ 0
+      → (16 ≤ pool_start_of constants (length bytes))
+        × (start_of 0 ends k ≤ pool_start_of constants (length bytes) - 16 + 2 ^ 20)
+        × (pool_start_of constants (length bytes) - 16 < start_of 0 ends k + 2 ^ 20)
+      → RefersTo (LoadAddress into) (entry + (pool_start_of constants (length bytes) - 16)) there
+          (entry + start_of 0 ends k) (entry + start_of 0 ends k + 4)
+  pool_line there same_image into named window reaches even reach =
+      let s = start_of 0 ends k in
+      let start = pool_start_of constants (length bytes) in
+      let zeroed = encode_all [ A.Relative (A.LoadAddress (real into)) 0 ] in
+      let n = number (real into) in
+      let small : n < 32 = omega only (address_named into named) in
+      let zero_is : zeroed ≡ little_endian 4 (0x10000000 + n) = pool_zero into named in
+      let four : length zeroed ≡ 4 =
+        ap length zero_is ∙ length-little_endian 4 (0x10000000 + n) in
+      let bits = (start - 16 + 2 ^ 21 - (end - 4)) % 2 ^ 21 in
+      let filled_word = little_endian 4 (adr_word (0x10000000 + n) bits) in
+      let has : room (AddressOf r Waits.Pool) ≤ length zeroed = omega only (four) in
+      let is_end_at : s + length zeroed ≡ end = omega only (four, reaches) in
+      let low_word : word_at 0 (little_endian 4 (0x10000000 + n)) ≡ 0x10000000 + n =
+        word_at_four (0x10000000 + n) (omega only (small)) in
+      let mine = local (AddressOf r Waits.Pool) end start zeroed in
+      let mine_is : mine ≡ filled_word =
+        rw (four, zero_is, low_word) (overwrite_whole (adr_word (0x10000000 + n) bits)
+            (0x10000000 + n)) in
+      let line_has =
+        line_window linked entry object loaded lines constants bytes ends relocations contents steps k
+          (AddressOf r Waits.Pool) found end is_end zeroed window is_end_at has ends_in in
+      let sized : length filled_word ≡ 4 = length-little_endian 4 (adr_word (0x10000000 + n) bits) in
+      let here : Window s filled_word (linked_bytes linked loaded.detours entry object) =
+        subst (λ w. Window s w (linked_bytes linked loaded.detours entry object)) mine_is line_has in
+      let pool_room : length bytes ≤ length (pooled constants bytes) =
+        longer_pooled constants bytes in
+      let longer : length (pooled constants bytes) ≤ length object.bytes =
+        subst (λ x. length (pooled constants bytes) ≤ length x) (sym contents)
+          (longer_patched lines ends start (pooled constants bytes)) in
+      let inside : s + length filled_word ≤ length object.bytes =
+        omega only (sized, reaches, ends_in, pool_room, longer) in
+      let part =
+        sub_loaded linked entry object loaded s filled_word [] filled_word refl refl here inside even
+          (All-nil (Arrives linked loaded.detours entry)) in
+      let text : HasText there.image.text (entry + s) filled_word =
+        subst (λ image. HasText image.text (entry + s) filled_word) (sym same_image) part.has_text in
+      let pool_at = entry + (start - 16) in
+      let same_bits : (pool_at + 2 ^ 21 - (entry + s)) % 2 ^ 21 ≡ bits =
+        let same : pool_at + 2 ^ 21 - (entry + s) ≡ start - 16 + 2 ^ 21 - (end - 4) =
+          omega only (reaches, reach.0) in
+        ap (λ x. x % 2 ^ 21) same in
+      let whole : HasText there.image.text (entry + s)
+            (little_endian 4
+              (adr_word (0x10000000 + n) ((pool_at + 2 ^ 21 - (entry + s)) % 2 ^ 21))) =
+        subst⁻¹ (λ x. HasText there.image.text (entry + s) (little_endian 4
+            (adr_word (0x10000000 + n) x))) same_bits text in
+      let room_at : pool_at < 2 ^ 48 =
+        let near = loaded.is_inside in
+        let top : linked.end < 2 ^ 48 = linked.in_user_space in
+        let start_in = start_inside constants bytes in
+        omega only (near.1, top, longer, start_in, reach.0) in
+      adr_refers there into named (entry + s) pool_at even (omega only (reach.1, reach.0))
+        (omega only (reach.2, reach.0)) room_at whole
+
+-- ## The jump tables' entries
+
+-- What `write_entries` leaves of an item's own words.
+abbrev pub own_entry : Places → Item → List ℕ → List ℕ
+own_entry places (Item.Entry table to) v = map (bytes_of (entry_word places table to)) [ 0, 1, 2, 3 ]
+own_entry _ _ v = v
+
+abbrev pub IsEntry : Item → Type 0
+IsEntry (Item.Entry _ _) = Unit
+IsEntry _ = ⊥
+
+-- Each entry has four bytes, and they are there.
+abbrev pub Roomy : Places → (k : ℕ) → List Item → (limit : ℕ) → Type 0
+Roomy places k (it ∷ rest) limit =
+    (IsEntry it → (sizes_below places (suc k) ≡ sizes_below places k + 4)
+      × (sizes_below places k + 4 ≤ limit))
+    × Roomy places (suc k) rest limit
+Roomy _ _ [] _ = Unit
+
+poked_parts : (front v post : List ℕ) (d : ℕ) → length v ≡ 4
+    → poked (length front) d (front ++ (v ++ post))
+      ≡ front ++ (map (bytes_of d) [ 0, 1, 2, 3 ] ++ post)
+poked_parts front v post d four =
+    let head : take (length front) (front ++ (v ++ post)) ≡ front = take_left front (v ++ post) in
+    let tail : drop (length front + 4) (front ++ (v ++ post)) ≡ post =
+      ap (λ n. drop n (front ++ (v ++ post))) (ap (λ m. length front + m) (sym four))
+      ∙ ap (λ n. drop n (front ++ (v ++ post))) (sym (length-append front v))
+      ∙ ap (drop (length (front ++ v))) (sym (append_assoc front v post))
+      ∙ drop_left (front ++ v) post in
+    ap (λ x. x ++ map (bytes_of d) [ 0, 1, 2, 3 ] ++ drop (length front + 4) (front ++ (v ++ post)))
+        head
+    ∙ ap (λ x. front ++ map (bytes_of d) [ 0, 1, 2, 3 ] ++ x) tail
+    ∙ append_assoc front (map (bytes_of d) [ 0, 1, 2, 3 ]) post
+
+length_poked : (at d : ℕ) (b : List ℕ) → at + 4 ≤ length b → length (poked at d b) ≡ length b
+length_poked at d b fits =
+    grind (length-append, length-take at b, length-drop (at + 4) b)
+
+poked_apart : (at d a : ℕ) (b : List ℕ) → at + 4 ≤ length b → (a < at) ⊎ (at + 4 ≤ a)
+    → get_elem? (poked at d b) a ≡ get_elem? b a
+poked_apart at d a b fits apart =
+    same_outside at a (map (bytes_of d) [ 0, 1, 2, 3 ]) b refl fits apart
+
+-- One item's `patched_entry`, away from `a`.
+entry_apart : (places : Places) (at : ℕ) (it : Item) (a : ℕ) (b : List ℕ)
+    → (IsEntry it → (at + 4 ≤ length b) × ((a < at) ⊎ (at + 4 ≤ a)))
+    → (get_elem? (patched_entry places at it b) a ≡ get_elem? b a)
+      × (length (patched_entry places at it b) ≡ length b)
+entry_apart places at (Item.Entry table to) a b away =
+    let found = away tt in
+    (poked_apart at (entry_word places table to) a b found.0 found.1,
+      length_poked at (entry_word places table to) b found.0)
+entry_apart places at it a b away = (refl, refl)
+
+add_one : (k : ℕ) → k + 1 ≡ suc k
+add_one k = omega
+
+entries_behind : (places : Places) (items : List Item) (k a : ℕ) (b : List ℕ)
+    → Roomy places k items (length b) → a < sizes_below places k
+    → (get_elem? (patched_entries places 0 k items b) a ≡ get_elem? b a)
+      × (length (patched_entries places 0 k items b) ≡ length b)
+entries_behind places [] k a b room before = (refl, refl)
+entries_behind places (it ∷ rest) k a b room before =
+    let at = sizes_below places k + 0 in
+    let here = entry_apart places at it a b (λ entry.
+          let has = room.0 entry in
+          (omega only (has.1), inl (omega only (before)))) in
+    let next : sizes_below places k ≤ sizes_below places (suc k) =
+      subst (λ n. sizes_below places k ≤ sizes_below places n) (add_one k)
+        (size_grows places k 1) in
+    let after = entries_behind places rest (suc k) a (patched_entry places at it b)
+          (rw here.1 room.1) (omega only (before, next)) in
+    (after.0 ∙ here.0, after.1 ∙ here.1)
+
+
+plain_window : (places : Places) (rest : List Item) (k : ℕ) (v b : List ℕ) 
+    → Window (sizes_below places k) v b
+    → sizes_below places k + length v ≡ sizes_below places (suc k)
+    → sizes_below places (suc k) ≤ length b → Roomy places (suc k) rest (length b)
+    → Window (sizes_below places k) v (patched_entries places 0 (suc k) rest b)
+plain_window places rest k v b window reaches ends_in room i small =
+    let before : sizes_below places k + i < sizes_below places (suc k) = omega only (small, reaches) in
+    (entries_behind places rest (suc k) (sizes_below places k + i) b room before).0 ∙ window i small
+
+head_window : (places : Places) (it : Item) (rest : List Item) (k : ℕ) (v b : List ℕ)
+    → Window (sizes_below places k) v b
+    → sizes_below places k + length v ≡ sizes_below places (suc k)
+    → sizes_below places (suc k) ≤ length b → Roomy places k (it ∷ rest) (length b)
+    → Window (sizes_below places k) (own_entry places it v)
+        (patched_entries places 0 k (it ∷ rest) b)
+head_window places (Item.Entry table to) rest k v b window reaches ends_in room =
+    let s = sizes_below places k in
+    let has = room.0 tt in
+    let four : length v ≡ 4 = omega only (has.0, reaches) in
+    let inside : s + length v ≤ length b = omega only (reaches, ends_in) in
+    let parts = split_at s v b window inside in
+    let d = entry_word places table to in
+    let w = map (bytes_of d) [ 0, 1, 2, 3 ] in
+    let at_is : s + 0 ≡ length parts.front = omega only (parts.long) in
+    let done : patched_entry places (s + 0) (Item.Entry table to) b
+        ≡ parts.front ++ (w ++ parts.post) =
+      ap (λ a. poked a d b) at_is
+      ∙ ap (λ x. poked (length parts.front) d x) parts.whole
+      ∙ poked_parts parts.front v parts.post d four in
+    let after = parts.front ++ (w ++ parts.post) in
+    let sized : length after ≡ length b = grind (length-append, parts.whole, four) in
+    λ i small.
+      let small4 : i < 4 = small in
+      let before : s + i < sizes_below places (suc k) = omega only (small4, has.0) in
+      let behind =
+        entries_behind places rest (suc k) (s + i) after (rw (sym sized) at room.1) before in
+      ap (λ x. get_elem? (patched_entries places 0 (suc k) rest x) (s + i)) done
+      ∙ behind.0
+      ∙ joined_window parts.front w parts.post s parts.long i small
+head_window places (Item.Inst x) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.Here l) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.Jmp l) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.Jcc c l) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.Call t) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.CallVia t) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.Tail t) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.AddrOf r l) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.Address r d) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.Enter size link) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.Leave size link) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+head_window places (Item.StoreRelease w base value) rest k v b window reaches ends_in room =
+    plain_window places rest k v b window reaches ends_in room.1
+
+entries_window : (places : Places) (items : List Item) (k j : ℕ) (it : Item)
+    → get_elem? items j ≡ some it → (v b : List ℕ)
+    → Window (sizes_below places (k + j)) v b
+    → sizes_below places (k + j) + length v ≡ sizes_below places (suc (k + j))
+    → sizes_below places (suc (k + j)) ≤ length b → Roomy places k items (length b)
+    → Window (sizes_below places (k + j)) (own_entry places it v)
+        (patched_entries places 0 k items b)
+entries_window places [] k j it found v b window reaches ends_in room =
+    absurd (none-ne-some it found)
+entries_window places (head ∷ rest) k zero it found v b window reaches ends_in room =
+    let same : head ≡ it = some-injective head it found in
+    let zeroed : k + 0 ≡ k = omega in
+    let here = head_window places head rest k v b
+          (subst (λ n. Window (sizes_below places n) v b) zeroed window)
+          (subst (λ n. sizes_below places n + length v ≡ sizes_below places (suc n)) zeroed reaches)
+          (subst (λ n. sizes_below places (suc n) ≤ length b) zeroed ends_in) room in
+    subst (λ n. Window (sizes_below places n) (own_entry places it v)
+          (patched_entries places 0 k (head ∷ rest) b)) (sym zeroed)
+      (subst (λ x. Window (sizes_below places k) (own_entry places x v)
+            (patched_entries places 0 k (head ∷ rest) b)) same here)
+entries_window places (head ∷ rest) k (suc j) it found v b window reaches ends_in room =
+    let shift : k + suc j ≡ suc k + j = omega in
+    let s = sizes_below places (suc k + j) in
+    let next : sizes_below places (suc k) ≤ s = size_grows places (suc k) j in
+    let at = sizes_below places k + 0 in
+    let window' : Window s v b = subst (λ n. Window (sizes_below places n) v b) shift window in
+    let reaches' : s + length v ≡ sizes_below places (suc (suc k + j)) =
+      subst (λ n. sizes_below places n + length v ≡ sizes_below places (suc n)) shift reaches in
+    let ends' : sizes_below places (suc (suc k + j)) ≤ length b =
+      subst (λ n. sizes_below places (suc n) ≤ length b) shift ends_in in
+    let apart : (i : ℕ) → (get_elem? (patched_entry places at head b) (s + i) ≡ get_elem? b (s + i))
+          × (length (patched_entry places at head b) ≡ length b) =
+      λ i. entry_apart places at head (s + i) b (λ entry.
+            let has = room.0 entry in
+            (omega only (has.1), inr (omega only (has.0, next)))) in
+    let kept : length (patched_entry places at head b) ≡ length b = (apart 0).1 in
+    let inner = entries_window places rest (suc k) j it found v (patched_entry places at head b)
+          (λ i small. (apart i).0 ∙ window' i small) reaches'
+          (subst (λ n. sizes_below places (suc (suc k + j)) ≤ n) (sym kept) ends')
+          (subst (λ n. Roomy places (suc k) rest n) (sym kept) room.1) in
+    subst (λ n. Window (sizes_below places n) (own_entry places it v)
+          (patched_entries places 0 k (head ∷ rest) b)) (sym shift) inner
+
+-- Where the pool's header lies from the function's start: the constants follow it.
+abbrev pub pool_offset : (pool : List ℕ) → (len : ℕ) → ℕ
+pool_offset pool len = pool_start_of pool len - 16
+
+-- `Written`, with the pool's place, which depends on the function alone.
+abbrev pub PooledWritten : (lines : List Line) → (constants : List ℕ)
+    → (code : ℕ → List Instruction) → (tested : ℕ → Condition) → (offset : ℕ)
+    → (at : Placement) → (from to : ℕ) → Type 0
+PooledWritten lines constants code tested offset at from to =
+    (written : Written lines constants code tested at from to)
+    × (written.pool_at ≡ from + offset)
+
+-- The statement: the object that `relocate` makes of those words meets `Written`.
+abbrev pub Meeting : Type 0
+Meeting =
+    (lines : List Laid) → (constants : List ℕ) → (code : Items) → (places : Places) → (draft : Draft)
+    → (settled : Settled code places draft)
+    → (bytes ends : List ℕ) → Encoded lines code places draft bytes ends
+    → (object : Code)
+    → object.relocations ≡ listed lines ends
+    → object.bytes
+      ≡ patched lines ends (pool_start_of constants (length bytes)) (pooled constants bytes)
+    → Meets object
+        (PooledWritten (map spec_line lines) constants settled.virtual settled.tested
+            (pool_offset constants (length bytes)))

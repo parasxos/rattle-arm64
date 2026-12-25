@@ -1,0 +1,53 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The rows of `Lemmas/Atomics.antt`, which proves that they cover.
+
+from Prim.Native.Nat use ◌-◌
+from Rattle.assembler.specs.Instructions use Address, Bits16, Bits32, Bits64, Bits8, Instruction, LoadAcquire, Locked, LockedOp, Pause, Register, Width as Bits
+from Rattle.assembler.specs.Lowering use is_rsp
+from Rattle.assembler.specs.Machine use register_number
+from Rattle.o3_bytes.specs.Behaves use Setter
+from Rattle.o3_bytes.specs.Rows.Accesses use StandsFor
+from Rattle.machine.types use Reg as Gpr, Width
+use Rattle.x64.types as X
+from std.Bool use false
+from std.List use List, [], ◌∷◌
+from std.Path use ◌≡◌
+
+abbrev pub bits_of : Width → Bits
+bits_of Width.W8 = Bits8
+bits_of Width.W16 = Bits16
+bits_of Width.W32 = Bits32
+bits_of Width.W64 = Bits64
+
+pub data Atomic : Setter → X.Inst → List Instruction → Setter → Type 0 where
+  acquire : {before : Setter} (w : Width) (into : Register) (d : Gpr) (a : Address)
+      (place : X.Mem-Type)
+      → d.n ≡ register_number into
+      → is_rsp into ≡ false
+      → StandsFor a place
+      → Atomic before (X.Inst.Sync X.SyncOp.Load w place d) [ LoadAcquire (bits_of w) into a ] before
+  swap : {before : Setter} (w : Width) (from : Register) (d : Gpr) (a : Address) (place : X.Mem-Type)
+      → d.n ≡ register_number from
+      → is_rsp from ≡ false
+      → StandsFor a place
+      → Atomic before (X.Inst.Sync X.SyncOp.Swap w place d)
+          [ Locked LockedOp.Swap (bits_of w) a from ] before
+  add : {before : Setter} (w : Width) (from : Register) (d : Gpr) (a : Address) (place : X.Mem-Type)
+      → d.n ≡ register_number from
+      → is_rsp from ≡ false
+      → StandsFor a place
+      -- `ldaddal` leaves the flags, so what reads them after the line has to set them.
+      → Atomic before (X.Inst.Sync X.SyncOp.Add w place d)
+          [ Locked LockedOp.Add (bits_of w) a from ] Setter.nothing
+  compare_swap : {before : Setter} (w : Width) (from : Register) (d : Gpr) (a : Address) (place : X.Mem-Type)
+      → d.n ≡ register_number from
+      → StandsFor a place
+      → Atomic before (X.Inst.Sync X.SyncOp.CompareSwap w place d)
+          [ Locked LockedOp.CompareSwap (bits_of w) a from ] Setter.exchanged
+
+-- ## What the x86-64 instruction did
+
+pub data Paused : Setter → X.Inst → List Instruction → Setter → Type 0 where
+  pause : {before : Setter} → Paused before X.Inst.Pause [ Pause ] before

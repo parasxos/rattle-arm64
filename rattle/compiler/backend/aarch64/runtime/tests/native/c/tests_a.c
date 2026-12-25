@@ -401,6 +401,19 @@ static void test_time(void) {
   CHECK_EQ(r, store);
   CHECK(store >= t);
 
+  // `time` gives the second of the coarse clock, as on x86-64. The finer clock is a second ahead for
+  // the last few milliseconds of each second, so reads over three seconds tell the two apart.
+  struct timespec before, after;
+  long outside = 0;
+  clock_gettime(CLOCK_REALTIME_COARSE, &before);
+  for (time_t end = before.tv_sec + 3; before.tv_sec < end;) {
+    r = call_rt(rt_time, 0, 0, 0, 0, 0, 0);
+    clock_gettime(CLOCK_REALTIME_COARSE, &after);
+    outside += r < before.tv_sec || r > after.tv_sec;
+    before = after;
+  }
+  CHECK_EQ(outside, 0);
+
   const char *path = "/tmp/a64rt_times";
   int fd = open(path, O_CREAT | O_RDWR, 0600);
   close(fd);

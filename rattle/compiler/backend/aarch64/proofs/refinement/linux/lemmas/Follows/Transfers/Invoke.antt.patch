@@ -1,14 +1,15 @@
 --- a/lemmas/Follows/Transfers/Invoke.antt
 +++ b/lemmas/Follows/Transfers/Invoke.antt
-@@ -5,6 +5,7 @@
+@@ -5,6 +5,8 @@
  
  from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
  from Prim.Native.String use String
++from Rattle.linux.specs.Observe use name_is_numbered, own_is_given, request_is_given
 +from Rattle.linux.specs.Observe use name_numbered
  from Rattle.linux.specs.Lemmas.Follows.Calls use HasResult, Never, entering
  from Rattle.linux.specs.Lemmas.Follows.Follows use Wp
  from Rattle.linux.specs.Lemmas.Follows.Rules use wp_bind, wp_request, wp_same, wp_weaken, wp_when
-@@ -373,7 +374,7 @@
+@@ -373,7 +375,7 @@
  -- What has to be checked of each row. All of it holds by computation.
  pub record IsRow (row : Row) (found : Signature) (word : ℕ → U64) (given : List U64) (old : ℕ → ℕ)
      (operands : List (Operand U64)) : Type 0 where
@@ -17,12 +18,33 @@
    pub is_traced :
        (eqb (Sysno.number found.call) (Sysno.number Sysno.sysinfo) ≡ false)
        × (eqb (Sysno.number found.call) (Sysno.number Sysno.getrlimit) ≡ false)
-@@ -502,7 +503,7 @@
+@@ -502,7 +504,8 @@
              (reply_fits (fits refusals args) args reply holds) in
        let inside = are_inside args have_bytes filled_low were_read in
        let has_name =
 -        ap (call_name (Sysno.number found.call)) (has_numbers were_read) ∙ it.has_name in
-+        ap (name_numbered found.call) (has_numbers were_read) ∙ it.has_name in
++        name_is_numbered found.call (sent_args args) (are_ordinary were_read)
++        ∙ ap (name_numbered found.call) (has_numbers were_read) ∙ it.has_name in
        let arguments =
          ap (arguments_in (sent_args args)) it.in_model
          ∙ has_arguments (kinds_of row) were_read
+@@ -520,13 +523,17 @@
+       let is_name = ap (λ found. Option.get_or found "") has_name in
+       let shown = received_in (kinds_named row.name) shown_sent in
+       record {
+-        is_named = ap₂ named (ap takes_list is_name ∙ it.has_no_list) is_name ∙ by_name;
++        is_named =
++          request_is_given found.call (sent_args args) (are_ordinary were_read)
++          ∙ ap₂ named (ap takes_list is_name ∙ it.has_no_list) is_name ∙ by_name;
+         shown = shown;
+         is_received = fun_ext λ _. rw it.has_no_list;
+         is_unchecked = false≢true;
+         is_usual = λ _ i.
+             (is_some (has_name i) || sizes_stack found.call (sent_args args))
+-            && are_ordinary were_read i;
++            && (ap (λ (own : List Arg). List.all own is_ordinary_arg)
++              (own_is_given found.call (sent_args args) (are_ordinary were_read))
++              ∙ are_ordinary were_read) i;
+         is_traced = rw (it.is_traced.0, it.is_traced.1);
+         row = loading_as it.is_listed.0 row;
+         has_row = it.is_listed.1;

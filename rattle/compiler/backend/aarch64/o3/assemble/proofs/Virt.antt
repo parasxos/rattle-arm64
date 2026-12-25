@@ -1,0 +1,836 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod Virt ⦃this_target : ThisTarget⦄ where
+from Rattle.o3_bytes.specs.Behaves use Setter
+from Rattle.x64_assemble.crate.needs use virt-mulx_line-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-cdq_line-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-movsx_line-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-flag_instruction-returns-clause-rows-goal
+from Rattle.x64_assemble.specs.Virt use
+    Sourced, narrow_bits, low_of, product_of, size_width, Sets, size_case
+from Rattle.x64_assemble.crate.needs use virt-select-returns-in-Some-clause-rows-goal
+from Rattle.x64_assemble.specs.Virt use Selects
+from Rattle.o3_bytes.specs.Rows.Moves use MoveLine
+from Rattle.o3_bytes.specs.Rows.Translated use Row
+from Rattle.machine.types use Size
+from Rattle.x64_assemble.crate.needs use virt-into_register-returns-clause-rows-goal
+from Rattle.x64_assemble.specs.Virt use
+    HasRow, IntoRegister, alu32_row, alu_row, bits_of, is_plain, is_wide, plain32, plain_ready, somes, unread32_row, unread_row
+from Rattle.assembler.specs.Instructions use Bits32, Instruction, Reg as Operand
+from Rattle.assembler.specs.Lowering use is_rsp
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from Rattle.o3_bytes.specs.Rows.Alu use Unread, virtual_op
+from Rattle.assembler.specs.Machine use register_number
+from Prim.Native.Nat use ℕ
+from RattleLemmas.Options use IfSome
+from Rattle.x64.types use AluOp
+use Rattle.x64.types as X
+from Rattle.machine.types use Width
+from std.Bool use false≢true, true≢false
+from std.Logic use inl, inr
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+from Rattle.x64_assemble.crate.needs use virt-mov_instruction-returns-clause-rows-goal
+from Rattle.x64.types use Coding, Inst, Rm
+from Rattle.o3_bytes.specs.Rows.Products use ProductLine
+from Rattle.o3_bytes.specs.Rows.Odds use Odd
+from Rattle.x64_assemble.crate.needs use virt-const_instruction-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-extend_instruction-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-store_instruction-returns-clause-rows-goal
+from Rattle.o3_bytes.specs.Rows.Memory use MemoryRows, width_of
+from Rattle.o3_bytes.specs.Rows.FromIndexed use FromIndexed, StandsIndexed
+from Rattle.o3_bytes.specs.Rows.Addressing use indexed_is
+use Rattle.x64.specs.State as S
+from Rattle.a64_assembler.specs.Instructions use Width as VWidth
+from Prim.Native.Nat use ◌<◌, ◌^◌, ◌%◌
+from Rattle.machine.types use Reg
+from Rattle.assembler.specs.Instructions use Register
+from Rattle.assembler.specs.Instructions use Bits16, Bits64, Bits8
+from Rattle.assembler.types use instruction-Indexed as IndexedAddress
+from Rattle.assembler.specs.Machine use indexed_effective
+use Rattle.x64_lower.types as L
+from Rattle.o3_bytes.specs.Behaves use Upper
+from Rattle.x64_assemble.crate.needs use virt-test_instruction-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-unary_instruction-returns-clause-rows-goal
+from Rattle.x64_assemble.specs.Walk use Exact
+from Rattle.o3_bytes.specs.Rows.Odds use Swapped
+from Rattle.o3_bytes.specs.Rows.Comparing use operand
+from Rattle.assembler.specs.Instructions use UnaryOp as VOp
+from Rattle.x64_assemble.crate.needs use virt-wide_line-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-bits_line-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-imul_line-returns-then-not-wanted-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-imul_line-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-number-returns-clause-numbered-goal
+from Rattle.x64_assemble.crate.needs use virt-test_number_instruction-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-store_number_instruction-returns-clause-rows-goal
+from Rattle.x64_assemble.crate.needs use virt-lea_instruction-returns-clause-rows-goal
+from Rattle.x64_assemble.specs.VirtGives use BasedOn, LeaLine
+from Rattle.o3_bytes.specs.Rows.Addressing use Addressing
+from Rattle.assembler.specs.Machine use immediate_word
+from RattleLemmas.Widths use of_ℤ, w64
+from Rattle.x64_assemble.specs.VirtGives use SameNumber, StoreNumberLine, TestNumberLine
+from Rattle.o3_bytes.specs.Rows.Comparing use Numbered
+from Rattle.assembler.specs.Instructions use Source
+from RattleIntegers.Integer use ℤ
+from Rattle.x64.types use Imm
+from Rattle.x64_assemble.specs.VirtGives use BitsLine, ImulLine, WideLine
+from Rattle.o3_bytes.specs.Rows.Odds use Counting
+from Rattle.assembler.types use instruction-BitsOp as VBits
+from Rattle.x64_assemble.specs.VirtGives use GivesOp, ConstLine, ExtendLine, MovLine, StoreLine, extend_op, keeps, sets_flags, unread_line, virtual_unary, TestLine, UnaryLine, CdqLine, MovsxLine, MulxLine
+pub virt-into_register-returns-clause-rows {𝓁} : virt-into_register-returns-clause-rows-goal {𝓁}
+virt-into_register-returns-clause-rows known =
+    let dst : (register_number known.in_ok-dst.field-0 ≡ known.args.dst.n) × (is_rsp known.in_ok-dst.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+        known.in_ok-dst.is known.general-dst.ensures.named in
+    let by : known.in_ok-by.field-0 ≡ virtual_op known.args.op =
+      subst (λ v. IfSome v (λ x. x ≡ virtual_op known.args.op))
+        known.in_ok-by.is known.operation-by.ensures.same in
+    let P : List (Option Instruction) → Type 0 =
+      λ lines. IntoRegister known.args.op known.args.w known.args.dst known.args.src (somes lines) in
+    let not_rsp : is_rsp known.in_ok-dst.field-0 ≡ false = dst.1 in
+    elim (known.after-match.branch) [
+      inl way ↦ subst⁻¹ (λ v. IfSome v P) way.value-is tt
+    | inr rest ↦ elim rest [
+      inl way ↦ subst⁻¹ (λ v. IfSome v P) way.value-is tt
+    | inr rest ↦ elim rest [
+      inl way ↦ subst⁻¹ (λ v. IfSome v P) way.value-is (λ r right _ _ wide _.
+          absurd (elim (way.in-W8-3.is) [
+            inl narrow ↦ false≢true (subst (λ w. is_wide w ≡ true) narrow.is wide)
+          | inr narrow ↦ false≢true (subst (λ w. is_wide w ≡ true) narrow.is wide)
+          ]))
+    | inr rest ↦ elim rest [
+      inl way ↦ subst⁻¹ (λ v. IfSome v P) way.value-is (λ r right is_src is_number _ plain.
+          let unread : Unread known.args.op = elim (way.matches!match-op-then-not-wanted.branch) [
+            inl found ↦ elim (found.matches!in-Or.is) [
+              inl is_or ↦ subst⁻¹ Unread is_or.is Unread.or
+            | inr is_xor ↦ subst⁻¹ Unread is_xor.is Unread.xor
+            ]
+          | inr other ↦ absurd (true≢false (sym way.matches!if-then-not-wanted.is ∙ other.value-is))
+          ] in
+          let x = known.in_ok-dst.field-0 in
+          elim (way.in-W32.is) [
+            inl half ↦ subst⁻¹
+              (λ w. HasRow (X.Op-Type.Alu known.args.op w known.args.dst (X.Rm.Reg r))
+                  (somes way.one-then-matches.result))
+              half.is
+              (subst⁻¹ (λ code. HasRow (X.Op-Type.Alu known.args.op Width.W32 known.args.dst (X.Rm.Reg r)) code)
+                (ap somes way.one-then-matches.ensures.value
+                  ∙ (λ i. [ Instruction.Combine (by i)
+                      ((way.bits-then-matches.ensures.value ∙ ap bits_of half.is) i) x (is_src i) ]))
+                (unread32_row known.args.op known.args.dst r x right (sym dst.0) (sym is_number)
+                  not_rsp unread))
+          | inr full ↦ subst⁻¹
+              (λ w. HasRow (X.Op-Type.Alu known.args.op w known.args.dst (X.Rm.Reg r))
+                  (somes way.one-then-matches.result))
+              full.is
+              (subst⁻¹ (λ code. HasRow (X.Op-Type.Alu known.args.op Width.W64 known.args.dst (X.Rm.Reg r)) code)
+                (ap somes way.one-then-matches.ensures.value
+                  ∙ (λ i. [ Instruction.Combine (by i)
+                      ((way.bits-then-matches.ensures.value ∙ ap bits_of full.is) i) x (is_src i) ]))
+                (unread_row known.args.op known.args.dst r x right (sym dst.0) (sym is_number)
+                  not_rsp unread))
+          ])
+    | inr rest ↦ elim rest [
+      inl way ↦ subst⁻¹ (λ v. IfSome v P) way.value-is (λ r right is_src is_number _ plain.
+          let x = known.in_ok-dst.field-0 in
+          subst⁻¹
+            (λ w. HasRow (X.Op-Type.Alu known.args.op w known.args.dst (X.Rm.Reg r))
+                (somes way.one-in-Reg.result))
+            way.in-W64.is
+            (subst⁻¹ (λ code. HasRow (X.Op-Type.Alu known.args.op Width.W64 known.args.dst (X.Rm.Reg r)) code)
+              (ap somes way.one-in-Reg.ensures.value
+                ∙ (λ i. [ Instruction.Alu (by i) x (is_src i) ]))
+              (alu_row known.args.op known.args.dst r x right (sym dst.0) (sym is_number) not_rsp
+                (plain_ready known.args.op plain))))
+    | inr rest ↦ elim rest [
+      inl way ↦ subst⁻¹ (λ v. IfSome v P) way.value-is (λ r right is_src is_number _ plain.
+          let x = known.in_ok-dst.field-0 in
+          subst⁻¹
+            (λ w. HasRow (X.Op-Type.Alu known.args.op w known.args.dst (X.Rm.Reg r))
+                (somes way.one-in-Reg-2.result))
+            way.in-W32-2.is
+            (subst⁻¹ (λ code. HasRow (X.Op-Type.Alu known.args.op Width.W32 known.args.dst (X.Rm.Reg r)) code)
+              (ap somes way.one-in-Reg-2.ensures.value
+                ∙ (λ i. [ Instruction.Alu32 (by i) x (is_src i) ]))
+              (alu32_row known.args.op known.args.dst r x right (sym dst.0) (sym is_number) not_rsp
+                (plain32 known.args.op plain))))
+    | inr way ↦ subst⁻¹ (λ v. IfSome v P) way.value-is tt
+    ] ] ] ] ] ]
+
+pub virt-select-returns-in-Some-clause-rows {𝓁} : virt-select-returns-in-Some-clause-rows-goal {𝓁}
+virt-select-returns-in-Some-clause-rows known =
+    let to : (register_number known.in_ok-general.field-0 ≡ known.args.dst.n)
+        × (is_rsp known.in_ok-general.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+        known.in_ok-general.is known.general.ensures.named in
+    let from : (register_number known.in_ok-general-2.field-0 ≡ known.args.src.n)
+        × (is_rsp known.in_ok-general-2.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.src.n) × (is_rsp x ≡ false)))
+        known.in_ok-general-2.is known.general-2.ensures.named in
+    let c = known.in-Some.field-0 in
+    let d = known.in_ok-general.field-0 in
+    let r = known.in_ok-general-2.field-0 in
+    elim (known.match-s.branch) [
+      inl way ↦ subst⁻¹
+        (λ v. Selects known.args.cond known.args.s known.args.dst known.args.src (somes v))
+        (way.value-is ∙ way.one.ensures.value)
+        (subst⁻¹
+          (λ w. Selects known.args.cond w known.args.dst known.args.src [ Instruction.Cmov c d r ])
+          way.in-S64.is
+          (λ _ before owes. (before, Row.moved (MoveLine.cmov known.args.dst known.args.src d r
+              known.args.cond c (sym to.0) (sym from.0) to.1 owes.0))))
+    | inr way ↦ subst⁻¹
+        (λ v. Selects known.args.cond known.args.s known.args.dst known.args.src (somes v))
+        (way.value-is ∙ way.two.ensures.value ∙ (λ i. some (Instruction.Cmov c d r)
+            ∷ some (way.low_half.ensures.value i) ∷ none ∷ []))
+        (subst⁻¹
+          (λ w. Selects known.args.cond w known.args.dst known.args.src
+              [ Instruction.Cmov c d r, Instruction.ZeroExtend d Bits32 ])
+          way.in-S32.is
+          (λ _ before owes. (before, Row.moved (MoveLine.cmov32 known.args.dst known.args.src d r
+              known.args.cond c (sym to.0) (sym from.0) to.1 owes.0))))
+    ]
+
+pub virt-mulx_line-returns-clause-rows {𝓁} : virt-mulx_line-returns-clause-rows-goal {𝓁}
+virt-mulx_line-returns-clause-rows known =
+    let h : (register_number known.in_ok-general.field-0 ≡ known.args.high.n) × (is_rsp known.in_ok-general.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.high.n) × (is_rsp x ≡ false)))
+        known.in_ok-general.is known.general.ensures.named in
+    let l : (register_number known.in_ok-general-2.field-0 ≡ known.args.low.n) × (is_rsp known.in_ok-general-2.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.low.n) × (is_rsp x ≡ false)))
+        known.in_ok-general-2.is known.general-2.ensures.named in
+    let r : (register_number known.in_ok-general-3.field-0 ≡ known.args.reg.n) × (is_rsp known.in_ok-general-3.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.reg.n) × (is_rsp x ≡ false)))
+        known.in_ok-general-3.is known.general-3.ensures.named in
+    let up = known.in_ok-general.field-0 in
+    let lo = known.in_ok-general-2.field-0 in
+    let by = known.in_ok-general-3.field-0 in
+    let width : known.if-eq.width ≡ size_width known.args.s =
+      size_case known.args.s
+        (λ half. elim (known.if-eq.branch) [
+            inl way ↦ absurd (grind (half, known.eq.ensures.value, way.if-eq.is))
+          | inr way ↦ way.width-is ∙ sym (ap size_width half)
+          ])
+        (λ full. elim (known.if-eq.branch) [
+            inl way ↦ way.width-is ∙ sym (ap size_width full)
+          | inr way ↦ absurd (grind (full, known.eq.ensures.value, way.if-eq.is))
+          ]) in
+    λ flags wanted upper.
+      subst⁻¹ (λ v. GivesOp flags wanted upper
+          (X.Op-Type.Mulx known.args.s known.args.high known.args.low (Rm.Reg known.args.reg)) (somes v))
+        (known.one.ensures.value
+          ∙ (λ i. some (Instruction.Mulx (width i) up lo by) ∷ none ∷ none ∷ []))
+        (keeps flags wanted upper _ _ refl refl
+          (λ before. Row.products (size_case known.args.s
+            (λ half. subst⁻¹
+              (λ s. ProductLine before (Inst.Op Coding.Plain
+                    (X.Op-Type.Mulx s known.args.high known.args.low (Rm.Reg known.args.reg)))
+                  [ Instruction.Mulx (size_width s) up lo by ] before)
+              half
+              (ProductLine.mulx32 known.args.high known.args.low known.args.reg up lo by
+                (sym h.0) (sym l.0) (sym r.0) h.1 l.1))
+            (λ full. subst⁻¹
+              (λ s. ProductLine before (Inst.Op Coding.Plain
+                    (X.Op-Type.Mulx s known.args.high known.args.low (Rm.Reg known.args.reg)))
+                  [ Instruction.Mulx (size_width s) up lo by ] before)
+              full
+              (ProductLine.mulx64 known.args.high known.args.low known.args.reg up lo by
+                (sym h.0) (sym l.0) (sym r.0) h.1 l.1)))))
+
+pub virt-cdq_line-returns-clause-rows {𝓁} : virt-cdq_line-returns-clause-rows-goal {𝓁}
+virt-cdq_line-returns-clause-rows known =
+    λ flags wanted upper.
+      subst⁻¹ (λ v. GivesOp flags wanted upper (X.Op-Type.Cdq known.args.s) (somes v)) known.one.ensures.value
+        (elim (known.match-s.branch) [
+          inl way ↦
+            subst⁻¹ (λ x. GivesOp flags wanted upper (X.Op-Type.Cdq known.args.s) [ x ]) way.value-is
+              (subst⁻¹ (λ s. GivesOp flags wanted upper (X.Op-Type.Cdq s) [ Instruction.Cqo ]) way.in-S64.is
+                (keeps flags wanted upper _ _ refl refl (λ before. Row.moved MoveLine.cqo)))
+        | inr way ↦
+            subst⁻¹ (λ x. GivesOp flags wanted upper (X.Op-Type.Cdq known.args.s) [ x ]) way.value-is
+              (subst⁻¹ (λ s. GivesOp flags wanted upper (X.Op-Type.Cdq s) [ Instruction.Cdq ]) way.in-S32.is
+                (keeps flags wanted upper _ _ refl refl (λ before. Row.odds (Odd.cdq_ before))))
+        ])
+
+pub virt-movsx_line-returns-clause-rows {𝓁} : virt-movsx_line-returns-clause-rows-goal {𝓁}
+virt-movsx_line-returns-clause-rows known =
+    let d : (register_number known.in_ok-d.field-0 ≡ known.args.dst.n) × (is_rsp known.in_ok-d.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+        known.in_ok-d.is known.general-d.ensures.named in
+    let left = known.in_ok-d.field-0 in
+    λ flags wanted upper r is_src.
+      let sourced =
+        subst (λ v. IfSome v (λ x. Sourced known.args.src x)) known.in_ok-general_source.is
+          known.general_source.ensures.same r is_src in
+      let row : (before : Setter) → MoveLine before (Inst.Op Coding.Plain
+              (X.Op-Type.Movsx known.args.from Size.S32 known.args.dst (Rm.Reg r)))
+            [ Instruction.Extend left (narrow_bits known.args.from) (Operand sourced.0) true, low_of left ] before =
+        λ before. elim known.args.from as (λ f. MoveLine before (Inst.Op Coding.Plain
+              (X.Op-Type.Movsx f Size.S32 known.args.dst (Rm.Reg r)))
+            [ Instruction.Extend left (narrow_bits f) (Operand sourced.0) true, low_of left ] before) [
+          X.Narrow.N8 ↦ MoveLine.movsx8_32 known.args.dst r left sourced.0 (sym d.0) (sym sourced.2) d.1
+        | X.Narrow.N16 ↦ MoveLine.movsx16_32 known.args.dst r left sourced.0 (sym d.0) (sym sourced.2) d.1
+        ] in
+      subst⁻¹ (λ v. GivesOp flags wanted upper
+          (X.Op-Type.Movsx known.args.from Size.S32 known.args.dst known.args.src) (somes v))
+      (known.two.ensures.value ∙ (λ i. some (Instruction.Extend left (known.from_bits.ensures.value i)
+          known.in_ok-general_source.field-0 true) ∷ some (known.low_half.ensures.value i) ∷ none ∷ []))
+        (subst⁻¹ (λ x. GivesOp flags wanted upper
+              (X.Op-Type.Movsx known.args.from Size.S32 known.args.dst known.args.src)
+              [ Instruction.Extend left (narrow_bits known.args.from) x true, low_of left ])
+            sourced.1
+          (subst⁻¹ (λ o. GivesOp flags wanted upper (X.Op-Type.Movsx known.args.from Size.S32 known.args.dst o)
+                [ Instruction.Extend left (narrow_bits known.args.from) (Operand sourced.0) true, low_of left ])
+              is_src
+            (keeps flags wanted upper _ _ refl refl (λ before. Row.moved (row before)))))
+
+pub virt-flag_instruction-returns-clause-rows {𝓁} : virt-flag_instruction-returns-clause-rows-goal {𝓁}
+virt-flag_instruction-returns-clause-rows known =
+    elim (known.after-match-op.branch) [
+      inl way ↦
+        let c = way.in_ok-c.field-0 in
+        let left = way.in_ok-register.field-0 in
+        let named : (register_number left ≡ way.in-Reg.reg.n)
+            × (is_rsp left ≡ true → way.in-Reg.reg.n ≡ 4) =
+          subst (λ v. IfSome v (λ x. (register_number x ≡ way.in-Reg.reg.n)
+              × (is_rsp x ≡ true → way.in-Reg.reg.n ≡ 4)))
+            way.in_ok-register.is way.register.ensures.named in
+        subst⁻¹ (λ v. IfSome v (Sets known.args.op.now)) way.value-is
+          (λ not_rsp.
+            subst⁻¹ (λ o. HasRow o [ Instruction.Set c left ])
+              (way.in-Set.is ∙ ap (X.Op-Type.Set way.in-Set.cond) way.in-Reg.is)
+              (λ before owes. (before, Row.moved (MoveLine.set way.in-Reg.reg left way.in-Set.cond c
+                  (sym named.0) not_rsp owes.0))))
+    | inr way ↦ subst⁻¹ (λ v. IfSome v (Sets known.args.op.now)) way.value-is tt
+    ]
+
+-- ## The arms' lines
+
+pub virt-mov_instruction-returns-clause-rows {𝓁} : virt-mov_instruction-returns-clause-rows-goal {𝓁}
+virt-mov_instruction-returns-clause-rows known =
+    λ flags wanted upper r is_reg.
+      let left = known.in_ok-general.field-0 in
+      let named : (register_number left ≡ known.args.dst.n) × (is_rsp left ≡ false) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+          known.in_ok-general.is known.general.ensures.named in
+      let sourced = subst (λ v. IfSome v (Sourced known.args.src))
+          known.in_ok-source.is known.source.ensures.same in
+      let found = sourced r is_reg in
+      elim (known.match-s.branch) [
+        inl way ↦
+          subst⁻¹ (λ i. GivesOp flags wanted upper
+              (X.Op-Type.Mov known.args.s known.args.dst known.args.src) [ i ])
+            (way.value-is ∙ ap (λ x. Instruction.Mov left x) found.1)
+            (subst⁻¹ (λ o. GivesOp flags wanted upper o [ Instruction.Mov left (Operand found.0) ])
+              (ap₂ (λ a b. X.Op-Type.Mov a known.args.dst b) way.in-S64.is is_reg)
+              (keeps flags wanted upper _ _ refl refl
+                (λ before. Row.moved (MoveLine.mov known.args.dst r left found.0 (sym named.0)
+                  (sym found.2) named.1))))
+      | inr way ↦
+          subst⁻¹ (λ i. GivesOp flags wanted upper
+              (X.Op-Type.Mov known.args.s known.args.dst known.args.src) [ i ])
+            (way.value-is ∙ ap (λ x. Instruction.Mov32 left x) found.1)
+            (subst⁻¹ (λ o. GivesOp flags wanted upper o [ Instruction.Mov32 left (Operand found.0) ])
+              (ap₂ (λ a b. X.Op-Type.Mov a known.args.dst b) way.in-S32.is is_reg)
+              (keeps flags wanted upper _ _ refl refl
+                (λ before. Row.moved (MoveLine.mov32 known.args.dst r left found.0 (sym named.0)
+                  (sym found.2) named.1))))
+      ]
+
+pub virt-const_instruction-returns-clause-rows {𝓁} : virt-const_instruction-returns-clause-rows-goal {𝓁}
+virt-const_instruction-returns-clause-rows known =
+    λ flags wanted upper.
+      let left = known.in_ok-general.field-0 in
+      let named : (register_number left ≡ known.args.dst.n) × (is_rsp left ≡ false) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+          known.in_ok-general.is known.general.ensures.named in
+      let small : known.args.value < 2 ^ 64 = known.ranges.value in
+      keeps flags wanted upper _ _ refl refl
+        (λ before. Row.moved (MoveLine.const known.args.dst known.args.value left known.args.value
+          (sym named.0) named.1 omega))
+
+width_back : (w : Width) → width_of (bits_of w) ≡ w
+width_back Width.W8 = refl
+width_back Width.W16 = refl
+width_back Width.W32 = refl
+width_back Width.W64 = refl
+
+address_small : (g : ℕ → ℕ) (place : X.Mem-Type) → S.address g place < 2 ^ 64
+address_small g (X.Mem-Type.Base b d) = omega
+address_small g (X.Mem-Type.Indexed b i k d) = omega
+address_small g (X.Mem-Type.Scaled i k d) = omega
+
+stands_indexed : (place : X.Mem-Type) (a : IndexedAddress) → indexed_is place a → StandsIndexed a place
+stands_indexed place a is known core v matches =
+    let wrapped : S.address core.gpr place % 2 ^ 64 ≡ indexed_effective a v = is known core v matches in
+    let small = address_small core.gpr place in
+    omega
+
+pub virt-store_instruction-returns-clause-rows {𝓁} : virt-store_instruction-returns-clause-rows-goal {𝓁}
+virt-store_instruction-returns-clause-rows known =
+    λ flags wanted upper.
+      let value = known.in_ok-value.field-0 in
+      let named : (register_number value ≡ known.args.src.n) × (is_rsp value ≡ true → known.args.src.n ≡ 4) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.src.n)
+            × (is_rsp x ≡ true → known.args.src.n ≡ 4)))
+          known.in_ok-value.is known.register-value.ensures.named in
+      elim (known.match-place.branch) [
+        inl way ↦
+          let a = way.in-Based.field-0 in
+          let stands = known.place.ensures.based a (known.in_ok-place.is ∙ ap some way.in-Based.is) in
+          subst⁻¹ (λ i. GivesOp flags wanted upper
+              (X.Op-Type.Store known.args.w known.args.dst known.args.src) [ i ])
+            (way.value-is ∙ ap (λ b. Instruction.Store b a value) way.bits.ensures.value)
+            (subst (λ w. GivesOp flags wanted upper (X.Op-Type.Store w known.args.dst known.args.src)
+                  [ Instruction.Store (bits_of known.args.w) a value ])
+              (width_back known.args.w)
+              (keeps flags wanted upper _ _ refl refl
+                (λ before. Row.memory (MemoryRows.store_row before (bits_of known.args.w) value
+                  known.args.src a known.args.dst (sym named.0) stands))))
+      | inr way ↦
+          let a = way.in-Indexed.field-0 in
+          let is = known.place.ensures.indexed a (known.in_ok-place.is ∙ ap some way.in-Indexed.is) in
+          subst⁻¹ (λ i. GivesOp flags wanted upper
+              (X.Op-Type.Store known.args.w known.args.dst known.args.src) [ i ])
+            (way.value-is ∙ ap (λ b. Instruction.StoreIndexed b a value) way.bits-in-Indexed.ensures.value)
+            (subst (λ w. GivesOp flags wanted upper (X.Op-Type.Store w known.args.dst known.args.src)
+                  [ Instruction.StoreIndexed (bits_of known.args.w) a value ])
+              (width_back known.args.w)
+              (keeps flags wanted upper _ _ refl refl
+                (λ before. Row.from_indexed (FromIndexed.indexed_store before (bits_of known.args.w) value
+                  known.args.src a known.args.dst (sym named.0)
+                  (stands_indexed known.args.dst a is)))))
+      ]
+
+extend_rows : (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (w : VWidth) (signed : Bool)
+    (dst r : Reg) (left right : Register)
+    → dst.n ≡ register_number left → r.n ≡ register_number right → is_rsp left ≡ false
+    → IfSome (extend_op w signed dst (Rm.Reg r))
+        (λ op. GivesOp flags wanted upper op [ Instruction.Extend left w (Operand right) signed ])
+extend_rows flags wanted upper Bits8 false dst r left right is_left is_right not_stack =
+    keeps flags wanted upper _ _ refl refl
+      (λ before. Row.moved (MoveLine.movzx8 dst r left right is_left is_right not_stack))
+extend_rows flags wanted upper Bits8 true dst r left right is_left is_right not_stack =
+    keeps flags wanted upper _ _ refl refl
+      (λ before. Row.moved (MoveLine.movsx8 dst r left right is_left is_right not_stack))
+extend_rows flags wanted upper Bits16 false dst r left right is_left is_right not_stack =
+    keeps flags wanted upper _ _ refl refl
+      (λ before. Row.moved (MoveLine.movzx16 dst r left right is_left is_right not_stack))
+extend_rows flags wanted upper Bits16 true dst r left right is_left is_right not_stack =
+    keeps flags wanted upper _ _ refl refl
+      (λ before. Row.moved (MoveLine.movsx16 dst r left right is_left is_right not_stack))
+extend_rows flags wanted upper Bits32 false dst r left right _ _ _ = tt
+extend_rows flags wanted upper Bits32 true dst r left right is_left is_right not_stack =
+    keeps flags wanted upper _ _ refl refl
+      (λ before. Row.moved (MoveLine.movsxd dst r left right is_left is_right not_stack))
+extend_rows flags wanted upper Bits64 false dst r left right _ _ _ = tt
+extend_rows flags wanted upper Bits64 true dst r left right _ _ _ = tt
+
+pub virt-extend_instruction-returns-clause-rows {𝓁} : virt-extend_instruction-returns-clause-rows-goal {𝓁}
+virt-extend_instruction-returns-clause-rows known =
+    λ flags wanted upper r is_reg.
+      let left = known.in_ok-general.field-0 in
+      let named : (register_number left ≡ known.args.dst.n) × (is_rsp left ≡ false) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+          known.in_ok-general.is known.general.ensures.named in
+      let sourced = subst (λ v. IfSome v (Sourced known.args.src))
+          known.in_ok-source.is known.source.ensures.same in
+      let found = sourced r is_reg in
+      subst⁻¹ (λ x. IfSome (extend_op known.args.width known.args.signed known.args.dst known.args.src)
+          (λ op. GivesOp flags wanted upper op
+            [ Instruction.Extend left known.args.width x known.args.signed ]))
+        found.1
+        (subst⁻¹ (λ from. IfSome (extend_op known.args.width known.args.signed known.args.dst from)
+            (λ op. GivesOp flags wanted upper op
+              [ Instruction.Extend left known.args.width (Operand found.0) known.args.signed ]))
+          is_reg
+          (extend_rows flags wanted upper known.args.width known.args.signed known.args.dst r left
+            found.0 (sym named.0) (sym found.2) named.1))
+
+operand_back : (w : Width) → operand (bits_of w) ≡ w
+operand_back Width.W8 = refl
+operand_back Width.W16 = refl
+operand_back Width.W32 = refl
+operand_back Width.W64 = refl
+
+pub virt-test_instruction-returns-clause-rows {𝓁} : virt-test_instruction-returns-clause-rows-goal {𝓁}
+virt-test_instruction-returns-clause-rows known =
+    λ flags wanted upper.
+      let left = known.in_ok-register.field-0 in
+      let right = known.in_ok-register-2.field-0 in
+      let first : (register_number left ≡ known.args.a.n) × (is_rsp left ≡ true → known.args.a.n ≡ 4) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.a.n)
+            × (is_rsp x ≡ true → known.args.a.n ≡ 4)))
+          known.in_ok-register.is known.register.ensures.named in
+      let second : (register_number right ≡ known.args.b.n) × (is_rsp right ≡ true → known.args.b.n ≡ 4) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.b.n)
+            × (is_rsp x ≡ true → known.args.b.n ≡ 4)))
+          known.in_ok-register-2.is known.register-2.ensures.named in
+      subst⁻¹ (λ i. GivesOp flags wanted upper
+          (X.Op-Type.Test known.args.w (Rm.Reg known.args.a) known.args.b) [ i ])
+        (ap (λ v. Instruction.Test v left (Operand right)) known.bits.ensures.value)
+        (subst (λ w. GivesOp flags wanted upper
+              (X.Op-Type.Test w (Rm.Reg known.args.a) known.args.b)
+              [ Instruction.Test (bits_of known.args.w) left (Operand right) ])
+          (operand_back known.args.w)
+          (sets_flags flags wanted upper _ _ Setter.tested refl Exact.after_test
+            (λ before. Row.odds (Odd.test_register before (bits_of known.args.w) known.args.a known.args.b
+              left right (sym first.0) (sym second.0)))))
+
+unary_rows : (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (op : X.UnaryOp) (w : Width)
+    (dst : Reg) (left : Register) → dst.n ≡ register_number left
+    → (op ≡ X.UnaryOp.Swap → Swapped w (bits_of w))
+    → GivesOp flags wanted upper (X.Op-Type.Unary op w (Rm.Reg dst))
+        [ Instruction.Unary (virtual_unary op) (bits_of w) left ]
+unary_rows flags wanted upper X.UnaryOp.Not w dst left is_left _ =
+    subst (λ to. GivesOp flags wanted upper (X.Op-Type.Unary X.UnaryOp.Not to (Rm.Reg dst))
+          [ Instruction.Unary VOp.Not (bits_of w) left ])
+      (operand_back w)
+      (keeps flags wanted upper _ _ refl refl
+        (λ before. Row.odds (Odd.not_ before (bits_of w) dst left is_left)))
+unary_rows flags wanted upper X.UnaryOp.Swap w dst left is_left swapped =
+    keeps flags wanted upper _ _ refl refl
+      (λ before. Row.odds (Odd.swap_ before w (bits_of w) dst left (swapped refl) is_left))
+unary_rows flags wanted upper X.UnaryOp.Neg w dst left is_left _ =
+    subst (λ to. GivesOp flags wanted upper (X.Op-Type.Unary X.UnaryOp.Neg to (Rm.Reg dst))
+          [ Instruction.Unary VOp.Neg (bits_of w) left ])
+      (operand_back w)
+      (sets_flags flags wanted upper _ _ Setter.subtracted refl Exact.after_subtract
+        (λ before. Row.odds (Odd.neg_ before (bits_of w) dst left is_left)))
+unary_rows flags wanted upper X.UnaryOp.Inc w dst left is_left _ =
+    subst (λ to. GivesOp flags wanted upper (X.Op-Type.Unary X.UnaryOp.Inc to (Rm.Reg dst))
+          [ Instruction.Unary VOp.Inc (bits_of w) left ])
+      (operand_back w)
+      (sets_flags flags wanted upper _ _ Setter.stepped refl Exact.after_step
+        (λ before. Row.odds (Odd.inc_ before (bits_of w) dst left is_left)))
+
+unary_rows flags wanted upper X.UnaryOp.Dec w dst left is_left _ =
+    subst (λ to. GivesOp flags wanted upper (X.Op-Type.Unary X.UnaryOp.Dec to (Rm.Reg dst))
+          [ Instruction.Unary VOp.Dec (bits_of w) left ])
+      (operand_back w)
+      (sets_flags flags wanted upper _ _ Setter.stepped refl Exact.after_step
+        (λ before. Row.odds (Odd.dec_ before (bits_of w) dst left is_left)))
+
+pub virt-unary_instruction-returns-clause-rows {𝓁} : virt-unary_instruction-returns-clause-rows-goal {𝓁}
+virt-unary_instruction-returns-clause-rows known =
+    λ flags wanted upper swapped.
+      let left = known.in_ok-register.field-0 in
+      let named : (register_number left ≡ known.args.dst.n) × (is_rsp left ≡ true → known.args.dst.n ≡ 4) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n)
+            × (is_rsp x ≡ true → known.args.dst.n ≡ 4)))
+          known.in_ok-register.is known.register.ensures.named in
+      subst⁻¹ (λ i. GivesOp flags wanted upper
+          (X.Op-Type.Unary known.args.op known.args.w (Rm.Reg known.args.dst)) [ i ])
+        (ap₂ (λ o b. Instruction.Unary o b left) known.unary.ensures.value known.bits.ensures.value)
+        (unary_rows flags wanted upper known.args.op known.args.w known.args.dst left (sym named.0)
+          swapped)
+
+-- ## Products and counts
+
+imul_rows : (s : Size) (dst r : Reg) (left right : Register) → dst.n ≡ register_number left
+    → r.n ≡ register_number right → is_rsp left ≡ false → (before : Setter)
+    → Row before (Inst.Op Coding.Plain (X.Op-Type.Imul s dst (Rm.Reg r)))
+        [ product_of s left (Operand right) ] Setter.nothing
+imul_rows Size.S64 dst r left right is_left is_right _ _ =
+    Row.moved (MoveLine.imul dst r left right is_left is_right)
+imul_rows Size.S32 dst r left right is_left is_right not_stack _ =
+    Row.products (ProductLine.imul32 dst r left right is_left is_right not_stack)
+
+checked_rows : (s : Size) (dst r : Reg) (left right : Register) → dst.n ≡ register_number left
+    → r.n ≡ register_number right → is_rsp left ≡ false → (before : Setter)
+    → Row before (Inst.Op Coding.Plain (X.Op-Type.Imul s dst (Rm.Reg r)))
+        [ Instruction.ImulChecked (size_width s) left left (Operand right) ] Setter.multiplied
+checked_rows Size.S64 dst r left right is_left is_right not_stack _ =
+    Row.products (ProductLine.imul_checked64 dst r left right is_left is_right not_stack)
+checked_rows Size.S32 dst r left right is_left is_right not_stack _ =
+    Row.products (ProductLine.imul_checked32 dst r left right is_left is_right not_stack)
+
+pub virt-imul_line-returns-then-not-wanted-clause-rows {𝓁} : virt-imul_line-returns-then-not-wanted-clause-rows-goal {𝓁}
+virt-imul_line-returns-then-not-wanted-clause-rows known =
+    λ flags upper r is_src.
+      let left = known.in_ok-general.field-0 in
+      let named : (register_number left ≡ known.args.dst.n) × (is_rsp left ≡ false) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+          known.in_ok-general.is known.general.ensures.named in
+      let sourced = subst (λ v. IfSome v (Sourced known.args.src))
+          known.in_ok-general_source.is known.general_source.ensures.same in
+      let found = sourced r is_src in
+      subst⁻¹ (λ v. GivesOp flags known.args.wanted upper
+          (X.Op-Type.Imul known.args.s known.args.dst known.args.src) (somes v))
+        (known.one.ensures.value ∙ (λ i. some (known.product.ensures.value i) ∷ none ∷ none ∷ []))
+        (subst⁻¹ (λ x. GivesOp flags known.args.wanted upper
+              (X.Op-Type.Imul known.args.s known.args.dst known.args.src)
+              [ product_of known.args.s left x ])
+          found.1
+          (subst⁻¹ (λ o. GivesOp flags known.args.wanted upper
+                (X.Op-Type.Imul known.args.s known.args.dst o)
+                [ product_of known.args.s left (Operand found.0) ])
+            is_src
+            (unread_line flags known.args.wanted upper _ _ Setter.nothing refl known.if-not-wanted.is
+              (imul_rows known.args.s known.args.dst r left found.0 (sym named.0) (sym found.2) named.1))))
+
+pub virt-imul_line-returns-clause-rows {𝓁} : virt-imul_line-returns-clause-rows-goal {𝓁}
+virt-imul_line-returns-clause-rows known =
+    elim (known.match-from.branch) [
+      inl way ↦
+        subst⁻¹ (λ v. IfSome v (λ lines. ImulLine known.args.s known.args.dst known.args.src
+            known.args.wanted (somes lines))) way.value-is
+          (λ flags upper r is_src.
+            let left = known.in_ok-general.field-0 in
+            let named : (register_number left ≡ known.args.dst.n) × (is_rsp left ≡ false) =
+              subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+                known.in_ok-general.is known.general.ensures.named in
+            let sourced = subst (λ v. IfSome v (Sourced known.args.src))
+                known.in_ok-general_source.is known.general_source.ensures.same in
+            let found = sourced r is_src in
+            subst⁻¹ (λ v. GivesOp flags known.args.wanted upper
+                (X.Op-Type.Imul known.args.s known.args.dst known.args.src) (somes v))
+              (way.one-in-Reg.ensures.value
+                ∙ (λ i. some (Instruction.ImulChecked (way.size_bits.ensures.value i) left left
+                    (found.1 i)) ∷ none ∷ none ∷ []))
+              (subst⁻¹ (λ o. GivesOp flags known.args.wanted upper
+                    (X.Op-Type.Imul known.args.s known.args.dst o)
+                    [ Instruction.ImulChecked (size_width known.args.s) left left (Operand found.0) ])
+                is_src
+                (subst⁻¹ (λ w. GivesOp flags w upper
+                      (X.Op-Type.Imul known.args.s known.args.dst (Rm.Reg r))
+                      [ Instruction.ImulChecked (size_width known.args.s) left left (Operand found.0) ])
+                  known.if-not-wanted.is
+                  (sets_flags flags true upper _ _ Setter.multiplied refl Exact.after_product
+                    (checked_rows known.args.s known.args.dst r left found.0 (sym named.0) (sym found.2)
+                      named.1)))))
+    | inr way ↦
+        subst⁻¹ (λ v. IfSome v (λ lines. ImulLine known.args.s known.args.dst known.args.src
+            known.args.wanted (somes lines))) way.value-is tt
+    ]
+
+pub virt-wide_line-returns-clause-rows {𝓁} : virt-wide_line-returns-clause-rows-goal {𝓁}
+virt-wide_line-returns-clause-rows known =
+    let r : (register_number known.in_ok-r.field-0 ≡ known.args.reg.n) × (is_rsp known.in_ok-r.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.reg.n) × (is_rsp x ≡ false)))
+        known.in_ok-r.is known.general-r.ensures.named in
+    let by = known.in_ok-r.field-0 in
+    let P : Option (List (Option Instruction)) → Type 0 =
+      λ v. IfSome v (λ lines. WideLine known.args.op known.args.reg known.args.wanted (somes lines)) in
+    elim (known.match-op.branch) [
+      inl way ↦ subst⁻¹ P way.value-is (λ flags upper.
+          subst⁻¹ (λ v. GivesOp flags known.args.wanted upper
+              (X.Op-Type.Wide known.args.op Size.S64 (Rm.Reg known.args.reg)) (somes v))
+            way.one.ensures.value
+            (subst⁻¹ (λ o. GivesOp flags known.args.wanted upper
+                  (X.Op-Type.Wide o Size.S64 (Rm.Reg known.args.reg)) [ way.if-wanted.value ])
+              way.in-Mul.is
+              (elim (way.if-wanted.branch) [
+                  inl yes_ ↦
+                    subst⁻¹ (λ x. GivesOp flags known.args.wanted upper
+                        (X.Op-Type.Wide X.WideOp.Mul Size.S64 (Rm.Reg known.args.reg)) [ x ])
+                      yes_.value-is
+                      (subst⁻¹ (λ w. GivesOp flags w upper
+                            (X.Op-Type.Wide X.WideOp.Mul Size.S64 (Rm.Reg known.args.reg))
+                            [ Instruction.MulChecked by ])
+                        yes_.if-wanted.is
+                        (sets_flags flags true upper _ _ Setter.multiplied refl Exact.after_product
+                          (λ before. Row.products (ProductLine.mul_checked known.args.reg by (sym r.0)))))
+                | inr no_ ↦
+                    subst⁻¹ (λ x. GivesOp flags known.args.wanted upper
+                        (X.Op-Type.Wide X.WideOp.Mul Size.S64 (Rm.Reg known.args.reg)) [ x ])
+                      no_.value-is
+                      (unread_line flags known.args.wanted upper _ _ Setter.nothing refl no_.if-wanted.is
+                        (λ before. Row.moved (MoveLine.mul known.args.reg by (sym r.0))))
+                ])))
+    | inr rest ↦ elim rest [
+        inl way ↦ subst⁻¹ P way.value-is (λ flags upper.
+          subst⁻¹ (λ v. GivesOp flags known.args.wanted upper
+              (X.Op-Type.Wide known.args.op Size.S64 (Rm.Reg known.args.reg)) (somes v))
+            way.one-in-Imul.ensures.value
+            (subst⁻¹ (λ o. GivesOp flags known.args.wanted upper
+                  (X.Op-Type.Wide o Size.S64 (Rm.Reg known.args.reg)) [ way.if-wanted-in-Imul.value ])
+              way.in-Imul.is
+              (elim (way.if-wanted-in-Imul.branch) [
+                  inl yes_ ↦
+                    subst⁻¹ (λ x. GivesOp flags known.args.wanted upper
+                        (X.Op-Type.Wide X.WideOp.Imul Size.S64 (Rm.Reg known.args.reg)) [ x ])
+                      yes_.value-is
+                      (subst⁻¹ (λ w. GivesOp flags w upper
+                            (X.Op-Type.Wide X.WideOp.Imul Size.S64 (Rm.Reg known.args.reg))
+                            [ Instruction.MulSignedChecked by ])
+                        yes_.if-wanted-in-Imul.is
+                        (sets_flags flags true upper _ _ Setter.multiplied refl Exact.after_product
+                          (λ before. Row.products (ProductLine.mul_signed_checked known.args.reg by (sym r.0)))))
+                | inr no_ ↦
+                    subst⁻¹ (λ x. GivesOp flags known.args.wanted upper
+                        (X.Op-Type.Wide X.WideOp.Imul Size.S64 (Rm.Reg known.args.reg)) [ x ])
+                      no_.value-is
+                      (unread_line flags known.args.wanted upper _ _ Setter.nothing refl no_.if-wanted-in-Imul.is
+                        (λ before. Row.products (ProductLine.imul_wide known.args.reg by (sym r.0) r.1)))
+                ])))
+      | inr way ↦ subst⁻¹ P way.value-is tt
+      ]
+    ]
+
+abbrev counted : Size → VBits → Register → Register → Instruction
+counted Size.S64 op left right = Instruction.Bits op left right
+counted Size.S32 op left right = Instruction.Bits32 op left right
+
+count_rows : (op : X.BitsOp) (vop : VBits) → Counting op vop → (s : Size) (dst r : Reg)
+    (left right : Register) → dst.n ≡ register_number left → r.n ≡ register_number right
+    → (before : Setter)
+    → Row before (Inst.Op Coding.Plain (X.Op-Type.Bits op s dst (Rm.Reg r)))
+        [ counted s vop left right ] Setter.nothing
+count_rows _ _ counting Size.S32 dst r left right is_left is_right before =
+    Row.odds (Odd.counted32 before _ _ dst r left right counting is_left is_right)
+count_rows _ _ Counting.popcnt_ Size.S64 dst r left right is_left is_right _ =
+    Row.moved (MoveLine.popcnt dst r left right is_left is_right)
+count_rows _ _ Counting.lzcnt_ Size.S64 dst r left right is_left is_right _ =
+    Row.moved (MoveLine.lzcnt dst r left right is_left is_right)
+count_rows _ _ Counting.tzcnt_ Size.S64 dst r left right is_left is_right _ =
+    Row.moved (MoveLine.tzcnt dst r left right is_left is_right)
+
+pub virt-bits_line-returns-clause-rows {𝓁} : virt-bits_line-returns-clause-rows-goal {𝓁}
+virt-bits_line-returns-clause-rows known =
+    let d : (register_number known.in_ok-general.field-0 ≡ known.args.dst.n) × (is_rsp known.in_ok-general.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+        known.in_ok-general.is known.general.ensures.named in
+    let n : (register_number known.in_ok-general-2.field-0 ≡ known.args.reg.n) × (is_rsp known.in_ok-general-2.field-0 ≡ false) =
+      subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.reg.n) × (is_rsp x ≡ false)))
+        known.in_ok-general-2.is known.general-2.ensures.named in
+    let left = known.in_ok-general.field-0 in
+    let right = known.in_ok-general-2.field-0 in
+    let counting : Counting known.args.op known.match-op.op =
+      elim (known.match-op.branch) [
+        inl m ↦ subst⁻¹ (λ o. Counting o known.match-op.op) m.in-Popcnt.is
+            (subst⁻¹ (λ k. Counting X.BitsOp.Popcnt k) m.op-is Counting.popcnt_)
+      | inr rest ↦ elim rest [
+          inl m ↦ subst⁻¹ (λ o. Counting o known.match-op.op) m.in-Lzcnt.is
+              (subst⁻¹ (λ k. Counting X.BitsOp.Lzcnt k) m.op-is Counting.lzcnt_)
+        | inr m ↦ subst⁻¹ (λ o. Counting o known.match-op.op) m.in-Tzcnt.is
+              (subst⁻¹ (λ k. Counting X.BitsOp.Tzcnt k) m.op-is Counting.tzcnt_)
+        ]
+      ] in
+    let count : known.match-s.count ≡ counted known.args.s known.match-op.op left right =
+      elim (known.match-s.branch) [
+        inl s64 ↦ s64.count-is ∙ sym (ap (λ s. counted s known.match-op.op left right) s64.in-S64.is)
+      | inr s32 ↦ s32.count-is ∙ sym (ap (λ s. counted s known.match-op.op left right) s32.in-S32.is)
+      ] in
+    let P : List (Option Instruction) → Type 0 =
+      λ lines. BitsLine known.args.op known.args.s known.args.dst known.args.reg known.args.wanted (somes lines) in
+    elim (known.if-wanted.branch) [
+      inl way ↦ subst⁻¹ P way.value-is
+        (λ flags upper unwanted. absurd (true≢false (sym way.if-wanted.is ∙ unwanted)))
+    | inr way ↦ subst⁻¹ P (way.value-is ∙ way.one.ensures.value)
+        (λ flags upper unwanted.
+          subst⁻¹ (λ x. GivesOp flags known.args.wanted upper
+              (X.Op-Type.Bits known.args.op known.args.s known.args.dst (Rm.Reg known.args.reg)) [ x ])
+            count
+            (unread_line flags known.args.wanted upper _ _ Setter.nothing refl unwanted
+              (count_rows known.args.op known.match-op.op counting known.args.s known.args.dst
+                known.args.reg left right (sym d.0) (sym n.0))))
+    ]
+
+-- ## Numbers
+
+pub virt-number-returns-clause-numbered {𝓁} : virt-number-returns-clause-numbered-goal {𝓁}
+virt-number-returns-clause-numbered known =
+    elim (known.match-imm.branch) [
+      inl way ↦
+        subst⁻¹ (λ v. Numbered known.args.imm v.0) way.value-is
+          (subst⁻¹ (λ i. Numbered i Bits8) way.in-I8.is
+            (Numbered.byte_ way.in-I8.bits (known.ranges.imm-variants.I8 way.in-I8.bits way.in-I8.is)))
+    | inr rest ↦ elim rest [
+        inl way ↦
+          subst⁻¹ (λ v. Numbered known.args.imm v.0) way.value-is
+            (subst⁻¹ (λ i. Numbered i Bits16) way.in-I16.is
+              (Numbered.two_ way.in-I16.bits (known.ranges.imm-variants.I16 way.in-I16.bits way.in-I16.is)))
+      | inr more ↦ elim more [
+          inl way ↦
+            subst⁻¹ (λ v. Numbered known.args.imm v.0) way.value-is
+              (subst⁻¹ (λ i. Numbered i Bits32) way.in-I32.is
+                (Numbered.four_ way.in-I32.bits (known.ranges.imm-variants.I32 way.in-I32.bits way.in-I32.is)))
+        | inr way ↦
+            subst⁻¹ (λ v. Numbered known.args.imm v.0) way.value-is
+              (subst⁻¹ (λ i. Numbered i Bits64) way.in-I64.is (Numbered.eight_ way.in-I64.value))
+        ]
+      ]
+    ]
+
+test_rows : (flags : L.flags-Flags) (wanted : Bool) (upper : Upper) (a : Reg) (left : Register)
+    → a.n ≡ register_number left → (imm : Imm) (bits : VWidth) (value : ℤ)
+    → Numbered imm bits → SameNumber imm bits value
+    → ((n : ℕ) → imm ≡ X.Imm.I8 n → ⊥) → ((n : ℕ) → imm ≡ X.Imm.I16 n → ⊥)
+    → GivesOp flags wanted upper (X.Op-Type.TestImm (X.Rm.Reg a) imm)
+        [ Instruction.Test bits left (Source.Imm value) ]
+test_rows _ _ _ _ _ _ _ _ _ (Numbered.byte_ n _) _ no8 _ = absurd (no8 n refl)
+test_rows _ _ _ _ _ _ _ _ _ (Numbered.two_ n _) _ _ no16 = absurd (no16 n refl)
+test_rows flags wanted upper a left is_left _ _ value (Numbered.four_ n small) same _ _ =
+    sets_flags flags wanted upper _ _ Setter.tested refl Exact.after_test
+      (λ before. Row.odds (Odd.test_value32 before n value a left small same is_left))
+test_rows flags wanted upper a left is_left _ _ value (Numbered.eight_ z) same _ _ =
+    sets_flags flags wanted upper _ _ Setter.tested refl Exact.after_test
+      (λ before. Row.odds (Odd.test_value64 before z value a left same is_left))
+
+pub virt-test_number_instruction-returns-clause-rows {𝓁} : virt-test_number_instruction-returns-clause-rows-goal {𝓁}
+virt-test_number_instruction-returns-clause-rows known =
+    λ flags wanted upper no8 no16.
+      let left = known.in_ok-register.field-0 in
+      let named : (register_number left ≡ known.args.a.n) × (is_rsp left ≡ true → known.args.a.n ≡ 4) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.a.n)
+            × (is_rsp x ≡ true → known.args.a.n ≡ 4)))
+          known.in_ok-register.is known.register.ensures.named in
+      test_rows flags wanted upper known.args.a left (sym named.0) known.args.imm _ _
+        known.number-width.ensures.numbered known.number-width.ensures.value no8 no16
+
+pub virt-store_number_instruction-returns-clause-rows {𝓁} : virt-store_number_instruction-returns-clause-rows-goal {𝓁}
+virt-store_number_instruction-returns-clause-rows known =
+    elim (known.match-place.branch) [
+      inl way ↦
+        subst⁻¹ (λ v. IfSome v (λ x. StoreNumberLine known.args.dst known.args.imm x)) way.value-is
+          (λ flags wanted upper.
+            let a = way.in-Based.field-0 in
+            let stands = known.place.ensures.based a (known.in_ok-place.is ∙ ap some way.in-Based.is) in
+            keeps flags wanted upper _ _ refl refl
+              (λ before. Row.odds (Odd.store_number before known.number-width.result.0 known.args.imm
+                known.number-width.result.1 a known.args.dst known.number-width.ensures.numbered
+                known.number-width.ensures.value stands)))
+    | inr way ↦
+        subst⁻¹ (λ v. IfSome v (λ x. StoreNumberLine known.args.dst known.args.imm x)) way.value-is tt
+    ]
+
+-- ## Addresses
+
+immediate_of : (d : ℤ) → immediate_word d ≡ of_ℤ w64 d
+immediate_of (ℤ.pos _) = refl
+immediate_of (ℤ.negsuc n) = grind_qf
+
+pub virt-lea_instruction-returns-clause-rows {𝓁} : virt-lea_instruction-returns-clause-rows-goal {𝓁}
+virt-lea_instruction-returns-clause-rows known =
+    λ flags wanted upper.
+      let left = known.in_ok-dst.field-0 in
+      let named : (register_number left ≡ known.args.dst.n) × (is_rsp left ≡ false) =
+        subst (λ v. IfSome v (λ x. (register_number x ≡ known.args.dst.n) × (is_rsp x ≡ false)))
+          known.in_ok-dst.is known.general-dst.ensures.named in
+      elim (known.match-place.branch) [
+        inl way ↦
+          let a = way.in-Based.field-0 in
+          let based = known.place.ensures.shape a (known.in_ok-place.is ∙ ap some way.in-Based.is) in
+          subst⁻¹ (λ i. GivesOp flags wanted upper
+              (X.Op-Type.Lea Size.S64 known.args.dst known.args.src) [ i ]) way.value-is
+            (subst⁻¹ (λ m. GivesOp flags wanted upper (X.Op-Type.Lea Size.S64 known.args.dst m)
+                  [ Instruction.Lea left a ])
+              based.2
+              (keeps flags wanted upper _ _ refl refl
+                (λ before. Row.moved (MoveLine.lea known.args.dst based.0 based.1 left a.base a.offset
+                  (sym named.0) (sym based.3) named.1
+                  (ap immediate_word based.4 ∙ immediate_of based.1)))))
+      | inr way ↦
+          let a = way.in-Indexed.field-0 in
+          let is = known.place.ensures.indexed a (known.in_ok-place.is ∙ ap some way.in-Indexed.is) in
+          subst⁻¹ (λ i. GivesOp flags wanted upper
+              (X.Op-Type.Lea Size.S64 known.args.dst known.args.src) [ i ]) way.value-is
+            (keeps flags wanted upper _ _ refl refl
+              (λ before. Row.addresses (Addressing.lea_indexed before known.args.dst known.args.src
+                left a (sym named.0) named.1 is)))
+      ]

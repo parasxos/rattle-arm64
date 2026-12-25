@@ -1,0 +1,9 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+# AArch64's text of `codegen/{specs,lemmas}`, which `proofs/codegen` puts over x86-64's.
+filegroup(
+    name = "crate_antt",
+    srcs = glob(["specs/**/*.antt", "lemmas/**/*.antt"]),
+    visibility = ["//visibility:public"],
+)

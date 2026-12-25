@@ -1,0 +1,396 @@
+from RattleGenerated.Prelude use ThisTarget
+mod Walk ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌*◌, suc, zero, ℕ, ◌+◌, ◌-◌, ◌%◌, ◌≤◌, ◌<◌
+from RattleLanguage.Target use address_space
+from Rattle.a64_assembler.specs.Labels use IsOpen, is_among, open_labels, without
+from Rattle.a64_assembler.specs.Labels use unbound_below as a_below
+from Rattle.assembler.specs.Labels use open_labels as v_open, unbound_below as v_below, is_unbound
+from native.Bool use eqb
+use Rattle.goal_lemmas.specs.Loops as loops
+from native.List use get_elem?, length, length-append, length-set, set
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+from Rattle.x64_asm.contracts use Item-make-Entry
+from Rattle.ids.types use Label as Name
+from Rattle.x64_assemble.specs.Control use Grew
+from Rattle.assembler.specs.Assembler use Draft
+from Rattle.x64_assemble.crate.needs use walk-write-returns-then-is_err-3-clause-grew-goal, walk-write-returns-clause-grew-goal, walk-round-loop-at-preserved-goal, walk-round-loop-k-preserved-goal
+
+among-here : (label : ℕ) (rest : List ℕ) → is_among label (label ∷ rest) ≡ true
+among-here label rest = grind_qf
+
+among-later : (label first : ℕ) (rest : List ℕ) → is_among label rest ≡ true
+    → is_among label (first ∷ rest) ≡ true
+among-later label first rest is = grind_qf
+
+mod _ {A : Type 0} where
+  appended : (xs : List A) (x y : A) (j : ℕ) → get_elem? (xs ++ [ x ]) j ≡ some y
+      → (get_elem? xs j ≡ some y) ⊎ ((j ≡ length xs) × (y ≡ x))
+  appended [] x y zero is = inr (refl, sym (cc only is))
+  appended [] x y (suc j) is = absurd (cc only is)
+  appended (first ∷ rest) x y zero is = inl is
+  appended (first ∷ rest) x y (suc j) is =
+      elim (appended rest x y j is) [
+      | inl way ↦ inl way
+      | inr way ↦ inr (ap suc way.0, way.1) ]
+
+pub walk-round-loop-at-preserved {𝓁} : walk-round-loop-at-preserved-goal {𝓁}
+walk-round-loop-at-preserved known =
+    let n = known.loop-at.at in
+    let before = known.loop-at.invariant.holds in
+    let made = known.new_label-it.ensures.labels in
+    let same : n + 1 ≡ (n + 1) % address_space known.target =
+      grind_qf only (known.loop-at-test.is, known.wide_words.address_space, known.requires.labels) in
+    let at-labels : length known.loop-at.asm.labels ≡ n = before.3 in
+    let at-names : length known.loop-at.names ≡ n = before.2 in
+    let at-unbound : length known.loop-at.unbound ≡ n = before.1 in
+    let labels : length known.borrow-new_label.new.labels ≡ n + 1 =
+      grind_qf only (made.1, made.2, at-labels) in
+    let bytes : length known.borrow-new_label.new.code.bytes ≡ 0 =
+      grind_qf only (known.new_label-it.ensures.size, before.4) in
+    let named : (j l : ℕ) → get_elem? known.borrow-push.new j ≡ some l → l ≡ j = λ j l is.
+      let here : get_elem? (known.loop-at.names ++ [ known.label.result ]) j ≡ some l =
+        subst (λ names. get_elem? names j ≡ some l) known.push.ensures.value is in
+      elim (appended known.loop-at.names known.label.result l j here) [
+      | inl way ↦ before.5 j l way
+      | inr way ↦ grind_qf only (way.0, way.1, known.label.ensures.value, made.1, at-labels, at-names) ] in
+    let opened : (j u : ℕ) → get_elem? known.borrow-push-2.new j ≡ some (some u)
+        → (u ≡ j) × IsOpen known.borrow-new_label.new u = λ j u is.
+      let here : get_elem? (known.loop-at.unbound ++ [ some known.new_label-it.result ]) j ≡ some (some u) =
+        subst (λ unbound. get_elem? unbound j ≡ some (some u)) known.push-2.ensures.value is in
+      elim (appended known.loop-at.unbound (some known.new_label-it.result) (some u) j here) [
+      | inl way ↦
+          let (is-j, was) = before.6 j u way in
+          (is-j, subst (λ labels. is_among u labels ≡ true) (sym made.0)
+            (among-later u known.new_label-it.result (open_labels known.loop-at.asm.labels) was))
+      | inr way ↦
+          let new-one : u ≡ known.new_label-it.result = cc only way.1 in
+          (grind_qf only (new-one, way.0, made.1, at-labels, at-unbound),
+            subst (λ x. IsOpen known.borrow-new_label.new x) (sym new-one)
+              (subst (λ labels. is_among known.new_label-it.result labels ≡ true) (sym made.0)
+                (among-here known.new_label-it.result (open_labels known.loop-at.asm.labels)))) ] in
+    let next-length : length known.borrow-deref_mut.new ≡ known.args.code.now.nlabels =
+      grind_qf only (known.deref_mut.range-last_length, before.0, known.deref_mut.ensures.before, known.deref_mut.ensures.after, known.end-value) in
+    let unbound-length : length known.borrow-push-2.new ≡ n + 1 =
+      grind_qf (known.push-2.ensures.value, at-unbound, length-append known.loop-at.unbound [ some known.new_label-it.result ]) in
+    let names-length : length known.borrow-push.new ≡ n + 1 =
+      grind_qf (known.push.ensures.value, at-names, length-append known.loop-at.names [ known.label.result ]) in
+    loops.ranged_at (n + 1) (sym same) record {
+      starts = omega;
+      stays = λ _. omega only (known.loop-at-test.is);
+      holds = (next-length, unbound-length, names-length, labels, bytes, named, opened);
+    }
+
+
+-- The two assemblers' specs of the open labels are the same.
+same_below : (labels : List (Option ℕ)) (count : ℕ) → a_below labels count ≡ v_below labels count
+same_below labels zero = refl
+same_below labels (suc c) =
+    ap (λ rest. cond (is_unbound (get_elem? labels c)) (c ∷ rest) rest) (same_below labels c)
+
+same_open : (labels : List (Option ℕ)) → open_labels labels ≡ v_open labels
+unfolding open_labels v_open
+same_open labels = same_below labels (length labels)
+
+either_true : (a b : Bool) → (a || b) ≡ true → (a ≡ true) ⊎ (b ≡ true)
+either_true true b is = inl refl
+either_true false b is = inr is
+
+among_without : (gone u : ℕ) (l : List ℕ) → eqb u gone ≡ false
+    → is_among u l ≡ true → is_among u (without gone l) ≡ true
+among_without gone u [] ne is = is
+among_without gone u (first ∷ rest) ne is =
+    elim (either_true (eqb u first) (is_among u rest) is) [
+    | inl here ↦ grind only (without, is_among, eqb, here, ne)
+    | inr later ↦
+        let found = among_without gone u rest ne later in
+        grind only (without, is_among, eqb, found, later, ne) ]
+
+mod _ {A : Type 0} where
+  set_elem : (xs : List A) (i j : ℕ) (v y : A) → get_elem? (set xs i v) j ≡ some y
+      → ((j ≡ i) × (y ≡ v)) ⊎ ((j ≡ i → ⊥) × (get_elem? xs j ≡ some y))
+  set_elem [] i j v y is = absurd (cc only is)
+  set_elem (first ∷ rest) zero zero v y is = inl (refl, sym (cc only is))
+  set_elem (first ∷ rest) zero (suc j) v y is = inr ((λ e. absurd (cc only e)), is)
+  set_elem (first ∷ rest) (suc i) zero v y is = inr ((λ e. absurd (cc only e)), is)
+  set_elem (first ∷ rest) (suc i) (suc j) v y is =
+      elim (set_elem rest i j v y is) [
+      | inl way ↦ inl (ap suc way.0, way.1)
+      | inr way ↦ inr ((λ e. way.0 (cc only e)), way.1) ]
+
+not_eqb : (a b : ℕ) → (a ≡ b → ⊥) → eqb a b ≡ false
+not_eqb a b ne = grind only (eqb, ne)
+
+below_or_at : (j k : ℕ) → j < k + 1 → (j < k) ⊎ (j ≡ k)
+below_or_at zero zero _ = inr refl
+below_or_at zero (suc k) _ = inl omega
+below_or_at (suc j) zero low = absurd (omega only (low))
+below_or_at (suc j) (suc k) low =
+    elim (below_or_at j k (omega only (low))) [
+    | inl way ↦ inl (omega only (way))
+    | inr way ↦ inr (ap suc way) ]
+
+-- What one item leaves of the labels.
+abbrev Opened : (unbound0 unbound1 : List (Option ℕ)) (labels0 labels1 : List (Option ℕ)) → Type 0
+Opened unbound0 unbound1 labels0 labels1 =
+    (length unbound1 ≡ length unbound0) × (length labels0 ≤ length labels1)
+    × ((j u : ℕ) → get_elem? unbound1 j ≡ some (some u)
+        → (get_elem? unbound0 j ≡ some (some u))
+          × (u ≡ j → is_among u (open_labels labels0) ≡ true → is_among u (open_labels labels1) ≡ true))
+
+keeps : (unbound0 unbound1 : List (Option ℕ)) (labels0 labels1 : List (Option ℕ))
+    → unbound1 ≡ unbound0
+    → open_labels labels1 ≡ open_labels labels0
+    → length labels0 ≤ length labels1
+    → Opened unbound0 unbound1 labels0 labels1
+keeps unbound0 unbound1 labels0 labels1 same opened mono =
+    (ap length same, mono, λ j u is.
+      (subst (λ unbound. get_elem? unbound j ≡ some (some u)) same is,
+        λ _ was. subst (λ o. is_among u o ≡ true) (sym opened) was))
+
+virtual_keeps : (unbound0 unbound1 : List (Option ℕ)) (labels0 labels1 : List (Option ℕ))
+    → unbound1 ≡ unbound0
+    → v_open labels1 ≡ v_open labels0
+    → length labels0 ≤ length labels1
+    → Opened unbound0 unbound1 labels0 labels1
+virtual_keeps unbound0 unbound1 labels0 labels1 same opened mono =
+    keeps unbound0 unbound1 labels0 labels1 same
+      (same_open labels1 ∙ opened ∙ sym (same_open labels0)) mono
+
+pub walk-round-loop-k-preserved {𝓁} : walk-round-loop-k-preserved-goal {𝓁}
+walk-round-loop-k-preserved known =
+    let k = known.loop-k.k in
+    let n = known.args.code.now.nlabels in
+    let before = known.loop-k.invariant.holds in
+    let same : k + 1 ≡ (k + 1) % address_space known.target =
+      grind_qf only (known.loop-k-test.is, known.wide_words.address_space, known.requires.items) in
+    let lengths : (length known.after-if-is_first.next ≡ length known.loop-k.next)
+        × Opened known.loop-k.unbound known.after-if-is_first.unbound
+            known.loop-k.asm.labels known.after-if-is_first.asm.labels
+        × ((table to : Name)
+            → get_elem? known.args.code.now.items k ≡ some (Item-make-Entry {𝓁} table to)
+            → (table.id < n) × (to.id < n)) =
+      elim (known.after-if-is_first.branch) [
+      | inl m ↦
+          let inner : (length m.match-items.next ≡ length known.loop-k.next)
+              × Opened known.loop-k.unbound m.match-items.unbound
+                  known.loop-k.asm.labels m.match-items.asm.labels
+              × ((table to : Name) → m.element-code-items.value ≡ Item-make-Entry {𝓁} table to
+                  → (table.id < n) × (to.id < n)) =
+              elim m.match-items.branch [
+              | inl a ↦
+                  let next : length m.match-items.next ≡ length known.loop-k.next =
+                    elim a.if-is_reachable-in-Here.branch [
+                    | inl w ↦ ap length (a.next-is ∙ w.next-is) ∙ w.join.ensures.keeps
+                    | inr w ↦ ap length (a.next-is ∙ w.next-is) ] in
+                  let gone = a.in-Some-take.field-0 in
+                  let was-old : a.deref_mut-in-Here.result.old ≡ known.loop-k.unbound =
+                    a.deref_mut-in-Here.ensures.before in
+                  let is-new : m.match-items.unbound ≡ a.deref_mut-in-Here.result.new =
+                    a.unbound-is ∙ sym a.deref_mut-in-Here.ensures.after in
+                  let taken : a.borrow-take.new ≡ none = a.take.ensures.unnamed-2 in
+                  let updated : m.match-items.unbound
+                      ≡ set known.loop-k.unbound a.at.result none =
+                    is-new ∙ a.end-value
+                      ∙ ap₂ (λ xs (x : Option ℕ). set xs a.at.result x) was-old taken in
+                  let had : get_elem? known.loop-k.unbound a.at.result ≡ some (some gone) =
+                    subst (λ xs. get_elem? xs a.at.result ≡ some (some gone)) was-old
+                      (a.element-value.is ∙ ap some (sym a.take.ensures.value ∙ a.in-Some-take.is)) in
+                  let at-gone : gone ≡ a.at.result = (before.6 a.at.result gone had).0 in
+                  let closed : open_labels m.match-items.asm.labels
+                      ≡ without gone (open_labels known.loop-k.asm.labels) =
+                    ap (λ asm. open_labels asm.labels) a.asm-is ∙ a.bind.ensures.labels.0 in
+                  let size : length m.match-items.asm.labels ≡ length known.loop-k.asm.labels =
+                    ap (λ asm. length asm.labels) a.asm-is ∙ a.bind.ensures.labels.1 in
+                  (next,
+                    (ap length updated ∙ length-set known.loop-k.unbound a.at.result none,
+                      omega only (size),
+                      λ j u is.
+                        elim (set_elem known.loop-k.unbound a.at.result j none (some u)
+                            (subst (λ xs. get_elem? xs j ≡ some (some u)) updated is)) [
+                        | inl way ↦ absurd (cc only way.1)
+                        | inr way ↦ (way.1, λ is-j was.
+                            subst (λ o. is_among u o ≡ true) (sym closed)
+                              (among_without gone u (open_labels known.loop-k.asm.labels)
+                                (not_eqb u gone (λ e. way.0 (sym is-j ∙ e ∙ at-gone))) was)) ]),
+                    λ table to is. absurd (cc only (a.in-Here.is, is)))
+              | inr (inl a) ↦
+                  (ap length a.next-is ∙ a.join-in-Jmp.ensures.keeps,
+                    keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is
+                      (ap (λ asm. open_labels asm.labels) a.asm-is
+                        ∙ ap open_labels a.jump.ensures.same_labels)
+                      (omega only (ap (λ asm. length asm.labels) a.asm-is,
+                        ap length a.jump.ensures.same_labels)),
+                    λ table to is. absurd (cc only (a.in-Jmp.is, is)))
+              | inr (inr (inl a)) ↦
+                  let grew : (v_open m.match-items.asm.labels ≡ v_open known.loop-k.asm.labels)
+                      × (length known.loop-k.asm.labels ≤ length m.match-items.asm.labels) =
+                    elim a.after-if-not-reads_lost.branch [
+                    | inl w ↦
+                        let is = a.asm-is ∙ w.asm-is in
+                        (ap (λ asm. v_open asm.labels) is ∙ w.jump_if.ensures.grew.0.0,
+                          omega only (w.jump_if.ensures.grew.0.1, ap (λ asm. length asm.labels) is))
+                    | inr w ↦
+                        elim w.not-then-not-reads_lost.branch [
+                        | inl x ↦
+                            let is = a.asm-is ∙ w.asm-is ∙ x.asm-is in
+                            (ap (λ asm. v_open asm.labels) is,
+                              omega only (ap (λ asm. length asm.labels) is))
+                        | inr x ↦
+                            let is = a.asm-is ∙ w.asm-is ∙ x.asm-is in
+                            (ap (λ asm. v_open asm.labels) is ∙ x.jump_if.ensures.grew.0.0,
+                              omega only (x.jump_if.ensures.grew.0.1, ap (λ asm. length asm.labels) is)) ] ] in
+                  (ap length a.next-is ∙ a.join-in-Jcc.ensures.keeps,
+                    virtual_keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is grew.0 grew.1,
+                    λ table to is. absurd (cc only (a.in-Jcc.is, is)))
+              | inr (inr (inr (inl a))) ↦
+                  let grew = a.address_of_label.ensures.grew in
+                  (ap length a.next-is,
+                    virtual_keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is
+                      (ap (λ asm. v_open asm.labels) a.asm-is ∙ grew.0.0)
+                      (omega only (grew.0.1, ap (λ asm. length asm.labels) a.asm-is)),
+                    λ table to is. absurd (cc only (a.in-AddrOf.is, is)))
+              | inr (inr (inr (inr (inl a)))) ↦
+                  let settles = a.emit.ensures.labels in
+                  (ap length a.next-is ∙ a.join-in-Entry.ensures.keeps,
+                    keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is
+                      (ap (λ asm. open_labels asm.labels) a.asm-is ∙ settles.0)
+                      (omega only (settles.1, ap (λ asm. length asm.labels) a.asm-is)),
+                    λ table to is.
+                      let table-is : a.in-Entry.table ≡ table = cc only (a.in-Entry.is, is) in
+                      let to-is : a.in-Entry.to ≡ to = cc only (a.in-Entry.is, is) in
+                      (omega only (a.if-a-labels.is, ap (λ x. x.id) table-is),
+                        omega only (a.if-b-labels.is, ap (λ x. x.id) to-is)))
+              | inr (inr (inr (inr (inr (inl a))))) ↦
+                  let grew = a.address_of_pool.ensures.grew in
+                  (ap length a.next-is,
+                    virtual_keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is
+                      (ap (λ asm. v_open asm.labels) a.asm-is ∙ grew.0.0)
+                      (omega only (grew.0.1, ap (λ asm. length asm.labels) a.asm-is)),
+                    λ table to is. absurd (cc only (a.in-Address.is, is)))
+              | inr (inr (inr (inr (inr (inr (inl a)))))) ↦
+                  let grew = a.write.ensures.grew in
+                  (ap length a.next-is,
+                    virtual_keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is
+                      (ap (λ asm. v_open asm.labels) a.asm-is ∙ grew.0.0)
+                      (omega only (grew.0.1, ap (λ asm. length asm.labels) a.asm-is)),
+                    λ table to is. absurd (cc only (a.in-Inst.is, is)))
+              | inr (inr (inr (inr (inr (inr (inr (inl a))))))) ↦
+                  let grew = a.enter.ensures.grew in
+                  (ap length a.next-is,
+                    virtual_keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is
+                      (ap (λ asm. v_open asm.labels) a.asm-is ∙ grew.0.0)
+                      (omega only (grew.0.1, ap (λ asm. length asm.labels) a.asm-is)),
+                    λ table to is. absurd (cc only (a.in-Enter.is, is)))
+              | inr (inr (inr (inr (inr (inr (inr (inr (inl a)))))))) ↦
+                  let grew = a.leave.ensures.grew in
+                  (ap length a.next-is,
+                    virtual_keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is
+                      (ap (λ asm. v_open asm.labels) a.asm-is ∙ grew.0.0)
+                      (omega only (grew.0.1, ap (λ asm. length asm.labels) a.asm-is)),
+                    λ table to is. absurd (cc only (a.in-Leave.is, is)))
+              | inr (inr (inr (inr (inr (inr (inr (inr (inr a)))))))) ↦
+                  let grew = a.store_release.ensures.grew in
+                  (ap length a.next-is,
+                    virtual_keeps known.loop-k.unbound m.match-items.unbound known.loop-k.asm.labels
+                      m.match-items.asm.labels a.unbound-is
+                      (ap (λ asm. v_open asm.labels) a.asm-is ∙ grew.0.0)
+                      (omega only (grew.0.1, ap (λ asm. length asm.labels) a.asm-is)),
+                    λ table to is. absurd (cc only (a.in-StoreRelease.is, is))) ] in
+          (ap length m.next-is ∙ inner.0,
+            subst (λ asm. Opened known.loop-k.unbound known.after-if-is_first.unbound
+                    known.loop-k.asm.labels asm.labels) (sym m.asm-is)
+              (subst (λ u. Opened known.loop-k.unbound u known.loop-k.asm.labels
+                    m.match-items.asm.labels) (sym m.unbound-is) inner.1),
+            λ table to is. inner.2 table to (cc only (m.element-code-items.is, is)))
+      | inr d ↦
+          (ap length d.next-is,
+            keeps known.loop-k.unbound known.after-if-is_first.unbound known.loop-k.asm.labels
+              known.after-if-is_first.asm.labels d.unbound-is
+              (ap (λ asm. open_labels asm.labels) d.asm-is)
+              (omega only (ap (λ asm. length asm.labels) d.asm-is)),
+            λ table to is.
+              let found : d.element-code-items.value ≡ Item-make-Entry {𝓁} table to =
+                cc only (d.element-code-items.is, is) in
+              absurd (cc only (d.if-not-is_dropped.is, d.is_dropped.ensures.entry table to found))) ] in
+    let inside : k + 1 ≤ known.args.code.now.nitems = omega only (known.loop-k-test.is) in
+    let next-length : length known.after-if-is_first.next ≡ n = lengths.0 ∙ before.1 in
+    let unbound-length : length known.after-if-is_first.unbound ≡ n = lengths.1.0 ∙ before.2 in
+    let entries : (j : ℕ) → j < k + 1 → (table to : Name)
+        → get_elem? known.args.code.now.items j ≡ some (Item-make-Entry {𝓁} table to)
+        → (table.id < n) × (to.id < n) = λ j low table to is.
+      elim (below_or_at j k low) [
+      | inl earlier ↦ before.4 j earlier table to is
+      | inr here ↦
+          let found : get_elem? known.args.code.now.items k ≡ some (Item-make-Entry {𝓁} table to) =
+            subst (λ i. get_elem? known.args.code.now.items i ≡ some (Item-make-Entry {𝓁} table to)) here is in
+          lengths.2 table to found ] in
+    let opens : (j u : ℕ) → get_elem? known.after-if-is_first.unbound j ≡ some (some u)
+        → (u ≡ j) × IsOpen known.after-if-is_first.asm u = λ j u is.
+      let kept = lengths.1.2 j u is in
+      let was = before.6 j u kept.0 in
+      (was.0, kept.1 was.0 was.1) in
+    let made : n ≤ length known.after-if-is_first.asm.labels = omega only (before.7, lengths.1.1) in
+    let bytes : length known.after-if-is_first.asm.code.bytes ≤ (k + 1) * 255 =
+      grind_qf only (known.offset.ensures.value, known.offset-start.ensures.value, known.len.is,
+        known.if-len-gt255.is, before.8) in
+    loops.ranged_at (k + 1) (sym same) record {
+      starts = omega;
+      stays = λ _. inside;
+      holds = (inside, next-length, unbound-length, before.3, entries, before.5, opens, made, bytes);
+    }
+
+-- `lower`'s statement of what a writer keeps, as the walk says it.
+of_lower : (old new : Draft)
+    → ((open_labels new.labels ≡ open_labels old.labels) × (length old.labels ≤ length new.labels))
+        × ((length old.code.bytes ≤ length new.code.bytes) × (new.code.relocations ≡ old.code.relocations))
+    → Grew old new
+of_lower old new grew =
+    ((sym (same_open new.labels) ∙ grew.0.0 ∙ same_open old.labels, grew.0.1), grew.1)
+
+-- One writer after another keeps what each keeps.
+grew_then : (old mid new : Draft) → Grew old mid → Grew mid new → Grew old new
+grew_then old mid new one two =
+    ((two.0.0 ∙ one.0.0, omega only (one.0.1, two.0.1)), (omega only (one.1.0, two.1.0), two.1.1 ∙ one.1.1))
+
+grew_none : (old new : Draft) → new ≡ old → Grew old new
+grew_none old new same =
+    subst (λ x. Grew old x) (sym same)
+        ((refl, omega only), (omega only, refl))
+
+pub walk-write-returns-then-is_err-3-clause-grew {𝓁} : walk-write-returns-then-is_err-3-clause-grew-goal {𝓁}
+walk-write-returns-then-is_err-3-clause-grew known =
+    let to_mid : Grew known.args.asm.old known.after-match-inst-in_default-4.asm =
+        elim (known.after-match-inst-in_default-4.branch) [
+        | inl a ↦ subst (λ x. Grew known.args.asm.old x) (sym a.asm-is)
+              (grew_then known.args.asm.old a.borrow-write.new a.borrow-write-else-write.new
+                a.write.ensures.grew a.write-else-write.ensures.grew)
+        | inr b ↦ grew_none known.args.asm.old known.after-match-inst-in_default-4.asm b.asm-is ] in
+    grew_then known.args.asm.old known.after-match-inst-in_default-4.asm known.args.asm.new to_mid
+        (of_lower known.after-match-inst-in_default-4.asm known.args.asm.new known.inst.ensures.grew)
+
+pub walk-write-returns-clause-grew {𝓁} : walk-write-returns-clause-grew-goal {𝓁}
+walk-write-returns-clause-grew known =
+    elim known.match-inst-2.branch [
+    | inl way ↦ way.placeholder.ensures.grew
+    | inr way ↦
+        let to_mid : Grew known.args.asm.old way.after-match-inst-in_default-4.asm =
+            elim (way.after-match-inst-in_default-4.branch) [
+            | inl a ↦ subst (λ x. Grew known.args.asm.old x) (sym a.asm-is)
+              (grew_then known.args.asm.old a.borrow-write.new a.borrow-write-else-write.new
+                a.write.ensures.grew a.write-else-write.ensures.grew)
+            | inr b ↦ grew_none known.args.asm.old way.after-match-inst-in_default-4.asm b.asm-is ] in
+        grew_then known.args.asm.old way.after-match-inst-in_default-4.asm known.args.asm.new to_mid
+            (of_lower way.after-match-inst-in_default-4.asm known.args.asm.new way.inst.ensures.grew) ]

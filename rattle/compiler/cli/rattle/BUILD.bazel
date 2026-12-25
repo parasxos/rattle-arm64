@@ -1,6 +1,6 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
+# Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 load("//bazel:rules.bzl", "rattle_binary")
 load("//compiler/cli:defs.bzl", "all_sources")
 load("//tests:defs.bzl", "verdict_test")
@@ -28,6 +28,7 @@ rattle_binary(
         "//compiler/backend/build/objects",
         "//compiler/backend/build:backend",
         "//compiler/backend/codegen",
+        "//compiler/backend/codegen/plain",
         "//compiler/backend/codegen/optimizing/passes/expand",
         "//compiler/backend/codegen/optimizing/worker:o3_worker",
         "//compiler/backend/fallback",

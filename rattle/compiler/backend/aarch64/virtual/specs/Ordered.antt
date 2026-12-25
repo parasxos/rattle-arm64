@@ -1,0 +1,67 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The words of the instructions that order memory: `ldar`, `stlr`, `swpal`, `ldaddal`, `casal` and
+-- `dmb ish`. Before the access comes only the arithmetic of its address (`base_code`).
+--
+-- The model of the processor gives an access no order, so no theorem above these instructions would
+-- tell `ldar` from `ldr`. These equations say which word each one is. They don't say that a generator
+-- uses one of these instructions where the program has an atomic.
+
+use Rattle.a64_assembler.specs.Instructions as A
+from Rattle.assembler.specs.Instructions use
+    Address, Fence, Instruction, LoadAcquire, Locked, LockedOp, Rax, Register, StoreRelease, Width
+from Rattle.assembler.specs.Lowering use
+    ADDRESS, SCRATCH, base_code, base_only, lower_spec, real, width_of
+from RattleIntegers.Integer use pos
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub load_acquire_is_ldar : (w : Width) (to : Register) (a : Address)
+    → lower_spec (LoadAcquire w to a)
+      ≡ base_code a
+        ++ [ A.LoadAcquire (width_of w) (real to) (record { base = base_only a; offset = pos 0 }) ]
+unfolding lower_spec
+load_acquire_is_ldar w to a = refl
+
+pub store_release_is_stlr : (w : Width) (a : Address) (from : Register)
+    → lower_spec (StoreRelease w a from)
+      ≡ base_code a
+        ++ [ A.StoreRelease (width_of w) (record { base = base_only a; offset = pos 0 }) (real from) ]
+unfolding lower_spec
+store_release_is_stlr w a from = refl
+
+pub swap_is_swpal : (w : Width) (a : Address) (r : Register)
+    → lower_spec (Locked LockedOp.Swap w a r)
+      ≡ base_code a
+        ++ [ A.Atomic A.Swap (width_of w) (real r) (real r)
+              (record { base = base_only a; offset = pos 0 }) ]
+unfolding lower_spec
+swap_is_swpal w a r = refl
+
+pub add_is_ldaddal : (w : Width) (a : Address) (r : Register)
+    → lower_spec (Locked LockedOp.Add w a r)
+      ≡ base_code a
+        ++ [ A.Atomic A.FetchAdd (width_of w) (real r) (real r)
+              (record { base = base_only a; offset = pos 0 }) ]
+unfolding lower_spec
+add_is_ldaddal w a r = refl
+
+-- The words after `casal` only compare and move registers.
+pub compare_swap_is_casal : (w : Width) (a : Address) (r : Register)
+    → lower_spec (Locked LockedOp.CompareSwap w a r)
+      ≡ base_code a
+        ++ [
+          A.ZeroExtend SCRATCH (real Rax) (width_of w),
+          A.Atomic A.CompareSwap (width_of w) SCRATCH (real r)
+            (record { base = base_only a; offset = pos 0 }),
+          A.ZeroExtend ADDRESS (real Rax) (width_of w),
+          A.Alu A.SubFlags A.Zr SCRATCH ADDRESS,
+          A.Mov (real Rax) SCRATCH,
+        ]
+unfolding lower_spec
+compare_swap_is_casal w a r = refl
+
+pub fence_is_dmb : lower_spec Fence ≡ [ A.Barrier ]
+unfolding lower_spec
+fence_is_dmb = refl

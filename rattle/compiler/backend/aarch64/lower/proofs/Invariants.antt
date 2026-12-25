@@ -1,0 +1,21 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌≤◌
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.x64_lower.crate.given use words-load_word-given
+from Rattle.x64_lower.specs.Written use Grew
+
+abbrev pub words-load_word {𝓁} : words-load_word-given {𝓁, _}
+words-load_word = record {
+  loop-index = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at. Unit;
+  loop-index-2 = λ now.
+      loops.Ranged now.index-initial (λ at. now.index-initial ≤ now.index-end → at ≤ now.index-end)
+        now.index
+        λ index-at. Grew now.asm-initial.old now.asm.old;
+}

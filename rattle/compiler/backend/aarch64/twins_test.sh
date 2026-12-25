@@ -6,7 +6,7 @@
 # each with its twin, and one that is off by default with a `#` before it.
 set -eu
 sort "$1" > "$TEST_TMPDIR/listed"
-grep -E '^#?compiler/' "$2" | sort > "$TEST_TMPDIR/overlay"
+grep -E '^#?(compiler|tools)/' "$2" | sort > "$TEST_TMPDIR/overlay"
 diff -u "$TEST_TMPDIR/overlay" "$TEST_TMPDIR/listed" || {
   echo "twins.bzl and overlay differ: change them together" >&2
   exit 1
@@ -26,5 +26,26 @@ missing=$(sed -n 's|^@*//compiler/backend/aarch64/proofs/.*:\([^.]*\).*$|\1|p' "
   grep -vxF -f "$5" || true)
 [ -z "$missing" ] || {
   echo "crates of aarch64/proofs without a row in twins.bzl: $missing" >&2
+  exit 1
+}
+
+# OVER_OPEN: no test that counts stands on a crate that is_open.
+[ ! -s "$7" ] || {
+  echo "tests that count and rest on an open proof (mark their rows is_open in twins.bzl):" >&2
+  cat "$7" >&2
+  exit 1
+}
+
+# SUITE_LISTED SUITE_TESTS: every target that a test_suite of this package names is a test.
+sort "$8" > "$TEST_TMPDIR/in_suites"
+sed 's/^@@*//' "$9" | sort > "$TEST_TMPDIR/are_tests"
+diff -u "$TEST_TMPDIR/in_suites" "$TEST_TMPDIR/are_tests" || {
+  echo "a test_suite names a target that is no test (the lines with -)" >&2
+  exit 1
+}
+
+# IN_NO_SUITE: the theorem_test of each row's proof is in a suite.
+[ ! -s "${10}" ] || {
+  echo "proofs that twins.bzl names and :proved doesn't run: $(cat "${10}")" >&2
   exit 1
 }

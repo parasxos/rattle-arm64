@@ -12,7 +12,7 @@ from Prim.Native.String use String
 from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.a64_assembler.specs.Assembler use Is, Placement
 from Rattle.a64_assembler.specs.Instructions use
-    Instruction, Register, Sp, Syscall, Undefined, X0, X1, X19, X2, X20, X21, X22, X23, X24, X25,
+    Instruction, Register, Sp, Syscall, SyscallNamed, Undefined, X0, X1, X19, X2, X20, X21, X22, X23, X24, X25,
     X26, X27, X28, X29, X3, X30, X4, X5, X8
 from Rattle.a64_assembler.specs.Loaded use HasText, IsUserAddress, Linked
 from A64Small.Machine64 use IsTarget
@@ -34,9 +34,10 @@ from RattleThreads.Kernel use
     Kernel, Service, Transfer, finds_transfer, advises, claims_stack, discards, ends_process, ends_thread, maps, memory_size,
     reads_size, remaps, sets_up, stack_limit, starts_thread, unmaps, waits, wakes, yields
 from X86.Std.List use ◌∈◌
-from native.Bool use leb, ltb
+from native.Bool use eqb, leb, ltb
 from native.List use get_or, length, take
-from std.Bool use Bool, false, true, ◌&&◌
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Option use Option, none, some
 from std.List use List, [], map, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ◌≡◌
@@ -95,6 +96,28 @@ pub data Means : (words : List ℕ) → Service → Type 0 where
       → Means [ 98, address, 129, count ] (wakes address (only_if (leb count (2 ^ 22)) count))
   to_exit :
       {code : ℕ} {rest : List ℕ} → Means (94 ∷ code ∷ rest) (ends_process (exited (code % 256)))
+
+-- ## Translated calls
+--
+-- The routine of a translated call makes another call, with `svc #n`, where n is x86-64's number of
+-- the program's call, which Linux ignores. What that call asks for, for the program, is in this table
+-- and in the read-back of refinement/linux, one entry for each form that is covered.
+
+-- The program's arguments, from the registers `x0` on at the `svc`, for a covered form.
+abbrev pub program_arguments : (form : ℕ) → List ℕ → Option (List ℕ)
+program_arguments form (directory ∷ path ∷ mode ∷ []) =
+    -- form 12, access: faccessat of the working directory, AT_FDCWD
+    cond (eqb form 12 && eqb (directory % 4294967296) 4294967196) (some [ path, mode ]) none
+program_arguments _ _ = none
+
+-- The service that a named system call asks for.
+pub data MeansNamed : (label : ℕ) → (words : List ℕ) → Service → Type 0 where
+  to_translated : {row : Row} {number : ℕ} {words given : List ℕ} {service : Service}
+      → row ∈ rows
+      → (routine_of row.name).0 ≡ number
+      → program_arguments (routine_of row.name).2 words ≡ some given
+      → service_for row (λ i. get_or given i 0) ≡ some service
+      → MeansNamed row.number (number ∷ words) service
 
 abbrev pub Names : (words : List ℕ) → (Register → ℕ) → Type 0
 Names words register =
@@ -157,6 +180,24 @@ pub record IsLinux (chip : Chip64) (abi : Abi chip) (kernel : Kernel (processor_
             × (chip.register child X2 ≡ chip.register parent X2)
             × (chip.register child X4 ≡ chip.register parent X4)
             × (chip.register child X5 ≡ chip.register parent X5))
+
+-- What Linux does at `svc #n`, for the covered translated calls. Not yet shown of the model, so no
+-- theorem assumes it.
+pub record IsNamedLinux (chip : Chip64) (abi : Abi chip) (kernel : Kernel (processor_of chip abi))
+    (image : Image) : Type 0 where
+  pub serves : (registers : chip.Registers) (pc label : ℕ) (words : List ℕ) (service : Service)
+      → IsAt image (SyscallNamed label) pc
+      → chip.program_counter registers ≡ pc
+      → Names words (chip.register registers)
+      → MeansNamed label words service
+      → kernel.service_at registers ≡ some service
+  pub resumes : (before after : chip.Registers) (pc label : ℕ) (result : ℤ)
+      (call : IsAt image (SyscallNamed label) pc)
+      → chip.program_counter before ≡ pc
+      → kernel.Resumes before result after
+      → (chip.program_counter after ≡ call.next)
+        × (from_bits i64 (chip.register after X0) ≡ result)
+        × ((r : Register) → survives_call r ≡ true → chip.register after r ≡ chip.register before r)
 
 -- The registers that AAPCS64 has a function keep.
 abbrev pub aapcs_saved : List Register

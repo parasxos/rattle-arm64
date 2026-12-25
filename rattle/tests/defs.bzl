@@ -1,6 +1,6 @@
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-# Modified for the independent Linux ARM64 port by parasxos, 2026-12-22.
+# Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 """Rules for testing the compiler on whole programs."""
 
 load("//bazel:limits.bzl", "LIMIT_ATTRIBUTES", "limit_words")
@@ -137,6 +137,9 @@ def program_test(name, status = 0, input = None, output = None, interpret = True
     So do those of a program that names a `processor`, which the machine may lack.
     With a `signal`, they send the program that one once it has printed something.
     """
+    # An `x86-...` processor builds for x86-64 alone. Elsewhere the programs and every test of them are skipped.
+    if kwargs.get("processor"):
+        kwargs["target_compatible_with"] = ["@platforms//cpu:x86_64"]
     rattle_binary(name = name, **({"fallback": False} | kwargs))
     kwargs.pop("fuel", None)
     programs = [name]

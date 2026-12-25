@@ -1,0 +1,42 @@
+# The order of memory, AArch64 against store buffers
+
+All of it is over abstract memory events (`specs/Suffices.antt`). The model of Linux keeps total store
+order as part of its processor. No theorem about a file uses what is here, so each still assumes that order.
+
+`bazel test --define=a64_logic=on //compiler/backend/aarch64/proofs/apart:apart_test //compiler/backend/aarch64/proofs/served:served_test`
+
+## Proved
+
+| Name | File | Says |
+|---|---|---|
+| `ScheduleRuns` | `Scheduled.antt` | a schedule of an allowed execution is a run of the machine |
+| Ordered | `Ordered.antt` | a schedule exists when each two events of a thread are ordered by a step of Arm's `ob` |
+| Mutex | `Mutex.antt` | in each run of the machine, the thread that takes the lock reads the data written (instruction words) |
+| `Linearises` | `Linear.antt` | `ob` of an allowed execution has a total order |
+| `OneThreadSuffices` | `OneThreadProof.antt` | with one thread, each execution that Arm allows is a run of the machine with the same loads and final memory, over abstract loads, stores, swaps and barriers; no machine code |
+| `OnlyThreadRuns` | `OneThreadProof.antt` | a program that gives no other thread an instruction has one-thread executions |
+| `OneThreadServed` | [`../served/specs/Served.antt`](../served/specs/Served.antt) | for one thread, the memory that the model of Linux runs on has a run with the same loads and final bytes as each execution that Arm allows. It does not speak of accesses wider than a byte, of the instructions of a file, or of the steps of the model of Linux |
+
+## Refuted
+
+Three forms of the general statement (no clash on the machine gives a run for each execution), where
+the program claimed what its stores depend on. `Counter.antt` disproves the first. The other two were
+broken by hand-checked programs, not in the checker, and are not in these files.
+
+## Open
+
+- `WrittenSuffices` (`Derived.antt`): the general statement with the dependencies computed from the
+  instructions. A random search found no counterexample. That is not a proof.
+- The link to the model of Linux: that whatever an Arm processor does with a one-thread file, the model
+  can do too. `OneThreadServed` is about its memory and one-byte accesses; no statement of the rest is here.
+
+## What the one-thread theorem leaves out
+
+- What the kernel writes for `read(2)` must be among the thread's own stores, in program order.
+- No page that another writer fills (the vDSO's data) may be read.
+
+## The model
+
+A load is `strong` only if it is a real acquire (`ldar`, or the read of an atomic instruction).
+`ldr` with `dmb ish` is a weak load and then `barrier`. Arm's rules that are left out only add order,
+so a statement over `IsAllowed` covers more executions than the processor shows.

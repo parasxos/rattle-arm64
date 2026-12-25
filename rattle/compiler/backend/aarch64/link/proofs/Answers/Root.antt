@@ -302,3 +302,50 @@ are_suited-loop-relocation-preserved known =
 
 pub are_suited-returns : goal.are_suited-returns-goal
 are_suited-returns known = grind (usual, common_steps)
+
+-- `write_far` calls what `write` calls.
+
+pub write_far-joined-requires : goal.write_far-joined-requires-goal
+write_far-joined-requires known =
+    omega only
+      (contents_size known.requires
+          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.pointers,
+        size_is_small known.args.layout.now.sizes Pointers)
+
+pub write_far-joined-2-requires : goal.write_far-joined-2-requires-goal
+write_far-joined-2-requires known =
+    omega only
+      (contents_size known.requires
+          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.rodata,
+        size_is_small known.args.layout.now.sizes Rodata)
+
+pub write_far-joined-3-requires : goal.write_far-joined-3-requires-goal
+write_far-joined-3-requires known =
+    omega only
+      (contents_size known.requires
+          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.text,
+        size_is_small known.args.layout.now.sizes Text)
+
+pub write_far-joined-4-requires : goal.write_far-joined-4-requires-goal
+write_far-joined-4-requires known =
+    omega only
+      (contents_size known.requires
+          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.variables,
+        size_is_small known.args.layout.now.sizes Data)
+
+pub write_far-join_sections-body-requires : goal.write_far-join_sections-body-requires-goal
+write_far-join_sections-body-requires known =
+    let parts = (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts in
+    rw (known.sizes.ensures.value, known.joined.ensures.value, known.joined-2.ensures.value,
+        known.joined-3.ensures.value, known.joined-4.ensures.value)
+      (contents_size known.requires parts.pointers, contents_size known.requires parts.rodata,
+        contents_size known.requires parts.text, contents_size known.requires parts.variables)
+
+pub write_far-write-requires : goal.write_far-write-requires-goal
+write_far-write-requires known =
+    let parts = (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts in
+    rw (known.join_sections-body.ensures.value, known.sizes.ensures.value,
+        known.sizes-2.ensures.value, known.address-entry.ensures.value, known.joined.ensures.value,
+        known.joined-2.ensures.value, known.joined-3.ensures.value, known.joined-4.ensures.value)
+      (can_write known.args.objects.now known.requires parts.pointers parts.rodata parts.text
+        parts.variables)

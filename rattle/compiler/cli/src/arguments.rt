@@ -1,6 +1,6 @@
 // Copyright 2026 Anthropic PBC
 // SPDX-License-Identifier: Apache-2.0
-// Modified for the independent Linux ARM64 port by parasxos, 2026-12-22.
+// Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 //! The command line.
 
 use crate::messages;
@@ -53,6 +53,8 @@ options:
   --edition CRATE/YEAR      the edition of that crate's `.rs` files; before 2024, some temporaries
                             end later, and nothing else changes
   --env CRATE/NAME=VALUE    what `env!(\"NAME\")` gives in that crate
+  --target aarch64-macos    on an AArch64 compiler, `build` and `link` write assembly that a Mac links
+                            with compiler/backend/aarch64/macos/link.sh; no theorem covers it
   --target NAME             what the crates are for: x86_64-linux or aarch64-linux (default: the
                             machine that this compiler writes code for). It decides what
                             `cfg(target_arch)` and the like say in `.rs` files, and each crate has
@@ -200,6 +202,9 @@ pub struct Arguments<'a> {
     editions: Vec<(&'a str, u16)>,
     /// What every crate is built for.
     pub target: BuildTarget,
+    /// `--target aarch64-macos`: the crates are built for `aarch64-linux`, and `build` and `link` write the
+    /// assembly that a Mac makes an executable of (`macos`).
+    pub is_macos: bool,
     pub output: &'a str,
     pub inputs: Vec<&'a str>,
     pub interfaces: Vec<&'a str>,
@@ -258,6 +263,7 @@ impl<'a> Arguments<'a> {
             without_debug_assertions: Vec::new(),
             editions: Vec::new(),
             target: machine_target(),
+            is_macos: false,
             output: "",
             inputs: Vec::new(),
             interfaces: Vec::new(),
@@ -365,6 +371,7 @@ impl<'a> Arguments<'a> {
         arguments.check_processor()?;
         arguments.check_mir()?;
         arguments.check_machine()?;
+        arguments.check_macos()?;
         if arguments.is_trial && !matches!(arguments.step, Step::Theorem) {
             return Err(String::from("error: only the `theorem` step takes `--trial`"));
         }
@@ -475,6 +482,15 @@ impl<'a> Arguments<'a> {
             return Err(format!(
                 "error: {}",
                 messages::other_machine(machine, self.target, matches!(self.step, Step::Verdict))
+            ));
+        }
+        Ok(())
+    }
+
+    fn check_macos(&self) -> Result<(), String> {
+        if self.is_macos && (!writes_unproved(self.step) || self.is_incremental) {
+            return Err(String::from(
+                "error: only `build` and `link`, not incremental, take `--target aarch64-macos`",
             ));
         }
         Ok(())
@@ -618,7 +634,10 @@ impl<'a> Arguments<'a> {
             "--no-debug-assertions" => self.without_debug_assertions.push(parse_name(value)?),
             "--edition" => self.editions.push(parse_edition(value)?),
             "--env" => self.variables.push(parse_variable(value)?),
-            "--target" => self.target = parse_target(value)?,
+            "--target" => {
+                self.is_macos = value == "aarch64-macos";
+                self.target = parse_target(if self.is_macos { "aarch64-linux" } else { value })?;
+            }
             "--output" => self.output = value,
             "--interface" => self.interfaces.push(value),
             "--codegen-interface" => self.codegen_interfaces.push(value),

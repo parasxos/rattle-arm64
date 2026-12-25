@@ -1,0 +1,115 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌<◌, ◌≤◌
+from RattleIntegers.Integer use pos
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.x64_assemble.crate.given use write_entries-given
+from Rattle.x64_assemble.crate.given use virt-write-given
+from Rattle.x64_assemble.crate.given use virt_memory-write-given
+from Rattle.x64_assemble.specs.Control use Grew
+from Rattle.x64_assemble.specs.Settled use sizes_below
+from native.List use length, drop
+from Rattle.x64_assemble.specs.Drafted use patched_entries
+from Rattle.x64_asm.specs.Fine use items_of
+from Rattle.x64_assemble.crate.given use walk-round-given, walk-settle-given, walk-shrink-given
+from native.List use get_elem?, length
+from Rattle.x64_asm.types use Item
+from std.Option use some
+from Rattle.ids.types use Label as Name
+from std.List use List
+from std.Path use ◌≡◌
+from Rattle.a64_assembler.specs.Labels use IsOpen
+
+abbrev pub walk-shrink {𝓁} : walk-shrink-given {𝓁, _}
+walk-shrink = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.code.now.nitems)
+          × ((n : ℕ) × (now.at ≡ pos n) × (n ≤ k-at * 255))
+          × (now.p.old.len ≡ now.p-initial.old.len)
+          × (now.p.old.nlabels ≡ now.p-initial.old.nlabels)
+          × (now.p.old.labels ≡ now.p-initial.old.labels);
+}
+
+-- The two lists of states have a row for each label, and change places after each round.
+abbrev pub walk-settle {𝓁} : walk-settle-given {𝓁, _}
+walk-settle = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at. k-at ≤ now.code.now.nitems;
+  loop-is_stable = λ now.
+      (now.rounds < 1024)
+      × (length now.assumed ≡ now.code.now.nlabels)
+      × (length now.next ≡ now.code.now.nlabels);
+}
+
+-- Each table entry that the walk has passed names two labels of the function.
+abbrev pub Entries : ℕ → List Item → ℕ → Type 0
+Entries labels items k = (j : ℕ) → j < k → (table to : Name)
+    → get_elem? items j ≡ some (Item.Entry table to) → (table.id < labels) × (to.id < labels)
+
+-- Label i is the i-th: `names[i]`, and what `unbound[i]` holds, which is open until it is bound.
+abbrev pub Named : List ℕ → Type 0
+Named names = (j l : ℕ) → get_elem? names j ≡ some l → l ≡ j
+
+-- The lists have a row for each label all the way.
+abbrev pub walk-round {𝓁} : walk-round-given {𝓁, _}
+walk-round = record {
+  loop-at = λ now.
+      loops.Ranged now.at-initial (λ at. now.at-initial ≤ now.at-end → at ≤ now.at-end) now.at
+        λ i.
+          (length now.next.old ≡ now.code.now.nlabels)
+          × (length now.unbound ≡ i)
+          × (length now.names ≡ i)
+          × (length now.asm.old.labels ≡ i)
+          × (length now.asm.old.code.bytes ≡ 0)
+          × Named now.names
+          × ((j u : ℕ) → get_elem? now.unbound j ≡ some (some u) → (u ≡ j) × IsOpen now.asm.old u);
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.code.now.nitems)
+          × (length now.next.old ≡ now.code.now.nlabels)
+          × (length now.unbound ≡ now.code.now.nlabels)
+          × (length now.names ≡ now.code.now.nlabels)
+          × Entries now.code.now.nlabels now.code.now.items k-at
+          × Named now.names
+          × ((j u : ℕ) → get_elem? now.unbound j ≡ some (some u) → (u ≡ j) × IsOpen now.asm.old u)
+          × (now.code.now.nlabels ≤ length now.asm.old.labels)
+          × (length now.asm.old.code.bytes ≤ k-at * 255);
+  loop-k-2 = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.code.now.nitems)
+          × (length now.next.old ≡ now.code.now.nlabels)
+          × (length now.unbound ≡ now.code.now.nlabels)
+          × Entries now.code.now.nlabels now.code.now.items now.code.now.nitems
+          × (length now.asm.old.code.bytes ≤ now.code.now.nitems * 255);
+}
+
+abbrev pub write_entries {𝓁} : write_entries-given {𝓁, _}
+write_entries = record {
+  loop-k = λ now.
+      loops.Ranged now.k-initial (λ at. now.k-initial ≤ now.k-end → at ≤ now.k-end) now.k
+        λ k-at.
+          (k-at ≤ now.code.now.nitems)
+          × (now.at ≡ sizes_below now.p.now k-at)
+          × (length now.bytes.old ≡ length now.bytes-initial.old)
+          × (patched_entries now.p.now 0 k-at (drop k-at (items_of now.code.now)) now.bytes.old
+              ≡ patched_entries now.p.now 0 0 (items_of now.code.now) now.bytes-initial.old);
+}
+
+-- `virt::write` only adds to the draft, as it writes a line's instructions one by one.
+abbrev pub virt-write {𝓁} : virt-write-given {𝓁, _}
+virt-write = record {
+  loop-it = λ now. Grew now.asm-initial.old now.asm.old;
+}
+
+abbrev pub virt_memory-write {𝓁} : virt_memory-write-given {𝓁, _}
+virt_memory-write = record {
+  loop-it = λ now. Grew now.asm-initial.old now.asm.old;
+}

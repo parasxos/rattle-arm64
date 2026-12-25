@@ -2,23 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Moves code to the end, where a jump only goes over it: what is seldom run, and what no run
-//! falls into.
+//! falls into. It decides the order of the blocks, before any is written. A place is a number of items
+//! and a number of jumps.
 //!
 //! A stretch is the code between two jumps, with the second of them. The first starts the
 //! function, and the last has no jump.
 
-use crate::finish::NO_JUMP;
-use crate::{ALWAYS, Jump, Point, Reference};
+use crate::{ALWAYS, Item, Jump, NO_JUMP, Point, is_invertible};
 use crate::table::Table;
 
 #[derive(Drop)]
 pub struct Outline {
-    pub bytes: Vec<u8>,
+    pub items: Vec<Item>,
     /// Each has its old number for a label.
     pub jumps: Table<Jump>,
     /// Where each of them goes.
     pub targets: Table<Point>,
-    pub references: Table<Reference>,
     /// The stretches to move, if they can be.
     wanted: Table<u32>,
     are_moved: Table<bool>,
@@ -29,10 +28,9 @@ pub struct Outline {
 impl Outline {
     pub fn new() -> Outline {
         Outline {
-            bytes: Vec::new(),
+            items: Vec::new(),
             jumps: Table::new(),
             targets: Table::new(),
-            references: Table::new(),
             wanted: Table::new(),
             are_moved: Table::new(),
             starts: Table::new(),
@@ -40,90 +38,41 @@ impl Outline {
     }
 
     /// `rare` has the numbers of the stretches that are seldom run.
-    pub fn lay(
-        &mut self,
-        bytes: &[u8],
-        jumps: &Table<Jump>,
-        labels: &Table<Point>,
-        references: &Table<Reference>,
-        rare: &Table<u32>,
-    ) {
+    pub fn lay(&mut self, items: &[Item], jumps: &Table<Jump>, labels: &Table<Point>, rare: &Table<u32>) {
         want(&mut self.wanted, jumps, labels, rare);
-        let wanted = &self.wanted;
-        choose(
-            &mut self.are_moved,
-            bytes,
-            jumps,
-            labels,
-            references,
-            wanted,
-        );
-        self.bytes.clear();
+        choose(&mut self.are_moved, jumps, labels, &self.wanted);
+        self.items.clear();
         self.jumps.clear();
-        self.references.clear();
         self.starts
             .fill(jumps.len() + 1, Point { bytes: 0, jumps: 0 });
-        self.copy(bytes, jumps, labels, references, false);
-        self.refer(bytes, jumps, labels, references, false);
-        self.copy(bytes, jumps, labels, references, true);
-        self.refer(bytes, jumps, labels, references, true);
-        self.aim(bytes, jumps, labels, references);
+        self.copy(items, jumps, false);
+        self.copy(items, jumps, true);
+        self.aim(jumps, labels);
     }
 
     /// The stretches that move, or those that stay.
-    fn copy(
-        &mut self,
-        bytes: &[u8],
-        jumps: &Table<Jump>,
-        _labels: &Table<Point>,
-        _references: &Table<Reference>,
-        side: bool,
-    ) {
+    fn copy(&mut self, items: &[Item], jumps: &Table<Jump>, side: bool) {
         let mut done = 0;
         for index in 0..jumps.len() {
             let jump = jumps.item(index);
             if self.are_moved.item(index) == side {
-                begin(&mut self.starts, index, &self.bytes, &self.jumps);
-                self.bytes.extend_from_slice(&bytes[done..jump.bytes]);
+                begin(&mut self.starts, index, &self.items, &self.jumps);
+                self.items.extend_from_slice(&items[done..jump.bytes]);
                 self.jumps.push(Jump {
-                    bytes: self.bytes.len(),
+                    bytes: self.items.len(),
                     label: index,
                     condition: condition(&self.are_moved, jump, index),
-                    before: 0,
                 });
             }
             done = jump.bytes;
         }
         if !side {
-            begin(&mut self.starts, jumps.len(), &self.bytes, &self.jumps);
-            self.bytes.extend_from_slice(&bytes[done..bytes.len()]);
+            begin(&mut self.starts, jumps.len(), &self.items, &self.jumps);
+            self.items.extend_from_slice(&items[done..items.len()]);
         }
     }
 
-    fn refer(
-        &mut self,
-        _bytes: &[u8],
-        jumps: &Table<Jump>,
-        _labels: &Table<Point>,
-        references: &Table<Reference>,
-        side: bool,
-    ) {
-        for index in 0..references.len() {
-            let it = references.item(index);
-            if self.are_moved.item(it.start.jumps) == side {
-                let start = moved(&self.starts, jumps, it.start);
-                self.references.push(Reference { start, ..it });
-            }
-        }
-    }
-
-    fn aim(
-        &mut self,
-        _bytes: &[u8],
-        jumps: &Table<Jump>,
-        labels: &Table<Point>,
-        _references: &Table<Reference>,
-    ) {
+    fn aim(&mut self, jumps: &Table<Jump>, labels: &Table<Point>) {
         self.targets.clear();
         for index in 0..jumps.len() {
             let jump = jumps.item(index);
@@ -138,9 +87,9 @@ impl Outline {
 }
 
 #[inline(always)]
-fn begin(starts: &mut Table<Point>, stretch: u32, bytes: &Vec<u8>, jumps: &Table<Jump>) {
+fn begin(starts: &mut Table<Point>, stretch: u32, items: &Vec<Item>, jumps: &Table<Jump>) {
     let here = Point {
-        bytes: bytes.len(),
+        bytes: items.len(),
         jumps: jumps.len(),
     };
     starts.put(stretch, here);
@@ -179,10 +128,8 @@ fn is_skipped(jumps: &Table<Jump>, labels: &Table<Point>, stretch: u32) -> bool 
 
 fn choose(
     are_moved: &mut Table<bool>,
-    _bytes: &[u8],
     jumps: &Table<Jump>,
     labels: &Table<Point>,
-    _references: &Table<Reference>,
     rare: &Table<u32>,
 ) {
     let count = jumps.len();
@@ -214,7 +161,7 @@ fn may_move(
     }
     let (over, last) = (jumps.item(stretch - 1), jumps.item(stretch));
     let to = labels.item(over.label);
-    over.condition <= ALWAYS
+    (is_invertible(over.condition) || over.condition == ALWAYS)
         && last.condition == ALWAYS
         && to.bytes == last.bytes
         && to.jumps == stretch + 1
@@ -225,7 +172,7 @@ fn may_move(
 /// It is a branch over a stretch that moves, so it now goes there.
 #[inline(always)]
 fn turns(are_moved: &Table<bool>, jump: Jump, index: u32) -> bool {
-    jump.condition < ALWAYS && are_moved.item(index + 1)
+    is_invertible(jump.condition) && are_moved.item(index + 1)
 }
 
 #[inline(always)]

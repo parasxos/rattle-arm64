@@ -5,7 +5,7 @@
 
 use crate::builder::Builder;
 use crate::emit::{Emitter, Place};
-use crate::encode::{Encoder, Rm, direct, floats, memory, words};
+use crate::encode::{Encoder, NO_INDEX, Rm, direct, floats, memory, words};
 use crate::sweep::{Life, NO_REGISTER};
 use flat_ir::*;
 
@@ -102,10 +102,12 @@ pub fn source(out: &mut Encoder, from: Place, scratch: u8) -> Rm {
     }
 }
 
+/// A constant for an indexed place goes through `scratch`.
 pub fn store(out: &mut Encoder, to: Rm, width: u8, from: Place, scratch: u8) {
     if let Place::Constant(word) = from
         && width != 2
         && (width < 8 || fits(word, 32))
+        && to.index == NO_INDEX
     {
         return words::store_constant(out, width, to, word);
     }

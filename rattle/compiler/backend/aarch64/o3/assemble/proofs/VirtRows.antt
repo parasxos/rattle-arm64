@@ -1,0 +1,246 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod VirtRows ⦃this_target : ThisTarget⦄ where
+from Rattle.x64_assemble.crate.needs use
+    virt-by_number-returns-clause-rows-goal,
+    virt-by_number-returns-then-count-eq0-clause-rows-goal,
+    virt-by_number-returns-then-not-wanted-clause-rows-goal, virt-place-returns-clause-based-goal,
+    virt-place-returns-clause-indexed-goal, virt-shift-returns-clause-rows-goal,
+    virt-with_memory-returns-clause-rows-goal
+from std.Logic use inl, inr
+from Rattle.x64_assemble.specs.VirtRows use
+    ByNumber, ShiftRow, narrow_nothing, narrow_shift, wide_nothing, wide_shift, based_stands, exponent, indexed_stands
+from Rattle.x64_assemble.specs.Virt use bits_of, low_of, somes
+from Rattle.o3_bytes.specs.Rows.Accesses use StandsFor
+from Rattle.x64_assemble.types use virt-Place as virt_Place
+from Rattle.assembler.specs.Instructions use Address, Instruction, Register
+from Rattle.assembler.types use instruction-Indexed as IndexedAddress
+from Rattle.o3_bytes.specs.Lemmas.Addressing use indexed_is
+from Prim.Native.Nat use ℕ, ◌%◌
+from Rattle.assembler.specs.Lowering use is_rsp
+from Rattle.assembler.specs.Machine use register_number
+from Rattle.machine.types use Reg, Size
+from Rattle.assembler.specs.Instructions use Reg as Operand
+from Rattle.o3_bytes.specs.Rows.Shifting use Plain
+from Rattle.assembler.specs.Instructions use Sar, Shl, Shr
+use Rattle.x64.types as X
+from RattleLemmas.Options use IfSome
+from std.Bool use Bool, false, true, false≢true
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from Rattle.x64_assemble.specs.VirtRows use
+    ByNumber, ShiftRow, narrow_nothing, narrow_shift, wide_shift, ComparesMemory, compares_memory
+
+register_is : (r : Reg) (result : Option Register) (x : Register)
+    → IfSome result (λ y. (register_number y ≡ r.n) × (is_rsp y ≡ true → r.n ≡ 4))
+    → result ≡ some x → register_number x ≡ r.n
+register_is r result x named is =
+    (subst (λ v. IfSome v (λ y. (register_number y ≡ r.n) × (is_rsp y ≡ true → r.n ≡ 4))) is named).0
+
+abbrev is_narrow : Size → Bool
+is_narrow Size.S32 = true
+is_narrow _ = false
+
+size_differs : Size.S32 ≡ Size.S64 → ⊥
+size_differs same = false≢true (sym (ap is_narrow same))
+
+abbrev based_or : Address → Option virt_Place → Address
+based_or _ (some (virt_Place.Based a)) = a
+based_or other _ = other
+
+abbrev indexed_or : IndexedAddress → Option virt_Place → IndexedAddress
+indexed_or _ (some (virt_Place.Indexed i)) = i
+indexed_or other _ = other
+
+abbrev is_indexed : Option virt_Place → Bool
+is_indexed (some (virt_Place.Indexed _)) = true
+is_indexed _ = false
+
+abbrev is_based : Option virt_Place → Bool
+is_based (some (virt_Place.Based _)) = true
+is_based _ = false
+
+pub virt-place-returns-clause-indexed {𝓁} : virt-place-returns-clause-indexed-goal {𝓁}
+virt-place-returns-clause-indexed known =
+    elim (known.match-mem.branch) [
+      inl m ↦ λ i is. absurd (false≢true (ap is_indexed (sym m.value-is ∙ is)))
+    | inr rest ↦ elim rest [
+        inl m ↦ λ i is.
+          let x = m.in_ok-register-2.field-0 in
+          let y = m.in_ok-register-3.field-0 in
+          let scale = m.in-Indexed.scale in
+          let scale_is : m.match-scale.value ≡ exponent scale =
+            elim (m.match-scale.branch) [
+              inl w ↦ w.value-is ∙ sym (ap exponent w.in-X1.is)
+            | inr r ↦ elim r [
+                inl w ↦ w.value-is ∙ sym (ap exponent w.in-X2.is)
+              | inr s ↦ elim s [
+                  inl w ↦ w.value-is ∙ sym (ap exponent w.in-X4.is)
+                | inr w ↦ w.value-is ∙ sym (ap exponent w.in-X8.is)
+                ]
+              ]
+            ] in
+          let made : IndexedAddress = record {
+            base = x; index = y; scale = m.match-scale.value; offset = m.in-Indexed.disp;
+          } in
+          let same : made ≡ i = ap (indexed_or i) (sym m.value-is ∙ is) in
+          let built : ℕ → IndexedAddress =
+            λ n. record { base = x; index = y; scale = n; offset = m.in-Indexed.disp; } in
+          let exact : built (exponent scale) ≡ i = ap built (sym scale_is) ∙ same in
+          subst⁻¹ (λ (mem : X.Mem-Type). indexed_is mem i) m.in-Indexed.is
+            (subst (λ (b : IndexedAddress).
+                  indexed_is (X.Mem-Type.Indexed m.in-Indexed.base m.in-Indexed.index scale m.in-Indexed.disp) b)
+              exact
+              (indexed_stands m.in-Indexed.base m.in-Indexed.index x y scale m.in-Indexed.disp
+                (register_is m.in-Indexed.base m.register-in-Indexed.result x
+                  m.register-in-Indexed.ensures.named m.in_ok-register-2.is)
+                (register_is m.in-Indexed.index m.register-in-Indexed-2.result y
+                  m.register-in-Indexed-2.ensures.named m.in_ok-register-3.is)))
+      | inr m ↦ λ i is. absurd (false≢true (ap is_indexed (sym m.value-is ∙ is)))
+      ]
+    ]
+
+pub virt-place-returns-clause-based {𝓁} : virt-place-returns-clause-based-goal {𝓁}
+virt-place-returns-clause-based known =
+    elim (known.match-mem.branch) [
+      inl m ↦ λ a is.
+        let x = m.in_ok-register.field-0 in
+        let rec : Address = record { base = x; offset = m.in-Base.disp } in
+        let same : rec ≡ a = ap (based_or a) (sym m.value-is ∙ is) in
+        subst⁻¹ (λ (mem : X.Mem-Type). StandsFor a mem) m.in-Base.is
+          (subst (λ (b : Address). StandsFor b (X.Mem-Type.Base m.in-Base.base m.in-Base.disp)) same
+            (based_stands m.in-Base.base x m.in-Base.disp
+              (register_is m.in-Base.base m.register.result x m.register.ensures.named
+                m.in_ok-register.is)))
+    | inr rest ↦ elim rest [
+        inl m ↦ λ a is. absurd (false≢true (ap is_based (sym m.value-is ∙ is)))
+      | inr m ↦ λ a is. absurd (false≢true (ap is_based (sym m.value-is ∙ is)))
+      ]
+    ]
+
+pub virt-with_memory-returns-clause-rows {𝓁} : virt-with_memory-returns-clause-rows-goal {𝓁}
+virt-with_memory-returns-clause-rows known =
+    let P : List (Option Instruction) → Type 0 =
+      λ lines. ComparesMemory known.args.op known.args.w known.args.mem known.args.right (somes lines) in
+    elim (known.match-place.branch) [
+      inl m ↦
+        let a = m.in-Based.field-0 in
+        let placed : known.place.result ≡ some (virt_Place.Based a) =
+          known.in_ok-place.is ∙ ap some m.in-Based.is in
+        let code_is : somes m.one.result
+              ≡ [ Instruction.CompareMemory known.args.op (bits_of known.args.w) a known.args.right ] =
+          ap somes m.one.ensures.value
+          ∙ ap (λ b. [ Instruction.CompareMemory known.args.op b a known.args.right ]) m.bits.ensures.value in
+        subst⁻¹ (λ v. IfSome v P) m.value-is
+          (subst⁻¹ (ComparesMemory known.args.op known.args.w known.args.mem known.args.right) code_is
+            (compares_memory known.args.op known.args.w known.args.mem known.args.right a
+              (known.place.ensures.based a placed)))
+    | inr m ↦ subst⁻¹ (λ v. IfSome v P) m.value-is tt
+    ]
+
+named_is : (r : Reg) (result : Option Register) (x : Register)
+    → IfSome result (λ y. (register_number y ≡ r.n) × (is_rsp y ≡ false))
+    → result ≡ some x → r.n ≡ register_number x
+named_is r result x named is =
+    sym (subst (λ v. IfSome v (λ y. (register_number y ≡ r.n) × (is_rsp y ≡ false))) is named).0
+
+pub virt-shift-returns-clause-rows {𝓁} : virt-shift-returns-clause-rows-goal {𝓁}
+virt-shift-returns-clause-rows known =
+    let x = known.in_ok-dst.field-0 in
+    let op = known.args.op in
+    let dst = known.args.dst in
+    let count = known.args.count in
+    let is_x : dst.n ≡ register_number x =
+      sym (register_is dst known.register-dst.result x known.register-dst.ensures.named known.in_ok-dst.is) in
+    let plain : Plain op known.match-op.op =
+      elim (known.match-op.branch) [
+        inl w ↦ subst⁻¹ (λ o. Plain o known.match-op.op) w.in-Shl.is (subst⁻¹ (Plain X.ShiftOp.Shl) w.op-is Plain.shl_)
+      | inr r ↦ elim r [
+          inl w ↦ subst⁻¹ (λ o. Plain o known.match-op.op) w.in-Shr.is (subst⁻¹ (Plain X.ShiftOp.Shr) w.op-is Plain.shr_)
+        | inr w ↦ subst⁻¹ (λ o. Plain o known.match-op.op) w.in-Sar.is (subst⁻¹ (Plain X.ShiftOp.Sar) w.op-is Plain.sar_)
+        ]
+      ] in
+    let row : ShiftRow op known.args.s dst count [ known.if-is_wide.value ] =
+      elim (known.match-s.branch) [
+        inl s ↦ elim (known.if-is_wide.branch) [
+          inl w ↦ absurd (false≢true (sym s.value-field-1-is ∙ w.if-is_wide.is))
+        | inr w ↦
+            let code_is : known.if-is_wide.value ≡ Instruction.ShiftImm32 known.match-op.op x (count % 32) =
+              w.value-is
+              ∙ ap (Instruction.ShiftImm32 known.match-op.op x)
+                  (known.by.is ∙ ap (λ (n : ℕ). count % n) s.value-field-0-is) in
+            subst⁻¹ (λ z. ShiftRow op z dst count [ known.if-is_wide.value ]) s.in-S32.is
+              (subst⁻¹ (λ i. ShiftRow op Size.S32 dst count [ i ]) code_is
+                (narrow_shift op known.match-op.op dst x count plain is_x))
+        ]
+      | inr s ↦ elim (known.if-is_wide.branch) [
+          inl w ↦
+            let code_is : known.if-is_wide.value ≡ Instruction.ShiftImm known.match-op.op x (count % 64) =
+              w.value-is
+              ∙ ap (Instruction.ShiftImm known.match-op.op x)
+                  (known.by.is ∙ ap (λ (n : ℕ). count % n) s.value-field-0-is) in
+            subst⁻¹ (λ z. ShiftRow op z dst count [ known.if-is_wide.value ]) s.in-S64.is
+              (subst⁻¹ (λ i. ShiftRow op Size.S64 dst count [ i ]) code_is
+                (wide_shift op known.match-op.op dst x count plain is_x))
+        | inr w ↦ absurd (false≢true (sym w.if-is_wide.is ∙ s.value-field-1-is))
+        ]
+      ] in
+    row
+
+pub virt-by_number-returns-then-count-eq0-clause-rows {𝓁}
+    : virt-by_number-returns-then-count-eq0-clause-rows-goal {𝓁}
+virt-by_number-returns-then-count-eq0-clause-rows known =
+    let dst = known.args.dst in
+    let count = known.args.count in
+    let P : List (Option Instruction) → Type 0 =
+      λ lines. ByNumber known.args.op known.args.s dst count (somes lines) in
+    let x = known.in_ok-r.field-0 in
+    let named : (register_number x ≡ dst.n) × (is_rsp x ≡ false) =
+      subst (λ v. IfSome v (λ y. (register_number y ≡ dst.n) × (is_rsp y ≡ false)))
+        known.in_ok-r.is known.general-r.ensures.named in
+    elim (known.match-s-then-count-eq0.branch) [
+      inl w ↦
+        let zero : count % 32 ≡ 0 =
+          elim (known.match-s.branch) [
+            inl s ↦ ap (λ (n : ℕ). count % n) (sym s.width-is) ∙ known.if-count-eq0.is
+          | inr s ↦ absurd (size_differs (sym w.in-S32-s.is ∙ s.in-S64.is))
+          ] in
+        let code_is : somes w.one.result ≡ [ low_of x ] =
+          ap somes w.one.ensures.value ∙ ap (λ i. [ i ]) w.low_half.ensures.value in
+        subst⁻¹ P w.value-is
+          (subst⁻¹ (λ s. ByNumber known.args.op s dst count (somes w.one.result)) w.in-S32-s.is
+            (subst⁻¹ (ByNumber known.args.op Size.S32 dst count) code_is
+              (narrow_nothing known.args.op dst x count (sym named.0) zero)))
+    | inr w ↦
+        let zero : count % 64 ≡ 0 =
+          elim (known.match-s.branch) [
+            inl s ↦ absurd (size_differs (sym s.in-S32.is ∙ w.in-S64-s.is))
+          | inr s ↦ ap (λ (n : ℕ). count % n) (sym s.width-is) ∙ known.if-count-eq0.is
+          ] in
+        let code_is : somes w.one-in-S64.result ≡ [ Instruction.Mov x (Operand x) ] =
+          ap somes w.one-in-S64.ensures.value in
+        subst⁻¹ P w.value-is
+          (subst⁻¹ (λ s. ByNumber known.args.op s dst count (somes w.one-in-S64.result)) w.in-S64-s.is
+            (subst⁻¹ (ByNumber known.args.op Size.S64 dst count) code_is
+              (wide_nothing known.args.op dst x count (sym named.0) named.1 zero)))
+    ]
+
+pub virt-by_number-returns-then-not-wanted-clause-rows {𝓁}
+    : virt-by_number-returns-then-not-wanted-clause-rows-goal {𝓁}
+virt-by_number-returns-then-not-wanted-clause-rows known =
+    let i = known.in_ok-shift.field-0 in
+    let row : ShiftRow known.args.op known.args.s known.args.dst known.args.count [ i ] =
+      subst (λ v. IfSome v (λ j. ShiftRow known.args.op known.args.s known.args.dst known.args.count [ j ]))
+        known.in_ok-shift.is known.shift.ensures.rows in
+    subst⁻¹ (λ lines. ByNumber known.args.op known.args.s known.args.dst known.args.count (somes lines))
+      known.one-then-not-wanted.ensures.value
+      (ByNumber.by_row row)
+
+pub virt-by_number-returns-clause-rows {𝓁} : virt-by_number-returns-clause-rows-goal {𝓁}
+virt-by_number-returns-clause-rows known =
+    subst⁻¹ (λ lines. ByNumber known.args.op known.args.s known.args.dst known.args.count (somes lines))
+      known.two.ensures.value
+      (ByNumber.tested_left_out _ _)

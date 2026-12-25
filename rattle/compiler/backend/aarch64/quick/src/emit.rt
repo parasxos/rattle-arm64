@@ -284,15 +284,12 @@ impl<'a> Emitter<'a> {
         {
             return self.out.decline();
         }
-        // AArch64 has no division of 128 bits by 64.
-        if let Kind::DivideLong = op.kind {
-            return self.out.decline();
-        }
         let (first, second, third) = (place(self, op.a), place(self, op.b), place(self, op.c));
         let home = home(self, position);
         let to = target(home.0, op.class);
         let result = match op.kind {
             Kind::Select => choosing::select(self.out, op, first, second, third, to),
+            Kind::DivideLong => words::divide_long(self.out, first, second, third),
             Kind::Carry => choosing::carry(self.out, first, second, third, to),
             _ => floats::mul_add(self.out, op, first, second, third, to),
         };

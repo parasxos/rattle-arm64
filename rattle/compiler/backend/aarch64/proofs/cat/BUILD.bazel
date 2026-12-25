@@ -1,0 +1,33 @@
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
+load("//bazel:rules.bzl", "rattle_library")
+load("//tests:defs.bzl", "theorem_test")
+
+# The driver that takes the arm64 backend's theorem to one program. Run it with `--define=a64_logic=on`.
+rattle_library(
+    name = "a64_cat",
+    proves_on_build = False,
+    const_eval = True,
+    large = True,
+    logic = "//compiler:backend_logic",
+    tags = ["manual"],
+    threads = 8,
+    deps = [
+        "//compiler/backend/aarch64/baseline_driver",
+        "//compiler/backend/aarch64/proofs/a64_linux_claim:linux",
+        "//compiler/backend/aarch64/proofs/codegen",
+        "//compiler/backend/aarch64/proofs/link",
+        "//compiler/backend/aarch64/runtime:runtime",
+        "//compiler/backend/object",
+        "//compiler/encoding",
+        "//library/std",
+    ],
+)
+
+theorem_test(
+    name = "a64_cat_test",
+    size = "small",
+    crate = ":a64_cat",
+    tags = ["manual"],
+)

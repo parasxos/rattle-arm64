@@ -1,6 +1,6 @@
 # The runtime on AArch64
 
-This is the twin of `compiler/backend/runtime`. It has the same crate name and the same public items, so the crates that use the runtime compile unchanged. It makes the start code and a routine for each system call, as AArch64 instructions. The build does not prove it yet (`proved = False`): the contracts and proofs are here, and the only 2 open goals are those of `finished` in `src/lib.rt`.
+This is the twin of `compiler/backend/runtime`. It has the same crate name and the same public items, so the crates that use the runtime compile unchanged. It makes the start code and a routine for each system call, as AArch64 instructions. Its contracts are proved (`runtime_test`), and `theory/` is proved over it, both with `--define=a64_logic=on`.
 
 The language keeps the x86-64 system call interface. Each call is named by its x86-64 call, and its routine does what that call does on x86-64. `src/calls.rt` gives each call the AArch64 number that answers it, and says what else its routine does:
 
@@ -12,7 +12,7 @@ The start code, `spawn`, the clock and the helpers for hosted code are ports of 
 
 ## What the theorem leaves out
 
-The arm64 theorem covers the 261 calls of 301 that the routine passes to Linux with only the number and the width of the arguments changed (forms 0 and 1 of `specs/Calls.antt`). These 40 are built and tested, but not covered: `open`, `openat`, `openat2`, `dup2`, `stat`, `lstat`, `fstat`, `newfstatat`, `access`, `readlink`, `getdents`, `rename`, `unlink`, `mkdir`, `rmdir`, `link`, `symlink`, `mknod`, `chmod`, `chown`, `lchown`, `utime`, `utimes`, `futimesat`, `pipe`, `pipe2`, `eventfd`, `epoll_create`, `inotify_init`, `epoll_wait`, `epoll_ctl_add`, `epoll_ctl_mod`, `time`, `getpgrp`, `semctl_stat`, `fcntl_getfl`, `poll`, `select`, `epoll_pwait`, `epoll_pwait2`. A program that may make one of them is outside the theorem.
+The compiler's statement (`IsBuiltFrom`) is only about programs whose system calls are among the 261 of 301 that the routine passes to Linux with only the number and the width of the arguments changed (forms 0 and 1 of `specs/Calls.antt`). These 40 are built and tested, but not covered: `open`, `openat`, `openat2`, `dup2`, `stat`, `lstat`, `fstat`, `newfstatat`, `access`, `readlink`, `getdents`, `rename`, `unlink`, `mkdir`, `rmdir`, `link`, `symlink`, `mknod`, `chmod`, `chown`, `lchown`, `utime`, `utimes`, `futimesat`, `pipe`, `pipe2`, `eventfd`, `epoll_create`, `inotify_init`, `epoll_wait`, `epoll_ctl_add`, `epoll_ctl_mod`, `time`, `getpgrp`, `semctl_stat`, `fcntl_getfl`, `poll`, `select`, `epoll_pwait`, `epoll_pwait2`. A program that may make one of them is outside the theorem.
 
 The reason is the trace. It names the call that the program made, and Linux sees only the registers. Two calls of the language can become one request: `pipe(fds)` and `pipe2(fds, 0)` are both `pipe2(fds, 0)` to Linux, so the model can't say which of the two the program's trace should show. `dup2` and `dup3`, `open` and `openat`, `time` and `clock_gettime` are the same. Covering them needs the theorem's trace to be stated up to "this request stands for that call".
 
@@ -38,7 +38,7 @@ The kernel headers in the build container are those of AArch64 only (`linux-libc
 - The AArch64 open flags, `struct stat`, `semid64_ds` and `msqid64_ds`, `AT_*`, the `mmap` and `madvise` constants, `RLIMIT_STACK`, `SA_RESTORER` (so `struct sigaction` has the same four words as on x86-64), `AT_SYSINFO_EHDR`, `EM_AARCH64` and the errno values.
 - The packing of `struct epoll_event`: `linux/eventpoll.h` packs it on x86-64 only.
 
-The x86-64 side isn't in those headers. Its layouts, `struct stat`, `struct semid64_ds`, `struct epoll_event` and the old `getdents` record, were checked against the 6.18 tag of the public kernel tree, and `theory/translate` says which files (on 2026-12-21). The sizes (144, 12, 104 and 120) are also those that `library/std` and `logic/linux/signatures/src/Shapes.antt` use.
+The x86-64 side isn't in those headers. Its layouts, `struct stat`, `struct semid64_ds`, `struct epoll_event` and the old `getdents` record, were checked against the 6.18 tag of the public kernel tree, and `theory/translate` says which files. The sizes (144, 12, 104 and 120) are also those that `library/std` and `logic/linux/signatures/src/Shapes.antt` use.
 
 ## Stack
 

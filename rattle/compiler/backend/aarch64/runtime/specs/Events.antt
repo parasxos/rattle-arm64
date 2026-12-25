@@ -14,9 +14,10 @@ from Rattle.a64_assembler.specs.Instructions use
     X13, X14, X15, X2, X3, X30, X4, X5, X9, Zr
 from Rattle.a64_assembler.specs.Sequences use AddNumber, CompareNumber, Constant, Choose, offset_from
 from Rattle.object.types use MapPages, UnmapPages, symbol-Symbol as Symbols
-from Rattle.runtime.specs.Routines use Calls, CompareRegisters
+from Rattle.runtime.specs.Routines use Calls, CallsNamed, CompareRegisters
 from RattleIntegers.Integer use negsuc, pos
-from std.Bool use Bool, false
+from native.Bool use eqb
+from std.Bool use Bool, cond, false
 
 -- What the stack holds of events, in the AArch64 form.
 abbrev pub MostEvents : ℕ
@@ -56,7 +57,7 @@ PollCode number = WithLabel λ call.
     ▹ Binds call
     ▹ Constant X3 0
     ▹ Constant X4 0
-    ▹ Calls number
+    ▹ CallsNamed number 7
     ▹ AddNumber Sp Sp (pos 16)
     ▹ Is Ret
 
@@ -82,7 +83,7 @@ SelectCode number = WithLabel λ call. WithLabel λ done.
     ▹ Is (Select Less X10 Zr X10)
     ▹ Binds call
     ▹ Constant X5 0
-    ▹ Calls number
+    ▹ CallsNamed number 23
     ▹ RefersToLabel (BranchIfZero X10) done
     ▹ Is (LoadPair Offset X11 X12 (offset_from Sp (pos 0)))
     ▹ Constant X13 1000
@@ -104,6 +105,10 @@ PacksEvents = WithLabel λ next.
     ▹ Is (AluImm Add X12 X12 12 false)
     ▹ Is (AluImm SubFlags X13 X13 1 false)
     ▹ RefersToLabel (BranchIf NotEqual) next
+
+-- x86-64's number of `epoll_wait`, `epoll_pwait` or `epoll_pwait2`.
+abbrev pub EpollLabel : (number : ℕ) → (has_mask : Bool) → ℕ
+EpollLabel number has_mask = cond has_mask (cond (eqb number 441) 441 281) 232
 
 -- `epoll_wait`, and the same with a mask for `epoll_pwait` (`has_mask`). Linux writes 16 bytes an
 -- event, where the program's buffer has 12. For a count of up to 128 the events go through 2 KiB of
@@ -140,7 +145,7 @@ EpollEventsCode number has_mask =
     ▹ Choose has_mask
         (Is (LoadPair Offset X4 X5 (offset_from Sp (pos 32))))
         (Constant X4 0 ▹ Constant X5 0)
-    ▹ Calls number
+    ▹ CallsNamed number (EpollLabel number has_mask)
     ▹ CompareNumber X9 (pos 0)
     ▹ RefersToLabel (BranchIf LessOrEqual) unmap
     ▹ Is (Load Bits64 X11 (offset_from Sp (pos 56)))
@@ -169,7 +174,7 @@ EpollEventsCode number has_mask =
     ▹ AddNumber Sp Sp (negsuc (MostEvents * EventBytes - 1))
     ▹ Is (Mov X1 Sp)
     ▹ Choose has_mask Nothing (Constant X4 0 ▹ Constant X5 0)
-    ▹ Calls number
+    ▹ CallsNamed number (EpollLabel number has_mask)
     ▹ CompareNumber X9 (pos 0)
     ▹ RefersToLabel (BranchIf LessOrEqual) done
     -- `x11` reads an event, `x12` writes it, and `x13` counts down.
@@ -189,6 +194,6 @@ EpollCtlCode number =
     ▹ Is (Load Bits64 X11 (offset_from X3 (pos 4)))
     ▹ Is (StorePair Offset X10 X11 (offset_from Sp (pos 0)))
     ▹ Is (Mov X3 Sp)
-    ▹ Calls number
+    ▹ CallsNamed number 233
     ▹ AddNumber Sp Sp (pos EventBytes)
     ▹ Is Ret

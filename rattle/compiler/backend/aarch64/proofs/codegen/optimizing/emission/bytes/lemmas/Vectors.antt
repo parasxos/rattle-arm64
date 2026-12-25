@@ -1,0 +1,980 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The copy, the load and the store of a vector register.
+-- The rows are in `Rows/`.
+pub from Rattle.o3_bytes.specs.Rows.Vectors use Copies, LaneShifts, Laned, Logical, VectorLines, lane_width, lanes_into, load_into, logic_into, move_into, store_from
+
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌-◌, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.assembler.specs.Assembler use Is, Placement
+from Rattle.assembler.specs.Follows use AllPass, Chip, Follows, HasCode, Shows
+from Rattle.assembler.specs.Instructions use
+    Address, Instruction, LaneOp, LaneShiftOp, VectorLaneShift, VectorLanewise, LoadVector, Logic, MoveVector, StoreVector, VectorLogic, Xmm
+from Rattle.assembler.specs.Lanes use lanes_word, logic_word, on_lanes, shift_word, shifted_lane
+from Rattle.assembler.specs.Machine use effective, execute, load, stored, xmm_number
+from Rattle.o3_bytes.specs.Behaves use Owed, Agrees, Are, Covers, IsShown, Setter
+from Rattle.o3_bytes.specs.Lemmas.Accesses use
+    StandsFor, each_allowed, load_same, loads_below, stored_same
+from Rattle.o3_bytes.specs.Lemmas.Single use virtual_runs
+from VirtualTheory.Atomics use stored_low
+from VirtualTheory.Lanes use both_halves, joined, on_lanes_below
+from native.Bits use
+    bit_and-div-two-pow, bit_and-mod-two-pow, bit_and_comm, bit_or-div-two-pow, bit_or-mod-two-pow,
+    bit_xor-div-two-pow, bit_xor-mod-two-pow
+from Rattle.machine.types use Vreg
+from Rattle.x64.types use ShiftOp
+from Rattle.x64.specs.Bitwise use shift_val
+from Rattle.x64_theory.specs.Lemmas.Shifts use shift_sar, shift_shl, shift_shr
+from RattleLemmas.Digits use of_digits, to_digits
+from RattleLemmas.Words use shift_left, shift_right, shift_right_signed, truncate
+from RattleX86Words.Proofs.Words use toNat-ofNat_of_lt
+from RattleX86Words.Proofs.Bits use msb-eq-leb
+from RattleX86Words.Proofs.Signed use toNat-sshiftRight
+from RattleX86Words.Proofs.Widths use toNat-sshiftRight_at_width
+from X86.Base.Bits use msb, toNat
+from native.Nat use
+    add-mul-div_left, add-mul-mod_self_left, add_comm, div-add-mod, div-div-eq-div-mul, div-eq_of_lt,
+    div-lt_iff_lt-mul, mod-eq_of_lt, mod-lt, mul-mod_right, mul-suc, mul_assoc, mul_comm, pow-add,
+    pow-le-pow_right, suc-add
+from native.Bits use two-pow-pos
+from native.Bool use ltb
+from std.List use map
+from Rattle.x64.specs.Packed use lane_val, packed_val, whole_val
+from Rattle.o3_bytes.specs.Lemmas.Laning use lanes_halves, lanes_mod
+from Rattle.machine.specs.Sizes use width
+from Rattle.machine.types use Width
+from Rattle.x64_theory.specs.Lemmas.Packed use and_law, and_not_law, or_law, xor_law
+from Rattle.x64.specs.Exec use exec, meaning
+from Rattle.x64.specs.Shuffles use shuffle_val
+from Rattle.x64_theory.specs.Lemmas.Shuffles use pshufd_law, shuffled
+use Rattle.x64.specs.State as S
+use Rattle.x64.types as X
+from Rattle.assembler.specs.Instructions use
+    Double, LaneFloatAdd, LaneFloatAtMost, LaneFloatDiv, LaneFloatEqual, LaneFloatLess,
+    LaneFloatMul, LaneFloatOp, LaneFloatRoot, LaneFloatSub, Precision, Single, VectorFloatwise
+from Rattle.assembler.specs.Machine use arm64_word, float_lane_value, floats_word
+from Rattle.a64_assembler.specs.Instructions use
+    Double as A64Double, FAdd, FDiv, FMul, FSqrt, FSub, FloatOp as A64FloatOp,
+    Single as A64Single
+use Rattle.a64_model.specs.Insn.FloatLib as FL
+from Rattle.o3_bytes.specs.Rows.Vectors use FloatLaned, floats_into, lane_precision
+from Rattle.o3_bytes.specs.Lemmas.FloatArith use
+    add_core, chip_precision, div_core, mul_core, sqrt_core, sub_core
+from Rattle.o3_bytes.specs.Lemmas.Laning use halves_32, halves_64, joined_32, joined_64, same_on
+from Rattle.machine.specs.Sizes use format
+from Rattle.machine.types use Float
+from Rattle.x64.specs.Floats use float_lanes
+from Rattle.x64.types use vector-FloatLaneOp as FloatLaneOp
+from Rattle.x64_theory.specs.Lemmas.Floats use float_lane_is, on_lane, on_lane_is, plain_lane
+from Rattle.x64_theory.specs.Lemmas.FloatLanes use float_lanes_is, wise_ofNat
+from RattleIeee.Bits use of_bits
+from RattleIeee.Compare use eq, le, lt
+use RattleIeee.Float as Ieee
+from RattleLemmas.Lanes use lanewise
+from RattleLemmas.Widths use width_of
+from VirtualTheory.FloatNumbers use eq_sym, facts, order_facts
+from native.Bool use eqb
+from std.Bool use ◌&&◌, ◌||◌
+from RattleFunction.Processor use Image
+from RattleLanguage.Bytes use range
+from RattleLemmas.Lanes use join_lanes, lanes, map_lanes
+from RattleLemmas.Widths use bits, w32
+use RattleLemmas.Widths as LWidths
+from X86.Syntax.Operand use Length
+from X86.Syntax.Simd use ShuffleOp
+from RattleLemmas.Instructions use perform
+from RattleLemmas.Memory use allowed, can_read, can_write, load_bytes, store_bytes, update
+from RattleLemmas.Processor use at
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌
+from std.Option use some
+from X86.Std.BitVec use toNat_ofNat
+from RattleX86Arithmetic.Proofs.Packed use zipLanes-pand, zipLanes-pandn, zipLanes-por, zipLanes-pxor
+from RattleX86Words.Proofs.Words use toNat-and, toNat-not, toNat-or, toNat-xor
+from X86.Base.Bits use ofNat
+from std.Path use ap, ap₂, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+from A64Chip.Float use operate_lt
+from Rattle.assembler.specs.Machine use lane_bits_of
+from Rattle.machine.types use FloatUn
+from std.Bool use false≢true
+
+picked_all : (a : ℕ) → shuffled 16 228 w32 a ≡ a % 2 ^ 128
+unfolding lanes join_lanes
+picked_all a = omega
+
+same_lanes : (a : ℕ) → shuffle_val Length.v128 ShuffleOp.pshufd 228 a ≡ a % 2 ^ 128
+same_lanes a = pshufd_law 228 a ∙ picked_all a
+
+did_move : (line : X.Inst) (d x : Vreg) (copies : Copies line d x) (core : S.Core) (next : ℕ)
+    (after : S.State)
+    → exec line next core ≡ some after
+    → (after.pc ≡ next)
+      × (after.core.gpr ≡ core.gpr)
+      × (after.core.flags ≡ core.flags)
+      × (after.core.mem ≡ core.mem)
+      × ((n : ℕ) → after.core.vec n % 2 ^ 128 ≡ update core.vec d.n (core.vec x.n) n % 2 ^ 128)
+unfolding exec meaning perform update shuffle_val
+did_move _ _ _ (Copies.by_move coding d x) core next after ran = grind_qf
+did_move _ _ _ (Copies.by_shuffle coding d x) core next after ran =
+    let same = same_lanes (core.vec x.n) in grind_qf
+
+-- ## Shifts of lanes by a number
+
+-- The lanes that x86-64 joins are virtual's `on_lanes`.
+joined_on : (w : LWidths.Width) (f : ℕ → ℕ) (count a : ℕ)
+    → of_digits (2 ^ bits w) (map (truncate w) (map f (to_digits (2 ^ bits w) count a)))
+      ≡ on_lanes (λ x _. f x) (bits w) count a a
+unfolding of_digits to_digits on_lanes truncate
+joined_on w f zero a = refl
+joined_on w f (suc count) a =
+    ap (λ (rest : ℕ). f (a % 2 ^ bits w) % 2 ^ bits w + 2 ^ bits w * rest)
+      (joined_on w f count (a / 2 ^ bits w))
+
+-- The low digits of the low digits.
+low_of_low : (a b c : ℕ) → 0 < b → 0 < c
+    → (a % (b * c) % b ≡ a % b) × (a % (b * c) / b ≡ a / b % c)
+low_of_low a b c some_b some_c =
+    let q = a / (b * c) in
+    let r = a % (b * c) in
+    let both : 0 < b * c = grind in
+    let whole : a ≡ r + b * (c * q) =
+      sym (div-add-mod a (b * c)) ∙ ap (λ (n : ℕ). n + r) (mul_assoc b c q) ∙ omega in
+    let low : a % b ≡ r % b =
+      ap (λ (n : ℕ). n % b) whole ∙ add-mul-mod_self_left r b (c * q) in
+    let high : a / b ≡ r / b + c * q =
+      ap (λ (n : ℕ). n / b) whole ∙ add-mul-div_left r (c * q) some_b in
+    let inside : r / b < c =
+      (div-lt_iff_lt-mul {k = b} {x = r} {y = c} some_b).1
+        (omega only (mod-lt a {m = b * c} both, mul_comm c b)) in
+    let cut : (r / b + c * q) % c ≡ r / b =
+      add-mul-mod_self_left (r / b) c q ∙ mod-eq_of_lt inside in
+    (sym low, sym (ap (λ (n : ℕ). n % c) high ∙ cut))
+
+-- Only the lanes that are counted are read.
+on_low : (g : ℕ → ℕ → ℕ) (k count a : ℕ)
+    → on_lanes g k count a a ≡ on_lanes g k count (a % 2 ^ (k * count)) (a % 2 ^ (k * count))
+unfolding on_lanes
+on_low g k zero a = refl
+on_low g k (suc count) a =
+    let m = a % 2 ^ (k * suc count) in
+    let split : 2 ^ (k * suc count) ≡ 2 ^ k * 2 ^ (k * count) =
+      ap (λ (e : ℕ). 2 ^ e) (mul-suc k count ∙ add_comm (k * count) k) ∙ pow-add 2 k (k * count) in
+    let low : m % 2 ^ k ≡ a % 2 ^ k =
+      ap (λ (n : ℕ). a % n % 2 ^ k) split
+      ∙ (low_of_low a (2 ^ k) (2 ^ (k * count)) (two-pow-pos k) (two-pow-pos (k * count))).0 in
+    let high : m / 2 ^ k ≡ a / 2 ^ k % 2 ^ (k * count) =
+      ap (λ (n : ℕ). a % n / 2 ^ k) split
+      ∙ (low_of_low a (2 ^ k) (2 ^ (k * count)) (two-pow-pos k) (two-pow-pos (k * count))).1 in
+    ap₂ (λ (one rest : ℕ). g one one % 2 ^ k + 2 ^ k * rest) (sym low)
+      (on_low g k count (a / 2 ^ k)
+        ∙ ap (λ (x : ℕ). on_lanes g k count x x) (sym high))
+
+on_split : (g : ℕ → ℕ → ℕ) (k first second a : ℕ)
+    → on_lanes g k (first + second) a a
+      ≡ on_lanes g k first a a
+        + 2 ^ (k * first) * on_lanes g k second (a / 2 ^ (k * first)) (a / 2 ^ (k * first))
+unfolding on_lanes
+on_split g k zero second a = grind
+on_split g k (suc first) second a =
+    let split : 2 ^ (k * suc first) ≡ 2 ^ k * 2 ^ (k * first) =
+      ap (λ (e : ℕ). 2 ^ e) (mul-suc k first ∙ add_comm (k * first) k) ∙ pow-add 2 k (k * first) in
+    let next : a / 2 ^ k / 2 ^ (k * first) ≡ a / 2 ^ (k * suc first) =
+      div-div-eq-div-mul a (2 ^ k) (2 ^ (k * first)) ∙ ap (λ (n : ℕ). a / n) (sym split) in
+    let rest = on_split g k first second (a / 2 ^ k) in
+    grind (rest, next, split, suc-add first second)
+
+-- A lane shifted by its width or more has nothing left.
+left_out : (x k c : ℕ) → k ≤ c → x * 2 ^ c % 2 ^ k ≡ 0
+left_out x k c far =
+    let parts : c ≡ k + (c - k) = omega in
+    let split : x * 2 ^ c ≡ 2 ^ k * (x * 2 ^ (c - k)) =
+      ap (λ (e : ℕ). x * 2 ^ e) parts ∙ grind (pow-add 2 k (c - k)) in
+    ap (λ (n : ℕ). n % 2 ^ k) split ∙ mul-mod_right (2 ^ k) (x * 2 ^ (c - k))
+
+right_out : (x k c : ℕ) → x < 2 ^ k → k ≤ c → x / 2 ^ c ≡ 0
+right_out x k c small far =
+    let more : 2 ^ k ≤ 2 ^ c = pow-le-pow_right {n = 2} (omega) far in
+    div-eq_of_lt (omega only (small, more))
+
+-- The arithmetic shift of a lane, as virtual says it.
+signed_lane : (w : LWidths.Width) (x c : ℕ) → x < 2 ^ bits w
+    → shift_val ShiftOp.Sar w x c ≡ shifted_lane LaneShiftOp.LaneSar (bits w) c x
+signed_lane w x c small =
+    let s = ofNat (bits w) x in
+    let val : toNat s ≡ x = toNat-ofNat_of_lt (bits w) x small in
+    let read : shift_val ShiftOp.Sar w x c
+          ≡ cond (msb s) (2 ^ bits w - 1 - (2 ^ bits w - 1 - toNat s) / 2 ^ c) (toNat s / 2 ^ c) =
+      shift_sar w x small c
+      ∙ ap (λ (v : ℕ). shift_right_signed w v c) (sym val)
+      ∙ sym (toNat-sshiftRight_at_width w refl s c)
+      ∙ toNat-sshiftRight s c in
+    read ∙ by_sign (ltb x (2 ^ (bits w - 1))) refl
+  where
+    by_sign : (low : Bool) → ltb x (2 ^ (bits w - 1)) ≡ low
+        → cond (msb (ofNat (bits w) x))
+              (2 ^ bits w - 1 - (2 ^ bits w - 1 - toNat (ofNat (bits w) x)) / 2 ^ c)
+              (toNat (ofNat (bits w) x) / 2 ^ c)
+          ≡ shifted_lane LaneShiftOp.LaneSar (bits w) c x
+    by_sign low is_low =
+        rw (msb-eq-leb (ofNat (bits w) x), toNat-ofNat_of_lt (bits w) x small) grind
+
+lane_same : {op : ShiftOp} {by : LaneShiftOp} → LaneShifts op by → (w : LWidths.Width) (x c : ℕ) → x < 2 ^ bits w
+    → shift_val op w x c % 2 ^ bits w ≡ shifted_lane by (bits w) c x % 2 ^ bits w
+lane_same LaneShifts.left w x c small =
+    ap (λ (v : ℕ). v % 2 ^ bits w) (shift_shl w x small c) ∙ by_count (ltb c (bits w)) refl
+  where
+    by_count : (near : Bool) → ltb c (bits w) ≡ near
+        → shift_left w x c % 2 ^ bits w
+          ≡ shifted_lane LaneShiftOp.LaneShl (bits w) c x % 2 ^ bits w
+    by_count true is_near = rw is_near grind
+    by_count false is_near =
+        let far : bits w ≤ c = grind in
+        rw is_near (grind (left_out x (bits w) c far))
+lane_same LaneShifts.right w x c small =
+    ap (λ (v : ℕ). v % 2 ^ bits w) (shift_shr w x small c) ∙ by_count (ltb c (bits w)) refl
+  where
+    by_count : (near : Bool) → ltb c (bits w) ≡ near
+        → shift_right w x c % 2 ^ bits w
+          ≡ shifted_lane LaneShiftOp.LaneShr (bits w) c x % 2 ^ bits w
+    by_count true is_near = rw is_near refl
+    by_count false is_near =
+        let far : bits w ≤ c = grind in
+        rw is_near (ap (λ (v : ℕ). v % 2 ^ bits w) (right_out x (bits w) c small far))
+lane_same LaneShifts.signed w x c small =
+    ap (λ (v : ℕ). v % 2 ^ bits w) (signed_lane w x c small)
+
+-- `on_lanes` cuts each lane, so the two need agree only below the width.
+agree_cut : (f g : ℕ → ℕ → ℕ) (k : ℕ) → ((x y : ℕ) → x < 2 ^ k → f x y % 2 ^ k ≡ g x y % 2 ^ k)
+    → (count a b : ℕ) → on_lanes f k count a b ≡ on_lanes g k count a b
+unfolding on_lanes
+agree_cut f g k same zero a b = refl
+agree_cut f g k same (suc count) a b =
+    let small : a % 2 ^ k < 2 ^ k = mod-lt a (two-pow-pos k) in
+    ap₂ (λ (one rest : ℕ). one + 2 ^ k * rest) (same (a % 2 ^ k) (b % 2 ^ k) small)
+      (agree_cut f g k same count (a / 2 ^ k) (b / 2 ^ k))
+
+-- `count` lanes on each side of bit 64 of what x86-64 makes are virtual's words of the two halves.
+shifted_halves : {op : ShiftOp} {by : LaneShiftOp} → LaneShifts op by → (w : LWidths.Width) (count c a : ℕ)
+    → bits w * count ≡ 64
+    → let word = of_digits (2 ^ bits w)
+                   (map (truncate w)
+                     (map (λ x. shift_val op w x c) (to_digits (2 ^ bits w) (count + count) a))) in
+      let g : ℕ → ℕ → ℕ = λ x _. shifted_lane by (bits w) c x in
+      (word % 2 ^ 64 ≡ on_lanes g (bits w) count (a % 2 ^ 64) (a % 2 ^ 64))
+        × (word / 2 ^ 64 % 2 ^ 64
+            ≡ on_lanes g (bits w) count (a / 2 ^ 64 % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64))
+shifted_halves {op = op} {by = by} same w count c a whole =
+    let f : ℕ → ℕ → ℕ = λ x _. shift_val op w x c in
+    let g : ℕ → ℕ → ℕ = λ x _. shifted_lane by (bits w) c x in
+    let agree = agree_cut f g (bits w) (λ x y small. lane_same same w x c small) in
+    let half : (v : ℕ) → on_lanes g (bits w) count v v
+          ≡ on_lanes g (bits w) count (v % 2 ^ 64) (v % 2 ^ 64) =
+      λ v. on_low g (bits w) count v
+        ∙ ap (λ (e : ℕ). on_lanes g (bits w) count (v % 2 ^ e) (v % 2 ^ e)) whole in
+    let shifted : a / 2 ^ (bits w * count) ≡ a / 2 ^ 64 = ap (λ (e : ℕ). a / 2 ^ e) whole in
+    let parts : on_lanes f (bits w) (count + count) a a
+          ≡ joined (on_lanes g (bits w) count (a % 2 ^ 64) (a % 2 ^ 64))
+              (on_lanes g (bits w) count (a / 2 ^ 64 % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64)) =
+      agree (count + count) a a
+      ∙ on_split g (bits w) count count a
+      ∙ ap₂ (λ (e top : ℕ). on_lanes g (bits w) count a a
+              + 2 ^ e * on_lanes g (bits w) count top top) whole shifted
+      ∙ ap₂ (λ (low high : ℕ). joined low high) (half a) (half (a / 2 ^ 64)) in
+    let joins = joined_on w (λ x. shift_val op w x c) (count + count) a in
+    let below : (v : ℕ) → on_lanes g (bits w) count v v < 2 ^ 64 =
+      λ v. subst (λ (e : ℕ). on_lanes g (bits w) count v v < 2 ^ e) whole
+        (on_lanes_below g (bits w) count v v) in
+    let one = below (a % 2 ^ 64) in
+    let two = below (a / 2 ^ 64 % 2 ^ 64) in
+    (ap (λ (x : ℕ). x % 2 ^ 64) (joins ∙ parts) ∙ omega,
+     ap (λ (x : ℕ). x / 2 ^ 64 % 2 ^ 64) (joins ∙ parts) ∙ omega)
+
+shifted_lanes : {op : ShiftOp} {by : LaneShiftOp} → LaneShifts op by → (w : Width) (c a : ℕ)
+    → let word = map_lanes 16 (width w) (λ x. shift_val op (width w) x c) a in
+      (word % 2 ^ 64 ≡ shift_word by (lane_width w) c (a % 2 ^ 64))
+        × (word / 2 ^ 64 % 2 ^ 64 ≡ shift_word by (lane_width w) c (a / 2 ^ 64 % 2 ^ 64))
+unfolding map_lanes join_lanes lanes shift_word
+shifted_lanes same Width.W8 c a = shifted_halves same (width Width.W8) 8 c a refl
+shifted_lanes same Width.W16 c a = shifted_halves same (width Width.W16) 4 c a refl
+shifted_lanes same Width.W32 c a = shifted_halves same (width Width.W32) 2 c a refl
+shifted_lanes same Width.W64 c a = shifted_halves same (width Width.W64) 1 c a refl
+
+did_shift : (coding : X.Coding) (op : ShiftOp) (w : Width) (d x : Vreg) (count : ℕ) (core : S.Core)
+    (next : ℕ) (after : S.State)
+    → exec (X.Inst.Op coding (X.Op-Type.ShiftLanes op w d x count)) next core ≡ some after
+    → (after.pc ≡ next)
+      × (after.core.gpr ≡ core.gpr)
+      × (after.core.flags ≡ core.flags)
+      × (after.core.mem ≡ core.mem)
+      × ((n : ℕ) → after.core.vec n % 2 ^ 128
+          ≡ update core.vec d.n
+              (map_lanes 16 (width w) (λ v. shift_val op (width w) v count) (core.vec x.n)) n
+            % 2 ^ 128)
+unfolding exec meaning perform update
+did_shift coding op w d x count core next after ran = grind_qf
+
+-- What x86-64 makes of 128 bits is virtual's word of each half.
+packed_halves : (kind : X.vector-PackedOp) (op : Logic) (logical : Logical kind op) (a b : ℕ)
+    → a < 2 ^ 128 → b < 2 ^ 128
+    → (packed_val kind a b % 2 ^ 64 ≡ logic_word op (a % 2 ^ 64) (b % 2 ^ 64))
+      × (packed_val kind a b / 2 ^ 64 % 2 ^ 64
+          ≡ logic_word op (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64))
+packed_halves _ _ Logical.and_bits a b p q =
+    let whole : packed_val X.vector-PackedOp.Andps a b
+          ≡ bit_and (joined (a % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64)) (joined (b % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64)) =
+      and_law a b p q ∙ ap₂ bit_and omega omega in
+    let halves =
+      both_halves bit_and bit_and-mod-two-pow bit_and-div-two-pow (a % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64)
+        (b % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64) omega omega omega omega in
+    grind_qf only (whole, halves.0, halves.1)
+packed_halves _ _ Logical.or_bits a b p q =
+    let whole : packed_val X.vector-PackedOp.Orps a b
+          ≡ bit_or (joined (a % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64)) (joined (b % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64)) =
+      or_law a b p q ∙ ap₂ bit_or omega omega in
+    let halves =
+      both_halves bit_or bit_or-mod-two-pow bit_or-div-two-pow (a % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64)
+        (b % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64) omega omega omega omega in
+    grind_qf only (whole, halves.0, halves.1)
+packed_halves _ _ Logical.xor_bits a b p q =
+    let whole : packed_val X.vector-PackedOp.Xorps a b
+          ≡ bit_xor (joined (a % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64)) (joined (b % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64)) =
+      xor_law a b p q ∙ ap₂ bit_xor omega omega in
+    let halves =
+      both_halves bit_xor bit_xor-mod-two-pow bit_xor-div-two-pow (a % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64)
+        (b % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64) omega omega omega omega in
+    grind_qf only (whole, halves.0, halves.1)
+packed_halves _ _ Logical.and_not_bits a b p q =
+    let low = 2 ^ 64 - 1 - a % 2 ^ 64 in
+    let high = 2 ^ 64 - 1 - a / 2 ^ 64 % 2 ^ 64 in
+    let flipped : 2 ^ 128 - 1 - a ≡ joined low high = omega in
+    let whole : packed_val X.vector-PackedOp.Andnps a b
+          ≡ bit_and (joined (b % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64)) (joined low high) =
+      and_not_law a b p q ∙ bit_and_comm (2 ^ 128 - 1 - a) b ∙ ap₂ bit_and omega flipped in
+    let halves =
+      both_halves bit_and bit_and-mod-two-pow bit_and-div-two-pow (b % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64) low high
+        omega omega omega omega in
+    let same_low : 2 ^ 64 - 1 - a % 2 ^ 64 ≡ low = refl in
+    let same_high : 2 ^ 64 - 1 - a / 2 ^ 64 % 2 ^ 64 ≡ high = refl in
+    grind_qf only (whole, halves.0, halves.1, same_low, same_high)
+
+-- A register's 128 bits are all that a logic operation reads.
+packed_mod : (kind : X.vector-PackedOp) (op : Logic) (logical : Logical kind op) (a b : ℕ)
+    → packed_val kind a b ≡ packed_val kind (a % 2 ^ 128) (b % 2 ^ 128)
+unfolding packed_val
+packed_mod _ _ Logical.and_bits a b =
+    let read : packed_val X.vector-PackedOp.Andps a b ≡ bit_and (a % 2 ^ 128) (b % 2 ^ 128) =
+      rw (zipLanes-pand 32 refl (ofNat 128 a), toNat-and, toNat_ofNat 128 a, toNat_ofNat 128 b) in
+    read ∙ sym (and_law (a % 2 ^ 128) (b % 2 ^ 128) omega omega)
+packed_mod _ _ Logical.or_bits a b =
+    let read : packed_val X.vector-PackedOp.Orps a b ≡ bit_or (a % 2 ^ 128) (b % 2 ^ 128) =
+      rw (zipLanes-por 32 refl (ofNat 128 a), toNat-or, toNat_ofNat 128 a, toNat_ofNat 128 b) in
+    read ∙ sym (or_law (a % 2 ^ 128) (b % 2 ^ 128) omega omega)
+packed_mod _ _ Logical.xor_bits a b =
+    let read : packed_val X.vector-PackedOp.Xorps a b ≡ bit_xor (a % 2 ^ 128) (b % 2 ^ 128) =
+      rw (zipLanes-pxor 32 refl (ofNat 128 a), toNat-xor, toNat_ofNat 128 a, toNat_ofNat 128 b) in
+    read ∙ sym (xor_law (a % 2 ^ 128) (b % 2 ^ 128) omega omega)
+packed_mod _ _ Logical.and_not_bits a b =
+    let read : packed_val X.vector-PackedOp.Andnps a b
+          ≡ bit_and (2 ^ 128 - 1 - a % 2 ^ 128) (b % 2 ^ 128) =
+      rw (zipLanes-pandn 32 refl (ofNat 128 a), toNat-and, toNat-not, toNat_ofNat 128 a,
+          toNat_ofNat 128 b) in
+    read ∙ sym (and_not_law (a % 2 ^ 128) (b % 2 ^ 128) omega omega)
+
+did_logic : (coding : X.Coding) (kind : X.vector-PackedOp) (op : Logic) (logical : Logical kind op)
+    (d first src : Vreg) (core : S.Core) (next : ℕ) (after : S.State)
+    → exec (logic_into coding kind d first src) next core ≡ some after
+    → (after.pc ≡ next)
+      × (after.core.gpr ≡ core.gpr)
+      × (after.core.flags ≡ core.flags)
+      × (after.core.mem ≡ core.mem)
+      × ((n : ℕ) → after.core.vec n % 2 ^ 128
+          ≡ update core.vec d.n
+              (packed_val kind (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128)) n % 2 ^ 128)
+unfolding exec meaning perform update
+did_logic coding kind op logical d first src core next after ran =
+    let same = packed_mod kind op logical (core.vec first.n) (core.vec src.n) in grind_qf
+
+did_lanes : (coding : X.Coding) (kind : X.vector-LaneOp) (op : LaneOp) (how : Laned kind op) (w : Width)
+    (d first src : Vreg) (core : S.Core) (next : ℕ) (after : S.State)
+    → exec (lanes_into coding kind w d first src) next core ≡ some after
+    → (after.pc ≡ next)
+      × (after.core.gpr ≡ core.gpr)
+      × (after.core.flags ≡ core.flags)
+      × (after.core.mem ≡ core.mem)
+      × ((n : ℕ) → after.core.vec n % 2 ^ 128
+          ≡ update core.vec d.n
+              (lane_val kind (width w) (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128)) n % 2 ^ 128)
+unfolding exec meaning perform update
+did_lanes coding kind op how w d first src core next after ran =
+    let same = lanes_mod how w (core.vec first.n) (core.vec src.n) in grind_qf
+
+did_load : (coding : X.Coding) (d : Vreg) (place : X.Mem-Type) (core : S.Core) (next : ℕ)
+    (after : S.State)
+    → exec (load_into coding d place) next core ≡ some after
+    → let start = S.address core.gpr place in
+      (allowed can_read core.perm 16 start ≡ true)
+      × (after.pc ≡ next)
+      × (after.core.gpr ≡ core.gpr)
+      × (after.core.flags ≡ core.flags)
+      × (after.core.mem ≡ core.mem)
+      × ((n : ℕ) → after.core.vec n % 2 ^ 128
+          ≡ update core.vec d.n (load_bytes core.mem 16 start) n % 2 ^ 128)
+unfolding exec meaning perform
+did_load coding d place core next after ran = grind_qf
+
+did_store : (coding : X.Coding) (x : Vreg) (place : X.Mem-Type) (core : S.Core) (next : ℕ)
+    (after : S.State)
+    → exec (store_from coding place x) next core ≡ some after
+    → let start = S.address core.gpr place in
+      (allowed can_write core.perm 16 start ≡ true)
+      × (after.pc ≡ next)
+      × (after.core.gpr ≡ core.gpr)
+      × (after.core.flags ≡ core.flags)
+      × (after.core.vec ≡ core.vec)
+      × (after.core.mem ≡ store_bytes core.mem 16 start (core.vec x.n))
+unfolding exec meaning perform
+did_store coding x place core next after ran = grind_qf
+
+-- What the x86-64 core may access, the rights cover.
+permits_vector : {rights : (address : ℕ) → Bool} {test : _} {permissions : _}
+    → ((address : ℕ) → test (permissions address) ≡ true
+        → (rights address ≡ true) × (address < 2 ^ 48))
+    → (start : ℕ)
+    → allowed test permissions 16 start ≡ true
+    → AllPass rights (range start 16)
+permits_vector permits start all = record {
+  each = λ a above below. (permits a (each_allowed _ _ 16 start all a above below)).0;
+  is_low = omega only ((permits (start + 15)
+      (each_allowed _ _ 16 start all (start + 15) omega omega)).1);
+}
+
+-- ## Float lanes
+
+says_equal : (nx ny b l g : Bool) → facts (nx || ny) b l g ≡ true
+    → eqb (cond (nx || ny) 3 (cond b 6 (cond l 8 2))) 6 ≡ b
+says_equal true true true true true h = absurd (false≢true h)
+says_equal true true true true false h = absurd (false≢true h)
+says_equal true true true false true h = absurd (false≢true h)
+says_equal true true true false false h = absurd (false≢true h)
+says_equal true true false true true h = absurd (false≢true h)
+says_equal true true false true false h = absurd (false≢true h)
+says_equal true true false false true h = absurd (false≢true h)
+says_equal true true false false false _ = refl
+says_equal true false true true true h = absurd (false≢true h)
+says_equal true false true true false h = absurd (false≢true h)
+says_equal true false true false true h = absurd (false≢true h)
+says_equal true false true false false h = absurd (false≢true h)
+says_equal true false false true true h = absurd (false≢true h)
+says_equal true false false true false h = absurd (false≢true h)
+says_equal true false false false true h = absurd (false≢true h)
+says_equal true false false false false _ = refl
+says_equal false true true true true h = absurd (false≢true h)
+says_equal false true true true false h = absurd (false≢true h)
+says_equal false true true false true h = absurd (false≢true h)
+says_equal false true true false false h = absurd (false≢true h)
+says_equal false true false true true h = absurd (false≢true h)
+says_equal false true false true false h = absurd (false≢true h)
+says_equal false true false false true h = absurd (false≢true h)
+says_equal false true false false false _ = refl
+says_equal false false true true true h = absurd (false≢true h)
+says_equal false false true true false h = absurd (false≢true h)
+says_equal false false true false true h = absurd (false≢true h)
+says_equal false false true false false _ = refl
+says_equal false false false true true h = absurd (false≢true h)
+says_equal false false false true false _ = refl
+says_equal false false false false true _ = refl
+says_equal false false false false false h = absurd (false≢true h)
+
+says_below : (nx ny b l g : Bool) → facts (nx || ny) b l g ≡ true
+    → eqb (cond (ny || nx) 3 (cond b 6 (cond g 8 2))) 2 ≡ l
+says_below true true true true true h = absurd (false≢true h)
+says_below true true true true false h = absurd (false≢true h)
+says_below true true true false true h = absurd (false≢true h)
+says_below true true true false false h = absurd (false≢true h)
+says_below true true false true true h = absurd (false≢true h)
+says_below true true false true false h = absurd (false≢true h)
+says_below true true false false true h = absurd (false≢true h)
+says_below true true false false false _ = refl
+says_below true false true true true h = absurd (false≢true h)
+says_below true false true true false h = absurd (false≢true h)
+says_below true false true false true h = absurd (false≢true h)
+says_below true false true false false h = absurd (false≢true h)
+says_below true false false true true h = absurd (false≢true h)
+says_below true false false true false h = absurd (false≢true h)
+says_below true false false false true h = absurd (false≢true h)
+says_below true false false false false _ = refl
+says_below false true true true true h = absurd (false≢true h)
+says_below false true true true false h = absurd (false≢true h)
+says_below false true true false true h = absurd (false≢true h)
+says_below false true true false false h = absurd (false≢true h)
+says_below false true false true true h = absurd (false≢true h)
+says_below false true false true false h = absurd (false≢true h)
+says_below false true false false true h = absurd (false≢true h)
+says_below false true false false false _ = refl
+says_below false false true true true h = absurd (false≢true h)
+says_below false false true true false h = absurd (false≢true h)
+says_below false false true false true h = absurd (false≢true h)
+says_below false false true false false _ = refl
+says_below false false false true true h = absurd (false≢true h)
+says_below false false false true false _ = refl
+says_below false false false false true _ = refl
+says_below false false false false false h = absurd (false≢true h)
+
+says_at_most : (nx ny b l g : Bool) → facts (nx || ny) b l g ≡ true
+    → (eqb (cond (ny || nx) 3 (cond b 6 (cond g 8 2))) 6
+        || eqb (cond (ny || nx) 3 (cond b 6 (cond g 8 2))) 2) ≡ (l || b)
+says_at_most true true true true true h = absurd (false≢true h)
+says_at_most true true true true false h = absurd (false≢true h)
+says_at_most true true true false true h = absurd (false≢true h)
+says_at_most true true true false false h = absurd (false≢true h)
+says_at_most true true false true true h = absurd (false≢true h)
+says_at_most true true false true false h = absurd (false≢true h)
+says_at_most true true false false true h = absurd (false≢true h)
+says_at_most true true false false false _ = refl
+says_at_most true false true true true h = absurd (false≢true h)
+says_at_most true false true true false h = absurd (false≢true h)
+says_at_most true false true false true h = absurd (false≢true h)
+says_at_most true false true false false h = absurd (false≢true h)
+says_at_most true false false true true h = absurd (false≢true h)
+says_at_most true false false true false h = absurd (false≢true h)
+says_at_most true false false false true h = absurd (false≢true h)
+says_at_most true false false false false _ = refl
+says_at_most false true true true true h = absurd (false≢true h)
+says_at_most false true true true false h = absurd (false≢true h)
+says_at_most false true true false true h = absurd (false≢true h)
+says_at_most false true true false false h = absurd (false≢true h)
+says_at_most false true false true true h = absurd (false≢true h)
+says_at_most false true false true false h = absurd (false≢true h)
+says_at_most false true false false true h = absurd (false≢true h)
+says_at_most false true false false false _ = refl
+says_at_most false false true true true h = absurd (false≢true h)
+says_at_most false false true true false h = absurd (false≢true h)
+says_at_most false false true false true h = absurd (false≢true h)
+says_at_most false false true false false _ = refl
+says_at_most false false false true true h = absurd (false≢true h)
+says_at_most false false false true false _ = refl
+says_at_most false false false false true _ = refl
+says_at_most false false false false false h = absurd (false≢true h)
+
+-- The word of one operation on a lane is the one that the line gives: a lane has the lane's width.
+value_is : (o : A64FloatOp) (t : Float) (x y : ℕ)
+    → x < 2 ^ bits (width_of (format t)) → y < 2 ^ bits (width_of (format t))
+    → (FL.operate o (chip_precision t) x y).bits ≡ arm64_word o (lane_precision t) x y
+value_is o Float.F64 x y _ _ = refl
+value_is o Float.F32 x y p q =
+    let x32 : x % 2 ^ 32 ≡ x = omega only (p) in
+    let y32 : y % 2 ^ 32 ≡ y = omega only (q) in
+    sym (ap₂ (λ (u v : ℕ). (FL.operate o A64Single u v).bits) x32 y32)
+
+cut_word : (o : A64FloatOp) (t : Float) (x y : ℕ)
+    → truncate (width_of (format t)) ((FL.operate o (chip_precision t) x y).bits)
+      ≡ (FL.operate o (chip_precision t) x y).bits
+cut_word o Float.F32 x y = omega only (operate_lt o A64Single x y)
+cut_word o Float.F64 x y = omega only (operate_lt o A64Double x y)
+
+unpacked : (t : Float) (u : ℕ) → u < 2 ^ bits (width_of (format t))
+    → FL.unpack (chip_precision t) u ≡ of_bits (format t) u
+unpacked Float.F32 u small =
+    let same : u % 2 ^ 32 ≡ u = omega only (small) in
+    ap (of_bits (format Float.F32)) same
+unpacked Float.F64 u small =
+    let same : u % 2 ^ 64 ≡ u = omega only (small) in
+    ap (of_bits (format Float.F64)) same
+
+-- What `fcmp` writes for two floats.
+answered : (n e l : Bool) → ℕ
+answered n e l = cond n 3 (cond e 6 (cond l 8 2))
+
+answer : (a b : Ieee.Float) → ℕ
+answer a b = answered (Ieee.is_nan a || Ieee.is_nan b) (eq a b) (lt a b)
+
+compared : (t : Float) (x y : ℕ) → x < 2 ^ bits (width_of (format t))
+    → y < 2 ^ bits (width_of (format t))
+    → (FL.compare (chip_precision t) x y).bits ≡ answer (of_bits (format t) x) (of_bits (format t) y)
+unfolding answer answered
+compared t x y p q =
+    let plain : (FL.compare (chip_precision t) x y).bits
+          ≡ answer (FL.unpack (chip_precision t) x) (FL.unpack (chip_precision t) y) = grind_qf in
+    plain ∙ ap₂ answer (unpacked t x p) (unpacked t y q)
+
+mask_of : (t : Float) (b : Bool) → cond b (2 ^ bits (width_of (format t)) - 1) 0
+    ≡ cond b (2 ^ lane_bits_of (lane_precision t) - 1) 0
+mask_of Float.F32 b = refl
+mask_of Float.F64 b = refl
+
+Eq_word : (t : Float) (x y : ℕ) → x < 2 ^ bits (width_of (format t))
+    → y < 2 ^ bits (width_of (format t))
+    → plain_lane FloatLaneOp.Eq (format t) x y ≡ float_lane_value LaneFloatEqual (lane_precision t) x y
+unfolding plain_lane answer answered
+Eq_word t x y p q =
+    let a = of_bits (format t) x in
+    let b = of_bits (format t) y in
+    let flag : eqb (FL.compare (chip_precision t) x y).bits 6 ≡ eq a b =
+      ap (λ (v : ℕ). eqb v 6) (compared t x y p q)
+      ∙ says_equal (Ieee.is_nan a) (Ieee.is_nan b) (eq a b) (lt a b) (lt b a) (order_facts a b) in
+    mask_of t (eq a b) ∙ ap (λ (v : Bool). cond v (2 ^ lane_bits_of (lane_precision t) - 1) 0) (sym flag)
+
+Lt_word : (t : Float) (x y : ℕ) → x < 2 ^ bits (width_of (format t))
+    → y < 2 ^ bits (width_of (format t))
+    → plain_lane FloatLaneOp.Lt (format t) x y ≡ float_lane_value LaneFloatLess (lane_precision t) x y
+unfolding plain_lane answered answer
+Lt_word t x y p q =
+    let a = of_bits (format t) x in
+    let b = of_bits (format t) y in
+    let flag : eqb (FL.compare (chip_precision t) y x).bits 2 ≡ lt a b =
+      ap (λ (v : ℕ). eqb v 2) (compared t y x q p ∙ ap (λ (e : Bool).
+          answered (Ieee.is_nan b || Ieee.is_nan a) e (lt b a)) (eq_sym b a))
+      ∙ says_below (Ieee.is_nan a) (Ieee.is_nan b) (eq a b) (lt a b) (lt b a) (order_facts a b) in
+    mask_of t (lt a b) ∙ ap (λ (v : Bool). cond v (2 ^ lane_bits_of (lane_precision t) - 1) 0) (sym flag)
+
+Le_word : (t : Float) (x y : ℕ) → x < 2 ^ bits (width_of (format t))
+    → y < 2 ^ bits (width_of (format t))
+    → plain_lane FloatLaneOp.Le (format t) x y ≡ float_lane_value LaneFloatAtMost (lane_precision t) x y
+unfolding plain_lane answered answer
+Le_word t x y p q =
+    let a = of_bits (format t) x in
+    let b = of_bits (format t) y in
+    let back : (FL.compare (chip_precision t) y x).bits
+          ≡ answered (Ieee.is_nan b || Ieee.is_nan a) (eq a b) (lt b a) =
+      compared t y x q p ∙ ap (λ (e : Bool).
+          answered (Ieee.is_nan b || Ieee.is_nan a) e (lt b a)) (eq_sym b a) in
+    let flag : (eqb (FL.compare (chip_precision t) y x).bits 6
+          || eqb (FL.compare (chip_precision t) y x).bits 2) ≡ le a b =
+      ap (λ (v : ℕ). eqb v 6 || eqb v 2) back
+      ∙ says_at_most (Ieee.is_nan a) (Ieee.is_nan b) (eq a b) (lt a b) (lt b a) (order_facts a b) in
+    mask_of t (le a b) ∙ ap (λ (v : Bool). cond v (2 ^ lane_bits_of (lane_precision t) - 1) 0) (sym flag)
+
+lane_agrees : {kind : X.vector-FloatLaneOp} {op : LaneFloatOp} → FloatLaned kind op → (t : Float)
+    (x y : ℕ) → x < 2 ^ bits (width_of (format t)) → y < 2 ^ bits (width_of (format t))
+    → on_lane kind (format t) x y ≡ float_lane_value op (lane_precision t) x y
+unfolding plain_lane
+lane_agrees FloatLaned.float_adds t x y p q =
+    let cut : truncate (width_of (format t)) ((FL.operate FAdd (chip_precision t) x y).bits)
+          ≡ (FL.operate FAdd (chip_precision t) x y).bits = cut_word FAdd t x y in
+    sym (float_lane_is FloatLaneOp.Add (format t) x y p q) ∙ add_core t x y p q ∙ cut
+    ∙ value_is FAdd t x y p q
+lane_agrees FloatLaned.float_subtracts t x y p q =
+    let cut : truncate (width_of (format t)) ((FL.operate FSub (chip_precision t) x y).bits)
+          ≡ (FL.operate FSub (chip_precision t) x y).bits = cut_word FSub t x y in
+    sym (float_lane_is FloatLaneOp.Sub (format t) x y p q) ∙ sub_core t x y p q ∙ cut
+    ∙ value_is FSub t x y p q
+lane_agrees FloatLaned.float_multiplies t x y p q =
+    let cut : truncate (width_of (format t)) ((FL.operate FMul (chip_precision t) x y).bits)
+          ≡ (FL.operate FMul (chip_precision t) x y).bits = cut_word FMul t x y in
+    sym (float_lane_is FloatLaneOp.Mul (format t) x y p q) ∙ mul_core t x y p q ∙ cut
+    ∙ value_is FMul t x y p q
+lane_agrees FloatLaned.float_divides t x y p q =
+    let cut : truncate (width_of (format t)) ((FL.operate FDiv (chip_precision t) x y).bits)
+          ≡ (FL.operate FDiv (chip_precision t) x y).bits = cut_word FDiv t x y in
+    sym (float_lane_is FloatLaneOp.Div (format t) x y p q) ∙ div_core t x y p q ∙ cut
+    ∙ value_is FDiv t x y p q
+lane_agrees FloatLaned.float_roots t x y p q =
+    sym (float_lane_is (FloatLaneOp.Of FloatUn.Sqrt) (format t) x y p q) ∙ sqrt_core t x y p q
+    ∙ cut_word FSqrt t y y ∙ value_is FSqrt t y y q q
+lane_agrees FloatLaned.float_equals t x y p q =
+    on_lane_is FloatLaneOp.Eq (format t) x y ∙ Eq_word t x y p q
+lane_agrees FloatLaned.float_below t x y p q =
+    on_lane_is FloatLaneOp.Lt (format t) x y ∙ Lt_word t x y p q
+lane_agrees FloatLaned.float_at_most t x y p q =
+    on_lane_is FloatLaneOp.Le (format t) x y ∙ Le_word t x y p q
+
+floats_halves : {kind : X.vector-FloatLaneOp} {op : LaneFloatOp} → FloatLaned kind op → (t : Float)
+    (a b : ℕ)
+    → (float_lanes 16 kind (format t) a b % 2 ^ 64
+        ≡ floats_word op (lane_precision t) (a % 2 ^ 64) (b % 2 ^ 64))
+      × (float_lanes 16 kind (format t) a b / 2 ^ 64 % 2 ^ 64
+          ≡ floats_word op (lane_precision t) (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64))
+floats_halves {kind = kind} {op = op} how Float.F32 a b =
+    let g = on_lane kind (format Float.F32) in
+    let h = float_lane_value op Single in
+    let all : float_lanes 16 kind (format Float.F32) a b ≡ on_lanes g 32 4 a b =
+      float_lanes_is 16 kind (format Float.F32) a b refl ∙ joined_32 g a b in
+    let split = halves_32 g a b in
+    let agree : (u v : ℕ) → u < 2 ^ 32 → v < 2 ^ 32 → g u v % 2 ^ 32 ≡ h u v % 2 ^ 32 =
+      λ u v small other. ap (λ (w : ℕ). w % 2 ^ 32) (lane_agrees how Float.F32 u v small other) in
+    (ap (λ (w : ℕ). w % 2 ^ 64) all ∙ split.0 ∙ same_on g h 32 agree 2 (a % 2 ^ 64) (b % 2 ^ 64),
+      ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) all ∙ split.1
+      ∙ same_on g h 32 agree 2 (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64))
+floats_halves {kind = kind} {op = op} how Float.F64 a b =
+    let g = on_lane kind (format Float.F64) in
+    let h = float_lane_value op Double in
+    let all : float_lanes 16 kind (format Float.F64) a b ≡ on_lanes g 64 2 a b =
+      float_lanes_is 16 kind (format Float.F64) a b refl ∙ joined_64 g a b in
+    let split = halves_64 g a b in
+    let agree : (u v : ℕ) → u < 2 ^ 64 → v < 2 ^ 64 → g u v % 2 ^ 64 ≡ h u v % 2 ^ 64 =
+      λ u v small other. ap (λ (w : ℕ). w % 2 ^ 64) (lane_agrees how Float.F64 u v small other) in
+    (ap (λ (w : ℕ). w % 2 ^ 64) all ∙ split.0 ∙ same_on g h 64 agree 1 (a % 2 ^ 64) (b % 2 ^ 64),
+      ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) all ∙ split.1
+      ∙ same_on g h 64 agree 1 (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64))
+
+-- A register's 128 bits are all that an operation on float lanes reads.
+floats_mod : (kind : X.vector-FloatLaneOp) (t : Float) (a b : ℕ)
+    → float_lanes 16 kind (format t) a b ≡ float_lanes 16 kind (format t) (a % 2 ^ 128) (b % 2 ^ 128)
+floats_mod kind t a b =
+    let v = width_of (format t) in
+    let g = on_lane kind (format t) in
+    let cut : (u : ℕ) → toNat (ofNat 128 u) ≡ u % 2 ^ 128 = λ u. toNat_ofNat 128 u in
+    float_lanes_is 16 kind (format t) a b refl
+    ∙ sym (wise_ofNat 16 v g a b)
+    ∙ ap₂ (λ (l r : ℕ). lanewise 16 v g l r) (cut a) (cut b)
+    ∙ sym (float_lanes_is 16 kind (format t) (a % 2 ^ 128) (b % 2 ^ 128) refl)
+
+did_floats : (coding : X.Coding) (kind : X.vector-FloatLaneOp) (t : Float) (d first src : Vreg)
+    (core : S.Core) (next : ℕ) (after : S.State)
+    → exec (floats_into coding kind t d first src) next core ≡ some after
+    → (after.pc ≡ next)
+      × (after.core.gpr ≡ core.gpr)
+      × (after.core.flags ≡ core.flags)
+      × (after.core.mem ≡ core.mem)
+      × ((n : ℕ) → after.core.vec n % 2 ^ 128
+          ≡ update core.vec d.n
+              (float_lanes 16 kind (format t) (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128)) n
+            % 2 ^ 128)
+unfolding exec meaning perform update
+did_floats coding kind t d first src core next after ran =
+    let same = floats_mod kind t (core.vec first.n) (core.vec src.n) in grind_qf
+
+pub vectors_behave : Covers VectorLines
+unfolding update
+vectors_behave chip follows image text has_code image_bytes _ _ _ _ (VectorLines.moved d x
+      into out copies is_into is_out) from to (Are.more here (Are.done _))
+      readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let did = did_move _ d x copies core to next ran in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small tt tt
+      λ result may_give later shows bytes.
+        (record {
+          virtual = execute (MoveVector into out) to result v;
+          shows = subst (λ pc. Shows chip later.registers pc (execute (MoveVector into out) to result v))
+              (sym did.0) shows;
+          same_bytes = bytes;
+          matches = record {
+            registers = λ r. rw did.1 (shown.matches.registers r);
+            flags = subst (λ (it : _). Owed _ it v.flags) (sym did.2) shown.matches.flags;
+            bytes = did.3 ∙ shown.matches.bytes;
+            vectors = λ r.
+                (grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, (shown.matches.vectors out).0,
+                    (shown.matches.vectors out).1, is_into, is_out),
+                  grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, (shown.matches.vectors out).0,
+                    (shown.matches.vectors out).1, is_into, is_out));
+          };
+          fits = shown.fits;
+        }, refl)
+vectors_behave chip follows image text has_code image_bytes _ _ _ _
+    (VectorLines.shifted_row coding op w d x count by into out same is_into is_out) from to
+    (Are.more here (Are.done _)) readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let did = did_shift coding op w d x count core to next ran in
+    let halves = shifted_lanes same w count (core.vec x.n) in
+    let low : core.vec x.n % 2 ^ 64 ≡ v.xmm out =
+      grind_qf only ((shown.matches.vectors out).0, is_out) in
+    let high : core.vec x.n / 2 ^ 64 % 2 ^ 64 ≡ v.uppers out =
+      grind_qf only ((shown.matches.vectors out).1, is_out) in
+    let value = map_lanes 16 (width w) (λ a. shift_val op (width w) a count) (core.vec x.n) in
+    let one : value % 2 ^ 64 ≡ shift_word by (lane_width w) count (v.xmm out) =
+      halves.0 ∙ ap (shift_word by (lane_width w) count) low in
+    let two : value / 2 ^ 64 % 2 ^ 64 ≡ shift_word by (lane_width w) count (v.uppers out) =
+      halves.1 ∙ ap (shift_word by (lane_width w) count) high in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small tt tt
+      λ result may_give later shows bytes.
+        (record {
+          virtual = execute (VectorLaneShift by (lane_width w) count into out) to result v;
+          shows = subst (λ pc. Shows chip later.registers pc
+                (execute (VectorLaneShift by (lane_width w) count into out) to result v))
+              (sym did.0) shows;
+          same_bytes = bytes;
+          matches = record {
+            registers = λ r. rw did.1 (shown.matches.registers r);
+            flags = subst (λ (it : _). Owed _ it v.flags) (sym did.2) shown.matches.flags;
+            bytes = did.3 ∙ shown.matches.bytes;
+            vectors = λ r.
+                (grind_qf only (did.4 (xmm_number r), one, two, (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, is_into),
+                  grind_qf only (did.4 (xmm_number r), one, two, (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, is_into));
+          };
+          fits = shown.fits;
+        }, refl)
+vectors_behave chip follows image text has_code image_bytes _ _ _ _
+    (VectorLines.logic_row coding d first src kind op into a b logical is_into is_a is_b) from to
+    (Are.more here (Are.done _)) readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let did = did_logic coding kind op logical d first src core to next ran in
+    let value = packed_val kind (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128) in
+    let halves =
+      packed_halves kind op logical (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128) omega
+        omega in
+    let low : value % 2 ^ 64 ≡ logic_word op (v.xmm a) (v.xmm b) =
+      halves.0
+      ∙ ap₂ (logic_word op)
+          (grind_qf only ((shown.matches.vectors a).0, is_a))
+          (grind_qf only ((shown.matches.vectors b).0, is_b)) in
+    let high : value / 2 ^ 64 % 2 ^ 64 ≡ logic_word op (v.uppers a) (v.uppers b) =
+      halves.1
+      ∙ ap₂ (logic_word op)
+          (grind_qf only ((shown.matches.vectors a).1, is_a))
+          (grind_qf only ((shown.matches.vectors b).1, is_b)) in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small tt tt
+      λ result may_give later shows bytes.
+        (record {
+          virtual = execute (VectorLogic op into a b) to result v;
+          shows = subst (λ pc. Shows chip later.registers pc (execute (VectorLogic op into a b) to result v))
+              (sym did.0) shows;
+          same_bytes = bytes;
+          matches = record {
+            registers = λ r. rw did.1 (shown.matches.registers r);
+            flags = subst (λ (it : _). Owed _ it v.flags) (sym did.2) shown.matches.flags;
+            bytes = did.3 ∙ shown.matches.bytes;
+            vectors = λ r.
+                (grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_into),
+                  grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_into));
+          };
+          fits = shown.fits;
+        }, refl)
+vectors_behave chip follows image text has_code image_bytes _ _ _ _
+    (VectorLines.lanes_row coding d first src kind size op into a b how is_into is_a is_b) from to
+    (Are.more here (Are.done _)) readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let did = did_lanes coding kind op how size d first src core to next ran in
+    let value = lane_val kind (width size) (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128) in
+    let halves =
+      lanes_halves how size (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128) in
+    let low : value % 2 ^ 64 ≡ lanes_word op (lane_width size) (v.xmm a) (v.xmm b) =
+      halves.0
+      ∙ ap₂ (lanes_word op (lane_width size))
+          (grind_qf only ((shown.matches.vectors a).0, is_a))
+          (grind_qf only ((shown.matches.vectors b).0, is_b)) in
+    let high : value / 2 ^ 64 % 2 ^ 64 ≡ lanes_word op (lane_width size) (v.uppers a) (v.uppers b) =
+      halves.1
+      ∙ ap₂ (lanes_word op (lane_width size))
+          (grind_qf only ((shown.matches.vectors a).1, is_a))
+          (grind_qf only ((shown.matches.vectors b).1, is_b)) in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small tt tt
+      λ result may_give later shows bytes.
+        (record {
+          virtual = execute (VectorLanewise op (lane_width size) into a b) to result v;
+          shows = subst (λ pc. Shows chip later.registers pc (execute (VectorLanewise op (lane_width size) into a b) to result v))
+              (sym did.0) shows;
+          same_bytes = bytes;
+          matches = record {
+            registers = λ r. rw did.1 (shown.matches.registers r);
+            flags = subst (λ (it : _). Owed _ it v.flags) (sym did.2) shown.matches.flags;
+            bytes = did.3 ∙ shown.matches.bytes;
+            vectors = λ r.
+                (grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_into),
+                  grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_into));
+          };
+          fits = shown.fits;
+        }, refl)
+vectors_behave chip follows image text has_code image_bytes _ _ _ _
+    (VectorLines.loaded_row coding d into a place is_into stands) from to
+    (Are.more here (Are.done _)) readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let start = S.address core.gpr place in
+    let same : start ≡ effective a v = stands _ core v shown.matches in
+    let did = did_load coding d place core to next ran in
+    let may = permits_vector permits.reads start did.0 in
+    let value = load_bytes core.mem 16 start in
+    let value_below : value < 2 ^ 128 = loads_below 16 start core.mem formed.2 in
+    let value_is : load 16 (effective a v) v.bytes ≡ value =
+      grind_qf only (load_same 16 start core.mem formed.2, same, shown.matches.bytes) in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small tt (subst (λ x. AllPass readable (range x 16)) same may)
+      λ result may_give later shows bytes.
+          (record {
+            virtual = execute (LoadVector into a) to result v;
+            shows = subst (λ pc. Shows chip later.registers pc (execute (LoadVector into a) to result v))
+                (sym did.1) shows;
+            same_bytes = bytes;
+            matches = record {
+              registers = λ r. rw did.2 (shown.matches.registers r);
+              flags = subst (λ (it : _). Owed _ it v.flags) (sym did.3) shown.matches.flags;
+              bytes = did.4 ∙ shown.matches.bytes;
+              vectors = λ r.
+                  (grind_qf only (did.5 (xmm_number r), (shown.matches.vectors r).0,
+                      (shown.matches.vectors r).1, value_is, value_below, is_into),
+                    grind_qf only (did.5 (xmm_number r), (shown.matches.vectors r).0,
+                      (shown.matches.vectors r).1, value_is, value_below, is_into));
+            };
+            fits = shown.fits;
+          }, refl)
+vectors_behave chip follows image text has_code image_bytes _ _ _ _
+    (VectorLines.stored_row coding x from_register a place is_from stands) from to
+    (Are.more here (Are.done _)) readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let start = S.address core.gpr place in
+    let same : start ≡ effective a v = stands _ core v shown.matches in
+    let did = did_store coding x place core to next ran in
+    let may = permits_vector permits.writes start did.0 in
+    let word_is : core.vec x.n % 2 ^ 128 ≡ v.xmm from_register + 2 ^ 64 * v.uppers from_register =
+      grind_qf only ((shown.matches.vectors from_register).0,
+        (shown.matches.vectors from_register).1, is_from) in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small tt (subst (λ x. AllPass writable (range x 16)) same may)
+      λ result may_give later shows bytes.
+          (record {
+            virtual = execute (StoreVector a from_register) to result v;
+            shows = subst (λ pc. Shows chip later.registers pc (execute (StoreVector a from_register) to result v))
+                (sym did.1) shows;
+            same_bytes = bytes;
+            matches = record {
+              registers = λ r. rw did.2 (shown.matches.registers r);
+              flags = subst (λ (it : _). Owed _ it v.flags) (sym did.3) shown.matches.flags;
+              bytes = did.5 ∙ fun_ext λ y.
+                  let low : core.vec x.n % 256 ^ 16 ≡ v.xmm from_register + 2 ^ 64 * v.uppers from_register =
+                    grind_qf only (word_is) in
+                  sym (grind_qf only (stored_same 16 start (core.vec x.n) core.mem y,
+                      sym (stored_low 16 start (core.vec x.n) core.mem y),
+                      ap (λ w. stored 16 start w core.mem y) low, same, shown.matches.bytes));
+              vectors = λ r. rw did.4 (shown.matches.vectors r);
+            };
+            fits = shown.fits;
+          }, refl)
+vectors_behave chip follows image text has_code image_bytes _ _ _ _
+    (VectorLines.floats_row coding d first src kind t op into a b how is_into is_a is_b) from to
+    (Are.more here (Are.done _)) readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let did = did_floats coding kind t d first src core to next ran in
+    let value = float_lanes 16 kind (format t) (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128) in
+    let halves =
+      floats_halves how t (core.vec first.n % 2 ^ 128) (core.vec src.n % 2 ^ 128) in
+    let low : value % 2 ^ 64 ≡ floats_word op (lane_precision t) (v.xmm a) (v.xmm b) =
+      halves.0
+      ∙ ap₂ (floats_word op (lane_precision t))
+          (grind_qf only ((shown.matches.vectors a).0, is_a))
+          (grind_qf only ((shown.matches.vectors b).0, is_b)) in
+    let high : value / 2 ^ 64 % 2 ^ 64 ≡ floats_word op (lane_precision t) (v.uppers a) (v.uppers b) =
+      halves.1
+      ∙ ap₂ (floats_word op (lane_precision t))
+          (grind_qf only ((shown.matches.vectors a).1, is_a))
+          (grind_qf only ((shown.matches.vectors b).1, is_b)) in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small tt tt
+      λ result may_give later shows bytes.
+        (record {
+          virtual = execute (VectorFloatwise op (lane_precision t) into a b) to result v;
+          shows = subst (λ pc. Shows chip later.registers pc (execute (VectorFloatwise op (lane_precision t) into a b) to result v))
+              (sym did.0) shows;
+          same_bytes = bytes;
+          matches = record {
+            registers = λ r. rw did.1 (shown.matches.registers r);
+            flags = subst (λ (it : _). Owed _ it v.flags) (sym did.2) shown.matches.flags;
+            bytes = did.3 ∙ shown.matches.bytes;
+            vectors = λ r.
+                (grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_into),
+                  grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_into));
+          };
+          fits = shown.fits;
+        }, refl)

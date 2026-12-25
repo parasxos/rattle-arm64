@@ -905,8 +905,9 @@ def read_output(path):
         if line.startswith("case "):
             name = line[5:]
             got[name] = {"words": None, "declined": False}
-        elif line == "declined":
+        elif line in ("declined", "refused"):
             got[name]["declined"] = True
+            got[name]["refused"] = line == "refused"
         elif line.startswith("reloc "):
             pass
         elif name is not None and got[name]["words"] is None:
@@ -941,7 +942,8 @@ def run(path):
                 failures += 1
                 continue
             if have["declined"] != c.declined:
-                print(f"{c.name}: {'declined' if have['declined'] else 'not declined'}, expected the opposite")
+                how = "refused by virtual" if have.get("refused") else "declined"
+                print(f"{c.name}: {how if have['declined'] else 'not declined'}, expected the opposite")
                 failures += 1
                 continue
             if c.declined:

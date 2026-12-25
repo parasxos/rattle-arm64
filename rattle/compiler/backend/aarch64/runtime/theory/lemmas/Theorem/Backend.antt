@@ -62,7 +62,9 @@ pub record IsServed (source : Behavior.Source) (objects : List Object) : Type 0 
   pub entry : Symbols
   -- The start code's `bl` wants `main` at a word, as a function's and a thunk's symbol are.
   pub by_thunk : Bool
-  pub is_entry : entry ≡ entry_of by_thunk main
+  -- The number in the entry's symbol, which need not be `main`.
+  pub label : FunctionId
+  pub is_entry : entry ≡ entry_of by_thunk label
   pub has_main :
       source.main ≡ call (record { id = main; generic_args = [] }) [] (scalar (Ty.int u8))
   pub object : Object

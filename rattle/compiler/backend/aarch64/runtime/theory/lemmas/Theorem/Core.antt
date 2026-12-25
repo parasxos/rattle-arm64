@@ -25,7 +25,7 @@ from A64Processor.Decoding use slices
 from A64Processor.Follows use a64_follows
 from Rattle.base.specs.Item use item_id
 from Rattle.link.specs.Lemmas.Loadable use static_pie_is_loadable
-from Rattle.link.specs.Link use CanLink, definitions_of, is_from_linux
+from Rattle.link.specs.Link use CanLink, definitions_of, is_code, is_from_linux
 use Rattle.link.specs.Loading
 from Rattle.link.specs.Memory use HasProgram, rights_of
 from Rattle.linux.specs.Internal.Executable use IsExecutableOf, IsHost
@@ -85,7 +85,7 @@ from Rattle.runtime_theory.specs.Lemmas.Theorem.Backend use
     HasStatics, IsBacked, IsServed, no_space, with_cache
 from Rattle.runtime_theory.specs.Lemmas.Theorem.Early use CanRunTables
 from Rattle.runtime_theory.specs.Lemmas.Theorem.Provided use
-    ReadsClock, has_fragment, runtime_is_at, same_largest, same_size
+    IsLaidOut, ReadsClock, has_fragment, item_of_laid, runtime_is_at, same_largest, same_size
 from Rattle.runtime_theory.specs.Lemmas.Threads use main_begins
 from Rattle.runtime_theory.specs.Lemmas.Vdso.Loaded use IsAnnounced, IsClockIf, mapped_vdso
 from Rattle.runtime_theory.specs.Lemmas.Vdso.Row use clock_is_listed, clock_row
@@ -117,6 +117,8 @@ from Rattle.x64_linking.specs.Objects use Defines
 from Rattle.runtime_theory.specs.Lemmas.Memory.Items use IsSoundCode
 from Rattle.runtime.specs.Routines use Hole
 use Rattle.object.specs.Code as ObjectCode
+from Rattle.object.specs.Types.Contents use Contents
+from Rattle.x64_linking.specs.Lemmas.Loading use laid, laid_contents
 from Rattle.object.types use contents-Contents as Kinds
 use RattleMachine.Machine
 from RattleMachine.Machine use State, faulted, halted
@@ -135,15 +137,16 @@ from X86User.Linux.Host use boot
 from native.Bool use leb, ltb
 from native.List use get_or
 from Rattle.runtime.specs.Calls use routine_of
-from std.Bool use false, not, true, ◌&&◌, ◌||◌
+from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
 from std.HLevel use ⊥_prop
 from std.List use List, [], map, ◌∷◌
 from std.Logic use ∥∥₁_elim
 from std.Option use Option, bind, some, some-injective
-from std.Path use ap, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
 mod _ (given : Behavior.Source) {host : Processor.Host} {mapped : Mapped}
-    (follows : Follows64 a64_chip) (runtime : IsServed given mapped.objects) (size : ℕ)
+    (follows : Follows64 a64_chip) {objects : List Object} (runtime : IsServed given objects)
+    (out : IsLaidOut objects mapped.objects) (size : ℕ)
     (has_room : locals_size (linked_of mapped) ≤ bytes_for size)
     (compiled : IsBacked
       (launched mapped.launch size given)
@@ -175,7 +178,7 @@ mod _ (given : Behavior.Source) {host : Processor.Host} {mapped : Mapped}
   provides : {name : Runtime} {Code : Fragment}
       → Provides runtime.object name Code
       → HasFragment linked (linked.address (Symbols.Runtime name)) Code
-  provides = has_fragment mapped runtime.is_linked
+  provides = has_fragment mapped out runtime.is_linked
 
   abbrev IsClock : (address : ℕ) → Type 0
   IsClock =
@@ -483,7 +486,7 @@ mod _ (given : Behavior.Source) {host : Processor.Host} {mapped : Mapped}
         start = provides runtime.is_runtime.start;
         is_at =
             rw (mapped.program.starts.pc, BitVec.toNat_ofNat)
-              (omega only (runtime_is_at mapped runtime.is_linked runtime.is_runtime.start,
+              (omega only (runtime_is_at mapped out runtime.is_linked runtime.is_runtime.start,
                   symbol_is_low linked (Symbols.Runtime Runtime.Start)));
         overflow = (provides runtime.is_runtime.overflow).meets.has_text;
         action = (provides runtime.is_runtime.action).meets.has_text;
@@ -588,7 +591,7 @@ mod _ (given : Behavior.Source) {host : Processor.Host} {mapped : Mapped}
                             (main_stack linked reserve space) (rw is_ours on_stack)
                             (rw is_ours
                               (rw runtime.is_entry
-                                (built.function_is_at_word runtime.by_thunk runtime.main)))))));
+                                (built.function_is_at_word runtime.by_thunk runtime.label)))))));
         }
 
   can_finish : (place : layouts.Place)
@@ -716,15 +719,40 @@ mod _ (given : Behavior.Source) {host : Processor.Host} {mapped : Mapped}
         };
       }
 
+-- A definition of data is laid as it is.
+laid_data : (small : Bool) (it : Definition) → is_code it.contents ≡ false → laid small it ≡ it
+laid_data small it is_data =
+    ap (λ (c : Contents). record it { contents = c }) (same small it.contents is_data)
+  where
+    same : (small : Bool) (contents : Contents) → is_code contents ≡ false
+        → laid_contents small contents ≡ contents
+    same true (Kinds.Code _) never = absurd (cc only never)
+    same false (Kinds.Code _) never = absurd (cc only never)
+    same true (Kinds.Constant _) _ = refl
+    same true (Kinds.Variable _) _ = refl
+    same true (Kinds.Zeroed _ _) _ = refl
+    same true (Kinds.ThreadLocal _ _) _ = refl
+    same true (Kinds.Cache _ _) _ = refl
+    same false (Kinds.Constant _) _ = refl
+    same false (Kinds.Variable _) _ = refl
+    same false (Kinds.Zeroed _ _) _ = refl
+    same false (Kinds.ThreadLocal _ _) _ = refl
+    same false (Kinds.Cache _ _) _ = refl
+
 linked_item :
-    {given : Behavior.Source} {objects : List Object} (runtime : IsServed given objects)
-    (Holds : Definition → Type 0)
+    {given : Behavior.Source} {objects linked : List Object} (runtime : IsServed given objects)
+    (out : IsLaidOut objects linked) (Holds : Definition → Type 0)
+    → ((it : Definition) → Holds it → is_code it.contents ≡ false)
     → Any Holds runtime.object.definitions
-    → (it : Definition) × IsIn (definitions_of objects) it × Holds it
-linked_item {objects} runtime _ (index, it, is_index, is_it, holds) = (it,
-    part_is_in (λ (object : Object). object.definitions) objects runtime.is_linked
-      (rw is_it at (index_is_in runtime.object.definitions index it is_index)),
-    holds)
+    → (it : Definition) × IsIn (definitions_of linked) it × Holds it
+linked_item {objects} {linked} runtime out _ is_data (index, it, is_index, is_it, holds) =
+    let there =
+      part_is_in (λ (object : Object). object.definitions) objects runtime.is_linked
+        (rw is_it at (index_is_in runtime.object.definitions index it is_index)) in
+    (it,
+      subst (IsIn (definitions_of linked)) (laid_data out.small it (is_data it holds))
+        (item_of_laid out there),
+      holds)
 
 abbrev IsNoFault : State → Type 0
 IsNoFault (halted faulted _) = ⊥
@@ -742,22 +770,24 @@ HasOffsets Known offset =
     (symbol : Symbol) → is_from_linux symbol ≡ false → Known symbol (offset symbol)
 
 pub backed_is_executable :
-    (given : Behavior.Source) (objects : List Object) (bytes : List ℕ) (can_link : CanLink objects)
+    (given : Behavior.Source) (objects linked : List Object) (bytes : List ℕ)
+    (can_link : CanLink linked)
     → Loading.IsStaticPie bytes
     → (Known : Symbol → (offset : ℕ) → Type 0)
     → Loading.WhenLoaded bytes
-        (λ process. (it : HasProgram objects process) × HasOffsets Known it.offset)
+        (λ process. (it : HasProgram linked process) × HasOffsets Known it.offset)
     → (runtime : IsServed given objects)
-    → All (FitsRoom given.program.declarations) (definitions_of objects)
+    → All (FitsRoom given.program.declarations) (definitions_of linked)
+    → IsLaidOut objects linked
     -- Of the compiler's definitions as laid out: `codegen/OVERRIDES.md` has its owner.
     → ((symbol : Symbol) (code : ObjectCode.Code)
-        → Defines (definitions_of objects) symbol (Kinds.Code code)
-        → IsSoundCode (definitions_of objects) code)
+        → Defines (definitions_of linked) symbol (Kinds.Code code)
+        → IsSoundCode (definitions_of linked) code)
     → (instances : Instances)
     → ((host : Linux.Host) (launch : Launch) (size : ℕ)
           (is_host : IsHost (declaring (launched launch size given) instances) host launch)
         → Follows64 a64_chip
-        → (mapped : Mapped) → mapped.objects ≡ objects
+        → (mapped : Mapped) → mapped.objects ≡ linked
         → mapped.instances ≡ instances
         → HasOffsets Known mapped.program.offset
         → IsBacked
@@ -765,7 +795,7 @@ pub backed_is_executable :
             mapped runtime.main runtime.entry runtime.is_runtime.ids runtime.is_runtime.holes)
     → IsExecutableOf (declaring given instances) (Loading.file_of bytes)
 unfolding boot linked_of
-backed_is_executable given objects bytes can_link is_pie Known when_loaded runtime fit
+backed_is_executable given objects linked bytes can_link is_pie Known when_loaded runtime fit out
       code_is_sound instances is_backed =
     let (size, needed, is_at_most, is_enough) =
       needed_size given.program.declarations _ can_link.can_lay_out.are_distinct fit in
@@ -774,7 +804,8 @@ backed_is_executable given objects bytes can_link is_pie Known when_loaded runti
       λ host process launch is_host safe is_valid well_formed.
         let follows = a64_follows slices in
         let settings =
-          linked_item runtime (IsSettings runtime.is_runtime.tables) runtime.is_runtime.settings in
+          linked_item runtime out (IsSettings runtime.is_runtime.tables)
+            (λ _ holds. ap is_code holds.1) runtime.is_runtime.settings in
         let (vdso, is_announced) =
           mapped_vdso is_valid well_formed
             (ReadsClock (declaring (launched launch size given) instances)) host.vdsoFile
@@ -792,7 +823,7 @@ backed_is_executable given objects bytes can_link is_pie Known when_loaded runti
           offsets lists_symbol in
         let mapped : Mapped = record {
           vdso = vdso;
-          objects = objects;
+          objects = linked;
           process = process;
           boot = boot host;
           file = Loading.file_of bytes;
@@ -810,10 +841,12 @@ backed_is_executable given objects bytes can_link is_pie Known when_loaded runti
           tables = runtime.is_runtime.tables;
           settings = settings.0;
           has_settings = (settings.1, settings.2);
-          input_bounds = linked_item runtime IsInputBounds runtime.is_runtime.input_bounds;
+          input_bounds =
+              linked_item runtime out IsInputBounds (λ _ holds. ap is_code holds.1)
+                runtime.is_runtime.input_bounds;
           instances = instances;
         } in
-        compiled_is_linked given follows runtime size
+        compiled_is_linked given follows runtime out size
           (let bounds = mapped.program.has_bounds in
             grind_qf only (is_at_most, is_enough, mapped.program.locals_are_tight,
               bounds.is_above_null, bounds.in_user_space))

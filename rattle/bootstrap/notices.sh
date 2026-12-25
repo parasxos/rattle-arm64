@@ -1,7 +1,7 @@
 #!/bin/bash
 # Copyright 2026 Anthropic PBC
 # SPDX-License-Identifier: Apache-2.0
-
+# Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
 # Copies the licenses and notices of everything in build/rattle and build/checked.tar.gz to build/notices,
 # which has to go wherever those go. It needs a network, but no build.
 
@@ -18,7 +18,12 @@ scratch=$work/fetch/Cargo.toml
 
 # antt's folder chooses the toolchain, and has the lock file.
 cd ../antt
-musl=x86_64-unknown-linux-musl
+# The triple of the host's musl, which steps.sh builds for.
+case $(uname -m) in
+  aarch64 | arm64) host=aarch64 ;;
+  *) host=x86_64 ;;
+esac
+musl=${RATTLE_MUSL:-$host-unknown-linux-musl}
 toolchain=$(rustc --print sysroot)
 
 fail() {

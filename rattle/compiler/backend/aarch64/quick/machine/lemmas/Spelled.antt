@@ -1,0 +1,33 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The spellings of lines that have no memory access, from what `o3_bytes` proves of its instructions.
+
+from Rattle.assembler.specs.Instructions use Instruction
+from Rattle.flat_machine.specs.Internal.Spelling use IsSpelling
+from Rattle.flat_machine.specs.Lines use plain, trap
+from Rattle.o3_bytes.specs.Behaves use Comes, Covers, Setter, Translation
+from Rattle.x64.types use Coding, Inst, Op-Type as Op
+from std.Bool use true
+from std.List use List
+from std.Path use refl
+
+-- An instruction that computes, moves or compares makes no atomic access.
+pub plain_op : {translation : Translation} → Covers translation
+    → (before after : Setter) (coding : Coding) (op : Op) (code : List Instruction)
+    → translation before (Inst.Op coding op) code after
+    → IsSpelling (plain (Inst.Op coding op)) before code after
+plain_op covers before after coding op code chosen = record {
+  is_alone = refl;
+  behaves = λ chip follows image text has_code image_bytes from to are.
+      (covers chip follows image text has_code image_bytes before after (Inst.Op coding op) code chosen
+          from to are,
+        λ core cpu _ _ shown _ _. Comes.has_come (refl, λ bytes _ access state makes. absurd makes));
+}
+
+pub trapped : (before after : Setter) (code : List Instruction)
+    → IsSpelling trap before code after
+trapped before after code = record {
+  is_alone = refl;
+  behaves = λ _ _ _ _ _ _ _ _ _. tt;
+}

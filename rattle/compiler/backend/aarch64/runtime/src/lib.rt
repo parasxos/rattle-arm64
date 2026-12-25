@@ -48,6 +48,12 @@ mod vdso;
 mod wanted;
 
 ghost { use Rattle.runtime.specs.Routines as spec };
+ghost { use Rattle.runtime.specs.Calls as spec_calls };
+ghost { from Rattle.runtime.specs.Plain use form_by, is_plain_form, is_translated_form };
+ghost { from Prim.Native.String use String };
+ghost { from RattleLemmas.Text use codes };
+ghost { from native.Bool use leb };
+ghost { from std.Bool use true };
 ghost {
   from Rattle.runtime.specs.Object use
     HasReport, IsRoutineOf, breakpoint, call_named as call_named_, ignore_action, routine_for, wanted_by
@@ -194,6 +200,48 @@ fn with_start(
     definitions.append(&mut report_if_wanted(calls));
     definitions.append(&mut system_calls(calls::CALLS, calls));
     Object::new(definitions, imports(main, fills))
+}
+
+/// Whether AArch64's Linux has the call of this name as x86-64's has it, so that its routine makes it unchanged.
+/// So does the one that prints a panic's message, which is the runtime's own and has no row. Any other name
+/// with no row isn't plain.
+pub fn is_plain_call(name: &str) -> bool
+    ensures {
+        (it : String) → name.now ≡ codes it → result ≡ true → leb (spec_calls.routine_of it).2 1 ≡ true
+    }
+{
+    name == "report" || is_plain_in(calls::CALLS, name)
+}
+
+fn is_plain_in(calls: &[(&str, u16, u8, u8)], name: &str) -> bool
+    ensures {
+        result ≡ is_plain_form (form_by name.now (map (λ call. (call.0.now, call.1, call.2, call.3)) calls.now))
+    }
+{
+    match calls {
+        [] => false,
+        [first, rest @ ..] => if first.0 == name { first.3 <= 1 } else { is_plain_in(rest, name) },
+    }
+}
+
+/// Whether the routine of the call of this name translates it into another one.
+pub fn is_translated_call(name: &str) -> bool
+    ensures {
+        (it : String) → name.now ≡ codes it → result ≡ true → leb (spec_calls.routine_of it).2 1 ≡ false
+    }
+{
+    is_translated_in(calls::CALLS, name)
+}
+
+fn is_translated_in(calls: &[(&str, u16, u8, u8)], name: &str) -> bool
+    ensures {
+        result ≡ is_translated_form (form_by name.now (map (λ call. (call.0.now, call.1, call.2, call.3)) calls.now))
+    }
+{
+    match calls {
+        [] => false,
+        [first, rest @ ..] => if first.0 == name { !(first.3 <= 1) } else { is_translated_in(rest, name) },
+    }
 }
 
 /// Those that a program may make.

@@ -1,0 +1,661 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The instructions on the lanes of a vector register.
+
+use A64Small.Machine64 as M
+use A64.Insn.FloatLib as FL
+use A64.Insn.Vector as G
+use Rattle.a64_assembler.specs.Instructions as A
+use Rattle.a64_assembler.specs.Assembler as N
+use Rattle.assembler.specs.Lowering as L
+use Rattle.assembler.specs.Machine as V
+use Rattle.assembler.specs.Follows as F
+from A64.Insn.Vector use combined, lane, lane_bits, lane_count, lanes, lanewise, shift_half, shifted, shiftwise
+from A64Small.Core64 use Core64, set_halves, vector128
+from A64Small.Machine64 use execute64
+from native.Nat use div-eq_of_lt, mul-le-mul, pow-add, pow-le-pow_right
+from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌≤◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Instructions use LaneAdd, LaneEqual, LaneGreater, LaneMul, LaneOp, LaneSignedAdd, LaneSignedMax, LaneSignedMin, LaneSignedSub,
+    LaneSub, LaneUnsignedAdd, LaneUnsignedMax, LaneUnsignedMin, LaneUnsignedSub, LaneWidth, Lanes16, Lanes32,
+    Lanes64, Lanes8, Logic, VectorLanewise, VectorLaneShift, VectorLogic, LaneShiftOp, LaneShl, LaneShr, LaneSar, Xmm,
+    VectorFloatwise, LaneFloatOp, LaneFloatAdd, LaneFloatSub, LaneFloatMul, LaneFloatDiv, LaneFloatRoot, LaneFloatEqual,
+    LaneFloatLess, LaneFloatAtMost, Precision
+from Rattle.assembler.specs.Lanes use in_half, lane_value, lanes_word, logic_word, on_lanes, shift_word, shifted_lane, width_bits
+from Rattle.assembler.specs.Lowering use float
+from RattleFunction.Processor use plain
+from VirtualTheory.FloatRuns use represents_halves, suits_any, xmm_words_of
+from native.Bits use
+    bit_and-div-two-pow, bit_and-mod-two-pow, bit_or-div-two-pow, bit_or-mod-two-pow,
+    bit_xor-div-two-pow, bit_xor-mod-two-pow
+from native.Bool use eqb, ltb
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ## The bits of the whole register are those of its halves
+
+-- What the word instruction writes, from the halves of its sources: `l` and `u` of each.
+abbrev pub joined : (low high : ℕ) → ℕ
+joined low high = low + 2 ^ 64 * high
+
+pub both_halves : (f : ℕ → ℕ → ℕ)
+    → ((k a b : ℕ) → f a b % 2 ^ k ≡ f (a % 2 ^ k) (b % 2 ^ k))
+    → ((k a b : ℕ) → f a b / 2 ^ k ≡ f (a / 2 ^ k) (b / 2 ^ k))
+    → (a a' b b' : ℕ) → a < 2 ^ 64 → a' < 2 ^ 64 → b < 2 ^ 64 → b' < 2 ^ 64
+    → (f (joined a a') (joined b b') % 2 ^ 64 ≡ f a b)
+      × (f (joined a a') (joined b b') / 2 ^ 64 % 2 ^ 64 ≡ f a' b')
+both_halves f low high a a' b b' ha ha' hb hb' =
+    let x = joined a a' in
+    let y = joined b b' in
+    let xl : x % 2 ^ 64 ≡ a = omega in
+    let yl : y % 2 ^ 64 ≡ b = omega in
+    let xh : x / 2 ^ 64 ≡ a' = omega in
+    let yh : y / 2 ^ 64 ≡ b' = omega in
+    let top : f a' b' % 2 ^ 64 ≡ f a' b' =
+      low 64 a' b' ∙ ap₂ f (below a' ha') (below b' hb') in
+    (low 64 x y ∙ ap₂ f xl yl, ap (λ (w : ℕ). w % 2 ^ 64) (high 64 x y ∙ ap₂ f xh yh) ∙ top)
+  where
+    below : (n : ℕ) → n < 2 ^ 64 → n % 2 ^ 64 ≡ n
+    below n small = omega
+
+-- The word instruction writes `logic_word` of each half.
+logic_halves : (op : Logic) (n : Core64) (first second : Xmm)
+    → ((v : A.Fp) → n.vector v < 2 ^ 64) → ((v : A.Fp) → n.upper v < 2 ^ 64)
+    → let word = combined (L.logic_bits op)
+                   (vector128 (float (L.logic_left op first second)) n)
+                   (vector128 (float (L.logic_right op first second)) n) in
+      (word % 2 ^ 64 ≡ logic_word op (n.vector (float first)) (n.vector (float second)))
+      × (word / 2 ^ 64 % 2 ^ 64 ≡ logic_word op (n.upper (float first)) (n.upper (float second)))
+logic_halves Logic.And n first second low high =
+    both_halves bit_and bit_and-mod-two-pow bit_and-div-two-pow _ _ _ _
+      (low (float first)) (high (float first)) (low (float second)) (high (float second))
+logic_halves Logic.Or n first second low high =
+    both_halves bit_or bit_or-mod-two-pow bit_or-div-two-pow _ _ _ _
+      (low (float first)) (high (float first)) (low (float second)) (high (float second))
+logic_halves Logic.Xor n first second low high =
+    both_halves bit_xor bit_xor-mod-two-pow bit_xor-div-two-pow _ _ _ _
+      (low (float first)) (high (float first)) (low (float second)) (high (float second))
+logic_halves Logic.AndNot n first second low high =
+    let a = n.vector (float first) in
+    let a' = n.upper (float first) in
+    let x = low (float first) in
+    let y = high (float first) in
+    let flipped : 2 ^ 128 - 1 - joined a a' ≡ joined (2 ^ 64 - 1 - a) (2 ^ 64 - 1 - a') = omega in
+    let halves =
+      both_halves bit_and bit_and-mod-two-pow bit_and-div-two-pow (n.vector (float second))
+        (n.upper (float second)) (2 ^ 64 - 1 - a) (2 ^ 64 - 1 - a') (low (float second))
+        (high (float second)) omega omega in
+    rw flipped halves
+
+-- ## The runs
+
+pub vector_logic_runs : (op : Logic) (to first second : Xmm) (at : N.Placement) (start end : ℕ)
+    (readable writable : (address : ℕ) → Bool) (s : V.Core) (n : Core64)
+    → F.Placed at (L.lower_spec (VectorLogic op to first second)) start end → F.Starts s n
+    → F.Runs at (plain readable writable) (F.After (VectorLogic op to first second) end s) true start n
+unfolding L.lower_spec F.Placed
+vector_logic_runs op to first second at start end readable writable s n placed starts =
+    let rep = starts.represents in
+    let j = A.VectorBits (L.logic_bits op) (float to) (float (L.logic_left op first second))
+              (float (L.logic_right op first second)) in
+    let low = logic_word op (s.xmm first) (s.xmm second) in
+    let high = logic_word op (s.uppers first) (s.uppers second) in
+    let halves = logic_halves op n first second starts.vector starts.upper in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt,
+           onward ∙ sym placed.1,
+           subst
+             (λ (it : ℕ × ℕ). F.Represents (V.set_halves to low high s)
+                 (set_halves (float to) it.0 it.1 n))
+             (sym (ap₂ (λ (x y : ℕ). (x, y))
+                 (halves.0 ∙ ap₂ (logic_word op) (rep.xmm first) (rep.xmm second))
+                 (halves.1 ∙ ap₂ (logic_word op) (rep.uppers first) (rep.uppers second))))
+             (represents_halves to low high rep)))
+
+pub vector_logic_lowers : (op : Logic) (to first second : Xmm)
+    → F.Lowers (VectorLogic op to first second)
+vector_logic_lowers op to first second = record {
+  runs = λ at start end readable writable s n in_range placed user starts can allows.
+      vector_logic_runs op to first second at start end readable writable s n placed starts;
+}
+
+-- ## The lanes of one half
+
+-- The chip's lanes and ours are the same function of the same lane.
+on_lanes_is : (g : ℕ → ℕ → ℕ) (k count a b : ℕ) → lanes g k count a b ≡ on_lanes g k count a b
+unfolding lanes on_lanes
+on_lanes_is g k zero a b = refl
+on_lanes_is g k (suc count) a b =
+    ap (λ (rest : ℕ). g (a % 2 ^ k) (b % 2 ^ k) % 2 ^ k + 2 ^ k * rest)
+      (on_lanes_is g k count (a / 2 ^ k) (b / 2 ^ k))
+
+pub on_lanes_below : (g : ℕ → ℕ → ℕ) (k count a b : ℕ) → on_lanes g k count a b < 2 ^ (k * count)
+unfolding on_lanes
+on_lanes_below g k zero a b = grind
+on_lanes_below g k (suc count) a b =
+    let below = on_lanes_below g k count (a / 2 ^ k) (b / 2 ^ k) in
+    let size = 2 ^ k in
+    let top = 2 ^ (k * count) in
+    let low : g (a % 2 ^ k) (b % 2 ^ k) % 2 ^ k < size = grind in
+    let room : size * (on_lanes g k count (a / 2 ^ k) (b / 2 ^ k) + 1) ≤ size * top =
+      mul-le-mul {n₁ = size} {m₁ = on_lanes g k count (a / 2 ^ k) (b / 2 ^ k) + 1} {n₂ = size}
+        {m₂ = top} (omega only) (omega only below) in
+    let split : k * suc count ≡ k + k * count = grind in
+    let whole : 2 ^ (k * suc count) ≡ size * top =
+      ap (λ (e : ℕ). 2 ^ e) split ∙ pow-add 2 k (k * count) in
+    omega
+
+same_lane : (op : LaneOp) (k : ℕ) → lane (L.lane_op op) k ≡ lane_value op k
+same_lane LaneAdd k = refl
+same_lane LaneSub k = refl
+same_lane LaneMul k = refl
+same_lane LaneEqual k = refl
+same_lane LaneGreater k = refl
+same_lane LaneSignedMin k = refl
+same_lane LaneSignedMax k = refl
+same_lane LaneUnsignedMin k = refl
+same_lane LaneUnsignedMax k = refl
+same_lane LaneUnsignedAdd k = refl
+same_lane LaneUnsignedSub k = refl
+same_lane LaneSignedAdd k = refl
+same_lane LaneSignedSub k = refl
+
+chip_half : (op : LaneOp) (w : LaneWidth) (a b : ℕ)
+    → lanes (lane (L.lane_op op) (lane_bits (L.lane_width w))) (lane_bits (L.lane_width w))
+        (lane_count (L.lane_width w)) a b ≡ lanes_word op w a b
+chip_half op Lanes8 a b =
+    ap (λ g. lanes g 8 8 a b) (same_lane op 8) ∙ on_lanes_is (lane_value op 8) 8 8 a b
+chip_half op Lanes16 a b =
+    ap (λ g. lanes g 16 4 a b) (same_lane op 16) ∙ on_lanes_is (lane_value op 16) 16 4 a b
+chip_half op Lanes32 a b =
+    ap (λ g. lanes g 32 2 a b) (same_lane op 32) ∙ on_lanes_is (lane_value op 32) 32 2 a b
+chip_half op Lanes64 a b =
+    ap (λ g. lanes g 64 1 a b) (same_lane op 64) ∙ on_lanes_is (lane_value op 64) 64 1 a b
+
+half_below : (op : LaneOp) (w : LaneWidth) (a b : ℕ) → lanes_word op w a b < 2 ^ 64
+half_below op Lanes8 a b = on_lanes_below (lane_value op 8) 8 8 a b
+half_below op Lanes16 a b = on_lanes_below (lane_value op 16) 16 4 a b
+half_below op Lanes32 a b = on_lanes_below (lane_value op 32) 32 2 a b
+half_below op Lanes64 a b = on_lanes_below (lane_value op 64) 64 1 a b
+
+lanes_halves : (op : LaneOp) (w : LaneWidth) (a a' b b' : ℕ) → a < 2 ^ 64 → a' < 2 ^ 64
+    → b < 2 ^ 64 → b' < 2 ^ 64
+    → let word = lanewise (L.lane_op op) (L.lane_width w) (joined a a') (joined b b') in
+      (word % 2 ^ 64 ≡ lanes_word op w a b) × (word / 2 ^ 64 % 2 ^ 64 ≡ lanes_word op w a' b')
+lanes_halves op w a a' b b' ha ha' hb hb' =
+    let al : joined a a' % 2 ^ 64 ≡ a = omega in
+    let bl : joined b b' % 2 ^ 64 ≡ b = omega in
+    let ah : joined a a' / 2 ^ 64 ≡ a' = omega in
+    let bh : joined b b' / 2 ^ 64 ≡ b' = omega in
+    let low : lanewise (L.lane_op op) (L.lane_width w) (joined a a') (joined b b')
+        ≡ joined (lanes_word op w a b) (lanes_word op w a' b') =
+      ap₂ joined
+        (ap₂ (half op w) al bl ∙ chip_half op w a b)
+        (ap₂ (half op w) ah bh ∙ chip_half op w a' b') in
+    let one = half_below op w a b in
+    let two = half_below op w a' b' in
+    (ap (λ (x : ℕ). x % 2 ^ 64) low ∙ omega, ap (λ (x : ℕ). x / 2 ^ 64 % 2 ^ 64) low ∙ omega)
+  where
+    half : LaneOp → LaneWidth → ℕ → ℕ → ℕ
+    half o v x y =
+        lanes (lane (L.lane_op o) (lane_bits (L.lane_width v))) (lane_bits (L.lane_width v))
+          (lane_count (L.lane_width v)) x y
+
+pub vector_lanes_runs : (op : LaneOp) (w : LaneWidth) (to first second : Xmm) (at : N.Placement)
+    (start end : ℕ) (readable writable : (address : ℕ) → Bool) (s : V.Core) (n : Core64)
+    → F.Placed at (L.lower_spec (VectorLanewise op w to first second)) start end → F.Starts s n
+    → F.Runs at (plain readable writable) (F.After (VectorLanewise op w to first second) end s) true start n
+unfolding L.lower_spec F.Placed
+vector_lanes_runs op w to first second at start end readable writable s n placed starts =
+    let rep = starts.represents in
+    let j = A.VectorLanes (L.lane_op op) (L.lane_width w) (float to) (float first) (float second) in
+    let low = lanes_word op w (s.xmm first) (s.xmm second) in
+    let high = lanes_word op w (s.uppers first) (s.uppers second) in
+    let halves =
+      lanes_halves op w (n.vector (float first)) (n.upper (float first)) (n.vector (float second))
+        (n.upper (float second)) (starts.vector (float first)) (starts.upper (float first))
+        (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt,
+           onward ∙ sym placed.1,
+           subst
+             (λ (it : ℕ × ℕ). F.Represents (V.set_halves to low high s)
+                 (set_halves (float to) it.0 it.1 n))
+             (sym (ap₂ (λ (x y : ℕ). (x, y))
+                 (halves.0 ∙ ap₂ (lanes_word op w) (rep.xmm first) (rep.xmm second))
+                 (halves.1 ∙ ap₂ (lanes_word op w) (rep.uppers first) (rep.uppers second))))
+             (represents_halves to low high rep)))
+
+pub vector_lanes_lowers : (op : LaneOp) (w : LaneWidth) (to first second : Xmm)
+    → F.Lowers (VectorLanewise op w to first second)
+vector_lanes_lowers op w to first second = record {
+  runs = λ at start end readable writable s n in_range placed user starts can allows.
+      vector_lanes_runs op w to first second at start end readable writable s n placed starts;
+}
+
+-- ## Shifts by a number
+
+on_lanes_agree : (f g : ℕ → ℕ → ℕ) (k : ℕ) → ((x y : ℕ) → x < 2 ^ k → f x y ≡ g x y)
+    → (count a b : ℕ) → on_lanes f k count a b ≡ on_lanes g k count a b
+unfolding on_lanes
+on_lanes_agree f g k same zero a b = refl
+on_lanes_agree f g k same (suc count) a b =
+    let small : a % 2 ^ k < 2 ^ k = grind in
+    ap₂ (λ (one rest : ℕ). one % 2 ^ k + 2 ^ k * rest) (same (a % 2 ^ k) (b % 2 ^ k) small)
+      (on_lanes_agree f g k same count (a / 2 ^ k) (b / 2 ^ k))
+
+-- A lane shifted right by its width or more has nothing left.
+emptied : (x k e : ℕ) → x < 2 ^ k → k ≤ e → x / 2 ^ e ≡ 0
+emptied x k e small far =
+    let more : 2 ^ k ≤ 2 ^ e = pow-le-pow_right {n = 2} (omega) far in
+    div-eq_of_lt (omega only (small, more))
+
+shift_left_same : (k c x : ℕ) → x < 2 ^ k → (near : Bool) → ltb c k ≡ near
+    → shifted (L.shift_kind LaneShl k c) k (cond (ltb c k) c k) x ≡ shifted_lane LaneShl k c x
+shift_left_same k c x small true is_near = rw is_near refl
+shift_left_same k c x small false is_near =
+    let far : k ≤ c = grind in
+    rw is_near (emptied x k k small (omega))
+
+shift_right_same : (k c x : ℕ) → 0 < k → x < 2 ^ k → (near : Bool) → ltb c k ≡ near
+    → (none : Bool) → eqb c 0 ≡ none
+    → shifted (L.shift_kind LaneShr k c) k (cond (ltb c k) c k) x ≡ shifted_lane LaneShr k c x
+shift_right_same k c x wide small true is_near true is_none =
+    let zeroed : c ≡ 0 = grind in
+    let unmoved : x * 2 ^ c ≡ x / 2 ^ c = rw zeroed (omega) in
+    rw (is_near, is_none) unmoved
+shift_right_same k c x wide small false is_near true is_none = absurd (grind)
+shift_right_same k c x wide small true is_near false is_none = rw (is_near, is_none) refl
+shift_right_same k c x wide small false is_near false is_none =
+    let far : k ≤ c = grind in
+    rw (is_near, is_none) (emptied x k k small (omega) ∙ sym refl)
+
+shift_signed_same : (k c x : ℕ) → 0 < k → x < 2 ^ k → (near : Bool) → ltb c k ≡ near
+    → (none : Bool) → eqb c 0 ≡ none
+    → shifted (L.shift_kind LaneSar k c) k (cond (ltb c k) c k) x ≡ shifted_lane LaneSar k c x
+shift_signed_same k c x wide small true is_near true is_none =
+    let zeroed : c ≡ 0 = grind in
+    let unmoved : x ≡ cond (ltb x (2 ^ (k - 1))) (x / 2 ^ c) (2 ^ k - 1 - (2 ^ k - 1 - x) / 2 ^ c) =
+      rw zeroed (grind) in
+    let left : x * 2 ^ c ≡ x = rw zeroed (omega) in
+    rw (is_near, is_none) (left ∙ unmoved)
+shift_signed_same k c x wide small false is_near true is_none = absurd (grind)
+shift_signed_same k c x wide small true is_near false is_none = rw (is_near, is_none) refl
+shift_signed_same k c x wide small false is_near false is_none =
+    let far : k ≤ c = grind in
+    let other : 2 ^ k - 1 - x < 2 ^ k = grind in
+    rw (is_near, is_none,
+        emptied x k k small (omega), emptied x k c small far,
+        emptied (2 ^ k - 1 - x) k k other (omega), emptied (2 ^ k - 1 - x) k c other far) refl
+
+same_shift : (op : LaneShiftOp) (k c x : ℕ) → 0 < k → x < 2 ^ k
+    → shifted (L.shift_kind op k c) k (cond (ltb c k) c k) x ≡ shifted_lane op k c x
+same_shift LaneShl k c x wide small = shift_left_same k c x small (ltb c k) refl
+same_shift LaneShr k c x wide small = shift_right_same k c x wide small (ltb c k) refl (eqb c 0) refl
+same_shift LaneSar k c x wide small = shift_signed_same k c x wide small (ltb c k) refl (eqb c 0) refl
+
+shift_lanes_same : (op : LaneShiftOp) (k c count a : ℕ) → 0 < k
+    → lanes (λ (l _ : ℕ). shifted (L.shift_kind op k c) k (cond (ltb c k) c k) l) k count a a
+        ≡ on_lanes (λ (l _ : ℕ). shifted_lane op k c l) k count a a
+shift_lanes_same op k c count a wide =
+    on_lanes_is _ k count a a
+      ∙ on_lanes_agree _ _ k (λ x y small. same_shift op k c x wide small) count a a
+
+chip_shift_half : (op : LaneShiftOp) (w : LaneWidth) (c a : ℕ)
+    → shift_half (L.shift_kind op (width_bits w) c) (L.lane_width w)
+        (cond (ltb c (width_bits w)) c (width_bits w)) a ≡ shift_word op w c a
+chip_shift_half op Lanes8 c a = shift_lanes_same op 8 c 8 a (omega)
+chip_shift_half op Lanes16 c a = shift_lanes_same op 16 c 4 a (omega)
+chip_shift_half op Lanes32 c a = shift_lanes_same op 32 c 2 a (omega)
+chip_shift_half op Lanes64 c a = shift_lanes_same op 64 c 1 a (omega)
+
+shift_below : (op : LaneShiftOp) (w : LaneWidth) (c a : ℕ) → shift_word op w c a < 2 ^ 64
+shift_below op Lanes8 c a = on_lanes_below (λ (x _ : ℕ). shifted_lane op 8 c x) 8 8 a a
+shift_below op Lanes16 c a = on_lanes_below (λ (x _ : ℕ). shifted_lane op 16 c x) 16 4 a a
+shift_below op Lanes32 c a = on_lanes_below (λ (x _ : ℕ). shifted_lane op 32 c x) 32 2 a a
+shift_below op Lanes64 c a = on_lanes_below (λ (x _ : ℕ). shifted_lane op 64 c x) 64 1 a a
+
+shift_halves : (op : LaneShiftOp) (w : LaneWidth) (c a a' : ℕ) → a < 2 ^ 64 → a' < 2 ^ 64
+    → let word = shiftwise (L.shift_kind op (width_bits w) c) (L.lane_width w)
+                   (cond (ltb c (width_bits w)) c (width_bits w)) (joined a a') in
+      (word % 2 ^ 64 ≡ shift_word op w c a) × (word / 2 ^ 64 % 2 ^ 64 ≡ shift_word op w c a')
+shift_halves op w c a a' ha ha' =
+    let al : joined a a' % 2 ^ 64 ≡ a = omega in
+    let ah : joined a a' / 2 ^ 64 ≡ a' = omega in
+    let low : shiftwise (L.shift_kind op (width_bits w) c) (L.lane_width w)
+          (cond (ltb c (width_bits w)) c (width_bits w)) (joined a a')
+        ≡ joined (shift_word op w c a) (shift_word op w c a') =
+      ap₂ joined
+        (ap (half op w c) al ∙ chip_shift_half op w c a)
+        (ap (half op w c) ah ∙ chip_shift_half op w c a') in
+    let one = shift_below op w c a in
+    let two = shift_below op w c a' in
+    (ap (λ (x : ℕ). x % 2 ^ 64) low ∙ omega, ap (λ (x : ℕ). x / 2 ^ 64 % 2 ^ 64) low ∙ omega)
+  where
+    half : LaneShiftOp → LaneWidth → ℕ → ℕ → ℕ
+    half o v d x =
+        shift_half (L.shift_kind o (width_bits v) d) (L.lane_width v)
+          (cond (ltb d (width_bits v)) d (width_bits v)) x
+
+pub vector_shift_runs : (op : LaneShiftOp) (w : LaneWidth) (c : ℕ) (to source : Xmm) (at : N.Placement)
+    (start end : ℕ) (readable writable : (address : ℕ) → Bool) (s : V.Core) (n : Core64)
+    → F.Placed at (L.lower_spec (VectorLaneShift op w c to source)) start end → F.Starts s n
+    → F.Runs at (plain readable writable) (F.After (VectorLaneShift op w c to source) end s) true start n
+unfolding L.lower_spec F.Placed
+vector_shift_runs op w c to source at start end readable writable s n placed starts =
+    let rep = starts.represents in
+    let j = A.VectorShift (L.shift_kind op (width_bits w) c) (L.lane_width w)
+              (cond (ltb c (width_bits w)) c (width_bits w)) (float to) (float source) in
+    let low = shift_word op w c (s.xmm source) in
+    let high = shift_word op w c (s.uppers source) in
+    let halves =
+      shift_halves op w c (n.vector (float source)) (n.upper (float source))
+        (starts.vector (float source)) (starts.upper (float source)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt,
+           onward ∙ sym placed.1,
+           subst
+             (λ (it : ℕ × ℕ). F.Represents (V.set_halves to low high s)
+                 (set_halves (float to) it.0 it.1 n))
+             (sym (ap₂ (λ (x y : ℕ). (x, y))
+                 (halves.0 ∙ ap (shift_word op w c) (rep.xmm source))
+                 (halves.1 ∙ ap (shift_word op w c) (rep.uppers source))))
+             (represents_halves to low high rep)))
+
+pub vector_shift_lowers : (op : LaneShiftOp) (w : LaneWidth) (c : ℕ) (to source : Xmm)
+    → F.Lowers (VectorLaneShift op w c to source)
+vector_shift_lowers op w c to source = record {
+  runs = λ at start end readable writable s n in_range placed user starts can allows.
+      vector_shift_runs op w c to source at start end readable writable s n placed starts;
+}
+
+-- ## Float lanes
+
+four_built : (f : ℕ → ℕ)
+    → G.built 32 4 f
+      ≡ f 0 % 2 ^ 32
+        + 2 ^ 32 * (f 1 % 2 ^ 32 + 2 ^ 32 * (f 2 % 2 ^ 32 + 2 ^ 32 * (f 3 % 2 ^ 32 + 2 ^ 32 * 0)))
+unfolding G.built
+four_built f = refl
+
+two_built : (f : ℕ → ℕ)
+    → G.built 64 2 f ≡ f 0 % 2 ^ 64 + 2 ^ 64 * (f 1 % 2 ^ 64 + 2 ^ 64 * 0)
+unfolding G.built
+two_built f = refl
+
+two_lanes : (h : ℕ → ℕ → ℕ) (a b : ℕ)
+    → on_lanes h 32 2 a b
+      ≡ h (a % 2 ^ 32) (b % 2 ^ 32) % 2 ^ 32
+        + 2 ^ 32 * (h (a / 2 ^ 32 % 2 ^ 32) (b / 2 ^ 32 % 2 ^ 32) % 2 ^ 32 + 2 ^ 32 * 0)
+unfolding on_lanes
+two_lanes h a b = refl
+
+one_lane : (h : ℕ → ℕ → ℕ) (a b : ℕ)
+    → on_lanes h 64 1 a b ≡ h (a % 2 ^ 64) (b % 2 ^ 64) % 2 ^ 64 + 2 ^ 64 * 0
+unfolding on_lanes
+one_lane h a b = refl
+
+floats_halves : (g : ℕ → ℕ → ℕ) (op : LaneFloatOp) (p : Precision)
+    → ((x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+        → g x y ≡ V.float_lane_value op p x y)
+    → (a a' b b' : ℕ) → a < 2 ^ 64 → a' < 2 ^ 64 → b < 2 ^ 64 → b' < 2 ^ 64
+    → let word = G.built (FL.width_of (L.precision_of p)) (128 / FL.width_of (L.precision_of p))
+                   (λ i. g (G.lane_at (FL.width_of (L.precision_of p)) (joined a a') i)
+                           (G.lane_at (FL.width_of (L.precision_of p)) (joined b b') i)) in
+      (word % 2 ^ 64 ≡ V.floats_word op p a b) × (word / 2 ^ 64 % 2 ^ 64 ≡ V.floats_word op p a' b')
+floats_halves g op Precision.Single same a a' b b' ha ha' hb hb' =
+    let x = joined a a' in
+    let y = joined b b' in
+    let h = V.float_lane_value op Precision.Single in
+    let f = λ (i : ℕ). g (G.lane_at 32 x i) (G.lane_at 32 y i) in
+    let at : (i u v : ℕ) → G.lane_at 32 x i ≡ u → G.lane_at 32 y i ≡ v → u < 2 ^ 32 → v < 2 ^ 32
+        → f i ≡ h u v =
+      λ i u v is_u is_v us vs. ap₂ g is_u is_v ∙ same u v us vs in
+    let f0 = at 0 (a % 2 ^ 32) (b % 2 ^ 32) omega omega omega omega in
+    let f1 = at 1 (a / 2 ^ 32 % 2 ^ 32) (b / 2 ^ 32 % 2 ^ 32) omega omega omega omega in
+    let f2 = at 2 (a' % 2 ^ 32) (b' % 2 ^ 32) omega omega omega omega in
+    let f3 = at 3 (a' / 2 ^ 32 % 2 ^ 32) (b' / 2 ^ 32 % 2 ^ 32) omega omega omega omega in
+    let whole = four_built f in
+    let low = two_lanes h a b in
+    let high = two_lanes h a' b' in
+    (grind_qf only (whole, low, f0, f1, f2, f3), grind_qf only (whole, high, f0, f1, f2, f3))
+floats_halves g op Precision.Double same a a' b b' ha ha' hb hb' =
+    let x = joined a a' in
+    let y = joined b b' in
+    let h = V.float_lane_value op Precision.Double in
+    let f = λ (i : ℕ). g (G.lane_at 64 x i) (G.lane_at 64 y i) in
+    let at : (i u v : ℕ) → G.lane_at 64 x i ≡ u → G.lane_at 64 y i ≡ v → u < 2 ^ 64 → v < 2 ^ 64
+        → f i ≡ h u v =
+      λ i u v is_u is_v us vs. ap₂ g is_u is_v ∙ same u v us vs in
+    let f0 = at 0 (a % 2 ^ 64) (b % 2 ^ 64) omega omega omega omega in
+    let f1 = at 1 (a' % 2 ^ 64) (b' % 2 ^ 64) omega omega omega omega in
+    let whole = two_built f in
+    let low = one_lane h a b in
+    let high = one_lane h a' b' in
+    (grind_qf only (whole, low, f0, f1), grind_qf only (whole, high, f0, f1))
+
+gives_halves : {s : V.Core} {n : Core64} (to : Xmm) (word : ℕ) {low high : ℕ} → F.Represents s n
+    → word % 2 ^ 64 ≡ low → word / 2 ^ 64 % 2 ^ 64 ≡ high
+    → F.Represents (V.set_halves to low high s)
+        (set_halves (float to) (word % 2 ^ 64) (word / 2 ^ 64 % 2 ^ 64) n)
+gives_halves {s} {n} to word {low} {high} rep is_low is_high =
+    subst
+      (λ (it : ℕ × ℕ). F.Represents (V.set_halves to low high s)
+          (set_halves (float to) it.0 it.1 n))
+      (sym (ap₂ (λ (x y : ℕ). (x, y)) is_low is_high))
+      (represents_halves to low high rep)
+
+same_Add : (p : Precision) (x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+    → (G.float_lane A.FloatsAdd (L.precision_of p) x y).bits ≡ V.float_lane_value LaneFloatAdd p x y
+same_Add Precision.Double x y _ _ = refl
+same_Add Precision.Single x y xs ys =
+    let x32 : x % 2 ^ 32 ≡ x = omega only (xs) in
+    let y32 : y % 2 ^ 32 ≡ y = omega only (ys) in
+    sym (ap₂ (λ (u v : ℕ). (G.float_lane A.FloatsAdd (L.precision_of Precision.Single) u v).bits) x32 y32)
+
+same_Sub : (p : Precision) (x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+    → (G.float_lane A.FloatsSub (L.precision_of p) x y).bits ≡ V.float_lane_value LaneFloatSub p x y
+same_Sub Precision.Double x y _ _ = refl
+same_Sub Precision.Single x y xs ys =
+    let x32 : x % 2 ^ 32 ≡ x = omega only (xs) in
+    let y32 : y % 2 ^ 32 ≡ y = omega only (ys) in
+    sym (ap₂ (λ (u v : ℕ). (G.float_lane A.FloatsSub (L.precision_of Precision.Single) u v).bits) x32 y32)
+
+same_Mul : (p : Precision) (x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+    → (G.float_lane A.FloatsMul (L.precision_of p) x y).bits ≡ V.float_lane_value LaneFloatMul p x y
+same_Mul Precision.Double x y _ _ = refl
+same_Mul Precision.Single x y xs ys =
+    let x32 : x % 2 ^ 32 ≡ x = omega only (xs) in
+    let y32 : y % 2 ^ 32 ≡ y = omega only (ys) in
+    sym (ap₂ (λ (u v : ℕ). (G.float_lane A.FloatsMul (L.precision_of Precision.Single) u v).bits) x32 y32)
+
+same_Div : (p : Precision) (x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+    → (G.float_lane A.FloatsDiv (L.precision_of p) x y).bits ≡ V.float_lane_value LaneFloatDiv p x y
+same_Div Precision.Double x y _ _ = refl
+same_Div Precision.Single x y xs ys =
+    let x32 : x % 2 ^ 32 ≡ x = omega only (xs) in
+    let y32 : y % 2 ^ 32 ≡ y = omega only (ys) in
+    sym (ap₂ (λ (u v : ℕ). (G.float_lane A.FloatsDiv (L.precision_of Precision.Single) u v).bits) x32 y32)
+
+same_Root : (p : Precision) (x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+    → (FL.operate A.FSqrt (L.precision_of p) y y).bits ≡ V.float_lane_value LaneFloatRoot p x y
+same_Root Precision.Double x y _ _ = refl
+same_Root Precision.Single x y xs ys =
+    let x32 : x % 2 ^ 32 ≡ x = omega only (xs) in
+    let y32 : y % 2 ^ 32 ≡ y = omega only (ys) in
+    sym (ap₂ (λ (u v : ℕ). (FL.operate A.FSqrt (L.precision_of Precision.Single) v v).bits) x32 y32)
+
+same_Equal : (p : Precision) (x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+    → (G.float_lane A.FloatsEqual (L.precision_of p) x y).bits ≡ V.float_lane_value LaneFloatEqual p x y
+same_Equal Precision.Double x y _ _ = refl
+same_Equal Precision.Single x y _ _ = refl
+
+same_Less : (p : Precision) (x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+    → (G.float_lane A.FloatsAbove (L.precision_of p) y x).bits ≡ V.float_lane_value LaneFloatLess p x y
+same_Less Precision.Double x y _ _ = refl
+same_Less Precision.Single x y _ _ = refl
+
+same_AtMost : (p : Precision) (x y : ℕ) → x < 2 ^ V.lane_bits_of p → y < 2 ^ V.lane_bits_of p
+    → (G.float_lane A.FloatsAtLeast (L.precision_of p) y x).bits ≡ V.float_lane_value LaneFloatAtMost p x y
+same_AtMost Precision.Double x y _ _ = refl
+same_AtMost Precision.Single x y _ _ = refl
+
+pub vector_floats_runs : (op : LaneFloatOp) (p : Precision) (to first second : Xmm)
+    (at : N.Placement) (start end : ℕ) (readable writable : (address : ℕ) → Bool) (s : V.Core)
+    (n : Core64)
+    → F.Placed at (L.lower_spec (VectorFloatwise op p to first second)) start end → F.Starts s n
+    → F.Runs at (plain readable writable) (F.After (VectorFloatwise op p to first second) end s)
+        true start n
+unfolding L.lower_spec F.Placed
+vector_floats_runs LaneFloatAdd p to first second at start end readable writable s n placed starts =
+    let j = A.VectorFloats A.FloatsAdd (L.precision_of p) (float to) (float first) (float second) in
+    let halves =
+      floats_halves (λ x y. (G.float_lane A.FloatsAdd (L.precision_of p) x y).bits)
+        LaneFloatAdd p (same_Add p) (n.vector (float first)) (n.upper (float first))
+        (n.vector (float second)) (n.upper (float second)) (starts.vector (float first))
+        (starts.upper (float first)) (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt, onward ∙ sym placed.1,
+           gives_halves to _ starts.represents
+             (halves.0 ∙ ap₂ (V.floats_word LaneFloatAdd p) (starts.represents.xmm first)
+               (starts.represents.xmm second))
+             (halves.1 ∙ ap₂ (V.floats_word LaneFloatAdd p) (starts.represents.uppers first)
+               (starts.represents.uppers second))))
+vector_floats_runs LaneFloatSub p to first second at start end readable writable s n placed starts =
+    let j = A.VectorFloats A.FloatsSub (L.precision_of p) (float to) (float first) (float second) in
+    let halves =
+      floats_halves (λ x y. (G.float_lane A.FloatsSub (L.precision_of p) x y).bits)
+        LaneFloatSub p (same_Sub p) (n.vector (float first)) (n.upper (float first))
+        (n.vector (float second)) (n.upper (float second)) (starts.vector (float first))
+        (starts.upper (float first)) (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt, onward ∙ sym placed.1,
+           gives_halves to _ starts.represents
+             (halves.0 ∙ ap₂ (V.floats_word LaneFloatSub p) (starts.represents.xmm first)
+               (starts.represents.xmm second))
+             (halves.1 ∙ ap₂ (V.floats_word LaneFloatSub p) (starts.represents.uppers first)
+               (starts.represents.uppers second))))
+vector_floats_runs LaneFloatMul p to first second at start end readable writable s n placed starts =
+    let j = A.VectorFloats A.FloatsMul (L.precision_of p) (float to) (float first) (float second) in
+    let halves =
+      floats_halves (λ x y. (G.float_lane A.FloatsMul (L.precision_of p) x y).bits)
+        LaneFloatMul p (same_Mul p) (n.vector (float first)) (n.upper (float first))
+        (n.vector (float second)) (n.upper (float second)) (starts.vector (float first))
+        (starts.upper (float first)) (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt, onward ∙ sym placed.1,
+           gives_halves to _ starts.represents
+             (halves.0 ∙ ap₂ (V.floats_word LaneFloatMul p) (starts.represents.xmm first)
+               (starts.represents.xmm second))
+             (halves.1 ∙ ap₂ (V.floats_word LaneFloatMul p) (starts.represents.uppers first)
+               (starts.represents.uppers second))))
+vector_floats_runs LaneFloatDiv p to first second at start end readable writable s n placed starts =
+    let j = A.VectorFloats A.FloatsDiv (L.precision_of p) (float to) (float first) (float second) in
+    let halves =
+      floats_halves (λ x y. (G.float_lane A.FloatsDiv (L.precision_of p) x y).bits)
+        LaneFloatDiv p (same_Div p) (n.vector (float first)) (n.upper (float first))
+        (n.vector (float second)) (n.upper (float second)) (starts.vector (float first))
+        (starts.upper (float first)) (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt, onward ∙ sym placed.1,
+           gives_halves to _ starts.represents
+             (halves.0 ∙ ap₂ (V.floats_word LaneFloatDiv p) (starts.represents.xmm first)
+               (starts.represents.xmm second))
+             (halves.1 ∙ ap₂ (V.floats_word LaneFloatDiv p) (starts.represents.uppers first)
+               (starts.represents.uppers second))))
+vector_floats_runs LaneFloatRoot p to first second at start end readable writable s n placed starts =
+    let j = A.VectorRoot (L.precision_of p) (float to) (float second) in
+    let halves =
+      floats_halves (λ _ y. (FL.operate A.FSqrt (L.precision_of p) y y).bits)
+        LaneFloatRoot p (same_Root p) (n.vector (float first)) (n.upper (float first))
+        (n.vector (float second)) (n.upper (float second)) (starts.vector (float first))
+        (starts.upper (float first)) (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt, onward ∙ sym placed.1,
+           gives_halves to _ starts.represents
+             (halves.0 ∙ ap₂ (V.floats_word LaneFloatRoot p) (starts.represents.xmm first)
+               (starts.represents.xmm second))
+             (halves.1 ∙ ap₂ (V.floats_word LaneFloatRoot p) (starts.represents.uppers first)
+               (starts.represents.uppers second))))
+vector_floats_runs LaneFloatEqual p to first second at start end readable writable s n placed starts =
+    let j = A.VectorFloats A.FloatsEqual (L.precision_of p) (float to) (float first) (float second) in
+    let halves =
+      floats_halves (λ x y. (G.float_lane A.FloatsEqual (L.precision_of p) x y).bits)
+        LaneFloatEqual p (same_Equal p) (n.vector (float first)) (n.upper (float first))
+        (n.vector (float second)) (n.upper (float second)) (starts.vector (float first))
+        (starts.upper (float first)) (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt, onward ∙ sym placed.1,
+           gives_halves to _ starts.represents
+             (halves.0 ∙ ap₂ (V.floats_word LaneFloatEqual p) (starts.represents.xmm first)
+               (starts.represents.xmm second))
+             (halves.1 ∙ ap₂ (V.floats_word LaneFloatEqual p) (starts.represents.uppers first)
+               (starts.represents.uppers second))))
+vector_floats_runs LaneFloatLess p to first second at start end readable writable s n placed starts =
+    let j = A.VectorFloats A.FloatsAbove (L.precision_of p) (float to) (float second) (float first) in
+    let halves =
+      floats_halves (λ x y. (G.float_lane A.FloatsAbove (L.precision_of p) y x).bits)
+        LaneFloatLess p (same_Less p) (n.vector (float first)) (n.upper (float first))
+        (n.vector (float second)) (n.upper (float second)) (starts.vector (float first))
+        (starts.upper (float first)) (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt, onward ∙ sym placed.1,
+           gives_halves to _ starts.represents
+             (halves.0 ∙ ap₂ (V.floats_word LaneFloatLess p) (starts.represents.xmm first)
+               (starts.represents.xmm second))
+             (halves.1 ∙ ap₂ (V.floats_word LaneFloatLess p) (starts.represents.uppers first)
+               (starts.represents.uppers second))))
+vector_floats_runs LaneFloatAtMost p to first second at start end readable writable s n placed starts =
+    let j = A.VectorFloats A.FloatsAtLeast (L.precision_of p) (float to) (float second) (float first) in
+    let halves =
+      floats_halves (λ x y. (G.float_lane A.FloatsAtLeast (L.precision_of p) y x).bits)
+        LaneFloatAtMost p (same_AtMost p) (n.vector (float first)) (n.upper (float first))
+        (n.vector (float second)) (n.upper (float second)) (starts.vector (float first))
+        (starts.upper (float first)) (starts.vector (float second)) (starts.upper (float second)) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        let onward : M.destination64 j (start + 4) n ≡ start + 4 = refl in
+        F.arrived
+          (0, tt, onward ∙ sym placed.1,
+           gives_halves to _ starts.represents
+             (halves.0 ∙ ap₂ (V.floats_word LaneFloatAtMost p) (starts.represents.xmm first)
+               (starts.represents.xmm second))
+             (halves.1 ∙ ap₂ (V.floats_word LaneFloatAtMost p) (starts.represents.uppers first)
+               (starts.represents.uppers second))))
+
+pub vector_floats_lowers : (op : LaneFloatOp) (p : Precision) (to first second : Xmm)
+    → F.Lowers (VectorFloatwise op p to first second)
+vector_floats_lowers op p to first second = record {
+  runs = λ at start end readable writable s n in_range placed user starts can allows.
+      vector_floats_runs op p to first second at start end readable writable s n placed starts;
+}

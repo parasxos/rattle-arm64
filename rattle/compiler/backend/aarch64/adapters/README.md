@@ -1,6 +1,6 @@
 # The adapters on AArch64
 
-The twin of `abi/ffi/adapters`, with its crate name and public items. For each function at the border it writes an adapter between our convention and C's, which here is AAPCS64. It replaces the x86-64 crate in an AArch64 build (`compiler/backend/aarch64/overlay`). Nothing here is proved, and the theorem about executables doesn't cover what it makes.
+The twin of `abi/ffi/adapters`, with its crate name and public items. For each function at the border it writes an adapter between our convention and C's, which here is AAPCS64. It replaces the x86-64 crate in an AArch64 build (`compiler/backend/aarch64/overlay`). `adapters_test` checks its contracts (`--define=a64_logic=on`): the code can't overflow or step out of bounds. As on x86-64, the theorem about executables doesn't cover what it makes.
 
 | File | What it has |
 |---|---|
@@ -39,7 +39,7 @@ A narrow number is extended to 64 bits where it goes to C, and where it comes ba
 
 A call to C has one frame. From `x29` down it has the saved registers, which are `x0` to `x7`, `d0` to `d7` and a word more, then the room for a large result, for copies, and for C's stack arguments, at `sp`. The adapter saves the registers first and reads each word from there.
 
-A call from C has two parts. The first runs on C's stack. It saves the registers there, in the same order, and `x8` after them, which takes `RED_ZONE_BYTES` (144) bytes. It sets `x16` to the second part and jumps to `_enter`, which `hosted` defines. `_enter` readies the thread, and calls the second part with `x6` at the saved registers, on this stack or on another. That part has a frame of its own, and it keeps `x6` in the word above its `x29`. Nothing else may call `enter()`.
+A call from C has two parts. The first runs on C's stack. It saves the registers there, in the same order, and `x8` after them, which takes `RED_ZONE_BYTES` (144) bytes. It sets `x9` to the second part and jumps to `_enter`, which `hosted` defines. A link may put a stub on that branch, which changes `x16`, so the address can't be there. `_enter` readies the thread, and calls the second part with `x6` at the saved registers, on this stack or on another. That part has a frame of its own, and it keeps `x6` in the word above its `x29`. Nothing else may call `enter()`.
 
 A frame is a multiple of 16 bytes, and it checks `sp` against `x27` as Rattle's functions do.
 
@@ -51,7 +51,7 @@ A frame is a multiple of 16 bytes, and it checks `sp` against `x27` as Rattle's 
 
 ## How it is checked
 
-- `rattle-check compiler/backend/aarch64/adapters:adapters` compiles it, and the crates below it, with the native stage-1 compiler.
+- `bazel build //compiler/backend/aarch64/adapters:adapters` compiles it, and the crates below it.
 - The plan was compared by hand with what GCC does on AArch64 for: two and three singles, three doubles by value and as a result, a struct of a double and an int, a pair after five integers, 21 bytes by address and as a result, an `__int128` after seven integers, a pair that doesn't fit and the integer after it, and three doubles after eight.
 - `bazel test //tests/ffi/...` passes natively: 73 tests, with `values` and `called` for what C passes otherwise than we do, in both directions, and `callbacks` for the registers that a callee keeps. The two tests that run only when named, `large` and `large_values`, pass too.
 
@@ -59,4 +59,3 @@ A frame is a multiple of 16 bytes, and it checks `sp` against `x27` as Rattle's 
 
 - A struct of three or four doubles, in float registers or on the stack after `v7`, is written and read against GCC's output, but no test runs it. `tests/ffi/values` has none.
 - `bound_floats` gives a `nop`, since AAPCS64 has no count of float registers for a variadic call. Nothing calls it.
-- The crate says `#![targets("x86_64-linux")]`, as the other twins do, until the targets list `aarch64-linux`.

@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright 2026 Anthropic PBC
+# SPDX-License-Identifier: Apache-2.0
+
 # Runs arm64 programs under kernels with 4, 16 and 64 KiB pages, in QEMU, and compares what they print.
 #
 # Usage: page_sizes.sh WORKDIR PROGRAM...
