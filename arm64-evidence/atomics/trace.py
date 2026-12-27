@@ -268,11 +268,10 @@ class Matrix:
                 # Where the function's only indivisible access goes, once its tables are filled.
                 machine.call(self.image.function(cell.name), own, False)
                 machine.call(self.image.function(cell.name), own, True)
-                used = {e.address for e in machine.events if e.kind != "F" and e.name not in ("ldr", "str")}
-                require(len(used) == 1, "place", f"{len(used)} words have ordered accesses")
+                used = {e.address for e in machine.events if e.kind != "F" and self.is_static(e.address)
+                        and e.name not in ("ldr", "str")}
+                require(len(used) == 1, "place", f"{len(used)} words of the program have ordered accesses")
                 address = self.static[cell.type] = used.pop()
-                require(any(at <= address < at + length and flags & 2 for at, length, _, flags in self.image.segments),
-                        "place", "the static is not in a writable segment")
                 return self.run(cell, given, is_traced)
         else:
             first = [start % 2 ** (8 * size)]
@@ -292,6 +291,10 @@ class Matrix:
                 require(machine.word(at, width) == (neighbor if form == "slice" else 1), "value", "a neighbor changed")
         return address
 
+    def is_static(self, address):
+        """Whether it is in a writable part of the program."""
+        return any(at <= address < at + size and flags & 2 for at, size, _, flags in self.image.segments)
+
     def check(self, cell, given):
         """The order of one run. Gives the instructions of the operation."""
         address = self.run(cell, given, True)
@@ -303,7 +306,8 @@ class Matrix:
         if self.form == "local":
             # From where the function shows the address to where it takes it back.
             for i, e in enumerate(events):
-                if e.kind == "W" and e.size == 8 and e.name != "str" and STACK <= e.value < STACK + STACK_SIZE:
+                if (e.kind == "W" and e.size == 8 and e.name != "str" and self.is_static(e.address)
+                        and STACK <= e.value < STACK + STACK_SIZE):
                     first, address, shown = i, e.value, e.address
                     break
             else:

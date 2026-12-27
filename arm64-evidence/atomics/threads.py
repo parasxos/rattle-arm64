@@ -47,7 +47,8 @@ class Watched(Process):
         it, thread = self.now, self.current.number
         self.steps += 1
         if it is None:
-            self.plain.setdefault((address, size, kind, thread), self.steps)
+            first, count = self.plain.get((address, size, kind, thread), (self.steps, 0))
+            self.plain[address, size, kind, thread] = first, count + 1
         else:
             is_marked = it.acquires if kind == "R" else it.releases
             self.marked[address, size, kind, is_marked, thread, it.name] += 1
@@ -90,19 +91,26 @@ def check(process, image, name, wanted):
     if result != wanted:
         raise ValueError(f"returned {result}, not {wanted}")
     size = C.WIDTHS[shared_type(name)] // 8
-    uses = defaultdict(Counter)
-    for (address, _, _, _, thread, _), count in process.marked.items():
-        uses[address][thread] += count
+    is_handoff = name.startswith("handoff_")
+    uses, writers = defaultdict(Counter), defaultdict(set)
+    accesses = [(a, kind, thread, count) for (a, _, kind, _, thread, _), count in process.marked.items()]
+    accesses += [(a, kind, thread, count) for (a, _, kind, thread), (_, count) in process.plain.items()]
+    for address, kind, thread, count in accesses:
+        if STACK <= address < STACK + STACK_SIZE:
+            uses[address][thread] += count
+            if kind == "W":
+                writers[address].add(thread)
+    # The threads write the atomic, and nothing else but the plain data of a handoff, which they access less often.
     least = min(shared.ROUNDS, shared.HANDOFFS)
-    threads = 2 if name.startswith("handoff_") else shared.HELPERS + 1
-    own = [address for address, by in uses.items()
-           if STACK <= address < STACK + STACK_SIZE and len([n for n in by.values() if n >= least]) == threads]
-    if len(own) != 1:
-        raise ValueError(f"{len(own)} atomics in the frame that {threads} threads use")
-    at = own[0]
+    threads = 2 if is_handoff else shared.HELPERS + 1
+    own = [address for address, by in uses.items() if len(writers[address]) == threads and min(by.values()) >= least]
+    if not own or len(own) > 1 and not is_handoff:
+        raise ValueError(f"{len(own)} words in the frame that {threads} threads write")
+    at = max(own, key=lambda address: uses[address].total())
     # The owner may use it plainly again once the other threads are through with it.
-    shared_until = max(step for (address, thread), step in process.last.items() if address == at and thread != 1)
-    for (address, width, kind, thread), step in process.plain.items():
+    shared_until = max((step for (address, thread), step in process.last.items() if address == at and thread != 1),
+                       default=process.steps)
+    for (address, width, kind, thread), (step, _) in process.plain.items():
         if address < at + size and at < address + width and (thread != 1 or step < shared_until):
             raise ValueError(f"a plain access ({kind}) of {width} bytes by thread {thread}")
     names = Counter()
