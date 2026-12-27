@@ -176,7 +176,7 @@ class Run:
 
         def endings(job):
             version, name, first, end = job
-            code, shown, errors = call([self.out / "stops", self.out / version, name, first, end], self.out, 1800)
+            code, shown, errors = call([self.out / "stops", self.out / version, name, first, end], self.out, 300)
             if code:
                 raise SystemExit(f"stops: {errors}")
             return job, [line.split() for line in shown.splitlines()]

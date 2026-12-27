@@ -5,6 +5,7 @@
 // report for it. It prints one line for each case: the number, `signal` or `exit` with its
 // number, how many bytes went to stdout, and stderr in hexadecimal.
 
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -72,9 +73,10 @@ static void run(char *program, char *class, int number) {
             pass = signal;
             continue;
         }
-        // On macOS, `kill` alone doesn't end a child that is stopped.
-        if (go_on(child, SIGKILL)) kill(child, SIGKILL);
-        while (waitpid(child, &status, 0) == child && WIFSTOPPED(status)) go_on(child, SIGKILL);
+        // On macOS, a stopped child can outlive a SIGKILL until its tracer ends, so this doesn't
+        // wait for its end. What it wrote is in the pipes already.
+        kill(child, SIGKILL);
+        fcntl(out[0], F_SETFL, O_NONBLOCK), fcntl(err[0], F_SETFL, O_NONBLOCK);
         break;
     }
 
@@ -95,6 +97,18 @@ int main(int count, char **words) {
         return 2;
     }
     setvbuf(stdout, 0, _IOLBF, 0);
-    for (int number = atoi(words[3]); number < atoi(words[4]); number++) run(words[1], words[2], number);
+    for (int number = atoi(words[3]); number < atoi(words[4]); number++) {
+        // Each case has a tracer of its own, whose end takes the case with it.
+        int status;
+        pid_t tracer = fork();
+        if (tracer < 0) fail("fork");
+        if (tracer == 0) {
+            run(words[1], words[2], number);
+            fflush(stdout);
+            _exit(0);
+        }
+        if (waitpid(tracer, &status, 0) != tracer) fail("waitpid");
+        if (!WIFEXITED(status) || WEXITSTATUS(status)) return 1;
+    }
     return 0;
 }
