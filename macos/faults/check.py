@@ -32,7 +32,45 @@ COLUMNS = [*((d, p) for d in DIALECTS for p in PROMISES), *RUST]
 # Where the faulty version of each case is caught, in the order of COLUMNS: C at compile time, P by the
 # proof, R by a check at run time, and - for nowhere.
 CAUGHT = {
+    "add": "PPRPR-",
+    "divide": "PPRPRR",
+    "shift": "PPRPR-",
+    "narrow": "PP----",
+    "constant": "CCCCCC",
+    "index": "PPRPRR",
+    "range": "PPRPRR",
+    "literal": "PPRPCC",
+    "unwrap": "RPRPRR",
+    "arm": "CCCCCC",
+    "scope": "CCCCCC",
+    "moved": "CCCCCC",
+    "changed": "CCCCCC",
+    "dangling": "PPPP--",
 }
+# Why: what Rattle says at compile time or at run time, what rustc or its program says, and the goal
+# that stays open in plain Rattle and in the dialect.
+OVERFLOW, SHIFT, ZERO = "attempt to add with overflow", "attempt to shift left with overflow", "attempt to divide by zero"
+NONE = "called `Option::unwrap()` on a `None` value"
+WHY = {
+    "add": (OVERFLOW, OVERFLOW, "overflow_add-result", "add-allowed"),
+    "divide": (ZERO, ZERO, "nonzero_div-result", "div-allowed"),
+    "shift": (SHIFT, SHIFT, "overflow_shl-result", "shl-allowed"),
+    "narrow": ("", "", "cast-result", ""),
+    "constant": ("computing this constant faulted: Overflow", "E0080", "", ""),
+    "index": ("index out of bounds", "index out of bounds", "in_bounds-items", "check_bound-allowed"),
+    "range": ("range out of bounds", "range end index 4 out of range", "index-requires", "checked_subslice-allowed"),
+    "literal": ("index out of bounds", "operation will panic at runtime", "in_bounds-items", "check_bound-allowed"),
+    "unwrap": (NONE, NONE, "unwrap-allowed", "unwrap-allowed"),
+    "arm": ("this `match` doesn't cover `Option::None`", "E0004", "", ""),
+    "scope": ("a borrowed value doesn't live long enough", "E0597", "", ""),
+    "moved": ("this value may have been moved", "E0382", "", ""),
+    "changed": ("this is assigned while it is borrowed", "E0506", "", ""),
+    "dangling": ("", "", "loading", "loading"),
+}
+# Two steps of the proof by hand for `dangling`. In the faulty version the byte's storage ends first.
+LOADING = '          loading _ _ "byte" refl itself\n'
+RELEASING = '          releasing "byte" "storage" refl (mono (points_room _ _ _) itself)\n'
+RAW = "no rule proves this statement: this makes or follows a raw pointer"
 GOAL = re.compile(r"(?m)^ *goal (\S+?)(?:, line \d+)? : (.+)$")
 
 
@@ -54,6 +92,30 @@ def first_error(text):
 def goals(text):
     """The open goals that a refused proof names, each with its proposition."""
     return GOAL.findall(text)
+
+
+def by_hand(text, path):
+    """The step of a proof by hand that an error points at."""
+    at = re.search(re.escape(str(path)) + r":(\d+):", text)
+    step = path.read_text(encoding="utf-8").splitlines()[int(at[1]) - 1].split() if at else []
+    return [(step[0], " ".join(step))] if step else []
+
+
+def ending(how, errors):
+    """How a program ended, with the first line that it printed on the way out."""
+    said = [line for line in errors.splitlines() if line and not line.startswith("thread '")]
+    return how + (f": {said[0]}" if said else "")
+
+
+def answers(name, version):
+    """The proofs of a case. For most, that is the default tactic."""
+    path = HERE / f"proofs/{name}.antt"
+    text = (path if path.exists() else HERE / "proofs/default.antt").read_text(encoding="utf-8")
+    if name == "dangling":
+        require(text.count(LOADING + RELEASING) == 1, "the proof by hand has other steps")
+        if version == "faulty":
+            text = text.replace(LOADING + RELEASING, RELEASING + LOADING)
+    return text
 
 
 class Checker:
@@ -79,19 +141,16 @@ class Checker:
         return result
 
     def run(self, program):
-        """How a program ends, with the first line that it prints on the way out."""
         result = subprocess.run([self.watcher, program], stdin=subprocess.DEVNULL, capture_output=True, text=True)
         require(result.returncode == 0 and re.fullmatch(r"(exit|signal) \d+\n", result.stdout), f"{program}: {result}")
-        said = [line for line in result.stderr.splitlines() if line and not line.startswith("thread '")]
-        return result.stdout.strip() + (f": {said[0]}" if said else "")
+        return ending(result.stdout.strip(), result.stderr)
 
-    def crate(self, name, version, dialect, promise):
-        folder = self.work / name / version / f"{dialect}-{promise}".replace(" ", "-")
+    def crate(self, name, version, dialect, promise, kind=""):
+        folder = self.work / name / version / f"{dialect}-{kind or promise}".replace(" ", "-")
         folder.mkdir(parents=True)
         (folder / DIALECTS[dialect]).write_bytes((HERE / version / f"{name}.rs").read_bytes())
         (folder / "main.rt").write_text(PROMISES[promise] + RATTLE_MAIN, encoding="utf-8")
-        answers = HERE / f"proofs/{name}.antt"
-        (folder / "Lib.antt").write_bytes((answers if answers.exists() else HERE / "proofs/default.antt").read_bytes())
+        (folder / "Lib.antt").write_text(answers(name, version), encoding="utf-8")
         return folder
 
     def link(self, image, program):
@@ -137,54 +196,68 @@ class Checker:
             result = self.call(words, folder / f"{step}.log", cwd=self.base)
             if result.returncode:
                 require(not (folder / "program.mir").exists(), f"a refused program was written in {folder}")
-                return {"refused at": step, "goals": goals(result.stderr), "reason": first_error(result.stderr)}
+                return {"refused at": step, "reason": first_error(result.stderr),
+                        "goals": goals(result.stderr) or by_hand(result.stderr, folder / "Lib.antt")}
         with (folder / "program.mir").open("rb") as mir, (folder / "image.s").open("xb") as image:
             subprocess.run([self.driver.EMITTER], stdin=mir, stdout=image, check=True)
         self.link(folder / "image.s", folder / "proved")
         return {"ran": self.run(folder / "proved")}
 
-    def rust(self, name, version):
-        folder = self.work / name / version / "rust"
-        folder.mkdir()
-        (folder / "case.rs").write_bytes((HERE / version / f"{name}.rs").read_bytes())
-        (folder / "main.rs").write_text(RUST_MAIN, encoding="utf-8")
-        found = {}
-        for build, level in RUST.items():
-            program = folder / f"o{level}"
-            result = self.call(["rustc", "--edition", "2024", "-C", f"opt-level={level}", folder / "main.rs",
-                                "-o", program], folder / f"o{level}.log", cwd=folder)
-            found[build] = ({"refused": first_error(result.stderr)} if result.returncode
-                            else {"ran": self.run(program)})
-        return found
+    def unanswered(self, name, version, dialect):
+        """The same program with only the default tactic."""
+        folder = self.crate(name, version, dialect, "safe", "default")
+        (folder / "Lib.antt").write_bytes((HERE / "proofs/default.antt").read_bytes())
+        return self.proved(folder)
+
+
+def rust(folder, name, version):
+    """What rustc makes of a case, in a debug and a release build."""
+    folder.mkdir(parents=True)
+    (folder / "case.rs").write_bytes((HERE / version / f"{name}.rs").read_bytes())
+    (folder / "main.rs").write_text(RUST_MAIN, encoding="utf-8")
+    found = {}
+    for build, level in RUST.items():
+        program = folder / f"o{level}"
+        made = subprocess.run(["rustc", "--edition", "2024", "-C", f"opt-level={level}", "main.rs", "-o", program],
+                              cwd=folder, capture_output=True, text=True)
+        if made.returncode:
+            found[build] = {"refused": first_error(made.stderr)}
+            continue
+        result = subprocess.run([program], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        found[build] = {"ran": ending(f"exit {result.returncode}", result.stderr)}
+    return found
 
 
 def caught(entry, column):
-    """The stage at which a column of the table first stops this version of a case."""
-    def ran(how):
-        return "-" if how.startswith("exit ") and not how.startswith("exit 101:") else "R"
+    """The stage that first stops this version of a case in a column, and its reason."""
     if column in RUST:
         found = entry[column]
-        return "C" if "refused" in found else ran(found["ran"])
-    dialect, promise = column
-    found = entry[dialect]
-    refusals = {"refused" in it for it in found["unproved"].values()}
-    require(len(refusals) == 1, "the generators don't agree on what compiles")
-    if refusals == {True}:
-        return "C"
-    proof = found["proofs"][promise]
-    return "P" if "refused at" in proof else ran(proof["ran"])
+        refused = found.get("refused")
+    else:
+        dialect, promise = column
+        made = entry[dialect]["unproved"]
+        reasons = {it.get("refused") for it in made.values()}
+        require(len(reasons) == 1, f"the generators don't agree on what compiles: {made}")
+        refused = reasons.pop()
+        found = {} if refused else entry[dialect]["proofs"][promise]
+    if refused:
+        return "C", refused
+    if "refused at" in found:
+        return "P", " ".join(goal for goal, _ in found["goals"])
+    how, _, said = found["ran"].partition(": ")
+    # Rust's panics exit with 101, and Rattle's die of SIGILL. No program here returns 101.
+    return ("R", said) if how in ("exit 101", "signal 4") else ("-", "")
 
 
 def check(checker, names, record):
     crates = {}
     for name in names:
         for version in ("repaired", "faulty"):
-            entry = record.setdefault(name, {})[version] = checker_entry = {}
+            entry = record.setdefault(name, {})[version] = rust(checker.work / name / version / "rust", name, version)
             for dialect in DIALECTS:
                 folders = {promise: checker.crate(name, version, dialect, promise) for promise in PROMISES}
-                checker_entry[dialect] = {"unproved": checker.compiled(folders["safe"]), "proofs": {}}
+                entry[dialect] = {"unproved": checker.compiled(folders["safe"]), "proofs": {}}
                 crates[name, version, dialect] = folders
-            entry.update(checker.rust(name, version))
             print(f"compiled {version} {name}", flush=True)
     checker.prove_library(crates[names[0], "repaired", "plain"]["safe"])
     print("proved the library", flush=True)
@@ -194,6 +267,8 @@ def check(checker, names, record):
             continue
         for promise, folder in folders.items():
             found["proofs"][promise] = checker.proved(folder)
+        if name == "dangling":
+            found["unanswered"] = checker.unanswered(name, version, dialect)
         print(f"proof of {version} {name}, {dialect}: {found['proofs']}", flush=True)
 
 
@@ -201,16 +276,34 @@ def judge(record):
     """Everything that differs from what the tables above say."""
     wrong = []
     for name, entry in record.items():
-        want = f"exit {RIGHT[name]}"
-        repaired = entry["repaired"]
+        faulty, repaired = entry["faulty"], entry["repaired"]
+        want = {"ran": f"exit {RIGHT[name]}"}
         runs = [("rust", column, repaired[column]) for column in RUST]
         for dialect in DIALECTS:
             runs.extend((dialect, *it) for it in repaired[dialect]["unproved"].items())
-            runs.extend((dialect, *it) for it in repaired[dialect]["proofs"].items())
-        wrong.extend(f"repaired {name}, {tool}, {how}: {found}" for tool, how, found in runs if found != {"ran": want})
-        stages = "".join(caught(entry["faulty"], column) for column in COLUMNS)
-        if stages != CAUGHT.get(name):
-            wrong.append(f"faulty {name} is caught at {stages}, not {CAUGHT.get(name)}")
+            runs.extend((dialect, it, repaired[dialect]["proofs"].get(it)) for it in PROMISES)
+        wrong.extend(f"repaired {name}, {tool}, {how}: {found}" for tool, how, found in runs if found != want)
+
+        stages, said = zip(*(caught(faulty, column) for column in COLUMNS))
+        if "".join(stages) != CAUGHT[name]:
+            wrong.append(f"faulty {name} is caught at {''.join(stages)}, not {CAUGHT[name]}")
+        for column, stage, reason in zip(COLUMNS, stages, said):
+            if stage == "P":
+                as_expected = reason == WHY[name][3 if column[0] == "dialect" else 2]
+            else:
+                expected = WHY[name][1 if column in RUST else 0]
+                as_expected = stage == "-" or (expected and expected in reason)
+            if not as_expected:
+                wrong.append(f"faulty {name}, {column}: caught for another reason, {reason!r}")
+        # The dialect's checks belong to the program, so no generator and no verdict changes them.
+        proved = faulty["dialect"]["proofs"].get("safe", {})
+        for level, found in faulty["dialect"]["unproved"].items():
+            if "ran" in proved and found != proved:
+                wrong.append(f"faulty {name}: {level} gives {found}, and the proved program {proved}")
+        for version in entry if name == "dangling" else ():
+            for dialect in DIALECTS:
+                if RAW not in entry[version][dialect]["unanswered"].get("reason", ""):
+                    wrong.append(f"{version} {name}, {dialect}: the default tactic should not reach a raw pointer")
     return wrong
 
 
