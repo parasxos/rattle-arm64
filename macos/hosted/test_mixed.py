@@ -41,6 +41,26 @@ class Controls(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "exited 0"):
             self.compiler("exit 0\n").run("object", "app", self.root / "absent")
 
+    def test_mac_writers(self):
+        """Only the known size limit leads to the second writer, and the two have to agree."""
+        def image(script):
+            for old in self.root.glob("app.*s"):
+                old.unlink()
+            rattle = self.compiler(script)
+            tool = self.root / "translator"
+            tool.write_text('#!/bin/sh\necho image > "$2"\n')
+            tool.chmod(0o700)
+            return rattle.mac_image("link", "app", self.root / "app.elf", ()).name, rattle.writers["app"]
+
+        self.assertEqual(image("echo image > app.s\n"), ("app.s", "compiler"))
+        self.assertEqual(image(f"echo elf > app.s; echo '{mixed.NO_ROOM}' >&2; exit 1\n"),
+                         ("app.writer.s", "writer.py"))
+        for script, reason in (("echo other > app.s\n", "disagree"), ("exit 0\n", "exited 0"),
+                               ("echo other >&2; exit 1\n", "exited 1"),
+                               (f"echo '{mixed.NO_ROOM}' >&2; echo other >&2; exit 1\n", "exited 1")):
+            with self.subTest(reason), self.assertRaisesRegex(ValueError, reason):
+                image(script)
+
     def test_dependencies_come_first(self):
         for name in mixed.GRAPH:
             order = mixed.below(name)
@@ -73,9 +93,8 @@ class Controls(unittest.TestCase):
 class Native(unittest.TestCase):
     def test_matrix(self):
         with tempfile.TemporaryDirectory() as work:
-            report = mixed.check(Path(os.environ["RATTLE_HOSTED"]), Path(os.environ["RATTLE_HOSTED_LIBRARY"]),
-                                 Path(work).resolve() / "mixed")
-        self.assertTrue(report["merged_equals_separate"]["baseline"])
+            mixed.check(Path(os.environ["RATTLE_HOSTED"]), Path(os.environ["RATTLE_HOSTED_LIBRARY"]),
+                        Path(work).resolve() / "mixed")
 
 
 if __name__ == "__main__":

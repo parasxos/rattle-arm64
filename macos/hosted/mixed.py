@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Reuse one separately built O3 object from baseline and O3 callers on Apple Silicon."""
 import argparse
+import contextlib
 import itertools
 import json
 from pathlib import Path
@@ -12,12 +13,14 @@ import sys
 import tempfile
 
 MAC = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(MAC / "llvm"), str(MAC)]
+sys.path[:0] = [str(MAC / "llvm"), str(MAC / "optimizer"), str(MAC)]
 import run as llvm
 import compare
 import cross
 import macho
+import mir_replay
 import validate
+import writer
 
 EXAMPLE = Path(__file__).resolve().parent / "mixed-example"
 SOURCES = {"helper": "helper.rs", "left": "caller.rs", "right": "caller.rs", "app": "app.rs"}
@@ -35,6 +38,8 @@ EDITS = {"generic": ("^ 0x51", "^ 0x52", True),
 # The edits after which an old caller still links. An O3 caller records a version
 # of the bodies that it was given: all of them, or only the exported ones.
 STILL_LINKS = {"baseline": {"generic", "inline", "private"}, "o3": set(), "o3-exports": {"private"}}
+# The compiler puts a Mac program's system call stubs after its code, in the same segment.
+NO_ROOM = "error: no room for the stubs after the code"
 
 
 def require(condition, message):
@@ -69,6 +74,7 @@ def edited(text, edit):
 class Compiler:
     def __init__(self, path, work, threads=2):
         self.path, self.work, self.threads = path, work, threads
+        self.writers = {}
 
     def call(self, step, crate, output, *args):
         command = [self.path, step, "--crate-name", crate, "--library-crates", ",".join(cross.LIBRARY),
@@ -117,26 +123,35 @@ class Compiler:
         return self.run("object", name, output, *O3, *self.bodies(name, built, kind))
 
     def link(self, name, objects):
-        """An ELF image to inspect, and the signed Mac program to run."""
-        self.run("link", "app", self.work / (name + ".elf"), "--unproved", *objects)
-        image = self.run("link", "app", self.work / (name + ".s"), "--unproved",
-                         "--target", "aarch64-macos", *objects)
-        return self.finish(name, image)
+        return self.program("link", name, objects)
 
     def merged(self, name, roots, *flags):
         crates = [k + "=" + ",".join([str(root), *GRAPH[k]]) for k, root in roots.items()]
-        self.run("build", "app", self.work / (name + ".elf"), "--unproved", *flags, *crates)
-        image = self.run("build", "app", self.work / (name + ".s"), "--unproved", *flags,
-                         "--target", "aarch64-macos", *crates)
-        return self.finish(name, image)
+        return self.program("build", name, [*flags, *crates])
 
-    def finish(self, name, image):
+    def program(self, step, name, args):
+        """An ELF image to inspect, and the signed Mac program to run."""
+        elf = self.run(step, "app", self.work / (name + ".elf"), "--unproved", *args)
+        image, program = self.mac_image(step, name, elf, args), self.work / name
         cross.check_image(image)
-        program = self.work / name
         subprocess.run(["/bin/sh", cross.LINK, image, program], cwd=self.work, check=True,
                        stdin=subprocess.DEVNULL, timeout=600)
-        validate.check(self.work / (name + ".elf"), program, ["app::main"])
+        validate.check(elf, program, ["app::main"])
         return program
+
+    def mac_image(self, step, name, elf, args):
+        """The compiler's Mac assembly. If the stubs don't fit, writer.py's has them in their own section."""
+        image, spare = self.work / (name + ".s"), self.work / (name + ".writer.s")
+        subprocess.run([self.work / "translator", elf, spare], check=True, timeout=120)
+        result = self.call(step, "app", image, "--unproved", "--target", "aarch64-macos", *args)
+        if result.returncode == 1 and result.stderr.strip().splitlines()[-1:] == [NO_ROOM]:
+            self.writers[name] = "writer.py"
+            return spare
+        require(not result.returncode and not result.stdout and image.is_file(),
+                f"{step} of {image.name} exited {result.returncode}: {result.stderr[:4096]}")
+        require(image.read_bytes() == spare.read_bytes(), f"the two Mac writers disagree on {name}")
+        self.writers[name] = "compiler"
+        return image
 
 
 def reference(work, sources, name):
@@ -191,9 +206,11 @@ def check(path, library, destination, extra=()):
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         work = Path(tmp).resolve() / "outputs"
         work.mkdir()
+        with contextlib.chdir(work):
+            writer_source = writer.translator(mir_replay)
         report = matrix(Compiler(path, work), library, seeds)
         require(identity == llvm.digest(path), "the compiler changed during the comparison")
-        report.update(macos=platform.mac_ver()[0], compiler_sha256=identity,
+        report.update(macos=platform.mac_ver()[0], compiler_sha256=identity, writer_source_sha256=writer_source,
                       rustc=llvm.command("rustc", ["rustc", "-vV"]).splitlines()[0])
         (work / "results.json").write_text(json.dumps(report, indent=2, sort_keys=True) + "\n")
         work.rename(destination)
@@ -233,7 +250,8 @@ def matrix(rattle, library, seeds):
     def passed(name, program, expected, **about):
         require(observe(program, seeds) == expected, f"{name} disagrees with rustc")
         programs[name] = {"elf_sha256": llvm.digest(work / (name + ".elf")),
-                          "mach_o_sha256": llvm.digest(program), **about}
+                          "mach_o_sha256": llvm.digest(program),
+                          "mac_writer": rattle.writers[name], **about}
         print("PASS", name, flush=True)
 
     expected = observe(reference(work, sources, "original"), seeds)
@@ -259,6 +277,7 @@ def matrix(rattle, library, seeds):
     report["merged_equals_separate"] = {
         "baseline": programs["merged-baseline"]["elf_sha256"] == programs["separate-baseline"]["elf_sha256"],
         "o3": programs["merged-o3"]["elf_sha256"] == programs["app-o3-left-o3-right-o3"]["elf_sha256"]}
+    require(report["merged_equals_separate"]["baseline"], "the merged and separate baseline programs differ")
 
     # Both kinds of caller run the one O3 copy, and not baseline code.
     mixed = "app-baseline-left-baseline-right-o3"
@@ -283,6 +302,10 @@ def matrix(rattle, library, seeds):
         chosen = [it for it in choose("baseline", kind, kind) if it != helper]
         refused[name] = rattle.refuse("`left` depends on `helper`, whose object is missing", "link", "app",
                                       work / name, "--unproved", *chosen)
+    inputs = [it for it in rattle.bodies("right", built) if it.name != "helper.bodies"]
+    refused["right-without-helper-bodies"] = rattle.refuse(
+        "no codegen interface declares the item", "object", "right", work / "right-without-helper-bodies",
+        *O3, *inputs)
     inputs = [built[d] / "helper.rtg" if d == "helper" else built[d] / (d + ".bodies")
               for d in ("app", *below("app"))]
     refused["whole-program-helper-export"] = rattle.refuse(
