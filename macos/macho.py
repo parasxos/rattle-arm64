@@ -210,6 +210,23 @@ def sign_large(target):
     subprocess.run(["/usr/bin/codesign", "--sign", "-", target], check=True)
 
 
+def undefined(path):
+    return set(subprocess.check_output(["xcrun", "nm", "-uj", path], text=True).split())
+
+
+def check_imports(runtime, program):
+    """Refuse an image that defines a name which the runtime takes from libSystem.
+
+    The linker gives such a symbol the runtime's own calls without a warning. Names
+    that start with _rat_ are the runtime's and the image's own.
+    """
+    names = {n for obj in runtime for n in undefined(obj) if not n.startswith("_rat_")}
+    taken = sorted(names - undefined(program))
+    if taken:
+        raise ValueError("the image defines names that the runtime takes from libSystem: "
+                         + " ".join(taken))
+
+
 def link(obj, work, sdk_path):
     sizes = extent(layout(obj, 1)[1])
     check_size(*sizes)
@@ -238,6 +255,7 @@ def link(obj, work, sdk_path):
                     "-segprot", "__RRO", "r", "r", "-segprot", "__RTEXT", "rx", "rx",
                     "-segprot", "__RDATA", "rw", "rw", "-o", target, shim, gate, obj,
                     Path(rt) / "lib/darwin/libclang_rt.osx.a"], check=True)
+    check_imports((shim, gate), target)
     if large:
         sign_large(target)
     segments, _ = layout(target, 2)

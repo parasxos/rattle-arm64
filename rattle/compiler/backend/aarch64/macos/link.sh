@@ -32,6 +32,22 @@ trap 'rm -rf "$tmp"' EXIT
 xcrun clang -arch arm64 -Wa,-L -c -x assembler "$1" -o "$tmp/image.o"
 # PLANT=1 makes the shim lose the last byte of each write, for compare.sh.
 # The new linker crashes as it writes the compact unwind table of this image.
-xcrun clang -arch arm64 -O1 -Wall ${PLANT:+-DPLANT_WRITE} "$here/shim.c" "$here/gate.s" \
-    "$tmp/image.o" $flags -Wl,-no_compact_unwind -o "$2"
+xcrun clang -arch arm64 -O1 -Wall ${PLANT:+-DPLANT_WRITE} -c "$here/shim.c" -o "$tmp/shim.o"
+xcrun clang -arch arm64 -c "$here/gate.s" -o "$tmp/gate.o"
+xcrun clang -arch arm64 "$tmp/shim.o" "$tmp/gate.o" "$tmp/image.o" $flags -Wl,-no_compact_unwind -o "$2"
+# If the image defines a name that the runtime takes from libSystem, the linker gives it the runtime's
+# calls and says nothing. So each such name has to be left open in the output. Names that start with
+# `_rat_` are the runtime's and the image's own.
+xcrun nm -uj "$tmp/shim.o" > "$tmp/names"
+xcrun nm -uj "$tmp/gate.o" >> "$tmp/names"
+xcrun nm -uj "$2" > "$tmp/left"
+export LC_ALL=C
+sort -u "$tmp/names" | grep -v '^_rat_' > "$tmp/wanted"
+sort -u "$tmp/left" > "$tmp/bound"
+taken=$(comm -23 "$tmp/wanted" "$tmp/bound")
+if [ -n "$taken" ]; then
+    rm -f "$2"
+    echo "link.sh: the image defines names that the runtime takes from libSystem:" $taken >&2
+    exit 1
+fi
 codesign --verify --strict "$2"
