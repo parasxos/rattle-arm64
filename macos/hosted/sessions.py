@@ -209,6 +209,15 @@ class Builder:
             self.made[level, state] = result, folder / "app", program
         return self.made[level, state]
 
+    def first(self, level, state):
+        """The first program of a new session, which nothing has patched yet."""
+        output = self.work / f"first-{level}-{state}"
+        if not output.exists():
+            result = subprocess.run(self.command(output, "--incremental", *LEVELS[level]), cwd=self.work, text=True,
+                                    stdin=subprocess.DEVNULL, capture_output=True, timeout=LIMIT)
+            require((result.returncode, result.stdout) == (0, "ok\n"), f"a new session at {state}: {result!r}")
+        return output
+
     def runnable(self, elf, name):
         """The program itself on Linux, and a signed Mac program with the same code on a Mac."""
         if not self.is_mac:
@@ -314,6 +323,20 @@ def compare_code(session, clean):
             "only_session": len(ours.keys() - theirs.keys())}
 
 
+def verify(report):
+    """Whether the edits left the code that they should. A session leaves each crate replaceable, so its Quick
+    code differs from a clean build's from the start. Its baseline code does so only where a program starts."""
+    for name, states in report["sessions"].items():
+        for state, about in states.items():
+            for other, code in about.get("functions", {}).items():
+                is_own = other == "clean build"
+                known = {"_start"} if is_own and name.endswith("baseline") else set()
+                require(not code["only_clean"], f"{state} in {name} lacks {code['only_clean'][:9]} of a {other}")
+                if not is_own or known:
+                    require(set(code["different"]) <= known, f"{state} in {name} has other code than a {other}: "
+                            f"{len(code['different'])} functions, such as {code['different'][:9]}")
+
+
 class Session:
     """One `rattle build` that stays, and builds again on request or by itself."""
 
@@ -381,7 +404,9 @@ def session(builder, project, expected, level, mode):
                     f"{where} answers {observe(program)}, and a clean build {observe(clean_program)}")
             now = it.output.stat().st_ino
             about = {"answer": verdict, "sha256": llvm.digest(elf), "clean_sha256": llvm.digest(clean_elf),
-                     "same_file_as_before": now == inode, "functions": compare_code(elf, clean_elf)}
+                     "same_file_as_before": now == inode, "functions": {
+                         "clean build": compare_code(elf, clean_elf),
+                         "new session": compare_code(elf, builder.first(level, state))}}
             inode = now
             if running:
                 # The app of the last good build answered through the failure, and does after the repair too.
@@ -546,6 +571,7 @@ def main():
             report = check(args.compiler.resolve(strict=True), args.library.resolve(strict=True),
                            args.prefix and args.prefix.resolve(strict=True), Path(work).resolve(), args.threads)
         args.output.write_text(json.dumps(report, indent=2) + "\n")
+        verify(report)
     except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"sessions: {error}\n")
     print("PASS", args.output)

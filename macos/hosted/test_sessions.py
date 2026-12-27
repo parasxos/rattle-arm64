@@ -166,6 +166,23 @@ class Controls(unittest.TestCase):
         self.assertEqual(compared((path, renamed), clean),
                          {"same": 0, "different": ["caller"], "only_clean": ["callee"], "only_session": 1})
 
+    def test_unexpected_code_is_noticed(self):
+        same = {"same": 9, "different": [], "only_clean": [], "only_session": 5}
+
+        def verdict(session, other, **changes):
+            sessions.verify({"sessions": {session: {"body": {"functions": {other: {**same, **changes}}},
+                                                    "invalid": {"answer": "failed"}}}})
+
+        verdict("watch-baseline", "clean build", different=["_start"])
+        verdict("watch-quick", "clean build", different=["_start", "app::main"])
+        verdict("watch-quick", "new session")
+        for case in (("watch-baseline", "clean build", {"different": ["_start", "app::main"]}),
+                     ("watch-baseline", "new session", {"different": ["_start"]}),
+                     ("watch-quick", "new session", {"different": ["app::main"]}),
+                     ("watch-quick", "clean build", {"only_clean": ["app::main"]})):
+            with self.subTest(case), self.assertRaisesRegex(ValueError, "body in watch-.*app::main|_start"):
+                verdict(*case[:2], **case[2])
+
     @unittest.skipUnless(shutil.which("rustc"), "needs rustc")
     def test_symbols_are_sorted_for_the_mac_writer(self):
         """The writer refuses a patched file as it is, and takes the same bytes with sorted symbols."""
