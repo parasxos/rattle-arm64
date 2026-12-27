@@ -19,7 +19,90 @@ The compiler is the only program the driver invokes before an optional run.
 There is no Python, shell, SDK, external assembler, external linker or
 external code signing command in a user build.
 
+## Stubs near a segment boundary
+
+Each system call gets a stub of 40 bytes. All stubs follow the code if they end
+before the writable segment. Otherwise all of them go to an executable segment
+of their own, `__RSTUBS` here and the section `__TEXT,__rat_stubs` in the
+assembly of [macos.rt](../../rattle/compiler/cli/src/macos.rt).
+
+```sh
+python3 -B macos/native/boundary.py "$PREFIX"
+```
+
+This builds both writers from the checkout with the kit's compiler, then makes,
+verifies and runs programs whose code ends 0 to 96 bytes before the boundary,
+and two that need more than a page of stubs. Code that reaches into the
+variables is refused. Add `--writer-source OLD.rt` to see an older writer
+refuse. The guests are built by the script, not compiled from Rattle, and no
+theorem covers them.
+
+## Thread locals
+
+```sh
+python3 -B macos/native/tls.py "$PREFIX"
+```
+
+[tls.rt](tls.rt) has 4,096 or 8,192 bytes of thread locals and uses them on two
+threads. Both sizes exit with 7 through macos.rt and through the native linker.
+Neither writer has a size limit for thread locals, so there is no fallback to
+report: the main thread's copy is part of the image's writable segment, and
+the runtime maps each other thread's with its stack. This is a run of unproved
+baseline builds, and no theorem covers either writer.
+
+## Projects
+
+A `.crates` project also links without Apple's tools, at the baseline level.
+Python drives it, the compiler writes its executable and `rattle-native
+--image` makes the Mac program. `--apple-link` selects the earlier path.
+
+```sh
+python3 -B macos/native/project.py "$PREFIX"
+```
+
+This builds the [two crates](project/app.crates) with a renamed kit inside a
+sandbox that starts only the kit's programs and Python, verifies the signature
+and runs the program. A dependency that the manifest lacks is refused. Needs
+`sandbox-exec`.
+
+## O3 executables
+
+```sh
+python3 -B macos/native/optimized.py "$PREFIX"
+```
+
+This compiles the crates of the [mixed object example](../hosted/MIXED.md) at
+O3, as one whole program and crate by crate, and self-links both with `--image`.
+Each program is verified and gives rustc's answers on 17 inputs, as does a
+control that Apple's linker made of the same executable. A link without a
+library object is refused by the compiler, and an executable whose entry is in
+no function by the native linker. It needs a kit with the hosted compiler,
+rustc and the Xcode command line tools. The builds are unproved, and the
+inputs finite.
+
+## Builds without C
+
+```sh
+python3 -B macos/native/noc.py "$PREFIX"
+```
+
+The project builder compiles [hello.rt](../hello.rt) with the standard library
+and links it with `rattle-native --image`, in a moved kit that has no C or
+assembly source and cannot start a compiler. `--record FILE` writes the writer
+and the SHA-256 of what it was given: the compiler's executable image, which
+came from the source and seven library objects. Without the kit's linker the
+builder says that it falls back to Apple's tools.
+
+The program still needs the Darwin runtime for its system calls. It is inside
+the linker, made from `shim.c` and `gate.s` when the kit was built, so a user
+build compiles and adds neither. Object files and mixed C or Rust builds do not
+go through this path. `--quick` and `--prove` still use Apple's tools, since
+their compiler writes assembly.
+
 ## Linker scope
+
+`rattle-native --image IMAGE.elf -o OUTPUT` links an image that a compiler's
+`link --unproved` or `build --unproved` wrote, at any optimization level.
 
 The compiler emits its own AArch64 position-independent image using
 `link --unproved`. The native linker reads that private intermediate, copies
@@ -35,10 +118,9 @@ or notarization is involved.
 This path supports the kit's Rattle layout only. A source or intermediate
 can be at most 64 MiB, the initialized guest must fit in 64 MiB and the
 guest including static data must occupy less than 1 GiB. Unsupported image
-layouts and insufficient space for system call stubs fail before publication.
-The output filesystem must support hard links. For nearby modules,
-`.crates` projects or alternate backends use the corresponding project
-builder. No theorem covers this translation, runtime or final executable.
+layouts and code that reaches into the writable segment fail before publication.
+The output filesystem must support hard links. For nearby modules or
+`.crates` projects use the project builder, which calls this linker. No theorem covers this translation, runtime or final executable.
 
 ## Kit producer and replay
 

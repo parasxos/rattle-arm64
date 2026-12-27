@@ -21,6 +21,7 @@ for script in \
     macos/test_macho.py \
     macos/test_reach.py \
     macos/test_sections.py \
+    macos/frames/test_frames.py \
     macos/bootstrap/test_bootstrap.py \
     macos/bootstrap/test_cache.py \
     macos/test_live.py \
@@ -48,6 +49,7 @@ for script in \
     macos/hosted/test_hosted.py \
     macos/hosted/test_generations.py \
     macos/hosted/test_mixed.py \
+    macos/hosted/test_modes.py \
     macos/smoke/test_smoke.py \
     macos/llvm/test_llvm.py \
     macos/contracts/test_build_llvm.py

@@ -12,6 +12,8 @@ branches to stubs. The gaps between functions can contain recipe data with
 the same bit pattern, so those bytes must stay intact. The translator relies
 on complete function symbols in address order from this linker. `gate.s` keeps the registers as Linux does, and `shim.c` answers the calls with
 `libSystem`'s. The code generators, the linker and the output for Linux and x86-64 are as they were.
+The stubs follow the code, or all of them go to the section `__TEXT,__rat_stubs` if they don't fit before the
+variables.
 
 **No theorem covers the Mac file.** The final theorem speaks of a Linux executable and a Linux process.
 Trusted: `macos.rt`, `shim.c`, `gate.s`, Apple's assembler, linker and ad-hoc signature, dyld, `libSystem`, XNU,
@@ -45,6 +47,8 @@ Changing the deployment target tests the executable header. It does not emulate
 a different operating system.
 [The declarations](../../../../../macos/declarations/README.md) that this layer relies on are compared with the
 installed SDK while compiling. Add a row there for a new Darwin function, field or constant.
+[What each call does to registers and stacks](../../../../../macos/frames/README.md) is measured
+separately. All are kept, except that a new thread doesn't get its parent's vector registers.
 
 ## Limits
 
