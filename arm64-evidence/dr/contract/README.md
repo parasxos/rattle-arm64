@@ -54,6 +54,7 @@ only the change itself can be refused.
 | Change | Refused at |
 | --- | --- |
 | **Source:** another result, everything made again | `meets_contract` |
+| A sum that overflows, everything made again | `returns_byte`, `is_byte` and `meets_contract` |
 | Another result, or another helper, the old data | `is_read` |
 | Same result from another body, the old image | `is_the_generator's` |
 | **Contract:** `result ≡ 43` | `meets_contract`, or `is_read` with the old data |
@@ -64,9 +65,9 @@ only the change itself can be refused.
 | The header's entry one instruction later | `is_the_generator's` |
 | **Image:** one bit of an instruction, or the image of another function | `is_the_generator's` |
 
-Five versions are accepted, as they should be: nothing changed, another
-comment, another body with its own image, a weaker true clause, and the other
-function with its own image. So a source is refused for what it says and not
+Six versions are accepted, as they should be: nothing changed, another
+comment, another body with its own image, one with a variable, a weaker true
+clause, and the other function with its own image. So a source is refused for what it says and not
 for being different.
 
 ## What stays open

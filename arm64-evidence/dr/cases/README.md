@@ -77,7 +77,7 @@ it to the program. Without it, no program with a `while` could return.
 [check.sh](check.sh) needs Linux, a built `antt` and Python 3, and starts no
 ARM64 program. It checks the six certificates, makes the images again and
 compares them, and runs the changes above. In the folder that DR06's check
-filled for the same commit it takes about three minutes, and in a fresh one
+filled for the same commit it takes about two minutes, and in a fresh one
 about eight. [checked.txt](checked.txt) is the output of a run.
 
 ```sh
