@@ -52,6 +52,7 @@ for script in \
     macos/hosted/test_modes.py \
     macos/hosted/test_sessions.py \
     macos/smoke/test_smoke.py \
+    macos/features/test_features.py \
     macos/llvm/test_llvm.py \
     macos/contracts/test_build_llvm.py
 do
