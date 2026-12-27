@@ -253,3 +253,67 @@ saving it. It refused three patched copies. This is a scan of one file,
 not a proof. It finds functions by the baseline prologue, and it can't
 follow `mov sp, xN`. Outside both checks are libSystem, the C and
 assembly runtime in `__TEXT` and foreign objects.
+
+## A built Mac executable holds its linked image
+
+By the route of `--apple-link`, Apple's assembler and linker make the Mac
+file from the linked AArch64 image. The files that `rattle-native` writes,
+the default, are not compared yet. Nothing proves what they do, so the claim is about one file at a
+time: the file they wrote holds the image. [Holds](relax/Holds.antt)
+states the comparison and proves what it gives, in the loader model of
+[WC04](macho/README.md), for any file that the model takes. No premise
+bounds the size of the image or the file, or counts relocations.
+
+| Theorem | Statement |
+| --- | --- |
+| `placed` | Each segment starts on a 16 KiB boundary, in the file and, at any 16 KiB slide, in memory. |
+| `fetched` | If `words_hold` accepts the code, the processor fetches at each index the image's word, or the image has `svc` there and the file a `b` that the decoder sends to a stub. |
+| `stub_at`, [returns](relax/Returns.antt) | The stub is the ten expected words, and its `adrp` and `add` leave the address after the call in x17. |
+| `bytes_hold` | A segment with the image's bytes holds them in memory, with zeros behind them: read-only data, variables and thread locals' first values. |
+| `reach_of` | An accepted branch is within 128 MiB, so a stub further off is refused. |
+| `page_range` | `adrp` reaches any target in an image under 4 GiB, less a page. |
+| `keeps_alignment` | The image starts at 0x1_0100_0000, so an alignment up to 16 MiB, thread locals above 4 KiB too, survives. |
+
+Distances are the image's, and the base is a multiple of 4096, so by
+[rebased](relax/Relax.antt) `bl`, `adrp` and `add` keep their fields. What
+the image itself says, its layout and relocation of the objects, is the
+Linux linker's theorem. [HoldsCases](relax/HoldsCases.antt) computes one
+accepted call and two refused ones. `relax/check.sh` checks all of it.
+
+[holds.py](relax/holds.py) runs the comparison on a real build, on a Mac:
+
+```sh
+python3 -IB arm64-evidence/wc/relax/holds.py PREFIX macos/hello.rt --controls
+```
+
+`PREFIX` is an installed bootstrap compiler. It builds the image and the
+executable with it. For `macos/hello.rt` on macOS 27.3: 23,348 words of
+code, 24 system calls through their stubs, the data and the entry held,
+and four patched files were refused.
+
+Limits. The script is a second writing of the comparison, not extracted
+from it, and the kernel doesn't run it on the file. Only the script checks
+the program's entry, the pointer `_rat_entry`, and that no `svc` is left
+in a function; dyld's rebasing of that pointer is trusted. The host's
+runtime, its stubs' three references and libSystem are outside it.
+
+### Which objects, and which bytes
+
+`holds.py PREFIX SOURCE --objects` names by SHA-256 every object that the
+image is linked from, the image and the executable, and links the objects
+again to the same image. It reads the executable back from disk, so what a
+disk write or Apple's tools did to it is inside the comparison. By `fetched`
+and `stub_at`, its code is the image's words and, at each system call, one
+branch to a stub that returns to that call. An object with a changed byte is
+refused by the linker, and the executable doesn't pass against an image
+linked with another object.
+
+Unchecked handoffs:
+
+| Handoff | What is trusted |
+| --- | --- |
+| Source to object files | The compiler, unless the build is run with its proofs. |
+| Object files to image | The linker, which this build does not prove. Linking twice shows only that it is repeatable. |
+| Image to assembly text | [macos.rt](../../rattle/compiler/cli/src/macos.rt); its result is compared, the routine is not proved. |
+| The script's reading of the files | `holds.py`, a second writing of `Holds.antt`. |
+| The file on disk to the running process | Apple's code signature check and dyld, and the host's runtime. |
