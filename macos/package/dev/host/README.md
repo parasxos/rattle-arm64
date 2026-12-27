@@ -147,6 +147,83 @@ the signature and exit status, then replaces `omega` with `8` in a temporary
 copy. The test requires an error at `proofs/Lib.antt:5:32` and no executable
 from the failing build. The ordinary command above uses the installed library.
 
+## Prove an exit status
+
+The [example](exit-example/answer.rt) is a total program whose `main` promises
+to return 42. With 0.3.2 or newer, try this from the repository root, with
+`rattle-mac` and its Python 3.11+ on the path.
+
+```sh
+python3 -B macos/package/dev/host/exit_control.py "$WORK"
+```
+
+The control runs `rattle-mac answer.rt --prove -o answer --run`, which has to
+exit with 42, and then the signed file that it published, which has to do the
+same without output. It then changes one line so that `main` returns 43 under
+the same promise. The command has to refuse that at the goal `returns`, name
+the value 43, exit with 1 and leave no program.
+
+On December 27, 2026, 0.3.2 with the full standard library printed this on an
+M2 Max with macOS 27.3. The run took 71 minutes at low priority on a busy
+machine, up to 6.7 GiB of disk and 7.1 GiB of memory.
+
+```
+PASS accepted: exit status 42 twice, SHA-256 575c8ebecb7501ea43e7070208a8a03c7c6d231ef83ff4c3110bd02f0114a64a, 2296 s
+PASS changed: refused with status 1 and no program, 1962 s
+```
+
+The compiler's report on the changed program includes these lines.
+
+```
+goal returns, line 14 : ⟦result ≡ 42⟧ where result = identity.result
+  -- The hypotheses hold, and the goal fails, where it asks for [..], at `known.identity.result` = `43`
+```
+
+The installation was unpacked from the archives that the public formula pins,
+with their hashes checked, and not by `brew install`. A third case, `endless`,
+replaces the body of `main` with `loop {}`. It was refused with the empty test
+prelude, for want of a measure that falls, and has not been run with the full
+library. The verdict is about the program's MIR in the ARM64 Linux model, with
+the library exclusions listed above. No proof covers the Mac executable.
+
+## Replay a contract counterexample
+
+The [example](counterexample/larger.rt) is a total function that promises the
+larger of two `u32` numbers. With 0.3.2 or newer, try this from the repository
+root, with `rattle-mac` and its Python 3.11+ on the path.
+
+```sh
+python3 -B macos/package/dev/host/counterexample_control.py "$WORK"
+```
+
+The control swaps the function's two results and requires `--prove` to refuse
+them, to name the broken promise and to give values for both arguments at
+which AnTT's kernel has computed that it fails. It then builds the same bytes
+with `--quick`, runs them on those arguments and requires another result than
+the promised one. Last, it proves the unchanged example and runs that on the
+same arguments, the swapped pair and two pairs at the top of the range.
+
+On an M2 Max with macOS 27.3, 0.3.2 and the full standard library printed this
+in 61 minutes, on a machine that was busy with other work.
+
+```
+PASS refused: goal returns, result ≡ max a b, fails at a = 0, b = 1, 1788 s
+PASS replayed: the same source returns 0, and 1 was promised
+PASS proved: the right version returns 1 there, 1842 s
+```
+
+The compiler's report on the wrong version includes these lines.
+
+```
+goal returns, line 8 : ⟦result ≡ max a b⟧ where a = args.a, b = args.b, result = if-a-b.value
+  -- The hypotheses hold, and the goal fails, where it asks for [..]
+  -- at `Prim.Native.Nat.max known.args.a known.args.b` = `1`, `known.args.b` = `1`, `known.args.a` = `0`, `known.if-a-b.value` = `0`
+```
+
+A refused proof leaves no program, so the replay runs an unproved build of the
+refused source. The verdict on the right version is about its MIR, with the
+library exclusions listed above. No proof covers either Mac executable.
+
 ## Imported module regression on Apple Silicon
 
 On macOS 27.3, `control.py` changed an imported function from returning 0

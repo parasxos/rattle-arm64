@@ -1,6 +1,6 @@
 # Darwin ARM64 checks
 
-**10 of 10 requested checks passed.** Run `python3 -IB arm64-evidence/wc/status.py`
+**11 of 11 requested checks passed.** Run `python3 -IB arm64-evidence/wc/status.py`
 from the repository root to verify the recorded results and input hashes.
 This command also regenerates the WC14 declarations in memory and checks
 their hashes. The sections below explain how to rerun the actual checks.
@@ -8,13 +8,14 @@ their hashes. The sections below explain how to rerun the actual checks.
 | Item | Result |
 | --- | --- |
 | [WC03](#wc03-reserved-register-and-stack) | 56 checked declarations including two generated Mach-O prologues |
-| [WC04](macho/README.md) | 199 checked declarations for a Mach-O writer and loader and the fetch of each word, on a signed file from LLD and a program that Rattle compiled, with 11 changed files refused |
+| [WC04](macho/README.md) | 199 checked declarations for a Mach-O writer and loader and the fetch of each word, on a signed file from LLD, which exits with 42 on Apple Silicon, and a program that Rattle compiled, with 11 changed files refused |
 | [WC05](#wc05-darwin-processor) | 48 checked declarations for fixed integer calls |
 | [WC06](exit/README.md) | 97 checked declarations for exit status 42 and the sum of all pairs, with 11 altered versions rejected and the words run on Apple Silicon |
 | [WC07](max/README.md) | 89 checked declarations for the unsigned maximum of all pairs, with 15 altered branches rejected |
 | [WC08](#wc08-stack-spill) | 81 checked declarations for a 16-byte frame and every `u64`, with six altered programs that fail |
 | [WC09](compose/README.md) | 202 checked declarations for a caller and the addition in one simulation, with argument passing, return and preserved state, and 13 altered versions rejected |
-| [WC10](expression/README.md) | 191 checked declarations for a compiler of constants, sums, differences and products, correct for every expression and all arguments, with 15 altered versions rejected and 468 expressions run in an emulator |
+| [WC10](expression/README.md) | A compiler of constants, sums, differences and products, correct for every expression and all arguments. WC11 has its theorems and counts. |
+| [WC11](expression/README.md) | 251 checked declarations for that compiler with AND, OR, XOR and choices by six comparisons, with the same result and preservation theorem on every path, 29 altered versions rejected and 840 expressions run in an emulator |
 | [WC12](#wc12-four-way-instruction-comparison) | 34 hardware steps, 442 matching fields per model |
 | [WC14](#wc14-kernel-checks) | 535 successful checks and one expected rejection |
 
