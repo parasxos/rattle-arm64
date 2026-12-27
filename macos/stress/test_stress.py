@@ -21,6 +21,8 @@ SHY = 'mkdir "{shared}/busy" || exit 3\nsleep 0.05\nrmdir "{shared}/busy"\necho 
 # signals.rt's part, played by Python. It overlooks every signal number {lost}.
 LISTENER = """import signal, sys
 names = {names}
+for number in names:
+    signal.signal(number, lambda *_: None)  # macOS drops a blocked SIGWINCH that has no handler
 signal.pthread_sigmask(signal.SIG_BLOCK, names)
 print("ready", flush=True)
 for number in range(1, 1000):
