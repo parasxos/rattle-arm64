@@ -395,15 +395,17 @@ static u64 mapped, main_stack;
 
 /* Starts a thread through the gate. It comes back in probe, on `b`. */
 static void start_thread(struct block *b, void (*entry)(void)) {
-    static struct shot unused;
+    /* The new thread uses `block` and `shot` at once, so this call has its own. */
+    static struct shot unused, own;
+    struct block *from = new_block(&own);
     b->shot = &unused;
     enter_at(b, entry);
-    set_registers(&shot.before, PTR(block) + HALF, 0);
-    shot.before.x[0] = 0x50f00;
-    shot.before.x[1] = PTR(b) + HALF;
-    shot.before.x[8] = 220;
-    probe(block);
-    must("start a thread", (int64_t)shot.after.x[0]);
+    set_registers(&own.before, PTR(from) + HALF, 0);
+    own.before.x[0] = 0x50f00;
+    own.before.x[1] = PTR(b) + HALF;
+    own.before.x[8] = 220;
+    probe(from);
+    must("start a thread", (int64_t)own.after.x[0]);
 }
 
 static void child_entry(void) {

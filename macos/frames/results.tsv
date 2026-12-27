@@ -52,10 +52,10 @@ number	call	case	x19-x30	v8-v15	other registers	stack arguments	below sp	C: x19-
 291	statx	a file	kept	kept	kept	kept	0	kept	kept	1008	1008	1008
 439	faccessat2	a file	kept	kept	kept	kept	0	kept	kept	120	120	128
 23	dup	a file	kept	kept	kept	kept	0	kept	kept	1096	1096	1104
-23	dup	a folder	kept	kept	kept	kept	0	kept	kept	1232	1392	1152
+23	dup	a folder	kept	kept	kept	kept	0	kept	kept	1232	1200	1152
 23	dup	a bad descriptor	kept	kept	kept	kept	0	kept	kept	1088	1088	1088
 24	dup3	a file	kept	kept	kept	kept	0	kept	kept	1088	1088	1088
-24	dup3	a folder, closed on exec	kept	kept	kept	kept	0	kept	kept	1200	1392	1152
+24	dup3	a folder, closed on exec	kept	kept	kept	kept	0	kept	kept	1200	1200	1152
 25	fcntl	duplicate from a number on	kept	kept	kept	kept	0	kept	kept	1096	1096	1104
 25	fcntl	duplicate, closed on exec	kept	kept	kept	kept	0	kept	kept	1096	1096	1104
 25	fcntl	get close on exec	kept	kept	kept	kept	0	kept	kept	856	856	864
@@ -144,18 +144,18 @@ number	call	case	x19-x30	v8-v15	other registers	stack arguments	below sp	C: x19-
 278	getrandom	32 bytes	kept	kept	kept	kept	0	kept	kept	120	120	128
 278	getrandom	more than 256 bytes	kept	kept	kept	kept	0	kept	kept	120	120	128
 215	munmap	whole pages	kept	kept	kept	kept	0	kept	kept	1072	1000	1024
-215	munmap	an odd address	kept	kept	kept	kept	0	kept	kept	896	896	896
+215	munmap	an odd address	kept	kept	kept	kept	0	kept	kept	936	936	944
 216	mremap	a larger range	kept	kept	kept	kept	0	kept	kept	1072	992	1072
-222	mmap	new memory	kept	kept	kept	kept	0	kept	kept	1040	960	992
-222	mmap	over a page	kept	kept	kept	kept	0	kept	kept	1552	1232	992
+222	mmap	new memory	kept	kept	kept	kept	0	kept	kept	1552	960	960
+222	mmap	over a page	kept	kept	kept	kept	0	kept	kept	1040	1040	992
 222	mmap	a file	kept	kept	kept	kept	0	kept	kept	960	960	960
 233	madvise	discard whole pages	kept	kept	kept	kept	0	kept	kept	944	944	944
 233	madvise	discard part of a page	kept	kept	kept	kept	0	kept	kept	1088	1104	1088
 233	madvise	discard what isn't its own	kept	kept	kept	kept	0	kept	kept	880	880	880
-220	clone	a new thread	kept	kept	kept	kept	0	kept	kept	1192	1584	1200
+220	clone	a new thread	kept	kept	kept	kept	0	kept	kept	1192	1192	1584
 220	clone	in the new thread	kept	v8 v9 v10 v11 v12 v13 v14 v15	fpcr fpsr v0 v1 v2 v3 v4 v5 v6 v7 v16 v17 v18 v19 v20 v21 v22 v23 v24 v25 v26 v27 v28 v29 v30 v31	kept	0	-	-	-	-	-
 220	clone	other flags	kept	kept	kept	kept	0	kept	kept	872	872	880
 61441	darwin spawn	a program	kept	kept	kept	kept	0	kept	kept	1152	1264	1584
-61441	darwin spawn	it is missing	kept	kept	kept	kept	0	kept	kept	1584	1264	1232
+61441	darwin spawn	it is missing	kept	kept	kept	kept	0	kept	kept	1584	1264	1264
 61442	darwin wait	it ended	kept	kept	kept	kept	0	kept	kept	868	868	880
 61442	darwin wait	no such child	kept	kept	kept	kept	0	kept	kept	960	960	960
