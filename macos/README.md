@@ -37,6 +37,8 @@ The [mixed object check](hosted/MIXED.md) links one O3 dependency under
 baseline and O3 callers and tests which old objects are refused.
 The [mode check](hosted/MODES.md) runs every approved combination of steps
 and optimization options and refuses all others.
+The [edit session check](hosted/SESSIONS.md) compares every build of a watched
+project with a clean one, on a Mac and on ARM64 Linux.
 The [smoke probes](smoke/README.md) are another port's 35 test sources, compiled
 and run at three levels, with a search for the reserved register X18.
 The [feature checks](features/README.md) compare dispatch, generics, arithmetic and

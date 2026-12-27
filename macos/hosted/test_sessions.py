@@ -183,6 +183,15 @@ class Controls(unittest.TestCase):
             with self.subTest(case), self.assertRaisesRegex(ValueError, "body in watch-.*app::main|_start"):
                 verdict(*case[:2], **case[2])
 
+    def test_recorded_runs(self):
+        for system in ("mac", "linux"):
+            report = json.loads(Path(sessions.__file__).with_name(f"sessions-results-{system}.json").read_text())
+            sessions.verify(report)
+            self.assertEqual(set(report["sessions"]), {f"{mode}-{level}" for mode in sessions.MODES
+                                                       for level in sessions.LEVELS})
+            for states in (*report["sessions"].values(), {**report["live"], "end": None}):
+                self.assertEqual(tuple(states), (*sessions.STATES, "end"))
+
     @unittest.skipUnless(shutil.which("rustc"), "needs rustc")
     def test_symbols_are_sorted_for_the_mac_writer(self):
         """The writer refuses a patched file as it is, and takes the same bytes with sorted symbols."""
