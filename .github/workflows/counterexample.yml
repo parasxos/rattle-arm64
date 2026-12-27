@@ -1,0 +1,113 @@
+# Temporary, for this branch only: spares a busy Mac the two proofs of the whole library.
+name: Replay a contract counterexample
+on:
+  push:
+    branches: [paris/project-thread-k3a23t]
+    paths: ['.github/workflows/counterexample.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    strategy:
+      fail-fast: false
+      matrix:
+        version: [15, 26]
+    runs-on: macos-${{ matrix.version }}
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: macos/package/dev/host
+      - name: Assemble the public 0.3.2 installation from its pinned archives
+        run: |
+          set -eu
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.memsize hw.ncpu; df -h /
+          brew install --quiet bash python@3.13 || true
+          cd "$RUNNER_TEMP"
+          mkdir archives kit driver host
+          cd archives
+          base=https://raw.githubusercontent.com/parasxos/rattle-arm64
+          curl -sSfO $base/413d91d2cd668ee17446b78d2d7be0aca1e7ccfa/rattle-tahoe-0.2.0.tar.gz
+          curl -sSfO $base/ac98ec749e32a595f522115b27f6163ac27e7e6f/rattle-driver-0.3.2.tar.gz
+          for part in a b c d; do
+            curl -sSfO $base/394e513e02d7b049615cc5d08c476687fab1ae51/rattle-host-0.3.0.tar.xz.$part
+          done
+          cat rattle-host-0.3.0.tar.xz.? > host.tar.xz
+          shasum -a 256 -c - <<'SUMS'
+          42ad872f33c5a0cc84edd7461bdb995f0ea7b9ed98aa959a457ed314524ffb9e  rattle-tahoe-0.2.0.tar.gz
+          1a9073de68bdcde0284381249fd3bc441494ee7a354e00d2cf8ff46fcbb0eeb1  rattle-driver-0.3.2.tar.gz
+          e863ed2e134082201cedd34afbf2f37982ce35cc2dc483ae134a1ad412c6fcfe  host.tar.xz
+          SUMS
+          cd ..
+          tar -xzf archives/rattle-tahoe-0.2.0.tar.gz -C kit --strip-components 1
+          tar -xzf archives/rattle-driver-0.3.2.tar.gz -C driver --strip-components 1
+          tar -xJf archives/host.tar.xz -C host --strip-components 1
+          for tree in kit driver host; do (cd $tree && shasum -a 256 -c SHA256SUMS >/dev/null); done
+          cp host/bin/* kit/bin/
+          mkdir -p kit/share/rattle kit/tools
+          mv host/share/rattle/library host/share/rattle/logic kit/share/rattle/
+          mv driver kit/share/rattle/host
+          ln -s "$(brew --prefix)/bin/python3.13" kit/tools/python3
+          ln -s "$(brew --prefix)/bin/bash" kit/tools/bash
+          kit/tools/python3 --version; kit/tools/bash --version | head -1
+          for file in bin/rattle-host bin/rattle-mac share/rattle/host/rattle-emit; do
+            shasum -a 256 "kit/$file"
+          done
+          echo "$RUNNER_TEMP/kit/bin" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/kit/tools" >> "$GITHUB_PATH"
+      - name: Build without a proof and read the arguments
+        run: |
+          set -eu
+          example="$PWD/macos/package/dev/host/counterexample/larger.rt"
+          cd "$RUNNER_TEMP"
+          rattle-mac "$example" --quick -o quick
+          ./quick 3 7
+      - name: Try both versions with the empty test prelude
+        env:
+          RATTLE_MACOS_MIN: '26.0'
+          MACOSX_DEPLOYMENT_TARGET: '26.0'
+        run: |
+          set -eu
+          cat > "$RUNNER_TEMP/small.py" <<'PY'
+          import subprocess, sys
+          from pathlib import Path
+          kit, host, work = map(Path, sys.argv[1:4])
+          sys.path[:0] = [str(kit / "share/rattle/host"), str(host)]
+          import build, counterexample_control as control
+          text = control.EXAMPLE.read_text().split("#[unconfined]")[0] + "fn main() -> u8 { 0 }\n"
+          for name, source in (("right", text), ("wrong", text.replace(control.RIGHT, control.WRONG))):
+              folder = work / name
+              folder.mkdir(parents=True)
+              (folder / "app.rt").write_text(source)
+              (folder / "app.crates").write_text("app app.rt\n")
+              (folder / "core.rt").write_text('#[lang = "prelude"] pub mod prelude {}\n')
+              crates = build.roots(folder / "app.crates")
+              crates[0] = ("core", folder / "core.rt", ())
+              print("==", name, file=sys.stderr, flush=True)
+              try:
+                  build.compile_graph(folder / "app.crates", folder / "app", crates, True, fixture=True)
+              except subprocess.CalledProcessError as error:
+                  print(name, "refused with status", error.returncode, file=sys.stderr, flush=True)
+          PY
+          time python3 -B "$RUNNER_TEMP/small.py" "$RUNNER_TEMP/kit" macos/package/dev/host \
+            "$RUNNER_TEMP/small" 2>&1 | tee "$RUNNER_TEMP/small.log"
+          cd macos/package/dev/host
+          python3 -B - "$RUNNER_TEMP/small.log" <<'PY'
+          import sys
+          import counterexample_control as control
+          print("counterexample:", control.counterexample(open(sys.argv[1]).read().split("== wrong")[1]))
+          PY
+      - name: Refuse, replay and prove with the full library
+        if: "!cancelled()"
+        run: |
+          set -eu
+          (while sleep 300; do date; df -h / | tail -1; sysctl vm.swapusage; done) &
+          watcher=$!
+          status=0
+          python3 -B macos/package/dev/host/counterexample_control.py "$RUNNER_TEMP/work" || status=$?
+          kill $watcher
+          for log in "$RUNNER_TEMP"/work/*.log; do echo "==== ${log##*/}"; tail -c 20000 "$log"; done
+          exit $status
