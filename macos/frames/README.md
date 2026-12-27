@@ -61,11 +61,11 @@ flag and a count.
 A failure often goes deeper than a success: `write` used 120 bytes for a file
 and 912 for a pipe that nobody reads.
 
-The two ways to measure the depth agree in 149 cases. In the other ten they
-differ by 48 to 592 bytes, in both directions. All ten allocate or free memory on
-the way, so the allocator's state is the likely reason. Five runs gave the same
-depths but for two cases, where one run differed by 1 and by 512 bytes. So take
-the larger number, and only as the most that was seen.
+The two ways to measure the depth agree in 148 cases. In the other eleven they
+differ by 48 to 592 bytes, in both directions. All eleven allocate or free memory
+on the way, so the allocator's state is the likely reason. Five runs gave the same
+depths but for the room of three cases: `mremap`, `mmap` and a failed spawn, by up
+to 480 bytes. So take the larger number, and only as the most that was seen.
 
 ## Planted faults
 
