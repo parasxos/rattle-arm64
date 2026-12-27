@@ -30,6 +30,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 MAC = HERE.parents[1] / "macos"
+sys.dont_write_bytecode = True
 sys.path[:0] = [str(HERE), str(MAC), str(MAC / "hosted"), str(MAC / "optimizer"), str(MAC / "llvm")]
 import cross
 import macho
