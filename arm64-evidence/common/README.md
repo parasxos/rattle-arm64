@@ -48,6 +48,8 @@ same bytes of stdout and stderr. Normalized differs in one thing: exit 101
 counts as the signal of a panic, because Qubitpage's runtimes for macOS and
 Windows end a panic so. It hides no difference in output. `run` needs Linux or
 macOS. A limit that the system refuses is left out and reported.
+On macOS every program that ends by a signal can leave a crash report, and one
+round of the set has 94 of them.
 
 A panic's message names the source file as the compiler was given it, with its
 line. The frozen ones come from unchanged sources, built inside the folder of
