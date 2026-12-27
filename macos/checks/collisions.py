@@ -31,7 +31,7 @@ def link(image, program, linker):
 
 
 def imports(program):
-    return macho.undefined(program) - {"dyld_stub_binder"}
+    return macho.names("-uj", program) - {"dyld_stub_binder"}
 
 
 def exports(names):

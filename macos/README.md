@@ -149,6 +149,13 @@ section in the object file and in the program of either linker.
 python3 -B macos/test_sections.py -v
 ```
 
+[Exports with the names of runtime imports](checks/COLLISIONS.md) are refused by
+both links, since the linkers give them the runtime's calls without a warning.
+
+```sh
+python3 -B macos/test_collisions.py -v
+```
+
 ## Local development
 
 [Create a stateful example](live/README.md), replace the program on save,

@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Export names from a Mac image that the runtime takes from libSystem.
+"""Export names from a Mac image that the runtime imports.
 
 The names are read from a linked program, so they are the ones that the runtime
-really imports. Each link has to refuse them and leave no program, and an image
+takes from libSystem. Each link has to refuse them and leave no program, and an image
 with other exports has to run. No Rattle compiler is needed.
 """
 import os
@@ -25,7 +25,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "checks"))
 import sections
 
 MAC = (platform.system(), platform.machine()) == ("Darwin", "arm64")
-REFUSED = "the image defines names that the runtime takes from libSystem: "
+REFUSED = "the image defines names that the runtime imports: "
 # Neither the runtime nor its own names. The last is a libSystem function that the runtime leaves alone.
 OTHERS = ["_unrelated2", "_getpid2", "_write_all", "getpid", "write", "_getpgid"]
 
@@ -59,14 +59,14 @@ class CollisionTests(unittest.TestCase):
         self.source = self.work / "image.s"
         self.program = self.work / "program"
 
-    def link(self, linker, extra=()):
+    def link(self, linker, extra=(), **env):
         self.source.write_text(assembly(extra))
         self.program.unlink(missing_ok=True)
         return sections.run(["/bin/sh", cross.LINK, self.source, self.program],
-                            env={**os.environ, "RATTLE_LINKER": linker})
+                            env={**os.environ, "RATTLE_LINKER": linker, **env})
 
-    def linked(self, linker, extra=()):
-        result = self.link(linker, extra)
+    def linked(self, linker, extra=(), **env):
+        result = self.link(linker, extra, **env)
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
         self.assertEqual(*answer(self.program))
 
@@ -86,7 +86,7 @@ class CollisionTests(unittest.TestCase):
         for linker in sections.linkers():
             with self.subTest(linker=linker):
                 self.linked(linker)
-                names = sorted(macho.undefined(self.program) - {"dyld_stub_binder"})
+                names = sorted(macho.names("-uj", self.program) - {"dyld_stub_binder"})
                 self.assertGreater(len(names), 100)
                 self.assertLessEqual({"___error", "_getpid", "_mmap", "_write"}, set(names))
                 self.assertFalse(set(names).intersection(OTHERS))
@@ -97,9 +97,11 @@ class CollisionTests(unittest.TestCase):
         # gate.s calls the first and shim.c the second.
         for linker in sections.linkers():
             for name in ("_getpid", "_write"):
-                for scope in (".globl", ".private_extern", f".globl {name}\n.weak_definition"):
-                    with self.subTest(linker=linker, name=name, scope=scope):
-                        self.assertEqual(self.refused(linker, function(name, scope)), [name])
+                for kind in (*(function(name, scope) for scope in (
+                                 ".globl", ".private_extern", f".globl {name}\n.weak_definition")),
+                             [f".comm {name},8"], [f".globl {name}", f"{name} = 64"]):
+                    with self.subTest(linker=linker, kind=kind):
+                        self.assertEqual(self.refused(linker, kind), [name])
 
     def test_other_exports(self):
         # A name that is not exported is the image's own, whatever it is.
@@ -108,8 +110,15 @@ class CollisionTests(unittest.TestCase):
         for linker in sections.linkers():
             with self.subTest(linker=linker):
                 self.linked(linker, extra)
-                exported = sections.run(["xcrun", "nm", "-gUj", self.program], check=True).stdout.split()
-                self.assertLessEqual({"_unrelated", *OTHERS}, set(exported))
+                self.assertLessEqual({"_unrelated", *OTHERS}, macho.names("-gUj", self.program))
+
+    def test_older_targets(self):
+        # The runtime then asks which macOS it runs on. Clang has a function for
+        # that in a library of its own, so this import is not left to libSystem.
+        for linker in sections.linkers():
+            for target in ("15.0", "26.0"):
+                with self.subTest(linker=linker, target=target):
+                    self.linked(linker, MACOSX_DEPLOYMENT_TARGET=target)
 
     def test_runtime_names(self):
         # The linkers refuse a second definition themselves.

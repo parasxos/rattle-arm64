@@ -210,21 +210,20 @@ def sign_large(target):
     subprocess.run(["/usr/bin/codesign", "--sign", "-", target], check=True)
 
 
-def undefined(path):
-    return set(subprocess.check_output(["xcrun", "nm", "-uj", path], text=True).split())
+def names(flags, path):
+    return set(subprocess.check_output(["xcrun", "nm", flags, path], text=True).split())
 
 
-def check_imports(runtime, program):
-    """Refuse an image that defines a name which the runtime takes from libSystem.
+def check_imports(runtime, image):
+    """Refuse an image that defines a name which the runtime imports.
 
-    The linker gives such a symbol the runtime's own calls without a warning. Names
-    that start with _rat_ are the runtime's and the image's own.
+    The linker would give it the runtime's calls without a warning. Names that
+    start with _rat_ are the runtime's and the image's own.
     """
-    names = {n for obj in runtime for n in undefined(obj) if not n.startswith("_rat_")}
-    taken = sorted(names - undefined(program))
+    imports = {n for obj in runtime for n in names("-uj", obj) if not n.startswith("_rat_")}
+    taken = sorted(imports & names("-gUj", image))
     if taken:
-        raise ValueError("the image defines names that the runtime takes from libSystem: "
-                         + " ".join(taken))
+        raise ValueError("the image defines names that the runtime imports: " + " ".join(taken))
 
 
 def link(obj, work, sdk_path):
@@ -235,6 +234,7 @@ def link(obj, work, sdk_path):
     gate = work / "gate.o"
     compile_one(RUNTIME / "shim.c", shim, sdk_path)
     compile_one(RUNTIME / "gate.s", gate, sdk_path)
+    check_imports((shim, gate), obj)
     driver = find_lld()
     command = [driver]
     if Path(driver).name in ("rust-lld", "lld"):
@@ -255,7 +255,6 @@ def link(obj, work, sdk_path):
                     "-segprot", "__RRO", "r", "r", "-segprot", "__RTEXT", "rx", "rx",
                     "-segprot", "__RDATA", "rw", "rw", "-o", target, shim, gate, obj,
                     Path(rt) / "lib/darwin/libclang_rt.osx.a"], check=True)
-    check_imports((shim, gate), target)
     if large:
         sign_large(target)
     segments, _ = layout(target, 2)

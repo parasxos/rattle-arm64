@@ -48,6 +48,12 @@ a different operating system.
 [The declarations](../../../../../macos/declarations/README.md) that this layer relies on are compared with the
 installed SDK while compiling. Add a row there for a new Darwin function, field or constant.
 
+## Names
+
+`link.sh` refuses an image that defines a name which the runtime imports, such as `_write`. The linker would
+give it the runtime's calls without a warning. What `macos.rt` writes defines only `_rat_image` and `_rat_entry`.
+[The checks](../../../../../macos/checks/COLLISIONS.md) try every name.
+
 ## Limits
 
 Only use trusted programs. The shim trusts guest pointers. Unknown system calls stop
