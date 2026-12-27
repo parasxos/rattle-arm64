@@ -68,6 +68,11 @@ def require_mac():
         raise ValueError("the native bootstrap requires Apple Silicon")
 
 
+def on_linux():
+    """Whether the compiler's executable runs here as it is. The prefix then has a Linux compiler."""
+    return (platform.system(), platform.machine()) == ("Linux", "aarch64")
+
+
 def publish(artifact, output):
     try:
         os.link(artifact, output)
@@ -83,7 +88,11 @@ def publish(artifact, output):
 
 
 def build(prefix, source, output, emit_asm=False, cache_dir=None, apple_link=False):
-    require_mac()
+    linux = on_linux()
+    if not linux:
+        require_mac()
+    elif emit_asm or apple_link:
+        raise ValueError("Mac output requires Apple Silicon")
     if output.exists() or output.is_symlink():
         raise ValueError(f"choose a new output file, found {output}")
     if source.suffix not in (".rt", ".crates"):
@@ -104,10 +113,12 @@ def build(prefix, source, output, emit_asm=False, cache_dir=None, apple_link=Fal
         # The kit's own linker takes the compiler's executable, so no Apple tool runs.
         linker = prefix / "bin/rattle-native"
         native = not (emit_asm or apple_link) and linker.is_file()
-        if native:
+        if linux or native:
             image = work / "image.elf"
-        compile_project(compiler, library, source, work, image, linux=native, cache=cache)
-        if emit_asm:
+        compile_project(compiler, library, source, work, image, linux=linux or native, cache=cache)
+        if linux:
+            artifact = image
+        elif emit_asm:
             cross.check_image(image)
             artifact = image
         else:
