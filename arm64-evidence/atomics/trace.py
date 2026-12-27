@@ -13,17 +13,15 @@ comes from the instructions themselves, by the rules in `is_directly`.
 
 import argparse
 from collections import Counter
-import re
-import struct
 import sys
 from typing import NamedTuple
 
 import a64
 import cells as C
+from linux import STACK, STACK_SIZE, Image, Process
 import pairs as P
 
-STACK, STACK_SIZE = 0x7000_0000_0000, 0x10_0000
-DATA, DATA_SIZE = 0x6000_0000_0000, 0x1000
+DATA, DATA_SIZE = 0x5800_0000_0000, 0x1000
 RETURN = 0x5000_0000_0000
 ATOMIC, SECOND, GUARD = DATA + 0x100, DATA + 0x200, DATA + 0x800
 XZR = a64.XZR
@@ -146,58 +144,22 @@ class Order:
 
 # ---- The machine
 
-class Image:
-    def __init__(self, path):
-        self.bytes = data = open(path, "rb").read()
-        if data[:4] != b"\x7fELF" or data[18:20] != b"\xb7\0":
-            raise ValueError("not an ELF file for AArch64")
-        header = struct.unpack_from("<HHIQQQIHHHHHH", data, 16)
-        self.entry = header[3]
-        self.segments = []
-        for i in range(header[9]):
-            kind, flags, offset, address, _, stored, size, _ = struct.unpack_from("<IIQQQQQQ", data, header[4] + i * header[8])
-            if kind == 1:
-                self.segments.append((address, size, data[offset:offset + stored], flags))
-        self.symbols = {}
-        sections = [struct.unpack_from("<IIQQQQIIQQ", data, header[5] + i * header[10]) for i in range(header[11])]
-        for _, kind, _, _, offset, size, link, _, _, _ in sections:
-            if kind != 2:
-                continue
-            names = sections[link][4]
-            for at in range(offset, offset + size, 24):
-                name, _, _, section, value, _ = struct.unpack_from("<IBBHQQ", data, at)
-                if section:
-                    end = data.index(b"\0", names + name)
-                    self.symbols[data[names + name:end].decode()] = value
-
-        self.functions = {}
-        for symbol, value in self.symbols.items():
-            # Rattle's names are paths. Rust's end with the length of the last part and then that part.
-            name = symbol.rsplit("::", 1)[-1]
-            if symbol.startswith("_R"):
-                name = next((part[2] for part in re.finditer(r"(?=(\d+)([a-z]\w*)$)", symbol)
-                             if int(part[1]) == len(part[2])), "")
-            self.functions.setdefault(name, set()).add(value)
-
-    def function(self, name):
-        found = self.functions.get(name, ())
-        if len(found) != 1:
-            raise ValueError(f"{len(found)} functions called {name}")
-        return next(iter(found))
-
-
-class Machine(a64.Machine):
+class Machine(Process):
     """Runs one function of an image at a time, and records the accesses of the last one."""
 
     def __init__(self, image, is_c):
-        super().__init__()
+        super().__init__(image, 1)
         self.is_c = is_c
-        for address, size, data, _ in image.segments:
-            self.add_region(address, bytearray(data.ljust(size, b"\0")))
-        for start, size in ((STACK, STACK_SIZE), (DATA, DATA_SIZE)):
-            self.add_region(start, bytearray(size))
+        self.add_region(DATA, bytearray(DATA_SIZE))
+        self.called = set()
         self.is_traced = False
         self.events, self.numbers, self.count, self.now = [], [], 0, None
+        # Rattle's start puts the stack's limit in x27, the distance to the thread's variables in x28, and the
+        # place of the tables that the baseline generator's code reads in memory.
+        self.kept = [0] * 32
+        if not is_c:
+            self.begin(image.entry, image.function("main"))
+            self.kept = list(self.threads[0].x)
 
     def push(self, kind, address=0, size=0, value=0):
         it = self.now
@@ -234,10 +196,11 @@ class Machine(a64.Machine):
         self.x = [0xDEAD_0000 + i for i in range(31)] + [0]
         for i, value in enumerate(arguments):
             self.x[i] = value & C.MASK
-        # Rattle keeps the stack's limit in x27, and the distance to the thread's variables in x28.
-        self.x[27], self.x[30] = STACK + 0x2000, RETURN
-        self.sp = STACK + STACK_SIZE - 0x1000
-        self.run(function, RETURN, limit=20_000)
+        self.x[27], self.x[28], self.x[30] = self.kept[27], self.kept[28], RETURN
+        self.sp = STACK + STACK_SIZE - 0x8000
+        # The first call of a function by the baseline generator fills its tables.
+        self.run(function, RETURN, limit=20_000 if function in self.called else 2_000_000)
+        self.called.add(function)
         return self.x[0 if self.is_c else 9]
 
 
@@ -302,7 +265,8 @@ class Matrix:
         elif form == "static":
             address, first = self.static.get(cell.type), []
             if address is None:
-                # Where the function's only indivisible access goes.
+                # Where the function's only indivisible access goes, once its tables are filled.
+                machine.call(self.image.function(cell.name), own, False)
                 machine.call(self.image.function(cell.name), own, True)
                 used = {e.address for e in machine.events if e.kind != "F" and e.name not in ("ldr", "str")}
                 require(len(used) == 1, "place", f"{len(used)} words have ordered accesses")
@@ -373,6 +337,10 @@ class Matrix:
         self.around = [events[guards[GUARD + 8 * k]].at for k in range(4)]
         return [events[i] for i in own]
 
+    def is_whole(self, event):
+        """Whether the access has to have the width of the type."""
+        return True
+
 
 def split(events, own):
     return [i for i in own if events[i].kind == "R"], [i for i in own if events[i].kind == "W"]
@@ -426,7 +394,25 @@ class Pairs:
                 if pair.order == "ra" and one.kind == "W" and two.kind == "R":
                     continue
                 require(i < j and order.keeps(i, j), "order", f"{two.name} ({two.kind}) can pass {one.name} ({one.kind})")
-        return [e for e in events if e.kind == "F" or e.address in (ATOMIC, SECOND)]
+        fences = []
+        if pair.order == "fence":
+            fences = [i for i in range(max(sides[0]) + 1, min(sides[1])) if self.is_fence(i)]
+            require(fences, "fence", "no full barrier between the two operations")
+        return [events[i] for i in sorted(sides[0] + fences + sides[1])]
+
+    def is_fence(self, i):
+        """A swap that acquires and releases on the function's own stack, or a barrier."""
+        e, before = self.machine.events[i], self.machine.events[i - 1]
+        if e.kind != "F":
+            return e.is_swap and STACK <= e.address < STACK + STACK_SIZE
+        # The baseline generator has a barrier after each load from its tables, which is no fence of the program.
+        is_table = (before.name == "ldr" and self.machine.numbers[i] - self.machine.numbers[i - 1] == 1
+                    and not any(at <= before.address < at + size
+                                for at, size in ((DATA, DATA_SIZE), (STACK, STACK_SIZE))))
+        return e.name in ("dmb ish", "dmb sy") and not is_table
+
+    def is_whole(self, event):
+        return event.address in (ATOMIC, SECOND)
 
 
 # ---- Everything
@@ -495,7 +481,7 @@ def alter(tests, out):
         for at, e in sites.items():
             word = machine.word(at, 4)
             changed += [(f"{e.name} with {name}", name, {at: new}) for name, new in weaker(word)]
-            if e.kind != "F" and narrower(word) is not None:
+            if tests.is_whole(e) and narrower(word) is not None:
                 changed.append((f"{e.name} at half the width", "half the width", {at: narrower(word)}))
         for one, two in trades:
             changed.append(("a plain access on the other side", "traded places",

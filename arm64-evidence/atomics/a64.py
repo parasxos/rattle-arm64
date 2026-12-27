@@ -453,7 +453,7 @@ def registers(w):
 
 
 def vectors(w):
-    """Only what moves whole registers: `fmov` between the two files, and a vector set to 0."""
+    """Only what moves whole registers: `fmov` between the two files, a vector set to 0, and bitwise operations."""
     d, n = w & 31, w >> 5 & 31
     top = w & 0xFFFFFC00
     if top in (0x9E670000, 0x1E270000):
@@ -464,4 +464,10 @@ def vectors(w):
         return lambda m: m.put_x(d, m.v[n] & ones)
     if w & 0xFFFFFFE0 in (0x6F00E400, 0x2F00E400, 0x4F000400, 0x0F000400):
         return lambda m: m.v.__setitem__(d, 0)
+    if w & 0x9F20FC00 == 0x0E201C00:
+        ones = 2**128 - 1 if w >> 30 else ONES
+        both = {0: lambda a, b: a & b, 1: lambda a, b: a & ~b, 2: lambda a, b: a | b, 3: lambda a, b: a | ~b,
+                4: lambda a, b: a ^ b}.get(w >> 27 & 4 | w >> 22 & 3)
+        if both:
+            return lambda m: m.v.__setitem__(d, both(m.v[n], m.v[w >> 16 & 31]) & ones)
     return None
