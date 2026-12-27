@@ -207,6 +207,8 @@ assembly fixtures and checks rejection of a single changed instruction.
   native seed, generated inputs and a Rust host library. The comparison
   covers 214 crates, the signed CLI and a program built by each CLI.
   [See the measured results](hosted/generation-results.json).
+  A stopped build can [resume](hosted/GENERATIONS.md#resume-a-stopped-build)
+  from the crates that it finished.
 
 * [Registers and stack of each call](frames/README.md) for 86 calls of the Mac
   runtime, with the depth of the host stack.
