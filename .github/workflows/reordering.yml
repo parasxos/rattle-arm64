@@ -1,8 +1,11 @@
 name: Look for reordering on ARM64 Linux
-
-'on':
-  push:
-    branches: [paris/project-thread-jagvx9]
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/reordering.yml'
+      - 'arm64-evidence/reordering/**'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -10,21 +13,19 @@ permissions:
 jobs:
   race:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           sparse-checkout: |
-            arm64-evidence
-            macos
-      - name: Trial with rustc
+            arm64-evidence/atomics
+            arm64-evidence/reordering
+      - name: Race the compiled and the weakened programs
         run: |
-          set -eu
-          lscpu
-          rustc --version
-          cd arm64-evidence/reordering
-          python3 -B litmus.py "$RUNNER_TEMP/r" --rust
-          cd "$RUNNER_TEMP/r"
-          rustc -O --edition 2021 -C target-feature=+lse litmus.rs -o litmus 2>&1 | tail -5
-          for seed in 1 2 3; do time ./litmus 20000 $seed; done
+          python3 -B arm64-evidence/reordering/run.py "$RUNNER_TEMP/out" --programs arm64-evidence/reordering/linux
+      - name: Print the results
+        if: always()
+        run: |
+          sha256sum "$RUNNER_TEMP/out/results.json" | cut -d' ' -f1
+          sed 's/^/record /' "$RUNNER_TEMP/out/results.json"

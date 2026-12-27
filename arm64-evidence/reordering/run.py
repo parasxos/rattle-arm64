@@ -2,11 +2,11 @@
 # SPDX-License-Identifier: Apache-2.0
 """Race the tests of litmus.py on this machine, as compiled and with their order taken away.
 
-    run.py OUT --host .../rattle-host [--prefix DIRECTORY]   builds on an Apple Silicon Mac, and runs there
-    run.py OUT --programs DIRECTORY                          runs the ARM64 Linux programs that a Mac built
+    run.py OUT --host .../rattle-host     builds with Quick and O3 on an Apple Silicon Mac, and runs there
+    run.py OUT --programs DIRECTORY       runs the ARM64 Linux programs that a Mac built
 
 The Mac build leaves its Linux programs in OUT/linux. OUT gets results.json.
-The weakened programs exist only while they run.
+The weakened programs exist only while they run, for a quarter of the rounds.
 """
 
 import argparse
@@ -60,11 +60,12 @@ def build(options):
     source = options.out / "litmus.rt"
     source.write_text(litmus.program())
     (options.out / "linux").mkdir(exist_ok=True)
-    for mode in (["quick", "o3"] if options.host else []) + (["baseline"] if options.prefix else []):
-        elf, mac = options.out / "linux" / mode, options.out / f"{mode}.mac"
+    for mode in ("quick", "o3"):
+        elf, mac = options.out / f"{mode}.elf", options.out / f"{mode}.mac"
         for old in (elf, mac):
             old.unlink(missing_ok=True)
         build_atomics(options, mode, source, elf, mac)
+        (options.out / "linux" / f"{mode}.xz").write_bytes(lzma.compress(elf.read_bytes(), preset=9))
         yield mode, elf, mac
 
 
@@ -107,32 +108,27 @@ def add(total, more):
 
 
 def measure(options, mode, elf, mac):
-    code, out = Code(elf), {"generator": mode, "linux": digest(elf), **({"mac": digest(mac)} if mac else {})}
+    code, out = Code(elf), {"generator": mode, "linux": digest(elf)} | ({"mac": digest(mac)} if mac else {})
     tests = {name: {"in_order": [code.is_kept(name, side) for side in (0, 1)],
                     "code": [", ".join(code.instructions(name, side)) for side in (0, 1)]} for name in litmus.NAMES}
     with tempfile.TemporaryDirectory(dir=options.out) as folder:
-        programs, altered, shared = {"compiled": mac or elf}, {}, set()
+        programs, altered = {"compiled": mac or elf}, {}
         for way, sides in WEAKENED.items():
             changes, altered[way] = {}, {}
             for name in litmus.NAMES:
                 if name.endswith("plain"):
                     continue
-                try:
-                    words = [code.weakened(name, side) for side in sides]
-                except ValueError:
-                    shared.add(name)
-                    continue
-                if all(words):
-                    altered[way][name] = sum(map(len, words))
-                    changes.update({at: word for part in words for at, word in part.items()})
-            if changes:
-                programs[way] = Path(folder) / way
-                weaken(code, changes, mac, programs[way])
+                words = [code.weakened(name, side) for side in sides]
+                altered[way][name] = sum(map(len, words))
+                changes.update({at: word for part in words for at, word in part.items()})
+            programs[way] = Path(folder) / way
+            weaken(code, changes, mac, programs[way])
         found = {way: {} for way in programs}
         for repeat in range(options.repeats):
             for way, program in programs.items():
                 seed = 1 + options.repeats * list(programs).index(way) + repeat
-                run = subprocess.run([program, str(options.rounds), str(seed)], check=True, stdin=subprocess.DEVNULL,
+                rounds = options.rounds if way == "compiled" else options.rounds // 4
+                run = subprocess.run([program, str(rounds), str(seed)], check=True, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, text=True, timeout=3000)
                 seen = litmus.judge(run.stdout)
                 for name, result in seen.items():
@@ -144,9 +140,7 @@ def measure(options, mode, elf, mac):
         test["weakened"] = {way: {"words": altered[way][name], "pairs": found[way][name]["pairs"],
                                   "witnesses": found[way][name]["witnesses"]}
                             for way in WEAKENED if name in altered[way]}
-    if shared:
-        out["not_weakened"] = sorted(shared)
-    return out | {"tests": tests}
+    return out | {"load_after": round(os.getloadavg()[0], 1), "tests": tests}
 
 
 def count(result):
@@ -154,7 +148,7 @@ def count(result):
 
 
 def judge(program):
-    """Prints a table, and gives what is wrong and the shapes whose witnesses never came up."""
+    """Prints a table. Gives what is wrong, and the tests that show no reordering here even without their order."""
     wrong, blind = [], []
     print(f"\n{program['generator']}\n{'test':16} {'order':8} {'pairs':>11} {'witnesses':>10}   weakened: first, second, both")
     for name, test in program["tests"].items():
@@ -165,12 +159,10 @@ def judge(program):
             wrong.append(f"{name} has a witness that Arm forbids")
         if not is_kept and not name.endswith("plain"):
             wrong.append(f"{name} is not compiled in order")
-    for shape in [*litmus.SHAPES, "record"]:
-        own = [test for name, test in program["tests"].items() if name.startswith(shape + "_")]
-        if not any(count(it) for test in own for it in (test, *test["weakened"].values())):
-            blind.append(shape)
+        if not name.endswith("plain") and not any(map(count, test["weakened"].values())):
+            blind.append(name)
     print("wrong: " + ("; ".join(wrong) or "nothing"))
-    print("shapes that never showed a reordering, even without order: " + (", ".join(blind) or "none"))
+    print("no reordering even without their order: " + (", ".join(blind) or "none"))
     return wrong, blind
 
 
@@ -188,26 +180,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("out", type=Path)
     parser.add_argument("--host", type=Path)
-    parser.add_argument("--prefix", type=Path)
     parser.add_argument("--programs", type=Path)
     parser.add_argument("--rounds", type=int, default=20_000, help="of 128 pairs each")
     parser.add_argument("--repeats", type=int, default=5)
     options = parser.parse_args()
-    if bool(options.programs) == bool(options.host or options.prefix):
-        parser.error("give --programs, or --host, --prefix or both")
+    if bool(options.programs) == bool(options.host):
+        parser.error("give --host or --programs")
     options.out = options.out.resolve()
     options.out.mkdir(parents=True, exist_ok=True)
     results = {"hardware": hardware(), "rounds": options.rounds, "repeats": options.repeats, "programs": []}
     print(json.dumps(results["hardware"]))
     if options.host:
         results["rattle-host"] = digest(options.host)
-    if options.prefix:
-        results["rattle-bootstrap"] = digest(options.prefix / "bin/rattle-bootstrap")
     is_wrong = False
     with tempfile.TemporaryDirectory(dir=options.out) as folder:
         for mode, elf, mac in unpack(options, Path(folder)) if options.programs else build(options):
             program = measure(options, mode, elf, mac)
-            wrong, program["never_seen"] = judge(program)
+            wrong, program["never_reordered"] = judge(program)
             is_wrong |= bool(wrong)
             results["programs"].append(program)
             (options.out / "results.json").write_text(written(results))
