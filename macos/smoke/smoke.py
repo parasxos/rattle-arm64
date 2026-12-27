@@ -89,21 +89,47 @@ def signature(program):
 
 
 def text_section(elf):
-    """The address and size of the section with the functions, and the tables between them."""
-    data = elf.read_bytes()
-    table, = struct.unpack_from("<Q", data, 40)
-    count, = struct.unpack_from("<H", data, 60)
-    rows = [struct.unpack_from("<IIQQQQ", data, table + 64 * i) for i in range(count)]
-    found = [(row[3], row[5]) for row in rows if row[1] == 1 and row[2] & 4]
+    """The address, size and place in the file of the section with the functions and the tables between them."""
+    with elf.open("rb") as f:
+        header = f.read(64)
+        table, = struct.unpack_from("<Q", header, 40)
+        count, = struct.unpack_from("<H", header, 60)
+        f.seek(table)
+        data = f.read(64 * count)
+    rows = [struct.unpack_from("<IIQQQQ", data, 64 * i) for i in range(count)]
+    found = [(row[3], row[5], row[4]) for row in rows if row[1] == 1 and row[2] & 4]
     require(len(found) == 1, f"{elf.name} has {len(found)} sections with code")
     return found[0]
+
+
+def rewritten(elf, program):
+    """Count the system calls that became branches. With any other difference the ELF isn't this program's."""
+    files = {}
+    segments, _ = macho.layout(program, 2, file_ranges=files)
+    start, size, at = text_section(elf)
+    require(segments["__RTEXT"][0] == segments["__RRO"][0] + start, f"{program.name} has another layout")
+    count = 0
+    with elf.open("rb") as left, program.open("rb") as right:
+        left.seek(at)
+        right.seek(files["__RTEXT"][0])
+        for place in range(0, size, 4096):
+            length = min(4096, size - place)
+            ours, theirs = left.read(length), right.read(length)
+            require(len(ours) == len(theirs) == length, f"{program.name} is cut short")
+            if ours != theirs:
+                for (call,), (branch,) in zip(struct.iter_unpack("<I", ours), struct.iter_unpack("<I", theirs)):
+                    if call != branch:
+                        require(call & 0xFFE0001F == 0xD4000001 and branch >> 26 == 0b000101,
+                                f"{program.name} differs from its ELF")
+                        count += 1
+    return count
 
 
 def reserved(elf, program):
     """No instruction of the whole program may name X18: neither Rattle's functions nor the Mac runtime."""
     segments, _ = macho.layout(program, 2)
     anchor = segments["__RRO"][0]
-    start, size = text_section(elf)
+    start, size, _ = text_section(elf)
     functions = [(anchor + address, length) for _, address, length in validate.symbols(elf)]
     found = registers.scan(program, functions, (anchor + start, size))
     require(not found["x18"], f"{program.name} names X18: {found['x18'][:4]}")
@@ -113,8 +139,8 @@ def reserved(elf, program):
 
 def inspect(rattle, elf, program):
     return {"signature": signature(program), "registers": reserved(elf, program),
-            "mac_writer": rattle.writers[program.name], "elf_sha256": mir_replay.digest(elf),
-            "mach_o_sha256": mir_replay.digest(program)}
+            "system_calls": rewritten(elf, program), "mac_writer": rattle.writers[program.name],
+            "elf_sha256": mir_replay.digest(elf), "mach_o_sha256": mir_replay.digest(program)}
 
 
 def observe(program):
@@ -257,13 +283,18 @@ def killed(program):
     return f"codesign: {said}. Killed by macOS (SIGKILL)"
 
 
-def check(path, library, destination):
+def check(path, library, destination, guest=None):
     require((platform.system(), platform.machine()) == ("Darwin", "arm64"), "use an Apple Silicon Mac")
     require(not destination.exists() and not destination.is_symlink(), "choose a new output file")
     path, library = path.resolve(strict=True), library.resolve(strict=True)
     identity = mir_replay.digest(path)
     report = {"scope": "unproved builds and a finite comparison with rustc", "proved": False, "peer_commit": COMMIT,
               "compiler": {"sha256": identity, "signature": signature(path)}, "macos": platform.mac_ver()[0]}
+    if guest:
+        # The peer looks for X18 in its compiler. Ours has no symbols, so its functions come from this ELF.
+        report["compiler"].update(guest_sha256=mir_replay.digest(guest), system_calls=rewritten(guest, path),
+                                  registers=reserved(guest, path))
+        print("PASS the compiler never names X18", flush=True)
     for key, command in (("rustc", ["rustc", "-V"]), ("objdump", ["xcrun", "objdump", "--version"])):
         lines = subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines()
         report[key] = next(line.strip() for line in lines if "version" in line or key in line)
@@ -290,9 +321,10 @@ def main():
     parser.add_argument("compiler", type=Path, help="trusted native hosted rattle executable")
     parser.add_argument("--library", type=Path, required=True, help="the library sources of the same installation")
     parser.add_argument("-o", "--output", type=Path, required=True, help="new JSON file for the results")
+    parser.add_argument("--guest", type=Path, help="the unstripped ELF inside the compiler, to look for X18 there too")
     args = parser.parse_args()
     try:
-        report = check(args.compiler, args.library, args.output.absolute())
+        report = check(args.compiler, args.library, args.output.absolute(), args.guest)
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"smoke: {error}\n")
     rows = report["probes"].values()

@@ -91,9 +91,10 @@ PROBES = (
     Probe("call_2_ok", "fn g(a: bool, b: i32) -> i32 { b }\nfn f() -> i32 { g(true, 1) }",
           'println!("{} {}", f(), g(n == 0, n as i32));'),
     Probe("call_2_bad", "fn g(a: bool, b: i32) -> i32 { b }\nfn f() -> i32 { g(1, true) }",
-          'println!("{} {}", f(), g(n == 0, n as i32));', "error: expected `bool`, found", ("g(1, true)", "g(true, 1)")),
-    Probe("tyerr", "fn foo() -> i32 { true }", 'println!("{}", foo() + n as i32);', "error: expected `i32`, found `bool`",
-          ("true", "1")),
+          'println!("{} {}", f(), g(n == 0, n as i32));',
+          "error: expected `bool`, found", ("g(1, true)", "g(true, 1)")),
+    Probe("tyerr", "fn foo() -> i32 { true }", 'println!("{}", foo() + n as i32);',
+          "error: expected `i32`, found `bool`", ("true", "1")),
     Probe("three_fns", "fn a() -> i32 { 1 }\nfn b(x: i32) -> i32 { a() + x }\nfn main() { let _ = b(2); }",
           'println!("{} {}", a(), b(n as i32));'),
     Probe("app_rt", """struct Pair { left: u32, right: u32 }
