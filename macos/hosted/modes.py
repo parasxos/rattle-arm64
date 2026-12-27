@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 import mixed
-from mixed import require
+from mixed import MAC, require
 import compare
 import cross
 import macho
@@ -91,12 +91,18 @@ class Compiler(mixed.Compiler):
 
     def __init__(self, path, work, threads):
         super().__init__(path, work, threads)
-        self.said = {}
+        self.said, self.leftovers = {}, []
 
     def call(self, step, crate, output, *args):
         result = super().call(step, crate, output, *args)
         self.said[output.name] = result.stderr
         return result
+
+    def mac_image(self, step, name, elf, args):
+        image = super().mac_image(step, name, elf, args)
+        if self.writers[name] != "compiler" and (self.work / (name + ".s")).exists():
+            self.leftovers.append(name)
+        return image
 
     def interfaces(self, name, built):
         return [arg for dep in GRAPH[name] for arg in (
@@ -142,13 +148,14 @@ def routes(rattle, inputs, threads):
     folder = rattle.work / "routes"
     folder.mkdir()
     refused, approved = collections.Counter(), []
+    missing = {"build": [f"app={MISSING}"], "verdict": ["--logic-hashes", MISSING, MISSING]}
 
     def attempt(numbered):
         number, (step, level, on) = numbered
         why = reasons(step, level, on)
         out = folder / str(number)
         out.mkdir()
-        given = inputs[step] if why else ["--logic-hashes", MISSING, MISSING] if step == "verdict" else [MISSING]
+        given = inputs[step] if why else missing.get(step, [MISSING])
         result = rattle.call(step, "app", out / "output", *words(level, on), *given)
         where = title(step, level, on)
         # An incremental build also answers on its standard output.
@@ -360,7 +367,9 @@ class Proofs:
         self.logic = ["--logic-hashes", pins, *(word for it in names for word in ("--logic", f"{it}={logic / it}"))]
         self.tactic = MAC / "package/dev/host/Lib.antt"
         folder.mkdir()
-        rattle.run("logic", "app", folder / "checked", *self.logic)
+        result = rattle.call("logic", "app", folder / "checked", *self.logic)
+        require(not result.returncode and (folder / "checked").is_dir(),
+                f"logic exited {result.returncode}: {result.stderr[:4096]}")
         self.logic += ["--checked-logic", folder / "checked"]
 
     def path(self, name, kind):
@@ -497,7 +506,8 @@ def matrix(rattle, library, logic):
             "library_root_sha256": {name: llvm.digest(it) for name, it in below_.items()},
             "combinations": {"refused": dict(sorted(refusals.items())),
                              "approved": [title(*it) for it in approved]},
-            "expected": expected, "programs": results.programs, "verdicts": proved, "refused": refused}
+            "expected": expected, "programs": results.programs, "verdicts": proved, "refused": refused,
+            "file_left_without_room_for_stubs": rattle.leftovers}
 
 
 def main():
