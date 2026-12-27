@@ -93,15 +93,17 @@ class Controls(unittest.TestCase):
                 ("kernels::generic", 0, 8, 0), ("core::sort", 0, 8, 0)]
         said = "note: `kernels::many` is left to the baseline generator (a reason)\n"
         with mock.patch.object(modes.validate, "_functions", lambda data: iter(rows)), \
-                mock.patch.dict(modes.LEFT, {"o3": {"many"}}):
-            self.assertEqual(modes.baseline_code(elf, "kernels", ("sum", "many", "generic")), {"many", "generic"})
+                mock.patch.dict(modes.LEFT, {"o3": ({"many"}, {"many"}), "quick-fuel": (set(), {"many", "sum"})}):
+            self.assertEqual(modes.baseline_code(elf, "kernels"),
+                             {"sum": [False], "many": [True], "generic": [False, True]})
             found = modes.check_generators("program", elf, "kernels", ("sum", "many"), "o3", said)
-            self.assertEqual((list(found["left_to_baseline"]), found["baseline_code"]), (["kernels::many"], ["many"]))
+            self.assertEqual(found, {"generator": "o3", "notes": {"kernels::many": "a reason"},
+                                     "baseline_code": ["many"], "generic_copies": {"baseline": 1, "other": 1}})
             for names, kind, notes, reason in (
-                    (("sum", "sort"), "o3", said, "has no {'sort'}"),
-                    (("sum", "many"), "o3", "", "leaves others"),
-                    (("sum", "many", "generic"), "o3", said, r"for \['many'\], not \['generic', 'many'\]"),
-                    (("sum", "many"), "quick-fuel", "", r"for \['many', 'sum'\], not \['many'\]")):
+                    (("sum", "sort"), "o3", said, "lacks {'sort'}"),
+                    (("sum", "many"), "o3", "", "has other notes"),
+                    (("sum", "many", "generic"), "o3", said, r"code for \['generic', 'many'\]"),
+                    (("sum", "many"), "quick-fuel", "", r"code for \['many'\]")):
                 with self.subTest(names=names, kind=kind), self.assertRaisesRegex(ValueError, reason):
                     modes.check_generators("program", elf, "kernels", names, kind, notes)
 

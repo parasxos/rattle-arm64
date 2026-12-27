@@ -31,10 +31,12 @@ KERNELS = ("signed", "divide", "count", "branch", "switch", "repeat", "long", "f
            "generic", "dynamic", "text", "aligned", "large", "spread")
 # `many` has no line of its own, since `spread` calls it. The crate above can make copies of `generic`.
 COMPARED = (*(it for it in KERNELS if it != "generic"), "many")
-# What each generator says that it leaves to the baseline one. With no fuel, a quick build uses the
-# baseline generator for all, and doesn't say so.
-LEFT = {"baseline": set(), "quick": {"large"}, "quick-fuel": set(), "o3": {"many", "spread"}}
-WHOLLY_BASELINE = ("baseline", "quick-fuel")
+# What each generator leaves to the baseline one: first as its notes say, then as its machine code
+# shows. With no fuel, the notes say nothing. A build then uses the baseline generator for all, and a
+# verdict only for what Quick can't compile.
+ALL = {*KERNELS, "many", "low", "choose", "scramble"}
+LEFT = {"baseline": (set(), ALL), "quick": ({"large"}, {"large"}), "o3": ({"many", "spread"}, {"many", "spread"}),
+        "quick-fuel": (set(), ALL), "quick-fuel-verdict": (set(), {"large"})}
 # `stp x29, x30, [sp, #-16]!` and `mov x29, sp`. Only the baseline generator starts a function so.
 FRAME = struct.pack("<2I", 0xa9bf7bfd, 0x910003fd)
 # The profile says that these ran, the first most often.
@@ -93,8 +95,10 @@ def title(step, level, on):
     return "-".join([step, level.replace("+", "-"), *(name for name in on if name != "unproved")])
 
 
-def generator(level, on):
-    return "quick-fuel" if "fuel" in on else level
+def generator(step, level, on):
+    if "fuel" not in on:
+        return level
+    return "quick-fuel-verdict" if step == "verdict" else "quick-fuel"
 
 
 def item_id(*path):
@@ -117,25 +121,28 @@ def left_to_baseline(notes):
     return {it[1]: it[2] for it in found if it and it[1].split("::")[0] in ("kernels", "app", "steps")}
 
 
-def baseline_code(elf, crate, names):
-    """The functions whose machine code starts as only the baseline generator's does. A generic one
-    can have several copies, and is here if any copy is."""
-    data, found = elf.read_bytes(), {}
+def baseline_code(elf, crate):
+    """For each function of a crate, whether each copy starts as only the baseline generator's code does."""
+    data, found = elf.read_bytes(), collections.defaultdict(list)
     for label, _, _, at in validate._functions(data):
         owner, _, name = label.partition("::")
-        if owner == crate and name in names:
-            found[name] = found.get(name, False) or data.startswith(FRAME, at)
-    require(found.keys() == set(names), f"{elf.name} has no {set(names) - found.keys()}")
-    return {name for name, is_baseline in found.items() if is_baseline}
+        if owner == crate:
+            found[name].append(data.startswith(FRAME, at))
+    return found
 
 
 def check_generators(name, elf, crate, names, kind, said):
-    """The notes and the machine code have to tell the same functions apart. Returns both."""
-    left, code = left_to_baseline(said), baseline_code(elf, crate, names)
-    require(set(left) == {f"{crate}::{it}" for it in LEFT[kind]}, f"{name} leaves others to the baseline: {left}")
-    wanted = set(names) if kind in WHOLLY_BASELINE else LEFT[kind]
-    require(code == wanted, f"{name} should have baseline code for {sorted(wanted)}, not {sorted(code)}")
-    return {"generator": kind, "left_to_baseline": left, "baseline_code": sorted(code)}
+    """The notes and the machine code both have to show what this generator leaves. Returns them."""
+    noted, made = left_to_baseline(said), baseline_code(elf, crate)
+    require(made.keys() >= set(names), f"{name} lacks {set(names) - made.keys()}")
+    code = {it for it in names if any(made[it])}
+    in_notes, in_code = LEFT[kind]
+    require(noted.keys() == {f"{crate}::{it}" for it in in_notes}, f"{name} has other notes: {noted}")
+    require(code == in_code & set(names), f"{name} has baseline code for {sorted(code)}")
+    about = {"generator": kind, "notes": noted, "baseline_code": sorted(code)}
+    if "generic" in made:
+        about["generic_copies"] = {"baseline": sum(made["generic"]), "other": made["generic"].count(False)}
+    return about
 
 
 class Compiler(mixed.Compiler):
@@ -299,11 +306,12 @@ def merged(rattle, results, approved, library, sources):
         args = ["--notes", *words(level, on), *crates]
         if "incremental" in on:
             said = again(rattle, elf, args, sources["kernels"])
-            results.add(name, elf, lambda: rattle.translated(name, elf), said, generator(level, on))
+            results.add(name, elf, lambda: rattle.translated(name, elf), said, generator("build", level, on))
             continue
         rattle.run("build", "app", elf, "--unproved", *args)
         image = rattle.mac_image("build", name, elf, args)
-        results.add(name, elf, lambda: linked(rattle, name, image), rattle.said[elf.name], generator(level, on))
+        results.add(name, elf, lambda: linked(rattle, name, image), rattle.said[elf.name],
+                    generator("build", level, on))
 
 
 def linked(rattle, name, image):
@@ -377,12 +385,12 @@ def separate(rattle, results, approved, library, sources, refused):
         name = title("object", level, on)
         if "whole-program" in on:
             chosen = [rattle.object("app", None, built, built / name, level, on)]
-            link(name, chosen, [name], generator(level, on))
+            link(name, chosen, [name], generator("object", level, on))
             continue
         own = [rattle.object(it, roots[it], built, built / f"{name}-{it}", level, on) for it in ("kernels", "app")]
         under = "baseline" if level == "baseline" else "o3"
         link(name, [*(objects[it, under] for it in cross.LIBRARY), *own], [it.name for it in own],
-             generator(level, on))
+             generator("object", level, on))
 
 
 PRELUDE = '#[lang = "prelude"] pub mod prelude {}\n'
@@ -476,7 +484,7 @@ def verdicts(rattle, approved, logic, refused):
             mir[name] = digest
             continue
         about = programs[name] = {"elf_sha256": digest, **check_generators(
-            name, output, "steps", (*PROVED, "many"), generator(level, on), rattle.said[output.name])}
+            name, output, "steps", (*PROVED, "many"), generator("verdict", level, on), rattle.said[output.name])}
         if digest in first:
             about["same_as"] = first[digest]
         else:
@@ -519,7 +527,7 @@ def second_try(rattle, core, refused):
         for step, inputs in (("build", ["--unproved", *crates]), ("object", [bodies, built / "core.bodies"])):
             name = f"{step}-second-try-{scope}"
             output = rattle.run(step, "app", rattle.work / name, *flags, *inputs)
-            require(any(it in rattle.said[name] for it in ("no specialized copies", "nothing is specialized or inlined")),
+            require(re.search("(no specialized copies|nothing is specialized)", rattle.said[name]),
                     f"{name} needed no second try: {rattle.said[name]}")
             if step == "object":
                 objects = [output] if scope == "whole" else [built / "core.o3", output]
@@ -586,6 +594,11 @@ def matrix(rattle, library, logic):
                          ("build-o3", "profile"), ("build-o3-whole-program", "profile"), ("object-o3", "profile"),
                          ("verdict-o3", "profile")):
         require(files[f"{name}-{switch}"] != files[name], f"{switch} doesn't change {name}")
+    # A crate that has the fuel gets copies of a generic function. Otherwise all callers share one.
+    for name, copies in (("build-quick", {"baseline": 0, "other": 2}), ("build-baseline", {"baseline": 1, "other": 0}),
+                         ("build-quick-scarce-fuel", {"baseline": 1, "other": 0})):
+        found = results.programs[name]["generic_copies"]
+        require(found == copies, f"{name} has other copies of the generic function: {found}")
     return {"scope": "finite comparison with rustc, and no theorem about an executable",
             "sources_sha256": {it.name: llvm.digest(it) for it in sorted(EXAMPLE.iterdir())},
             "library_root_sha256": {name: llvm.digest(it) for name, it in below_.items()},
