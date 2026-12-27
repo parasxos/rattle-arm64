@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Alter one bit at a time in linked Mac programs, and see what macos/validate.py says.
+"""Alter one bit at a time in linked Mac programs, and see whether the checks of linked code notice.
+
+The checks are macos/validate.py, for every function that it can compare, and
+arm64-evidence/wc/relax/holds.py, which compares the whole image.
 
     flips.py [OUT]           all pairs, writes OUT/results.json and OUT/misses.tsv
     flips.py --replay LINE   one line of misses.tsv again, with everything about it
@@ -22,22 +25,24 @@ from multiprocessing import Pool
 import os
 from pathlib import Path
 import random
+import resource
 import struct
 import sys
 import tempfile
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
-sys.path[:0] = [str(HERE.parents[1] / "macos"), str(HERE)]
+sys.path[:0] = [str(HERE.parents[1] / "macos"), str(HERE.parent / "wc/relax"), str(HERE)]
 import capstone
+import holds
 import validate
 from machine import Case, Image, Machine
 from twins import Twins
 
 SEED = 2718
 PAIRS = ("cat-quick", "cat-o3", "app-quick", "app-o3")
-COMPARED = 4000  # altered bits per pair in the code that the check compares
-OTHER = 250      # and in every other part of the file
+COMPARED = 4000  # altered bits per pair in the functions that validate.py compares
+OTHER = 250      # and in every other part
 TEXT = bytes(range(256)) * 40
 READ, WRITE, MAP, EINTR, EIO, ENOMEM = 63, 64, 222, 4, 5, 12
 SMALL = 1 << 20
@@ -54,11 +59,20 @@ CASES = {
             "write fails": Case(("7",), failing={(WRITE, 2): EIO}, stack=SMALL), "whole": Case(("7",))},
 }
 LONG = "whole"  # 79 million instructions with Quick, so only for bits that no other case uses.
-# The parts of the Mac program. Of these, validate.py compares only the first.
+# The parts of the Mac program.
 PARTS = ("compared functions", "functions with a system call", "functions that share a name", "between functions",
          "system call stubs", "read-only data", "variables", "runtime gate", "runtime C code", "rest of the file")
 CODE = (0, 1, 2, 4, 7)  # those with instructions
 RUN = range(8)  # those that machine.py has as they are in the file
+CHECKS = ("validate.py", "holds.py")
+EFFECTS = ("equivalent", "differs", "unknown")
+
+
+def claims(check, part, at):
+    """Whether the check says that it covers this byte. holds.py leaves out a stub's three references to the runtime."""
+    if check == "validate.py":
+        return part == 0
+    return part < 7 and not (part == 4 and at % 40 // 4 in (2, 3, 9))
 
 
 def digest(data):
@@ -173,18 +187,22 @@ def twins():
     return Twins(SEED)
 
 
-def verdict(it, elf, mac, folder):
-    """Why the check refuses these two files, asked for every function that it can compare. None if it passes them."""
+def refusals(it, elf, mac, folder):
+    """Why each check refuses these two files, or None if it passes them."""
     paths = [folder / f"{os.getpid()}.{kind}" for kind in ("elf", "mac")]
     for path, data in zip(paths, (elf, mac)):
         path.write_bytes(data)
-    try:
-        validate.check(*paths, it.names)
-    except ValueError as error:
-        return str(error)
-    except Exception as error:  # Ends the program with a traceback, so nobody takes it for a pass.
-        return f"crash: {type(error).__name__}"
-    return None
+    found = {}
+    for name, check in (("validate.py", lambda: validate.check(*paths, it.names)),
+                        ("holds.py", lambda: holds.check(bytes(elf), bytes(mac)))):
+        try:
+            check()
+            found[name] = None
+        except ValueError as error:
+            found[name] = str(error)
+        except Exception as error:  # Ends the program with a traceback, so nobody takes it for a pass.
+            found[name] = f"crash: {type(error).__name__}"
+    return found
 
 
 def effect(it, mac, offset, before, after, part):
@@ -217,10 +235,10 @@ def trial(job):
     mac[offset] ^= 1 << bit
     at = offset & -4
     before, after = (struct.unpack_from("<I", data, at)[0] for data in (it.mac, mac))
-    refusal = verdict(it, it.elf, mac, Path(folder))
     kind, case, what = effect(it, mac, offset, before, after, part)
     return {"pair": name, "offset": offset, "bit": bit, "part": part, "label": label, "in": at - start,
-            "before": before, "after": after, "refusal": refusal, "effect": kind, "case": case, "what": what}
+            "before": before, "after": after, "effect": kind, "case": case, "what": what,
+            "refusals": refusals(it, it.elf, mac, Path(folder))}
 
 
 def drawn(rng, spans, count):
@@ -240,22 +258,33 @@ def sample(it, rng):
                          OTHER if part else COMPARED)
 
 
-LINUX = ("Linux file: compared functions", "Linux file: their symbols", "Linux file: section headers")
+LINUX = ("Linux file: compared functions", "Linux file: their symbols", "Linux file: headers")
 
 
 def linux_parts(it):
-    """The parts of the Linux file, which the check takes as its reference, as (offset, size, function)."""
+    """The parts of the Linux file, which the checks take as their reference, as (offset, size, function)."""
     table, = [section for section in elf_sections(it.elf) if section[1] == 2]
     names = elf_sections(it.elf)[table[6]]
     asked = set(it.names)
     symbols = [(at, 24, symbol_name(it.elf, names, at)) for at in range(table[4], table[4] + table[5], 24)]
     return {LINUX[0]: [(at, size, label) for label, _, size, at in it.functions if label in asked],
             LINUX[1]: [symbol for symbol in symbols if symbol[2] in asked],
-            LINUX[2]: [(struct.unpack_from("<Q", it.elf, 40)[0], 64 * len(elf_sections(it.elf)), "")]}
+            LINUX[2]: [(0, 64 + 56 * struct.unpack_from("<H", it.elf, 56)[0], "file and program headers"),
+                       (struct.unpack_from("<Q", it.elf, 40)[0], 64 * len(elf_sections(it.elf)), "section headers")]}
+
+
+def extent(check, elf, names):
+    """What the check compares when this is the Linux file: a start and an end for each thing."""
+    if check == "validate.py":
+        ranges = {name: (address, address + size) for name, address, size, _ in validate._functions(elf)}
+        return {name: ranges[name] for name in names}
+    (first, _, last), code, _, _ = holds.image_of(elf)
+    return {"the code": (0, code), "the read-only data": (0, first["file"]), "the variables": (0, last["file"]),
+            "the variables' room": (0, last["memory"])}
 
 
 def linux_trial(job):
-    """The same with a bit of the Linux file, next to the whole Mac program. A pass should still mean what was asked."""
+    """The same with a bit of the Linux file, next to the whole Mac program. A pass should still mean what it did."""
     name, offset, bit, folder = job
     it = pair(name)
     part, start, label = next((part, start, label) for part, spans in linux_parts(it).items()
@@ -263,17 +292,19 @@ def linux_trial(job):
     data = bytearray(it.elf)
     data[offset] ^= 1 << bit
     found = {"pair": name, "part": part, "offset": hex(offset), "bit": bit, "function": label,
-             "at": hex(offset - start)}
-    if verdict(it, data, it.mac, Path(folder)):
-        return found | {"verdict": "refused"}
-    asked, compared = ({name: (address, size) for name, address, size, _ in validate._functions(bytes(elf))}
-                       for elf in (it.elf, data))
-    for function in it.names:
-        (start, size), (first, count) = asked[function], compared[function]
-        if start < first or first + count < start + size:
-            return found | {"verdict": "passed, compared other code", "before": f"{size} bytes at {start:#x}",
-                            "after": f"{count} bytes at {first:#x}", "difference": f"not all of {function} is compared"}
-    return found | {"verdict": "passed, compared all that was asked"}
+             "at": hex(offset - start), "verdicts": {}}
+    for check, refusal in refusals(it, data, it.mac, Path(folder)).items():
+        if refusal:
+            found["verdicts"][check] = "refused"
+            continue
+        asked, compared = (extent(check, bytes(elf), it.names) for elf in (it.elf, data))
+        less = [thing for thing, (low, high) in asked.items() if compared[thing][0] > low or compared[thing][1] < high]
+        found["verdicts"][check] = "passed, but compared less" if less else "passed"
+        if less:
+            before, after = ("{:#x} to {:#x}".format(*of[less[0]]) for of in (asked, compared))
+            found |= {"before": before, "after": after, "difference": f"not all is compared of {less[0]}",
+                      "passed by": ", ".join(filter(None, (found.get("passed by"), check)))}
+    return found
 
 
 def symbol_name(elf, names, at):
@@ -281,7 +312,8 @@ def symbol_name(elf, names, at):
     return elf[start:elf.index(b"\0", start)].decode()
 
 
-FIELDS = ("pair", "part", "offset", "bit", "function", "at", "before", "after", "was", "became", "case", "difference")
+FIELDS = ("pair", "part", "offset", "bit", "function", "at", "before", "after", "was", "became", "case", "difference",
+          "passed by")
 
 
 def row(found):
@@ -290,22 +322,28 @@ def row(found):
             "function": found["label"], "at": hex(found["in"]), "before": f"{found['before']:08x}",
             "after": f"{found['after']:08x}", "was": disassemble(found["before"]) if is_code else "",
             "became": disassemble(found["after"]) if is_code else "", "case": found["case"],
-            "difference": found["what"]}
+            "difference": found["what"],
+            "passed by": ", ".join(check for check, refusal in found["refusals"].items() if not refusal)}
 
 
 def summary(it, trials):
     parts = []
     for part, size in enumerate(it.sizes()):
         mine = [found for found in trials if found["part"] == part]
-        refused, passed = ([found for found in mine if bool(found["refusal"]) == state] for state in (True, False))
-        # The refusal has to name the word that was altered.
-        placed = sum(found["refusal"] == f"{found['label']}+{found['in']:#x} differs in Mac image" for found in refused)
-        parts.append({"part": PARTS[part], "bytes": size, "altered": len(mine), "refused": len(refused),
-                      "refused_at_the_word": placed,
-                      **{f"{state}_{kind}": sum(found["effect"] == kind for found in group)
-                         for state, group in (("refused", refused), ("passed", passed))
-                         for kind in ("equivalent", "differs", "unknown")},
-                      "unknown": dict(Counter(found["what"] for found in mine if found["effect"] == "unknown"))})
+        about = {"part": PARTS[part], "bytes": size, "altered": len(mine),
+                 **{kind: sum(found["effect"] == kind for found in mine) for kind in EFFECTS},
+                 "unknown because": dict(Counter(found["what"] for found in mine if found["effect"] == "unknown"))}
+        for check in CHECKS:
+            passed = [found for found in mine if not found["refusals"][check]]
+            about[check] = {"refused": len(mine) - len(passed),
+                            "passed": {kind: sum(found["effect"] == kind for found in passed) for kind in EFFECTS},
+                            "passed_though_covered": sum(claims(check, part, found["in"]) for found in passed)}
+        if not part:  # Here a refusal has to name the word that was altered.
+            wanted = {"validate.py": lambda found: f"{found['label']}+{found['in']:#x} differs in Mac image",
+                      "holds.py": lambda found: f"the word at {it.address(found['offset'] & -4):#x} is not the image's"}
+            about["refused_at_the_word"] = {check: sum(found["refusals"][check] == reason(found) for found in mine)
+                                            for check, reason in wanted.items()}
+        parts.append(about)
     crates = Counter()
     for label, _, size, _ in it.functions:
         crate, is_rattle, _ = label.partition("::")
@@ -316,34 +354,52 @@ def summary(it, trials):
 
 def show(results):
     for name, about in results["pairs"].items():
-        print(f"\n{name}: {about['compared']} of {about['functions']} functions compared")
-        print(f"{'part':34} {'bytes':>9} {'altered':>8} {'refused':>8} | "
-              f"passed: {'equivalent':>10} {'differs':>8} {'unknown':>8}")
+        print(f"\n{name}: validate.py can compare {about['compared']} of {about['functions']} functions")
+        print(f"{'':28} {'':>8} {'':>7} | {'validate.py':^38} | {'holds.py':^38}")
+        columns = f"{'refused':>8} {'equivalent':>11} {'differs':>8} {'unknown':>8}"
+        print(f"{'part':28} {'bytes':>8} {'altered':>7} | {columns} | {columns}")
         for it in about["parts"]:
-            print(f"{it['part']:34} {it['bytes']:9,} {it['altered']:8} {it['refused']:8} | "
-                  f"{it['passed_equivalent']:18} {it['passed_differs']:8} {it['passed_unknown']:8}")
+            line = f"{it['part']:28} {it['bytes']:8,} {it['altered']:7}"
+            for check in CHECKS:
+                same, differs, unknown = (it[check]["passed"][kind] for kind in EFFECTS)
+                line += f" | {it[check]['refused']:8} {same:11} {differs:8} {unknown:8}"
+            print(line)
         for it in about["linux_parts"]:
-            print(it["part"], {key: value for key, value in it.items() if key != "part"})
+            print(it["part"], {check: it[check] for check in CHECKS})
+
+
+def limited():
+    """Lets a check fail that wants gigabytes because of an altered size, before the machine does."""
+    resource.setrlimit(resource.RLIMIT_AS, (4 << 30, 4 << 30))
 
 
 def measure(options):
     options.out.mkdir(parents=True, exist_ok=True)
-    results, misses = {"seed": SEED, "pairs": {}}, []
+    checks = {name: digest(Path(module.__file__).read_bytes()) for name, module in zip(CHECKS, (validate, holds))}
+    results, misses = {"seed": SEED, "checks": checks, "pairs": {}}, []
     for name in options.only:
         it = pair(name)
         rng = random.Random(f"{SEED} {name}")
-        it.originals()  # Once, before the processes start.
-        with tempfile.TemporaryDirectory() as folder, Pool(initializer=os.nice, initargs=(5,)) as pool:
-            trials = pool.map(trial, [(name, *bit, folder) for bit in sample(it, rng)], chunksize=8)
-            linux = pool.map(linux_trial, [(name, *bit, folder) for spans in linux_parts(it).values()
-                                           for bit in drawn(rng, [span[:2] for span in spans], OTHER)], chunksize=8)
+        with tempfile.TemporaryDirectory() as folder:
+            jobs = [(name, *bit, folder) for bit in sample(it, rng)]
+            # Every bit of the headers, since the few that matter are easily missed.
+            linux_jobs = [(name, *bit, folder) for part, spans in linux_parts(it).items()
+                          for bit in drawn(rng, [span[:2] for span in spans], 1 << 20 if part == LINUX[2] else OTHER)]
+            with Pool(initializer=limited) as pool:
+                linux = pool.map(linux_trial, linux_jobs, chunksize=8)
+            it.originals()  # Once, before the processes start.
+            with Pool(initializer=os.nice, initargs=(5,)) as pool:
+                trials = pool.map(trial, jobs, chunksize=8)
         about = summary(it, trials)
-        about["linux_parts"] = [{"part": part, **Counter(found["verdict"] for found in linux if found["part"] == part)}
+        about["linux_parts"] = [{"part": part, **{check: Counter(found["verdicts"][check] for found in linux
+                                                                 if found["part"] == part) for check in CHECKS}}
                                 for part in LINUX]
         about["cases"] = {case: {"outcome": vars(outcome), "instructions": steps}
                           for case, (outcome, _, steps) in it.originals().items()}
         results["pairs"][name] = about
-        misses += [row(found) for found in trials if not found["refusal"] and found["effect"] == "differs"]
+        print(name, "done", flush=True)
+        misses += [row(found) for found in trials
+                   if found["effect"] == "differs" and not all(found["refusals"].values())]
         misses += [found for found in linux if "difference" in found]
     (options.out / "results.json").write_text(json.dumps(results, indent=1) + "\n")
     with (options.out / "misses.tsv").open("w", newline="") as file:
@@ -351,9 +407,11 @@ def measure(options):
         writer.writeheader()
         writer.writerows(misses)
     show(results)
-    kinds = Counter(it["part"] for it in misses)
-    print(f"\n{len(misses)} misses: " + ", ".join(f"{count} {part}" for part, count in kinds.items()))
-    return bool(kinds[PARTS[0]])
+    covered = {check: sum(part[check]["passed_though_covered"] for about in results["pairs"].values()
+                          for part in about["parts"]) for check in CHECKS}
+    print(f"\n{len(misses)} misses, passed by", dict(Counter(it["passed by"] for it in misses)))
+    print("altered in the Mac program where a check says it looks, and passed by it:", covered)
+    return any(covered.values())
 
 
 def replay(line):
@@ -366,11 +424,10 @@ def replay(line):
     again = found if is_linux else row(found)
     for field in FIELDS:
         print(f"{field:11} {again.get(field, '')}")
-    if is_linux:
-        print(f"validate.py {found['verdict']}")
-    else:
+    if not is_linux:
         print(f"unaltered   {pair(wanted['pair']).originals()[found['case']][0]}")
-        print(f"validate.py {found['refusal'] or 'PASS'}")
+    for check in CHECKS:
+        print(f"{check:11} {found['verdicts'][check] if is_linux else found['refusals'][check] or 'passed'}")
     is_same = all(str(again.get(field, "")) == wanted[field] for field in FIELDS)
     print("the same as in misses.tsv" if is_same else "NOT the same as in misses.tsv")
     return not is_same
