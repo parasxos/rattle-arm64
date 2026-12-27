@@ -54,7 +54,7 @@ ROUTES = {"as_root": 1, "as_root_default": 1, "as_left": 2, "as_right": 2, "as_m
 GENERIC = ("by_bound", "by_erasing", "erased")
 # What strict O3 still leaves to the baseline generator, by name: calls through a `dyn` that take the box itself.
 # It also leaves each upcast, in a small function that is called `...::call-N`.
-LEFT = {"dispatch": {"app::take"}, "hidden": {"app::wrapped", "app::sum_of"}}
+LEFT = {"dispatch": {"app::take"}, "hidden": {"app::repeat", "app::retire"}}
 # The functions of the baseline generator begin with `stp x29, x30, [sp, #-16]!` and `mov x29, sp`.
 FRAME = struct.pack("<II", 0xA9BF7BFD, 0x910003FD)
 

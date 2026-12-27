@@ -47,7 +47,7 @@ trait Middle: Left + Right {
 trait Leaf: Middle + Tagged<u8> + Tagged<u16> {
     fn leaf(&self) -> u32;
 
-    /// Only code that knows the type can take it out of its box.
+    /// It gets the box itself, and moves the object out.
     fn taken(self: Box<Self>) -> u32;
 }
 

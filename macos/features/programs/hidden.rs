@@ -1,167 +1,217 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Calls through a `dyn` that Rust doesn't have: generic methods, and a method that wraps its object in another type
+//! Calls through a `dyn` that Rust doesn't have: generic methods, and a method that puts its object into another type
 //! each time, so that the program has no last type. For rustc, `hidden.twin` takes the place of the marked lines,
 //! with an `enum` instead of the `dyn`. The rest of the text is the same.
 
-trait Labeled {
-    fn label(&self) -> String;
+trait Described {
+    fn text(&self) -> String;
 }
 
-trait Visitor {
-    fn visit(&mut self, value: u32);
+/// Where a stage sends its numbers.
+trait Sink {
+    const OFFSET: i64;
+
+    fn take(&mut self, value: i64);
 }
 
-trait Tree: Labeled {
-    /// No table can have this method's code, since only the caller knows `V`.
-    fn walk<V: Visitor>(&self, visitor: &mut V) -> u32;
+/// A stage of a calculation, which makes one or more numbers from one.
+trait Stage: Described {
+    /// How many numbers the sink got.
+    fn feed<S: Sink>(&self, value: i64, sink: &mut S) -> usize;
 
-    fn mapped<T, F: Fn(u32) -> T>(&self, change: &F) -> Vec<T>;
+    /// `Repeat` replaces it. The rest run this, which calls back into the type.
+    fn table<T, F: Fn(i64) -> T>(&self, values: &[i64], make: &F) -> Vec<T> {
+        let mut all = Gathered(Vec::new());
+        for value in values {
+            self.feed(*value, &mut all);
+        }
+        all.0.into_iter().map(make).collect()
+    }
 
-    fn wrap(self: Box<Self>) -> Held;
+    fn repeated(self: Box<Self>, times: u8) -> Held;
 
-    fn into_sum(self: Box<Self>) -> u64;
+    fn retired(self: Box<Self>) -> i64;
 }
 
 // Replaced for rustc, from here
-type Held = Box<dyn Tree>;
+type Held = Box<dyn Stage>;
 
-trait Holdable: Tree + 'static {}
+trait Holdable: Stage + 'static {}
 
-impl<T: Tree + 'static> Holdable for T {}
+impl<T: Stage + 'static> Holdable for T {}
 
 fn held<T: Holdable>(it: T) -> Held {
     Box::new(it)
 }
 // to here.
 
-struct Leaf(u32);
+struct Scale(i32);
 
-/// Its size and alignment differ from those of the others.
-#[repr(align(32))]
-struct Branch {
-    left: Held,
-    own: u32,
-    right: Held,
+/// Its size and alignment differ from those of the others, and it has a destructor.
+#[repr(align(64))]
+struct Clamp {
+    low: i64,
+    name: String,
+    high: i64,
 }
 
-struct Wrapped<T>(u8, T);
+struct Chain(Vec<Held>);
 
-impl Labeled for Leaf {
-    fn label(&self) -> String { format!("{}", self.0) }
+struct Repeat<T>(u8, T);
+
+impl Described for Scale {
+    fn text(&self) -> String { format!("x{}", self.0) }
 }
 
-impl Tree for Leaf {
-    fn walk<V: Visitor>(&self, visitor: &mut V) -> u32 {
-        visitor.visit(self.0);
+impl Stage for Scale {
+    fn feed<S: Sink>(&self, value: i64, sink: &mut S) -> usize {
+        sink.take(value * self.0 as i64 % 1_000_003 + S::OFFSET);
         1
     }
 
-    fn mapped<T, F: Fn(u32) -> T>(&self, change: &F) -> Vec<T> { vec![change(self.0)] }
+    fn repeated(self: Box<Self>, times: u8) -> Held { held(Repeat(times, *self)) }
 
-    fn wrap(self: Box<Self>) -> Held { held(Wrapped(1, *self)) }
-
-    fn into_sum(self: Box<Self>) -> u64 { self.0 as u64 }
+    fn retired(self: Box<Self>) -> i64 { self.0 as i64 }
 }
 
-impl Labeled for Branch {
-    fn label(&self) -> String { format!("({} {} {})", self.left.label(), self.own, self.right.label()) }
+impl Described for Clamp {
+    fn text(&self) -> String { format!("{}={}..{}", self.name, self.low, self.high) }
 }
 
-impl Tree for Branch {
-    fn walk<V: Visitor>(&self, visitor: &mut V) -> u32 {
-        let left = self.left.walk(visitor);
-        visitor.visit(self.own);
-        left + 1 + self.right.walk(visitor)
+impl Stage for Clamp {
+    fn feed<S: Sink>(&self, value: i64, sink: &mut S) -> usize {
+        sink.take(value.max(self.low).min(self.high));
+        if value > self.high {
+            sink.take(value - self.high + S::OFFSET);
+            return 2;
+        }
+        1
     }
 
-    fn mapped<T, F: Fn(u32) -> T>(&self, change: &F) -> Vec<T> {
-        let mut all = self.left.mapped(change);
-        all.push(change(self.own));
-        all.extend(self.right.mapped(change));
-        all
-    }
+    fn repeated(self: Box<Self>, times: u8) -> Held { held(Repeat(times + 1, *self)) }
 
-    fn wrap(self: Box<Self>) -> Held { held(Wrapped(2, *self)) }
-
-    fn into_sum(self: Box<Self>) -> u64 {
-        let Branch { left, own, right } = *self;
-        sum_of(left) * 2 + own as u64 + sum_of(right) * 3
+    fn retired(self: Box<Self>) -> i64 {
+        let Clamp { low, name, high } = *self;
+        high - low + name.len() as i64
     }
 }
 
-impl<T: Holdable> Labeled for Wrapped<T> {
-    fn label(&self) -> String { format!("{}[{}]", self.0, self.1.label()) }
+impl Described for Chain {
+    fn text(&self) -> String { self.0.iter().map(|it| it.text()).collect::<Vec<_>>().join(" ") }
 }
 
-impl<T: Holdable> Tree for Wrapped<T> {
-    fn walk<V: Visitor>(&self, visitor: &mut V) -> u32 {
-        visitor.visit(1000 + self.0 as u32);
-        self.1.walk(visitor) + 1
+impl Stage for Chain {
+    fn feed<S: Sink>(&self, value: i64, sink: &mut S) -> usize {
+        let mut now = vec![value];
+        for part in &self.0 {
+            let mut next = Gathered(Vec::new());
+            let count = now.iter().map(|it| part.feed(*it, &mut next)).sum::<usize>();
+            assert_eq!(count, next.0.len());
+            now = next.0;
+        }
+        for it in &now {
+            sink.take(*it + S::OFFSET);
+        }
+        now.len()
     }
 
-    fn mapped<T2, F: Fn(u32) -> T2>(&self, change: &F) -> Vec<T2> { self.1.mapped(&|it| change(it + 1)) }
+    fn repeated(self: Box<Self>, times: u8) -> Held { held(Repeat(times + 2, *self)) }
 
-    fn wrap(self: Box<Self>) -> Held { held(Wrapped(self.0 + 2, *self)) }
+    fn retired(self: Box<Self>) -> i64 { self.0.into_iter().fold(7, |sum, it| sum * 3 + retire(it)) }
+}
 
-    fn into_sum(self: Box<Self>) -> u64 {
-        let Wrapped(steps, inner) = *self;
-        Box::new(inner).into_sum() * 10 + steps as u64
+impl<T: Holdable> Described for Repeat<T> {
+    fn text(&self) -> String { format!("{}({})", self.0, self.1.text()) }
+}
+
+impl<T: Holdable> Stage for Repeat<T> {
+    fn feed<S: Sink>(&self, value: i64, sink: &mut S) -> usize {
+        (0..self.0).map(|round| self.1.feed(value + round as i64, sink)).sum()
+    }
+
+    fn table<T2, F: Fn(i64) -> T2>(&self, values: &[i64], make: &F) -> Vec<T2> {
+        self.1.table(values, &|value| make(value * 2 + self.0 as i64))
+    }
+
+    fn repeated(self: Box<Self>, times: u8) -> Held { held(Repeat(times, *self)) }
+
+    fn retired(self: Box<Self>) -> i64 {
+        let Repeat(times, inner) = *self;
+        Box::new(inner).retired() * 10 + times as i64
     }
 }
 
-struct Sum(u64);
+struct Gathered(Vec<i64>);
 
-struct Kept {
-    last: Option<u32>,
+struct Mixed(u64, u32);
+
+struct Written {
+    most: Option<i64>,
     text: String,
 }
 
-impl Visitor for Sum {
-    fn visit(&mut self, value: u32) { self.0 = self.0 * 3 + value as u64; }
+impl Sink for Gathered {
+    const OFFSET: i64 = 0;
+
+    fn take(&mut self, value: i64) { self.0.push(value); }
 }
 
-impl Visitor for Kept {
-    fn visit(&mut self, value: u32) {
+impl Sink for Mixed {
+    const OFFSET: i64 = 1000;
+
+    fn take(&mut self, value: i64) {
+        self.0 = self.0.wrapping_mul(0x100_0000_01b3) ^ value as u64;
+        self.1 += 1;
+    }
+}
+
+impl Sink for Written {
+    const OFFSET: i64 = -7;
+
+    fn take(&mut self, value: i64) {
         self.text += &format!("{value},");
-        self.last = self.last.max(Some(value));
+        self.most = self.most.max(Some(value));
     }
 }
 
 // O3 leaves such calls, which take the box itself, to the baseline generator. So they are alone here.
 #[inline(never)]
-fn wrapped(it: Held) -> Held { it.wrap() }
+fn repeat(it: Held, times: u8) -> Held { it.repeated(times) }
 
 #[inline(never)]
-fn sum_of(it: Held) -> u64 { it.into_sum() }
+fn retire(it: Held) -> i64 { it.retired() }
 
 #[inline(never)]
-fn labels(it: &dyn Labeled) -> usize {
-    it.label().len()
+fn described(it: &dyn Described) -> usize {
+    it.text().len()
 }
 
 #[inline(never)]
-fn show(it: &Held) {
-    let (mut sum, mut kept) = (Sum(1), Kept { last: None, text: String::new() });
-    let counts = (it.walk(&mut sum), it.walk(&mut kept));
-    println!("{counts:?} {} {:?} {}", sum.0, kept.last, kept.text);
-    println!("{:?} {:?}", it.mapped(&|value| value as f32 / 2.0), it.mapped(&|value| (value % 3 == 0, value as u8)));
-    println!("{} {}", it.label(), labels(&**it));
+fn show(it: &Held, n: i64) {
+    let (mut mixed, mut written) = (Mixed(1, 0), Written { most: None, text: String::new() });
+    let counts = (it.feed(n, &mut mixed), it.feed(n - 3, &mut written));
+    println!("{counts:?} {:#x} {} {:?} {}", mixed.0, mixed.1, written.most, written.text);
+    println!("{:?}", it.table(&[n, 5], &|value| value as f32 / 2.0));
+    println!("{:?}", it.table(&[-1, n, 40], &|value| (value % 3 == 0, value as u8)));
+    println!("{} {}", it.text(), described(&**it));
 }
 
 fn main() {
     let n = std::env::args().nth(1).unwrap().parse::<u32>().unwrap();
-    let low = held(Branch { left: held(Leaf(n)), own: 8, right: held(Leaf(5)) });
-    let mut tree = held(Branch { left: low, own: n / 2, right: held(Leaf(4)) });
-    show(&tree);
-    for _ in 0..n % 5 + 2 {
-        tree = wrapped(tree);
+    let clamp = |name: &str, high: i64| held(Clamp { low: -2, name: name.to_string(), high });
+    let inner = held(Chain(vec![held(Scale(3)), repeat(clamp("in", 20), 1)]));
+    let mut stage = held(Chain(vec![clamp("first", 9), inner, held(Scale(n as i32 % 11 - 5))]));
+    show(&stage, n as i64);
+    // Each step gives the object a type that it didn't have before.
+    for step in 0..n % 3 + 1 {
+        stage = repeat(stage, step as u8 % 2 + 1);
     }
-    show(&tree);
-    let mut leaf = held(Leaf(n));
-    for _ in 0..n % 3 {
-        leaf = wrapped(leaf);
+    show(&stage, n as i64 % 100);
+    let mut scale = held(Scale(n as i32 + 2));
+    for _ in 0..n % 4 {
+        scale = repeat(scale, 2);
     }
-    show(&leaf);
-    println!("{} {}", sum_of(tree), sum_of(leaf));
+    show(&scale, -4);
+    println!("{} {}", retire(stage), retire(scale));
 }

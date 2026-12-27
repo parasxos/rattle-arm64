@@ -1,78 +1,84 @@
-type Held = Box<Node>;
+type Held = Box<Any>;
 
-enum Node {
-    Leaf(Box<Leaf>),
-    Branch(Box<Branch>),
-    Wrapped(u8, Box<Node>),
+enum Any {
+    Scale(Box<Scale>),
+    Clamp(Box<Clamp>),
+    Chain(Box<Chain>),
+    Repeat(u8, Held),
 }
 
-trait Holdable: Tree + Into<Node> + 'static {}
+trait Holdable: Stage + Into<Any> + 'static {}
 
-impl<T: Tree + Into<Node> + 'static> Holdable for T {}
+impl<T: Stage + Into<Any> + 'static> Holdable for T {}
 
 fn held<T: Holdable>(it: T) -> Held {
     Box::new(it.into())
 }
 
-impl From<Leaf> for Node {
-    fn from(it: Leaf) -> Node { Node::Leaf(Box::new(it)) }
+impl From<Scale> for Any {
+    fn from(it: Scale) -> Any { Any::Scale(Box::new(it)) }
 }
 
-impl From<Branch> for Node {
-    fn from(it: Branch) -> Node { Node::Branch(Box::new(it)) }
+impl From<Clamp> for Any {
+    fn from(it: Clamp) -> Any { Any::Clamp(Box::new(it)) }
 }
 
-impl<T: Holdable> From<Wrapped<T>> for Node {
-    fn from(it: Wrapped<T>) -> Node { Node::Wrapped(it.0, Box::new(it.1.into())) }
+impl From<Chain> for Any {
+    fn from(it: Chain) -> Any { Any::Chain(Box::new(it)) }
 }
 
-impl Labeled for Node {
-    fn label(&self) -> String {
+impl<T: Holdable> From<Repeat<T>> for Any {
+    fn from(it: Repeat<T>) -> Any { Any::Repeat(it.0, Box::new(it.1.into())) }
+}
+
+impl Described for Any {
+    fn text(&self) -> String {
         match self {
-            Node::Leaf(it) => it.label(),
-            Node::Branch(it) => it.label(),
-            Node::Wrapped(steps, it) => format!("{steps}[{}]", it.label()),
+            Any::Scale(it) => it.text(),
+            Any::Clamp(it) => it.text(),
+            Any::Chain(it) => it.text(),
+            Any::Repeat(times, it) => format!("{times}({})", it.text()),
         }
     }
 }
 
-impl Tree for Node {
-    fn walk<V: Visitor>(&self, visitor: &mut V) -> u32 {
+impl Stage for Any {
+    fn feed<S: Sink>(&self, value: i64, sink: &mut S) -> usize {
         match self {
-            Node::Leaf(it) => it.walk(visitor),
-            Node::Branch(it) => it.walk(visitor),
-            Node::Wrapped(steps, it) => {
-                visitor.visit(1000 + *steps as u32);
-                it.walk(visitor) + 1
+            Any::Scale(it) => it.feed(value, sink),
+            Any::Clamp(it) => it.feed(value, sink),
+            Any::Chain(it) => it.feed(value, sink),
+            Any::Repeat(times, it) => (0..*times).map(|round| it.feed(value + round as i64, sink)).sum(),
+        }
+    }
+
+    fn table<T, F: Fn(i64) -> T>(&self, values: &[i64], make: &F) -> Vec<T> {
+        match self {
+            Any::Scale(it) => it.table(values, make),
+            Any::Clamp(it) => it.table(values, make),
+            Any::Chain(it) => it.table(values, make),
+            Any::Repeat(times, it) => {
+                let make: &dyn Fn(i64) -> T = &|value| make(value * 2 + *times as i64);
+                it.table(values, &make)
             }
         }
     }
 
-    fn mapped<T, F: Fn(u32) -> T>(&self, change: &F) -> Vec<T> {
-        match self {
-            Node::Leaf(it) => it.mapped(change),
-            Node::Branch(it) => it.mapped(change),
-            Node::Wrapped(_, it) => {
-                let change: &dyn Fn(u32) -> T = &|value| change(value + 1);
-                it.mapped(&change)
-            }
-        }
-    }
-
-    fn wrap(self: Box<Self>) -> Held {
-        let steps = match &*self {
-            Node::Leaf(_) => 1,
-            Node::Branch(_) => 2,
-            Node::Wrapped(steps, _) => steps + 2,
+    fn repeated(self: Box<Self>, times: u8) -> Held {
+        let more = match &*self {
+            Any::Scale(_) | Any::Repeat(..) => 0,
+            Any::Clamp(_) => 1,
+            Any::Chain(_) => 2,
         };
-        Box::new(Node::Wrapped(steps, self))
+        Box::new(Any::Repeat(times + more, self))
     }
 
-    fn into_sum(self: Box<Self>) -> u64 {
+    fn retired(self: Box<Self>) -> i64 {
         match *self {
-            Node::Leaf(it) => it.into_sum(),
-            Node::Branch(it) => it.into_sum(),
-            Node::Wrapped(steps, it) => it.into_sum() * 10 + steps as u64,
+            Any::Scale(it) => it.retired(),
+            Any::Clamp(it) => it.retired(),
+            Any::Chain(it) => it.retired(),
+            Any::Repeat(times, it) => it.retired() * 10 + times as i64,
         }
     }
 }
