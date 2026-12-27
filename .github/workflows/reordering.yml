@@ -4,7 +4,8 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/reordering.yml'
-      - 'arm64-evidence/reordering/**'
+      - 'arm64-evidence/reordering/**.py'
+      - 'arm64-evidence/reordering/linux/**'
   workflow_dispatch:
 
 permissions:
