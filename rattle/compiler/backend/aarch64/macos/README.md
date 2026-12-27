@@ -43,6 +43,8 @@ compares six IDs with the host and checks register and flag preservation. The ne
 tests need local socket binding. Use `--offline` to skip that suite explicitly.
 Changing the deployment target tests the executable header. It does not emulate
 a different operating system.
+[What each call does to registers and stacks](../../../../../macos/frames/README.md) is measured
+separately. All are kept, except that a new thread doesn't get its parent's vector registers.
 
 ## Limits
 
