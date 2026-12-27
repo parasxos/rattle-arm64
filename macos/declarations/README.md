@@ -59,7 +59,7 @@ On 2026-12-27, with Apple clang 21 on an M2 Max with macOS 27.3:
   26.5 has no `dup3` and `pipe2`, so those two rows wait there.
 * **Every row can fail.** 1,241 altered copies of the 497 checked rows, such as
   another offset, number, result or argument, each failed, and nothing else did.
-* **A changed SDK shows.** Twelve headers were replaced by changed copies: a field's
+* **A changed SDK shows.** Twelve changes were made in copies of its headers: a field's
   size, sign or place, a constant, a missing name, a result, an argument, a macro
   and the width of `socklen_t`, which reaches 13 rows. Just the rows about the
   change failed.
