@@ -1,0 +1,33 @@
+027668cb83fcd3837a3e66d38eb1c1ba94bc6197
+antt 0.0.0 (build src-55928580a45b895424671949ad84bdac232e1d608206f3fbfc7fe9be79f7be58.bid-4358d54c199a673ed3da01f53b50add8fa0f338e)
+352d65d9954220b76e2218f52ffd74a562b230552b2e55eb3a29bc4d893aca96
+139 names to read with
+== The two calls
+PASS then: certified, status 42, 21+5+1 declarations
+PASS then: larger(23, 42) takes the `then` arm, and the helper keeps its contract for all inputs, 21+16+3 declarations
+PASS else: certified, status 83, 21+5+1 declarations
+PASS else: larger(83, 17) takes the `else` arm, and the helper keeps its contract for all inputs, 21+16+3 declarations
+== Made again
+PASS then: the program, the hints and the image are the same when they are made again
+PASS else: the program, the hints and the image are the same when they are made again
+== Altered
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 104, 106, 6144, 0, 512, 0, 0] sha256 20e8bd4240cf36ba8b25dcb29629bc3bbf61a514f57bd3aea1c74b8f2dc77de0
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 104, 106, 6144, 0, 512, 0, 0] sha256 8d7d3b85af8eb198cc03b33d1c012a92980acb192330761d287bfe4e24069e96
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 104, 106, 6144, 0, 512, 0, 0] sha256 b1e3c1b7e75bcf61912928158b49ba2123100d9d6fb38424f8b49681091232cf
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 104, 106, 6144, 0, 512, 0, 0] sha256 f38b3b3596bc74c93086030d243f49a8a9676ff1b85d4b201a5b9d24c47ecabc
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 104, 106, 6144, 0, 512, 0, 0] sha256 9db72c5eb95a9e441338581d54981ac9162d72c6c283a21f12ecaa1d8318d7ac
+PASS then, a wrong `else` arm, all made again: the certificate accepted, the helper refused at else_arm
+PASS else, a wrong `else` arm, all made again: the certificate refused at meets_contract, the helper refused at else_arm
+PASS then, a wrong `then` arm, all made again: the certificate refused at meets_contract, the helper refused at then_arm
+PASS else, a wrong `then` arm, all made again: the certificate accepted, the helper refused at then_arm
+PASS then, the smaller number, all made again: the certificate refused at meets_contract, the helper refused at else_arm, then_arm
+PASS then, a false contract of the helper: the certificate accepted, the helper refused at is_helper
+PASS then, a false contract of the helper, also in the proof: the certificate accepted, the helper refused at meets_contract
+PASS else, a contract of the helper that is not understood: the certificate accepted, the helper refused at is_helper
+PASS else, a condition on the helper's caller: the certificate accepted, the helper refused at is_helper
+PASS else, no promise that the helper ends: the certificate accepted, the helper refused at is_helper
+PASS then, other names for the inputs: the certificate accepted, the helper accepted
+PASS then, a false postcondition of `main`: the certificate refused at meets_contract, the helper accepted
+PASS then, the image of else: the certificate refused at is_the_generator's, the helper accepted
+PASS else, a false postcondition of `main`: the certificate refused at meets_contract, the helper accepted
+PASS else, the image of then: the certificate refused at is_the_generator's, the helper accepted
