@@ -22,9 +22,10 @@ import threading
 import time
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE.parent), str(HERE)]
 sys.dont_write_bytecode = True
 import live  # noqa: E402
+from editors import Editors  # noqa: E402
 
 LIMIT = 64 * 1024
 JOURNAL = 10000  # steps kept for replay
@@ -33,16 +34,18 @@ JOURNAL = 10000  # steps kept for replay
 class App:
     """The live database of macos/live.py plus the watcher that fills it."""
 
-    def __init__(self, source, database, native, timeout=5, tick=None):
+    def __init__(self, source, database, native, timeout=5, tick=None, confine=False):
         self.source, self.database, self.timeout = Path(source).resolve(), Path(database), timeout
         self.tick, self.paused, self.lock = tick, False, threading.Lock()
+        self.confine = confine
+        self.editors = Editors(self)
         self.native, self.problem, self.stop = str(native), None, threading.Event()
 
     def arguments(self, mode, **extra):
         values = dict(db=self.database, session="main", editor=None, mode=mode,
                       timeout=self.timeout, show_state=False, source=self.source, llvm=False,
                       native=self.native, image=None, compiler=None, library=None, cache=None,
-                      build_timeout=600)
+                      build_timeout=600, confine=self.confine)
         values.update(extra)
         return argparse.Namespace(**values)
 
@@ -71,6 +74,12 @@ class App:
                 self.journal("migrate", before)
         return result
 
+    def current_version(self):
+        current = self.current()
+        if current is None:
+            raise ValueError("no version yet")
+        return current[0]
+
     def current(self):
         """The active version and its state as stored, or None before the first build."""
         try:
@@ -97,7 +106,7 @@ class App:
                                       ((programs or {}).get(version, version),))[0][0]
             if before != state:
                 raise ValueError(f"step {number} does not follow the one before it")
-            state = live.transition(code, state, [action], self.timeout)
+            state = live.transition(code, state, [action], self.timeout, live.confined(self.database))
             if state != after:
                 raise ValueError(f"step {number} ({action}, version {version}) gave another state")
         return len(rows)
@@ -124,6 +133,8 @@ class App:
             db.execute("CREATE TABLE IF NOT EXISTS programs (version INTEGER PRIMARY KEY, program BLOB)")
             db.execute("CREATE TABLE IF NOT EXISTS journal (id INTEGER PRIMARY KEY AUTOINCREMENT, "
                        "version INTEGER, action TEXT, before TEXT, after TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS bases "
+                       "(editor TEXT, path TEXT, text TEXT, PRIMARY KEY(editor,path))")
             return db.execute(query, values).fetchall()
 
     def record(self, digest, texts):
@@ -148,10 +159,12 @@ class App:
         """The active version, its state and the view it draws of that state."""
         status = live.operate(self.arguments("status", show_state=True))
         code = self.program(status["version"])
-        view = json.loads(live.transition(code, live.encode(status["state"]), ["view"], self.timeout))
+        view = json.loads(live.transition(code, live.encode(status["state"]), ["view"], self.timeout,
+                                          live.confined(self.database)))
         return {"version": status["version"], "source": status["source"],
                 "state": status["state"], "view": view, "problem": self.problem,
-                "timed": self.tick is not None, "paused": self.paused}
+                "timed": self.tick is not None, "paused": self.paused,
+                "editors": sorted(self.editors.tokens), "proposals": self.editors.proposals()}
 
     def program(self, version):
         rows = self.database_rows("SELECT program FROM versions WHERE id=?", (version,))
@@ -203,6 +216,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_all("Host") != [self.server.host]:
             return "host"
         origin = self.headers.get("Origin")
+        if self.path.startswith("/api/editor/"):
+            # A tool, not a page: it sends no Origin, and a foreign page's is refused.
+            self.editor = self.server.app.editors.who(self.headers.get("X-Rattle-Token", ""))
+            if origin not in (None, self.server.origin):
+                return "origin"
+            return None if self.editor else "token"
         if origin != self.server.origin and (origin is not None or self.command != "GET"):
             return "origin"
         if self.path.startswith("/api/"):
@@ -249,12 +268,31 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(200, app.snapshot())
         if (self.command, self.path) == ("POST", "/api/source"):
             return self.reply(200, app.source_at(body["version"], body["file"], body["line"]))
+        editors = app.editors
+        if (self.command, self.path) == ("GET", "/api/editor/status"):
+            return self.reply(200, {"editor": self.editor, "version": app.current_version(),
+                                    "proposals": [p for p in editors.proposals()
+                                                  if p["editor"] == self.editor]})
+        if (self.command, self.path) == ("POST", "/api/editor/build"):
+            return self.reply(200, editors.build(self.editor))
+        if (self.command, self.path) == ("POST", "/api/editors"):
+            return self.reply(200, editors.add(body["name"]))
+        if self.command == "POST" and self.path in ("/api/swap", "/api/reject", "/api/keep", "/api/undo"):
+            if self.path == "/api/swap":
+                editors.swap(body["ticket"])
+            elif self.path == "/api/reject":
+                editors.reject(body["ticket"])
+            elif self.path == "/api/undo":
+                editors.undo()
+            else:
+                return self.reply(200, dict(app.snapshot(), kept=editors.keep(body["editor"])))
+            return self.reply(200, app.snapshot())
         self.reply(404, {"error": "no such page"})
 
 
-def start(source, database, native, port=0, tick=None):
+def start(source, database, native, port=0, tick=None, confine=False):
     """Serve in background threads. Return the server, whose app watches the source."""
-    app = App(source, database, native, tick=tick)
+    app = App(source, database, native, tick=tick, confine=confine)
     server = Server(app, port)
     threading.Thread(target=app.watch, daemon=True).start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -276,9 +314,10 @@ def main():
     parser.add_argument("--db", type=Path, help="default .rattle-live.sqlite beside the source")
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--tick", type=live.seconds, help='send the "tick" action every TICK seconds')
+    parser.add_argument("--confine", action="store_true", help="run the program in a sandbox")
     args = parser.parse_args()
     database = args.db or args.source.parent / ".rattle-live.sqlite"
-    server = start(args.source, database, args.native, args.port, args.tick)
+    server = start(args.source, database, args.native, args.port, args.tick, args.confine)
     print(server.url, flush=True)
     try:
         while True:
