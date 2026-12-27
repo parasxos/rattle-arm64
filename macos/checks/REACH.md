@@ -54,7 +54,7 @@ and compares the program's four results with Python's. A single conditional
 branch has to stay within 1048576 bytes, and the longer form does not.
 
 Measured on 2026-12-27 on an M2 Max with macOS 27.3 and the compilers of kit
-0.3.2, in about 35 builds. Every result was right.
+0.3.2, in about 40 builds. Every result was right.
 
 | Generator | Longest single branch seen | Shortest longer form seen |
 | --- | --- | --- |
