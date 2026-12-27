@@ -1,0 +1,115 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Check published records without running the proof kernel."""
+from contextlib import redirect_stdout
+import hashlib
+from io import StringIO
+from pathlib import Path
+import re
+import sys
+
+ROOT = Path(__file__).resolve().parent
+
+
+def require(ok, label):
+    if not ok:
+        raise ValueError(label)
+
+
+def receipt(file, modules):
+    log = (ROOT / 'records' / file).read_text()
+    require(not re.search(r'[1-9]\d* (rejected|with holes)', log), file)
+    counts = re.findall(r'^src/(\w+)\.antt: (\d+) declaration\(s\) admitted, '
+                        r'0 rejected, 0 with holes', log, re.M)
+    require([name for name, _ in counts] == modules.split(), file)
+    for name, _ in counts:
+        path = f'src/{name}.antt'
+        digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+        require(f'{digest}  {path}' in log.splitlines(), path)
+    return sum(int(count) for _, count in counts)
+
+
+def frames():
+    log = (ROOT / 'records/frames.txt').read_text().splitlines()
+    for name, row in [('Frame', 3), ('NativeFrame', 1)]:
+        source = (ROOT / f'src/{name}.antt').read_text()
+        body = source.split('words = [', 1)[1].split(']', 1)[0]
+        words = [f'{int(x, 16):08x}' for x in body.split(',')]
+        require(log[row].startswith(f'PASS {name} __RTEXT,__text ') and
+                log[row].split()[4:] == words, name)
+
+
+def hashed(log, paths):
+    for path in paths:
+        digest = hashlib.sha256((ROOT / path).read_bytes()).hexdigest()
+        require(any(line.startswith(digest + '  ') and line.endswith(path)
+                    for line in log.splitlines()), path)
+
+
+def oracle():
+    sys.path.insert(0, str(ROOT / 'oracle'))
+    from compare import compare
+    result = compare(ROOT / 'records')
+    log = (ROOT / 'records/oracle.txt').read_text()
+    proof = (ROOT / 'records/antt.txt').read_text()
+    require(result in log.splitlines(), 'Lean comparison')
+    require('run_word equalities: 34, 13 fields per case' in proof
+            and 'src/Model.antt: 36 declaration(s) admitted, 0 rejected, 0 with holes' in proof,
+            'AnTT comparison')
+    inputs = ['records/before.txt', 'records/after.txt']
+    hashed(log, inputs + ['records/encoded.txt', 'records/lean.txt', 'oracle/encode.rt',
+                          'oracle/encode.sh', 'oracle/Model.lean', 'oracle/driver.c',
+                          'oracle/hardware.py', 'oracle/compare.py'])
+    hashed(proof, inputs + ['oracle/Model.antt', 'oracle/model.py', 'oracle/model.sh'])
+    print('WC12   26 forms, 34 steps, 442 fields per model')
+
+
+def generated(log, name, count, emit, *args):
+    source = StringIO()
+    with redirect_stdout(source):
+        emit(*args)
+    digest = hashlib.sha256(source.getvalue().encode()).hexdigest()
+    filename = f'src/{name}.antt'
+    require(f'{digest}  {filename}' in log.splitlines(), filename)
+    rejected = int(name == 'Mutated')
+    summary = f'{filename}: {count} declaration(s) admitted, {rejected} rejected, 0 with holes'
+    require(sum(line.startswith(summary) for line in log.splitlines()) == 1, name)
+
+
+def matrix():
+    sys.path.insert(0, str(ROOT / 'matrix'))
+    from proofs import generate, vectors
+    from steps import main as emit_steps
+    from vectors import matrix as inputs
+
+    compiler = (ROOT / 'records/compiler.txt').read_text()
+    log = (ROOT / 'records/matrix.txt').read_text()
+    steps = (ROOT / 'records/steps.txt').read_text()
+    hashed(compiler, ['matrix/vectors.py', 'matrix/compiler.sh', 'oracle/encode.rt',
+                      'records/vectors.tsv', 'records/encoded.txt'])
+    hashed(log, ['matrix/proofs.py', 'matrix/check.sh', 'matrix/Readback.antt',
+                 'records/vectors.tsv'])
+    hashed(steps, ['matrix/steps.py', 'matrix/steps.sh', 'oracle/Model.antt',
+                   'oracle/model.py', 'records/before.txt', 'records/after.txt'])
+    rows = vectors(ROOT / 'records/vectors.tsv')
+    require([(n, term) for n, _, term in rows] == [(n, term) for n, _, term in inputs()],
+            'compiler cases')
+    original = dict(line.split() for line in (ROOT / 'records/encoded.txt').read_text().splitlines())
+    require({n[:-3]: f'{word:08x}' for n, word, _ in rows if n.endswith('001')} == original,
+            'WC12 reference words')
+    for mode in ('Encode', 'Roundtrip', 'Mutated'):
+        generated(log, mode, 0 if mode == 'Mutated' else 250, generate, rows, mode)
+    generated(steps, 'Steps', 35, emit_steps)
+    require('TypeMismatch: in `check_movz001`' in log and
+            'PASS one-bit encoding mutation rejected' in log.splitlines(), 'negative control')
+    print('WC14   250 encodings, 250 round trips, 35 steps, one-bit mutation rejected')
+
+
+if __name__ == '__main__':
+    frames()
+    abi = receipt('abi.txt', 'Base Arithmetic Memory Control Sequence Frame NativeFrame')
+    print(f'WC03   {abi} declarations and two Mach-O prologues')
+    processor = receipt('processor.txt', 'Roles Calling DarwinStep Processor')
+    print(f'WC05   {processor} declarations including a fetched RET')
+    oracle()
+    matrix()
