@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Prove and run a total program with the installed command, then try two bad edits.
+"""Prove and run a total program with the installed command, then refuse a bad edit.
 
 Each case runs `rattle-mac answer.rt --prove -o answer --run` with the installed
 standard library. The command reuses no earlier proof, so every case checks the
 library again. Sources, logs and any program stay in the new directory WORK.
+The default is `accepted`, then `changed`, whose program returns 43 instead.
+In `endless`, which runs only by name, the program never returns.
 """
 import argparse
 import hashlib
@@ -16,6 +18,7 @@ import time
 EXAMPLE = Path(__file__).resolve().parent / "exit-example/answer.rt"
 BODY = "    identity(42)\n"
 # The new body of main, the command's exit status and what the refusal must say.
+DEFAULT = ("accepted", "changed")
 CASES = {
     "accepted": (BODY, 42, ()),
     "changed": ("    identity(43)\n", 1, ("goal returns", "= `43`")),
@@ -59,11 +62,11 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("work", type=Path, help="a directory to create")
-    parser.add_argument("cases", nargs="*", help=f"some of {', '.join(CASES)} (default all)")
+    parser.add_argument("cases", nargs="*", help=f"some of {', '.join(CASES)} (default {' and '.join(DEFAULT)})")
     parser.add_argument("--command", default="rattle-mac")
     args = parser.parse_args()
     if not CASES.keys() >= set(args.cases):
         parser.error(f"the cases are {', '.join(CASES)}")
     args.work.mkdir(parents=True)
-    for case in args.cases or CASES:
+    for case in args.cases or DEFAULT:
         check(args.command, case, args.work.resolve() / case)
