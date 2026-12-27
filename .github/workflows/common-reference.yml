@@ -1,7 +1,7 @@
 name: Record the common set on x86-64 Linux
 
-# The first run builds upstream's own compiler from source, which takes about four and a half hours.
-# Later runs of the same branch reuse it.
+# This builds upstream's programs with upstream's compiler, and compares what they do with manifest.json.
+# The first run of a branch builds that compiler from source, which takes about five hours. Later runs reuse it.
 on:
   push:
     branches-ignore: [main]
@@ -24,7 +24,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          sparse-checkout: arm64-evidence/common
+          sparse-checkout: |
+            arm64-evidence/common
+            rattle/tests
+            rattle/third_party
+      - name: Check the frozen files and the tool
+        run: |
+          set -eu
+          cd arm64-evidence/common
+          python3 -B corpus.py check ../../rattle
+          python3 -B test_corpus.py
       - name: Fetch upstream at the pinned commit
         run: |
           set -eu
@@ -72,6 +81,7 @@ jobs:
           cd arm64-evidence/common
           python3 -B corpus.py build "$RUNNER_TEMP/rebuilt/rattle-bootstrap" "$RUNNER_TEMP/upstream/rattle" "$RUNNER_TEMP/built"
           python3 -B corpus.py run "$RUNNER_TEMP/built/bin" "$RUNNER_TEMP/built/result.json" --runs 5 --cases "$RUNNER_TEMP/built/cases.json"
+          python3 -B corpus.py compare "$RUNNER_TEMP/built/result.json"
       - name: Print the records, since an artifact expires
         if: "!cancelled()"
         run: tar -C "$RUNNER_TEMP/built" -cJ build.json cases.json result.json | base64 -w 180
