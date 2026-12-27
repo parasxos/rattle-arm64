@@ -205,6 +205,8 @@ assembly fixtures and checks rejection of a single changed instruction.
   with the native programs of the zlib example.
 * [Contend for a locked file](locking/README.md) with two compiled processes,
   on the Mac and on ARM64 Linux.
+* [Use files, threads and memory](workload/README.md) in one process, once or
+  for a longer time.
 * [Try the WebAssembly example](web/README.md) using a small pure integer
   subset of Rust-dialect source.
 * [Check native builds](checks/README.md) against clean, cached and watched
