@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The functions that `modes.py` compares in every mode. None is inlined, so that each has its own
-//! code in every executable. The last four are there because Quick or O3 leaves them to the baseline
-//! generator.
+//! code in every executable. Quick leaves `large` to the baseline generator, and O3 leaves `many` and
+//! `spread`.
 
 pub trait Step {
     fn step(&self, x: u32) -> u32;
@@ -143,7 +143,7 @@ pub fn text(x: u32) -> String {
 #[repr(align(64))]
 struct Line([u64; 8]);
 
-/// Its storage is aligned to more than 16 bytes.
+/// Its storage is aligned to more than the stack is.
 #[inline(never)]
 pub fn aligned(x: u64) -> u64 {
     let mut line = Line([x; 8]);

@@ -28,11 +28,15 @@ import run as llvm
 EXAMPLE = Path(__file__).resolve().parent / "modes-example"
 KERNELS = ("signed", "divide", "count", "branch", "switch", "repeat", "long", "float", "sum", "sort",
            "generic", "dynamic", "text", "aligned", "large", "spread")
+# What each generator leaves to the baseline one. A quick build with no fuel copies no generic function.
+LEFT = {"baseline": set(), "quick": {"large"}, "quick-fuel": {"large", "generic"}, "o3": {"many", "spread"}}
+# The profile says that these ran, the first most often.
+HOT = {"kernels": ("many", "sort", "divide"), "steps": ("spread", "low")}
 GRAPH = {**cross.LIBRARY, "kernels": ("core", "std"), "app": ("core", "std", "kernels")}
 
 STEPS = ("build", "object", "link", "verdict")
 LEVELS = {"quick": (), "o3": ("-O3",), "baseline": ("--baseline",), "o3+baseline": ("-O3", "--baseline")}
-SWITCHES = {"whole-program": ("--whole-program",), "no-fallback": ("--no-fallback",), "fuel": ("--fuel", "64"),
+SWITCHES = {"whole-program": ("--whole-program",), "no-fallback": ("--no-fallback",), "fuel": ("--fuel", "0"),
             "profile": ("--profile", "ran.profile"), "macos": ("--target", "aarch64-macos"), "mir": ("--mir",),
             "incremental": ("--incremental",), "unproved": ("--unproved",)}
 # Each reason to refuse a command line, and when it holds. A combination is approved if none does.
@@ -78,6 +82,24 @@ def words(level, on):
 
 def title(step, level, on):
     return "-".join([step, level.replace("+", "-"), *(name for name in on if name != "unproved")])
+
+
+def generator(level, on):
+    return "quick-fuel" if "fuel" in on else level
+
+
+def item_id(*path):
+    """What the compiler calls an item, as in rattle/compiler/base/src/item.rt."""
+    value = 0xcbf2_9ce4_8422_2325
+    for byte in b"".join(it.encode() + b"\xff" for it in path):
+        value = (value ^ byte) * 0x100_0000_01b3 % 2**64
+    return value
+
+
+def ran():
+    """A profile, whose lines rattle/compiler/backend/profile/src/lib.rt describes."""
+    return "".join(f"f {item_id(krate, name):x} 1 {count} {krate}::{name}\n"
+                   for krate, names in HOT.items() for count, name in zip("zug", names))
 
 
 def left_to_baseline(notes):
@@ -211,14 +233,16 @@ class Results:
 
     def __init__(self, rattle, seeds, expected):
         self.rattle, self.seeds, self.expected = rattle, seeds, expected
-        self.programs, self.first = {}, {}
+        self.programs, self.first, self.baseline = {}, {}, {}
 
-    def add(self, name, elf, make, said):
-        digest = llvm.digest(elf)
-        about = {"elf_sha256": digest, "left_to_baseline": left_to_baseline(said)}
+    def add(self, name, elf, make, said, kind):
+        digest, left = llvm.digest(elf), left_to_baseline(said)
+        about = {"elf_sha256": digest, "generator": kind, "left_to_baseline": left}
+        require(set(left) == {f"kernels::{it}" for it in LEFT[kind]}, f"{name} leaves others to the baseline: {left}")
         if digest in self.first:
             about["same_as"] = self.first[digest]
         else:
+            self.compare_code(name, elf, kind)
             program = make()
             validate.check(elf, program, ["app::main", *(f"kernels::{it}" for it in plain(elf))])
             seen = observe(program, self.seeds)
@@ -231,8 +255,18 @@ class Results:
         print("PASS", name, *(["same file as", about["same_as"]] if "same_as" in about else []), flush=True)
 
 
+    def compare_code(self, name, elf, kind):
+        """A function that Quick or O3 compiled can't have the baseline generator's code."""
+        code = {it: mixed.code(elf, f"kernels::{it}") for it in plain(elf)}
+        if kind == "baseline":
+            self.baseline = self.baseline or code
+            return
+        same = {it for it in code if code[it] == self.baseline[it]}
+        require(same <= LEFT[kind], f"{name} has the baseline's code for {same}")
+
+
 def plain(elf):
-    """The example's functions that have one symbol, and whose code holds no system call."""
+    """The example's functions that have one symbol. A generic one can have several, or none."""
     names = collections.Counter(it[0] for it in validate.symbols(elf))
     return [it for it in KERNELS if names[f"kernels::{it}"] == 1]
 
@@ -247,11 +281,11 @@ def merged(rattle, results, approved, library, sources):
         args = ["--notes", *words(level, on), *crates]
         if "incremental" in on:
             said = again(rattle, elf, args, sources["kernels"])
-            results.add(name, elf, lambda: rattle.translated(name, elf), said)
+            results.add(name, elf, lambda: rattle.translated(name, elf), said, generator(level, on))
             continue
         rattle.run("build", "app", elf, "--unproved", *args)
         image = rattle.mac_image("build", name, elf, args)
-        results.add(name, elf, lambda: linked(rattle, name, image), rattle.said[elf.name])
+        results.add(name, elf, lambda: linked(rattle, name, image), rattle.said[elf.name], generator(level, on))
 
 
 def linked(rattle, name, image):
@@ -300,10 +334,11 @@ def separate(rattle, results, approved, library, sources, refused):
         for level in ("baseline", "quick", "o3"):
             objects[name, level] = rattle.object(name, root, built, built / f"{name}.{level}", level)
 
-    def link(name, chosen, notes):
+    def link(name, chosen, notes, kind):
         elf = rattle.run("link", "app", rattle.work / (name + ".elf"), "--unproved", *chosen)
         image = rattle.mac_image("link", name, elf, chosen)
-        results.add(name, elf, lambda: linked(rattle, name, image), "".join(map(rattle.said.get, notes)))
+        results.add(name, elf, lambda: linked(rattle, name, image), "".join(map(rattle.said.get, notes)),
+                    kind)
 
     # A crate above the baseline copies bodies from those below, so each has to record a version of its own.
     for app, kernels, below_ in itertools.product(("baseline", "quick", "o3"), repeat=3):
@@ -318,21 +353,22 @@ def separate(rattle, results, approved, library, sources, refused):
             require(any(f"`{it}` was compiled" in said for it, _ in lacks), f"{name} blames another crate: {said}")
             refused[name] = said
         else:
-            link(name, chosen, [f"kernels.{kernels}", f"app.{app}"])
+            link(name, chosen, [f"kernels.{kernels}", f"app.{app}"], kernels)
 
     for level, on in sorted({(level, on) for step, level, on in approved if step == "object"}):
         name = title("object", level, on)
         if "whole-program" in on:
             chosen = [rattle.object("app", None, built, built / name, level, on)]
-            link(name, chosen, [name])
+            link(name, chosen, [name], generator(level, on))
             continue
         own = [rattle.object(it, roots[it], built, built / f"{name}-{it}", level, on) for it in ("kernels", "app")]
         under = "baseline" if level == "baseline" else "o3"
-        link(name, [*(objects[it, under] for it in cross.LIBRARY), *own], [it.name for it in own])
+        link(name, [*(objects[it, under] for it in cross.LIBRARY), *own], [it.name for it in own],
+             generator(level, on))
 
 
 PRELUDE = '#[lang = "prelude"] pub mod prelude {}\n'
-PROVED = ("low", "choose", "scramble")
+PROVED = ("low", "choose", "scramble", "large", "spread")
 CONTRACT = re.compile(r"\n    ensures \{[^\n]*\}(?=\n\{)")
 
 
@@ -421,7 +457,10 @@ def verdicts(rattle, approved, logic, refused):
         if "mir" in on:
             mir[name] = digest
             continue
-        about = programs[name] = {"elf_sha256": digest, "left_to_baseline": left_to_baseline(rattle.said[output.name])}
+        left, kind = left_to_baseline(rattle.said[output.name]), generator(level, on)
+        require(set(left) == {f"steps::{it}" for it in LEFT[kind] - {"generic"}},
+                f"{name} leaves others to the baseline: {left}")
+        about = programs[name] = {"elf_sha256": digest, "generator": kind, "left_to_baseline": left}
         if digest in first:
             about["same_as"] = first[digest]
         else:
@@ -443,7 +482,7 @@ def verdicts(rattle, approved, logic, refused):
     for level in ("quick", "o3", "baseline"):
         missing = [it for it in good if it != proofs.path("steps", "typing")]
         refused[f"verdict-{level}-without-steps"] = rattle.refuse(
-            "", "verdict", "app", rattle.work / f"without-{level}", *words(level, ()), *missing)
+            "do not show one build", "verdict", "app", rattle.work / f"without-{level}", *words(level, ()), *missing)
     false = steps.replace("bit_and x 255", "bit_and x 254")
     require(false != steps, "the contract to falsify is gone")
     why = proofs.crate("steps", false, ("core",))
@@ -451,6 +490,27 @@ def verdicts(rattle, approved, logic, refused):
     refused["theorem-false-contract"] = why.strip().replace(f"{rattle.work}/", "")
     return {"programs": programs, "mir_sha256": next(iter(mir.values())), "mir_modes": sorted(mir),
             "answers": len(cases)}
+
+
+def second_try(rattle, core, refused):
+    """O3 gives up its copies of one generic function here. `--no-fallback` has to refuse that."""
+    source, built = rattle.work / "copies.rt", rattle.work / "parts"
+    shutil.copyfile(EXAMPLE / "copies.rt", source)
+    crates = [f"core={core}", f"app={source},core"]
+    faces = ["--interface", built / "core.interface", "--codegen-interface", built / "core.rtc"]
+    bodies = rattle.run("bodies", "app", built / "copies.bodies", *faces, source)
+    for scope, flags in {"each": ("-O3",), "whole": ("-O3", "--whole-program")}.items():
+        for step, inputs in (("build", ["--unproved", *crates]), ("object", [bodies, built / "core.bodies"])):
+            name = f"{step}-second-try-{scope}"
+            output = rattle.run(step, "app", rattle.work / name, *flags, *inputs)
+            require("no specialized copies" in rattle.said[name], f"{name} needed no second try: {rattle.said[name]}")
+            if step == "object":
+                objects = [output] if scope == "whole" else [built / "core.o3", output]
+                output = rattle.run("link", "app", rattle.work / (name + ".elf"), "--unproved", *objects)
+            require(exit_status(rattle.translated(name + "-mac", output)) == 42, f"{name} should exit with 42")
+            refused[name + "-no-fallback"] = rattle.refuse("frame", step, "app", rattle.work / (name + "-refused"),
+                                                           *flags, "--no-fallback", *inputs)
+            print("PASS", name, flush=True)
 
 
 def exit_status(program):
@@ -487,8 +547,7 @@ def matrix(rattle, library, logic):
         shutil.copyfile(EXAMPLE / (name + ".rs"), sources[name])
     below_ = {name: library / name / "src/lib.rt" for name in cross.LIBRARY}
     require(all("," not in str(it) and it.is_file() for it in below_.values()), "missing or unusable library")
-    # It names no function of these programs, which a stale profile may do too.
-    (work / "ran.profile").write_text("f 1 1 21 other::function 0102\nc 1 2\n")
+    (work / "ran.profile").write_text(ran())
 
     inputs = {"build": [f"app={sources['app']}"], "object": [sources["app"]], "link": [sources["app"]],
               "verdict": [sources["app"]]}
@@ -500,7 +559,14 @@ def matrix(rattle, library, logic):
     results, refused = Results(rattle, mixed.SEEDS, expected), {}
     merged(rattle, results, approved, below_, sources)
     separate(rattle, results, approved, below_, sources, refused)
+    second_try(rattle, below_["core"], refused)
     proved = verdicts(rattle, approved, logic, refused)
+    # Each switch has to change something, or be named as one that doesn't.
+    same = {it: about["same_as"] for it, about in {**results.programs, **proved["programs"]}.items()
+            if "same_as" in about}
+    for name in ("build-quick-fuel", "build-o3-profile", "build-o3-whole-program", "build-o3-whole-program-profile",
+                 "object-quick-fuel", "object-o3-profile", "verdict-quick-fuel", "verdict-o3-profile"):
+        require(name not in same, f"{name} is the same file as {same.get(name)}")
     return {"scope": "finite comparison with rustc, and no theorem about an executable",
             "sources_sha256": {it.name: llvm.digest(it) for it in sorted(EXAMPLE.iterdir())},
             "library_root_sha256": {name: llvm.digest(it) for name, it in below_.items()},
