@@ -12,6 +12,8 @@ branches to stubs. The gaps between functions can contain recipe data with
 the same bit pattern, so those bytes must stay intact. The translator relies
 on complete function symbols in address order from this linker. `gate.s` keeps the registers as Linux does, and `shim.c` answers the calls with
 `libSystem`'s. The code generators, the linker and the output for Linux and x86-64 are as they were.
+The stubs follow the code, or all of them go to the section `__TEXT,__rat_stubs` if they don't fit before the
+variables.
 
 **No theorem covers the Mac file.** The final theorem speaks of a Linux executable and a Linux process.
 Trusted: `macos.rt`, `shim.c`, `gate.s`, Apple's assembler, linker and ad-hoc signature, dyld, `libSystem`, XNU,
@@ -43,6 +45,10 @@ compares six IDs with the host and checks register and flag preservation. The ne
 tests need local socket binding. Use `--offline` to skip that suite explicitly.
 Changing the deployment target tests the executable header. It does not emulate
 a different operating system.
+[The declarations](../../../../../macos/declarations/README.md) that this layer relies on are compared with the
+installed SDK while compiling. Add a row there for a new Darwin function, field or constant.
+[What each call does to registers and stacks](../../../../../macos/frames/README.md) is measured
+separately. All are kept, except that a new thread doesn't get its parent's vector registers.
 
 ## Limits
 
@@ -54,9 +60,15 @@ private descriptor that dup3 cannot replace. A signal subscription
 uses a kqueue and reports the signal number. It does not reproduce Linux pending
 signal or thread-directed delivery semantics. Abstract socket names and arbitrary
 ioctls are unsupported. Some descriptor flags require multiple calls on older Macs.
-Only complete 16 KiB pages are unmapped. Discard requires one tracked,
+A 16 KiB page is unmapped with the last guest page of 4 KiB in it. For shared
+and file mappings only complete pages are. Discard requires one tracked,
 writable private anonymous range. See the [backend replay](../../../../../macos/optimizer/README.md#backend-replay-from-mir)
 for a native compiler experiment using archived intermediate files.
+
+Each system call ends in a `b` to the gate, which comes before the program in memory. Read-only data
+and code therefore have to end within 128 MiB of the gate. Apple's linker places the program 16 MiB
+above the gate, which leaves it 112 MiB. The linkers refuse a larger program.
+[Branch reach](../../../../../macos/checks/REACH.md) has the exact limits.
 
 `compare.sh` compares a program with its Linux run on 20 inputs and checks that it catches a planted fault.
 `tool.rt` is `macos.rt` as a program of its own, for that script: copy the two files into one folder and build

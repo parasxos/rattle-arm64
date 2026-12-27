@@ -18,7 +18,7 @@ From the repository root, with Python 3 and a checkout that keeps symlinks.
 python3 check-arm64.py
 ```
 
-It checks that generated copies of shared proofs, the system call table and the runtime's instruction constants agree with their sources. These are consistency checks, not proofs. With Clang, LLD and llvm-objcopy, `python3 check-arm64.py --llvm` also compares the recorded instruction words with LLVM.
+It checks that generated copies of shared proofs, the system call table and the runtime's instruction constants agree with their sources. It also compares the numbers of system calls with those of the [pinned Linux 7.0 headers](arm64-evidence/syscalls/README.md). These are consistency checks, not proofs. With Clang, LLD and llvm-objcopy, `python3 check-arm64.py --llvm` also compares the recorded instruction words with LLVM.
 
 ## Build the compiler and run hello
 
@@ -55,6 +55,18 @@ The [launch check](arm64-evidence/launch/README.md) stops the archived
 `cat` at its first instruction on a real kernel and proves that this state
 meets the launch condition of the process theorem.
 
+The [load check](arm64-evidence/dr/README.md) proves, for every valid launch
+of a file with the compiler's ELF header, that the process first runs the
+instruction at the file's entry, with the file's bytes and rights in memory
+and a stack that can't be run.
+
+The [contract check](arm64-evidence/dr/contract/README.md) joins the
+postcondition of a source file's entry function to the bytes of its ARM64
+file in one theorem, for programs that take no input. The
+[six cases](arm64-evidence/dr/cases/README.md) use it for arithmetic,
+branches, a helper and a local variable, and compare the proved exit bytes
+with real runs.
+
 The [long loop](arm64-evidence/loop/README.md) counts 2⁶⁴ − 1 rounds. Its
 termination argument and the process theorem show, without running it, that
 no fair run of its ARM64 file goes on forever, and that it exits with 255,
@@ -64,6 +76,13 @@ The [nested calls](arm64-evidence/calls/README.md) are four functions that
 the compiler wrote. For all arguments and load addresses, the A64 model
 returns the right result from their real `bl` instructions within 544 bytes
 of stack.
+
+The [Darwin instruction map](arm64-evidence/darwin-subset/README.md) compares
+the 26 instructions of the ARM64 model in wcygan/rattle with the A64 model.
+Both give the same words, and the same steps under stated conditions. In
+both, decoding an instruction's word gives the instruction back, for all
+operands. The map lists the widths, flags and instructions that those 26
+leave out.
 
 ## Limits
 

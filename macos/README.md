@@ -33,6 +33,12 @@ bridge](hosted/ARCHIVE.md) can build a signed Mac compiler and check real
 source projects. Use the [Quick and O3 comparison](hosted/QUICK.md) to
 repeat a four-way test, or inspect the [three-language sieve
 measurements](bench/README.md#baseline-measurement-on-apple-m2-max).
+The [mixed object check](hosted/MIXED.md) links one O3 dependency under
+baseline and O3 callers and tests which old objects are refused.
+The [mode check](hosted/MODES.md) runs every approved combination of steps
+and optimization options and refuses all others.
+The [smoke probes](smoke/README.md) are another port's 35 test sources, compiled
+and run at three levels, with a search for the reserved register X18.
 All Mac outputs remain unproved. See [the acceptance list](coverage.tsv)
 and [scoped test evidence](evidence.tsv) for current coverage.
 
@@ -128,6 +134,21 @@ at 2 GiB including rounded data and BSS. It rejects over 16 MiB of padding
 between segments. The large-image test touches the last byte of a static
 zero-initialized array, without allocating a multi-gigabyte file.
 
+[Branch reach](checks/REACH.md) has its own images. They follow `b`, `bl`,
+`b.eq`, `cbz` and `tbz` to the last word each can encode and use the longer
+form one word further.
+
+```sh
+python3 -B macos/test_reach.py -v
+```
+
+[Zero-length statics](checks/SECTIONS.md) have a check that each one keeps its
+section in the object file and in the program of either linker.
+
+```sh
+python3 -B macos/test_sections.py -v
+```
+
 ## Local development
 
 [Create a stateful example](live/README.md), replace the program on save,
@@ -184,6 +205,20 @@ assembly fixtures and checks rejection of a single changed instruction.
   covers 214 crates, the signed CLI and a program built by each CLI.
   [See the measured results](hosted/generation-results.json).
 
+* [Registers and stack of each call](frames/README.md) for 86 calls of the Mac
+  runtime, with the depth of the host stack.
+* [Exchange zlib streams with zlib 1.4](compression/README.md) at every level
+  with the native programs of the zlib example.
+* [Force four system calls to fail](replies/README.md) and compare each answer
+  and every byte written with Linux's.
+* [Compare the Mac layer's declarations](declarations/README.md) with the SDK:
+  each supported call, its functions, layouts and constants.
+* [Contend for a locked file](locking/README.md) with two compiled processes,
+  on the Mac and on ARM64 Linux.
+* [Use files, threads and memory](workload/README.md) in one process, once or
+  for a longer time.
+* [Render small pictures](raytracer/README.md) with the native ray tracer
+  example, and compare them with an independent build's.
 * [Try the WebAssembly example](web/README.md) using a small pure integer
   subset of Rust-dialect source.
 * [Check native builds](checks/README.md) against clean, cached and watched
