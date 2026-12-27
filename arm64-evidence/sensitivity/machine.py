@@ -10,12 +10,13 @@ from dataclasses import dataclass, field
 import hashlib
 import struct
 
-from unicorn import UC_ARCH_ARM64, UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_READ, UC_MODE_ARM, UC_PROT_NONE, Uc, UcError
+from unicorn import UC_ARCH_ARM64, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_READ, UC_MODE_ARM
+from unicorn import UC_PROT_NONE, Uc, UcError
 from unicorn import arm64_const as A
 
 PAGE = 0x4000
 RET = struct.pack("<I", 0xd65f03c0)
-STACK, STACK_SIZE = 0x6000_0000_0000, 0x40_0000
+STACK, STACK_SIZE = 0x6000_0000_0000, 128 << 20
 THREAD, HEAP = 0x6100_0000_0000, 0x6200_0000_0000
 X = [getattr(A, f"UC_ARM64_REG_X{i}") for i in range(31)]
 
@@ -27,6 +28,7 @@ class Case:
     given: bytes = b""
     chunk: int = 1 << 30
     failing: dict = field(default_factory=dict)  # (call number, how many before it) -> Linux error
+    stack: int = 64 << 20  # the limit that shim.c gives
 
 
 @dataclass
@@ -93,8 +95,8 @@ class Machine:
     def run(self, data, case, limit=0, changed=None, visit=None, read=None):
         """Runs these bytes of the file for at most `limit` instructions.
 
-        `changed` is the address of an altered word. `visit` gets the address of each instruction, `read` the
-        address and size of each load."""
+        `changed` is the address of an altered word. `visit` gets the address and size of each run of
+        instructions, `read` those of each load."""
         uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
         uc.ctl_set_cpu_model(A.UC_CPU_ARM64_MAX)
         for name, address, span, offset, held, rights in self.image.segments:
@@ -129,7 +131,7 @@ class Machine:
         if changed is not None and privileged(int.from_bytes(uc.mem_read(changed, 4), "little")):
             uc.hook_add(UC_HOOK_CODE, lambda *_: state.stop("privileged instruction"), begin=changed, end=changed)
         if visit:
-            uc.hook_add(UC_HOOK_CODE, lambda _, address, __, ___: visit(address))
+            uc.hook_add(UC_HOOK_BLOCK, lambda _, address, size, __: visit(address, size))
         if read:
             uc.hook_add(UC_HOOK_MEM_READ, lambda _, __, address, size, ___, ____: read(address, size))
         try:
@@ -242,7 +244,7 @@ class State:
         if number == 135 and x[0] == 3:
             return -22 if STACK <= x[1] < STACK + STACK_SIZE else -14
         if number == 163 and x[0] == 3:
-            uc.mem_write(x[1], struct.pack("<QQ", 1 << 20, 1 << 20))
+            uc.mem_write(x[1], struct.pack("<QQ", self.case.stack, self.case.stack))
             return 0
         if number == 179:
             uc.mem_write(x[0], bytes(32) + struct.pack("<Q", 16 << 30) + bytes(64) + struct.pack("<II", 1, 0))

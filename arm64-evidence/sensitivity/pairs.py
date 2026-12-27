@@ -34,7 +34,8 @@ EXAMPLE = ROOT / "macos/hosted/modes-example"
 # Each crate's name, root and dependencies besides core, then an argument list and an input.
 PROGRAMS = {
     "cat": ([("cat", ROOT / "rattle/tests/programs/cat/src/main.rt", ("std",))], [], b"Rattle\x00on Mac\n" * 700),
-    "app": ([("kernels", EXAMPLE / "kernels.rs", ("std",)), ("app", EXAMPLE / "app.rs", ("std", "kernels"))], ["7"], b""),
+    "app": ([("kernels", EXAMPLE / "kernels.rs", ("std",)), ("app", EXAMPLE / "app.rs", ("std", "kernels"))],
+            ["7"], b""),
 }
 
 
