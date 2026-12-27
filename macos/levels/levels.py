@@ -537,7 +537,7 @@ def main():
         made.add_argument("--jobs", type=int, default=2, help="how many programs at once (default: 2)")
         made.add_argument("--only", help="a regular expression that the cases' ids have to match")
         made.add_argument("--disk", type=float, default=25, help="stop below this many free GB (default: 25)")
-    made.add_argument("--runs", type=int, default=3, help="runs of each program each way (default: 3)")
+    made.add_argument("--runs", type=int, default=5, help="runs of each program each way (default: 5)")
     levels(add("collect", collect, "out", "results"))
     made = add("compare", compare)
     made.add_argument("results", type=Path, nargs="?", default=RESULTS)
