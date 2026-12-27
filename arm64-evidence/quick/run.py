@@ -123,6 +123,7 @@ class Run:
         for generator in GENERATORS:
             elf = self.out / f"{generator}.elf"
             messages[generator] = self.compile(generator, "aarch64-linux", elf)
+            (self.out / generator).unlink(missing_ok=True)
             mir_replay.link(self.out, elf, generator)
         for generator in GENERATORS:
             own = self.out / f"{generator}-direct.s"
@@ -208,12 +209,16 @@ class Run:
     def generated(self, messages, classes):
         tested = {f"app::{name}::{it}" for name, (names, _) in classes.items() for it in names}
         report = {}
-        starts = {generator: baseline_functions(self.out / f"{generator}.elf") for generator in GENERATORS}
+        everything = {generator: baseline_functions(self.out / f"{generator}.elf") for generator in GENERATORS}
+        # A call through a pointer enters by a thunk, which is the baseline generator's in every build.
+        starts = {generator: {name: is_baseline for name, is_baseline in functions.items() if not is_thunk(name)}
+                  for generator, functions in everything.items()}
         for generator, functions in starts.items():
             missing = tested - functions.keys()
             if missing:
                 say(f"{generator}: {len(missing)} tested functions have no code of their own: {sorted(missing)[:8]}")
             report[generator] = {
+                "thunks": len(everything[generator]) - len(functions),
                 "functions": len(functions), "with_a_baseline_frame": sum(functions.values()),
                 "tested": len(tested & functions.keys()),
                 "tested_with_a_baseline_frame": sum(functions[it] for it in tested & functions.keys())}
@@ -241,6 +246,10 @@ class Run:
             own = [name for name, count in names.items() if name.startswith("app::") and count == 1]
             report[generator] = len(validate.check(self.out / f"{generator}.elf", self.out / generator, own))
         return report
+
+
+def is_thunk(name):
+    return name.endswith(".thunk")
 
 
 def reason(message):

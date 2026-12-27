@@ -72,7 +72,8 @@ static void run(char *program, char *class, int number) {
             pass = signal;
             continue;
         }
-        kill(child, SIGKILL);
+        // On macOS, `kill` alone doesn't end a child that is stopped.
+        if (go_on(child, SIGKILL)) kill(child, SIGKILL);
         while (waitpid(child, &status, 0) == child && WIFSTOPPED(status)) go_on(child, SIGKILL);
         break;
     }
