@@ -1,7 +1,6 @@
 name: Record the common set on x86-64 Linux
 
-# Builds upstream's own compiler from source, so a run takes about four hours. A push starts it only
-# from a branch that changes how the reference is made.
+# The first run builds upstream's own compiler from source, which takes about four hours. Later ones reuse it.
 on:
   push:
     branches-ignore: [main]
@@ -37,34 +36,45 @@ jobs:
           git fetch -q --depth 1 origin "$UPSTREAM"
           git checkout -q FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$UPSTREAM"
-          command -v gawk || sudo apt-get install -y gawk
-          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t x86_64-unknown-linux-musl
           uname -srm
           nproc
           free -h
           df -h .
-      - name: Build the compiler and the programs, and run them
-        run: bash arm64-evidence/common/reference.sh "$RUNNER_TEMP/upstream" "$RUNNER_TEMP/reference" 5
-      - name: Compare with the manifest, if there is one
+      - id: compiler
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/compiler
+          key: common-reference-${{ env.UPSTREAM }}-${{ hashFiles('arm64-evidence/common/reference.sh') }}
+      - name: Build upstream's compiler
+        if: steps.compiler.outputs.cache-hit != 'true'
         run: |
           set -eu
-          if [ -f arm64-evidence/common/manifest.json ]; then
-            python3 -B arm64-evidence/common/corpus.py compare "$RUNNER_TEMP/reference/result.json"
-          fi
-      - name: Keep the records and the programs
-        if: "!cancelled()"
+          command -v gawk || sudo apt-get install -y gawk
+          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t x86_64-unknown-linux-musl
+          bash arm64-evidence/common/reference.sh "$RUNNER_TEMP/upstream" "$RUNNER_TEMP/compiler/rattle-bootstrap"
+      - if: steps.compiler.outputs.cache-hit != 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/compiler
+          key: ${{ steps.compiler.outputs.cache-primary-key }}
+      - name: Build the programs and run them
         run: |
           set -eu
-          cd "$RUNNER_TEMP"
-          mkdir kept
-          cp -r reference/compiler reference/result.json reference/built/build.json reference/built/cases.json kept/ || true
-          tar -C reference/built -cJf kept/programs.tar.xz bin || true
-      - name: Print the records too, since an artifact expires
+          cd arm64-evidence/common
+          python3 -B corpus.py build "$RUNNER_TEMP/compiler/rattle-bootstrap" "$RUNNER_TEMP/upstream/rattle" "$RUNNER_TEMP/built"
+          python3 -B corpus.py run "$RUNNER_TEMP/built/bin" "$RUNNER_TEMP/built/result.json" --runs 5 --cases "$RUNNER_TEMP/built/cases.json"
+      - name: Print the records, since an artifact expires
         if: "!cancelled()"
-        run: tar -C "$RUNNER_TEMP/kept" --exclude=compiler --exclude=programs.tar.xz -cJ . | base64 -w 180
+        run: tar -C "$RUNNER_TEMP/built" -cJ build.json cases.json result.json | base64 -w 180
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: "!cancelled()"
         with:
           name: common-reference
-          path: ${{ runner.temp }}/kept/
+          path: |
+            ${{ runner.temp }}/built/*.json
+            ${{ runner.temp }}/built/bin/
+            ${{ runner.temp }}/compiler/
           retention-days: 30
+      - name: Compare with the manifest
+        if: hashFiles('arm64-evidence/common/manifest.json') != ''
+        run: python3 -B arm64-evidence/common/corpus.py compare "$RUNNER_TEMP/built/result.json"
