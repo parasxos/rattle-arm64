@@ -55,12 +55,23 @@ GENERIC = ("by_bound", "by_erasing", "erased")
 # What strict O3 still leaves to the baseline generator, by name: calls through a `dyn` that take the box itself.
 # It also leaves each upcast, in a small function that is called `...::call-N`.
 LEFT = {"dispatch": {"app::take"}, "hidden": {"app::repeat", "app::retire"}}
-# The functions of the baseline generator begin with `stp x29, x30, [sp, #-16]!` and `mov x29, sp`.
+LEFT_NOTE = re.compile(r"^note: `(app::[^`]+)` is left to the baseline generator", re.MULTILINE)
+# The functions of the baseline generator begin with `stp x29, x30, [sp, #-16]!` and `mov x29, sp`. Those of the dev
+# generator never do. O3's do where callers share generic code, so its notes have to tell instead.
 FRAME = struct.pack("<II", 0xA9BF7BFD, 0x910003FD)
 
 
 class Compiler(smoke.Compiler):
     """smoke.py's three levels, and the optimizer over the program and its library as one."""
+
+    def __init__(self, path, work):
+        super().__init__(path, work)
+        self.notes = {}
+
+    def call(self, step, crate, output, *args):
+        result = super().call(step, crate, output, *args)
+        self.notes[output] = result.stderr
+        return result
 
     def application(self, label, root, folder):
         yield from super().application(label, root, folder)
@@ -128,11 +139,14 @@ def dispatch(own, level):
     return found
 
 
-def generators(name, own, level):
+def generators(name, own, level, notes):
     """Which of the program's functions the baseline generator made. `--no-fallback` doesn't refuse those."""
     # Code that is entered through a table has a small function before it, always from the baseline generator.
     own = [(label, code) for label, code in own if not label.endswith(".thunk")]
-    left = {label for label, code in own if code[:8] == FRAME}
+    left = framed = {label for label, code in own if code[:8] == FRAME}
+    if level in ("o3", "whole"):
+        left = set(LEFT_NOTE.findall(notes))
+        require(left <= framed, f"{level} says that it leaves {sorted(left - framed)}, which have another frame")
     upcasts = {label for label in left if re.search(r"::call-\d+$", label)}
     if level == "baseline":
         require(len(left) == len(own), f"another generator than the baseline made some of {name}")
@@ -157,7 +171,8 @@ def programs(rattle):
             for n in INPUTS:
                 require(seen[n] == answers[n], f"{program.name} differs at {n}: {difference(seen[n], answers[n])}")
             own = functions(elf)
-            row["levels"][level] = {**smoke.inspect(rattle, elf, program), **generators(name, own, level)}
+            made = generators(name, own, level, rattle.notes[folder / f"app.{level}"])
+            row["levels"][level] = {**smoke.inspect(rattle, elf, program), **made}
             if name == "dispatch":
                 row["levels"][level]["calls_through_tables"] = dispatch(own, level)
         report[name] = row
@@ -189,7 +204,8 @@ def refusals(rattle):
                                  *rattle.interfaces("app", rattle.built), root)
             require(said == reason, f"{mode} refuses {name} with another reason:\n{said}")
         if is_rust is not None:
-            require(smoke.rustc(root.read_text(), folder / "peer") == is_rust, f"rustc should give {is_rust} for {name}")
+            accepted = smoke.rustc(root.read_text(), folder / "peer")
+            require(accepted == is_rust, f"rustc {'accepts' if accepted else 'refuses'} {name}")
         report[name] = {"rustc_accepts": is_rust, "says": reason.splitlines()[0]}
     print("PASS", len(REFUSED), "refused programs", flush=True)
     return report
