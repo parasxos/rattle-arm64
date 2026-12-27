@@ -290,15 +290,18 @@ def matrix(rattle, library, seeds):
         *O3, "--whole-program", *inputs)
 
     # A changed version: only the helper is rebuilt, and then only its O3 caller.
+    # Exported bodies hold their source's path, so each edit takes the original's place.
+    root = sources["helper"]
+    original = root.read_text()
     for edit, (_, _, visible) in EDITS.items():
         folder = work / ("helper-" + edit)
         folder.mkdir()
-        root = folder / "helper.rs"
-        root.write_text(edited(sources["helper"].read_text(), edit))
+        root.write_text(edited(original, edit))
         after = dict(built)
         rattle.front("helper", root, after, folder)
         new = rattle.optimized("helper", after, folder / "helper.o3")
-        wanted = observe(reference(work, {**sources, "helper": root}, edit), seeds)
+        wanted = observe(reference(work, sources, edit), seeds)
+        root.write_text(original)
         require((wanted != expected) == visible, f"unexpected effect of the {edit} edit")
         for kind, allowed in STILL_LINKS.items():
             name = f"edited-{edit}-callers-{kind}"
