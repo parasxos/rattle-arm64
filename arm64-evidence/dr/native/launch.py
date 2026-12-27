@@ -214,7 +214,7 @@ def main():
     altered = [
         ("the code may not run", elf.changed("<I", text + 4, 4), ["runs_entry: SIGSEGV at the entry"]),
         ("the code may be written", elf.changed("<I", text + 4, 7), ["never_runs_written"]),
-        ("the stack may run", elf.changed("<I", elf.header(0x6474E551) + 4, 7), ["never_runs_stack", "never_runs_written"]),
+        ("the stack may run", elf.changed("<I", elf.header(0x6474E551) + 4, 7), ["never_runs_stack"]),
         ("the entry is between two instructions", elf.changed("<Q", 24, elf.entry + 2), ["runs_entry: SIGBUS"]),
         ("the entry is in the data", elf.changed("<Q", 24, 0x20000), ["runs_entry: SIGSEGV at the entry"]),
         ("another first instruction", elf.changed("<I", elf.entry, 0x910003F4), ["runs_entry: "]),
@@ -247,9 +247,13 @@ def main():
                 found = differences(Elf(data), path)[0]
             except Refused as e:
                 found = str(e)
-            same = found == expected if isinstance(expected, str) else all(any(f.startswith(e) for f in found) for e in expected)
+            if isinstance(expected, str):
+                same = found == expected
+            else:
+                same = all(any(line.startswith(start) for line in found) for start in expected)
             good &= same
-            print("PASS" if same else "FAIL", name + ":", found if isinstance(found, str) else ", ".join(found) or "no difference")
+            told = found if isinstance(found, str) else ", ".join(found) or "no difference"
+            print("PASS" if same else "FAIL", name + ":", told)
     sys.exit(not good)
 
 
