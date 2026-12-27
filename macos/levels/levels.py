@@ -123,8 +123,8 @@ class Compiler:
 
     def left(self, level):
         """The library's functions that this level leaves to the baseline generator."""
-        rows = [corpus.load(self.parts / f"{it}.{level}.json") for it in corpus.LIBRARY]
-        return {name for row in rows for name, loss, _ in row["notes"] if loss == LEFT}
+        return set().union(*(left_in(corpus.load(self.parts / f"{it}.{level}.json")["notes"])
+                             for it in corpus.LIBRARY))
 
     def program(self, case, level):
         """Builds one program from its unchanged source, and returns what is worth knowing of the build."""
@@ -151,7 +151,8 @@ class Compiler:
             shutil.rmtree(work)
             return row | {"step": step, "reason": reason[:2000]}
         row |= {"built": True, "elf": corpus.digest(elf.read_bytes()), "mach_o": corpus.digest(linked.read_bytes()),
-                "second_try": refusal, "notes": notes(said)} | functions(elf, name, level, self.left(level))
+                "second_try": refusal, "notes": notes(said)}
+        row |= functions(elf, name, level, left_in(row["notes"]) | self.left(level))
         linked.replace(self.out / "programs" / level / name)
         shutil.rmtree(work)
         return row
@@ -180,18 +181,27 @@ def notes(said):
     return [list(it) for it in NOTE.findall(said)]
 
 
-def functions(elf, crate, level, left):
-    """How many functions the program has, apart from thunks. At O3 and Quick, also which of its own start as the
-    baseline generator's do, and how many of the library's the notes of the library leave to that generator."""
+def left_in(rows):
+    return {name for name, loss, _ in rows if loss == LEFT}
+
+
+def functions(elf, crate, level, noted):
+    """The functions that are in the program, its own and the library's, and which the baseline generator made.
+
+    A note can name code that the program then doesn't have, such as the shared copy of a generic function. So a
+    function only counts if it is there and starts as that generator's do. O3 starts its own wrappers of shared code
+    so too, and no note names those."""
     data = elf.read_bytes()
-    every = [(name, data.startswith(FRAME, at)) for name, _, _, at in validate._functions(data)
-             if not name.endswith(THUNK)]
-    own = [it for it in every if it[0].startswith(crate + "::")]
-    framed = [name for name, starts in own if starts]
-    about = {"own_functions": len(own), "library_functions": len(every) - len(own)}
+    found = [(name, data.startswith(FRAME, at)) for name, _, _, at in validate._functions(data)]
+    rest = [it for it in found if not it[0].endswith(THUNK)]
+    own = [it for it in rest if it[0].startswith(crate + "::")]
+    about = {"own_functions": len(own), "library_functions": len(rest) - len(own), "thunks": len(found) - len(rest)}
+    framed = sorted(name for name, starts in rest if starts)
     if level == "baseline":
-        return about | {"own_framed": len(framed)}
-    return about | {"own_framed": sorted(framed), "library_left": len({name for name, _ in every} & left)}
+        return about | {"framed": len(framed)}
+    # A copy for some type arguments has a number after its name.
+    left = [name for name in framed if name in noted or name.partition("#")[0] in noted]
+    return about | {"left": left, "other_framed": [name for name in framed if name not in left]}
 
 
 def enough_disk(out, least):
@@ -447,29 +457,29 @@ def differences(level, record, manifest):
 
 
 def fallbacks(level, record):
-    """How much of a level is the baseline generator's."""
+    """How much of the programs the baseline generator made."""
     built = [it for it in record["programs"] if it["built"]]
+    about = {it: sum(row[it] for row in built) for it in ("own_functions", "library_functions", "thunks")}
     if level == "baseline":
-        return {"programs": len(built), "functions": sum(it["own_functions"] for it in built),
-                "functions_with_its_frame": sum(it["own_framed"] for it in built)}
-
-    def left(rows):
-        return [name for row in rows for name, loss, _ in row["notes"] if loss == LEFT]
-
+        return about | {"from_the_baseline_generator": sum(it["framed"] for it in built)}
     losses = collections.Counter(loss.split(" in `")[0] for row in built for _, loss, _ in row["notes"])
-    return {
-        "programs": len(built),
-        "functions": sum(it["own_functions"] for it in built),
-        "whole_program_second_tries": [it["label"] for it in built if it["second_try"]],
-        "programs_with_a_function_left": sum(bool(left([it])) for it in built),
-        "functions_left": len(left(built)),
-        "reasons": dict(collections.Counter(why for row in built for _, loss, why in row["notes"]
-                                            if loss == LEFT).most_common()),
-        "other_notes": {loss: n for loss, n in losses.most_common() if loss != LEFT},
-        "library_second_tries": [it["crate"] for it in record["library"] if it["second_try"]],
-        "library_functions_left": len(set(left(record["library"]))),
-        "programs_with_a_library_function_left": sum(bool(it["library_left"]) for it in built),
+    return about | {
+        "crates_that_strict_o3_refused": [it["label"] for it in built if it["second_try"]]
+        + [it["crate"] for it in record["library"] if it["second_try"]],
+        "programs_with_a_function_left": {it["label"]: it["left"] for it in built if it["left"]},
+        "functions_left": sum(len(it["left"]) for it in built),
+        "notes_of_programs": dict(losses.most_common()),
+        "reasons_to_leave": dict(collections.Counter(why for row in (*built, *record["library"])
+                                                     for _, loss, why in row["notes"] if loss == LEFT).most_common()),
+        "library_functions_noted_as_left": len(set().union(*(left_in(it["notes"]) for it in record["library"]))),
+        "other_functions_that_start_like_the_baseline": {it["label"]: len(it["other_framed"]) for it in built
+                                                         if it["other_framed"]},
     }
+
+
+def every(results):
+    """The different results of one program, in no order."""
+    return frozenset(json.dumps(it, sort_keys=True) for it in results)
 
 
 def summary(results, levels):
@@ -480,7 +490,7 @@ def summary(results, levels):
     # Whether the levels do the same as each other, whatever Linux does.
     found["levels_differ"] = {
         protocol: [case["id"] for case in manifest["cases"]
-                   if len({json.dumps(it[case["label"]].get(protocol), sort_keys=True) for it in programs}) > 1]
+                   if len({every(it[case["label"]].get(protocol, ())) for it in programs}) > 1]
         for protocol in corpus.PROTOCOLS}
     found["normalization"] = {
         "ending_becomes": corpus.ENDINGS,

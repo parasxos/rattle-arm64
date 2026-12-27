@@ -14,6 +14,7 @@ import tempfile
 import time
 from types import SimpleNamespace
 import unittest
+from unittest import mock
 
 sys.dont_write_bytecode = True
 import levels
@@ -99,6 +100,20 @@ class Steps(unittest.TestCase):
         self.assertEqual(levels.notes(said), [
             ["app::many", levels.LEFT, "select: a call has too many words"],
             ["core::sort::<u8>", "stays shared in `app::main` and 2 more", "specialize: no fuel"]])
+
+    def test_only_code_that_is_in_the_program_counts_as_left(self):
+        rows = (("app::main", False), ("app::up::call-0", True), ("app::shared", True), ("core::cast#1f", True),
+                ("core::free", False), ("app::f.thunk", True))
+        noted = {"app::up::call-0", "app::Gone::VALUE", "core::cast", "core::free"}
+        with tempfile.TemporaryDirectory() as folder:
+            elf = Path(folder) / "elf"
+            elf.write_bytes(b"".join(levels.FRAME if framed else bytes(8) for _, framed in rows))
+            found = [(name, 0, 8, 8 * n) for n, (name, _) in enumerate(rows)]
+            with mock.patch.object(levels.validate, "_functions", return_value=found):
+                about = levels.functions(elf, "app", "o3", noted)
+                self.assertEqual(levels.functions(elf, "app", "baseline", set())["framed"], 3)
+        self.assertEqual(about, {"own_functions": 3, "library_functions": 2, "thunks": 1,
+                                 "left": ["app::up::call-0", "core::cast#1f"], "other_framed": ["app::shared"]})
 
     def test_every_case_has_one_main_file(self):
         for case in MANIFEST["cases"]:
