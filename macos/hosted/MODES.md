@@ -48,9 +48,9 @@ that they break.
   `--incremental`.
 * Only `verdict` takes `--mir`.
 
-A refused command gets inputs that its step accepts, so only its options can be
-the reason. It has to exit with 1 and leave its output folder empty. An approved
-one first gets a missing input, which it has to reach, and is then run for real.
+A refused command gets an input that exists. It has to exit with 1, give the rule
+as its reason and leave its output folder empty. An approved one first gets a
+missing input, which it has to reach, and is then run for real.
 
 ## The programs
 
@@ -101,6 +101,26 @@ function. It only refuses a second try of the whole crate.
 A generic function has a copy for each type in a Quick build. With `--fuel 1`
 all callers share one copy, which the baseline generator compiles, and the
 notes say only that it stays shared.
+
+## Recorded run
+
+[modes-results.json](modes-results.json) is one complete run on an Apple M2 Max
+with macOS 27.3, using the published 0.3.0 hosted compiler, its library sources
+and its logic. It took 26 minutes.
+
+* 4,032 combinations were refused, each for a rule that it breaks, and left no
+  file. The other 64 ran.
+* 42 programs, 30 of them different files, gave rustc's answers for all 16
+  functions and 17 inputs. A program with the bytes of an earlier one was not
+  run again. The 12 mixes over a baseline object were refused.
+* 13 proved programs, 7 of them different, exited with 0 on the 85 answers. The
+  other 13 verdicts wrote the same MIR.
+* Notes and machine code gave the functions in the table above in every mode.
+* The four second tries worked, and `--no-fallback` refused each.
+
+One program, a Quick application over O3 kernels and a Quick library, had no
+room for the stubs. The programs hold the full path of their sources, so
+another run gives other digests, except for the proved programs.
 
 ## Limits
 
