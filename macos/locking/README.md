@@ -41,9 +41,9 @@ from Python, in either order.
 | Links | `O_NOFOLLOW` gives error 40, Linux's `ELOOP`, for a link to a file, to a folder or to nothing. With `O_CREAT` or `O_TRUNC` it changes nothing. A link earlier in the path is followed. |
 | Updates | Both processes add one to a 4,608-byte record 1,000 times each. Under `lock` or `try_lock` none of the 2,000 updates is lost, in place or by renaming a draft over the record. A reader never sees part of a record or an older one while drafts replace it. |
 
-Under `try_lock` a race counts only if a process found the lock taken. One in
-about 30 of the races in place ended before the second process began, so the
-check repeats those, up to 20 times. The same race without a lock has to lose
+Under `try_lock` a race counts only if a process found the lock taken. In 8 of
+288 races in place, one process ended before the other began, so the check
+repeats such a race, up to 20 times. The same race without a lock has to lose
 updates, or the check fails.
 
 ## Where the systems differ
