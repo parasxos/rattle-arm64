@@ -23,8 +23,8 @@ EXAMPLE = Path(__file__).resolve().parent / "counterexample/larger.rt"
 RIGHT = "    if a < b { b } else { a }\n"
 WRONG = "    if a < b { a } else { b }\n"
 PROMISE = "result ≡ max a b"
-# Only `grind` says this, and only when the kernel has computed the hypotheses
-# and the goal at the values. Other tactics' values may be mere candidates.
+# `grind` and `grind_qf` say this only when the kernel has computed the hypotheses
+# and the goal at the values. Other reports' values may be mere candidates.
 CHECKED = "The hypotheses hold, and the goal fails"
 
 
