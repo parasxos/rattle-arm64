@@ -47,9 +47,10 @@ the answers in [mac.json](mac.json), which also says why they differ.
 
 ## Results
 
-The runs of 27 December 2026, with the compiler of this checkout's `rattle/`, seed
-26 and four programs at once. The Mac is an M2 Max with macOS 27.3, at a load of 32
-to 137. Linux 7.0 ran in a container on it, without a network.
+The runs of 27 December 2026, with seed 26 and four programs at once. The library and
+the runtime are those of commit 5f25ae8c6, and the compiler was built from 5ced2b3c5.
+The Mac is an M2 Max with macOS 27.3, at a load of 32 to 137. Linux 7.0 ran in a
+container on it, without a network.
 
 | System | Runs | Passed | Longest run that passed |
 | --- | --- | --- | --- |
@@ -60,8 +61,8 @@ The five runs that failed are hangs of `guest.rs`, for the second reason below. 
 first one passed 20 of 20 times alone. [earlier.json](results/earlier.json) has the
 failures of two runs of 12,200 before, with seed 25.
 
-Both runs used the runtime of commit 5f25ae8c6. Since then `read` and `readv` answer
-an empty read of a socket themselves, in `signals.h` and `io.h`.
+Since 5f25ae8c6 the runtime's `read`, `readv` and `recvmsg` have changed again. The
+runs of 100 weren't repeated for that.
 
 ## What it found
 
