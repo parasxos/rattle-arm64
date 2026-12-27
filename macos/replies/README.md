@@ -27,7 +27,7 @@ range of bytes that the call wrote, and their values. It is built three ways.
 * **Bounds:** each destination lies in 64 KiB of fill bytes between two pages
   without access. Every case runs at four places, also right against each of
   those pages, and with three fill bytes. So a byte written anywhere in the
-  block shows, whatever its value. A failed call must write nothing.
+  block shows, whatever its value.
 * **Widths:** an answer is compared as 64 bits, so -9 cannot pass as
   4294967287. A file of 5 GiB, a count above 2^31 and descriptors with a high
   half that is not zero are among the cases. `-DDIRECT` also checks the widths
@@ -55,3 +55,25 @@ python3 -B macos/replies/check.py "$KIT/bin/rattle-host" programs --library "$KI
 [check.py](check.py) builds it with Baseline, Quick and O3, and runs the Mac
 programs. The ones in `programs/linux` have to print [program.txt](program.txt)
 on ARM64 Linux too.
+
+## Results
+
+Everything passed on 2026-12-27 on an M2 Max with macOS 27.3, and on Linux 7.0
+in a container on that Mac. The compiled programs came from the kit with source
+7114c5508.
+
+The first run found one fault. Darwin refuses to read more than 2^31 - 1 bytes
+at once with `EINVAL`, and the shim passed that on, where Linux reads up to
+0x7ffff000 bytes. The library passes all the room of a vector as the count, so
+`read_to_end` failed with room for more than 2 GiB. `rat_read` now has Linux's
+limit.
+
+These differences are left:
+
+* `write`, `pread` and `pwrite` of more than 2^31 - 1 bytes. libSystem refuses
+  these too, and the shim still passes the count through.
+* `getsockname` with a null pointer or a length of -1, the three lines in
+  [test_replies.py](test_replies.py). Safe Rattle code passes neither.
+* `fstat` or `getsockname` to an address without access, which is not null.
+  Linux answers `EFAULT`. The shim writes there itself, so the program ends.
+  This is from the source, and no case tries it.
