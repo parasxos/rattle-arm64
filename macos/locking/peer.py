@@ -24,6 +24,12 @@ def number(data):
     return found
 
 
+def device(number):
+    """Linux's form of a device number, which the runtime gives a guest on a Mac too."""
+    major, minor = os.major(number), os.minor(number)
+    return (major & 0xfff) << 8 | minor & 0xff | (minor >> 8) << 20 | (major >> 12) << 44
+
+
 def opened(path, how):
     flags = os.O_RDWR if "r" in how and "w" in how else os.O_WRONLY if "w" in how else os.O_RDONLY
     for letter, flag in LETTERS.items():
@@ -71,7 +77,7 @@ def obey(files, name, *words):
         return lock(files[slot], name)
     elif name == "id":
         status = os.fstat(files[slot])
-        return f"ok {status.st_dev}:{status.st_ino}"
+        return f"ok {device(status.st_dev)}:{status.st_ino}"
     elif name == "read":
         return "ok " + os.pread(files[slot], 1 << 16, 0).decode()
     elif name == "write":
