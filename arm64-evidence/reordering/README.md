@@ -13,7 +13,53 @@ operations from the machine code.
 
 ## Results
 
-@@RESULTS@@
+Main's Quick and O3 of 2026-12-27 (`rattle-host` 7b65ce9e3e1d, the `rattle/`
+tree 77c423930871) built two programs, each for macOS and for Linux. The
+functions of the tests in order have the same machine code in both.
+
+| System | Program | Tests in order × races of each | Witnesses |
+| --- | --- | ---: | ---: |
+| Apple M2 Max, macOS 27.3 | Quick | 33 × 12,800,000 | 0 |
+| | O3 | 26 × 12,800,000 | 0 |
+| Neoverse-V3, Linux 7.0.0, 4 cores hosted by GitHub | Quick | 33 × 12,800,000 | 0 |
+| | O3 | 26 × 12,800,000 | 0 |
+| The same M2 Max, Linux 7.0.14 in Docker Desktop | Quick | 33 × 6,400,000 | 0 |
+| | O3 | 26 × 6,400,000 | 0 |
+
+O3 has seven tests fewer because it leaves plain accesses without order, and
+Quick doesn't.
+
+This is how often the release and acquire tests showed a witness in 3,200,000
+races, once both functions had lost their order:
+
+| Shape | M2 Max, Quick | M2 Max, O3 | Neoverse-V3, Quick | Neoverse-V3, O3 |
+| --- | ---: | ---: | ---: | ---: |
+| `message` | 33,048 | 33,133 | 5,623 | 91,450 |
+| `stores` | 8,371 | 109,329 | 5,775 | 273,221 |
+| `observe` | 4,926 | 11,995 | 745 | 5,091 |
+| `replace` | 83,702 | 433,920 | 31,029 | 648,984 |
+| `buffer` | 265,614 | 527,688 | 53,212 | 740,559 |
+| `loads` | 0 | 0 | 0 | 0 |
+| `record` | 6,625 | 8,015 | 7,638 | 99,941 |
+
+[mac.json](mac.json), [hosted.json](hosted.json) and
+[container.json](container.json) have every test: its instructions, how often
+each interleaving came up, the witnesses with the seed and round of the first,
+the same for the weakened programs, and the machine. The rates depend on what
+else a machine does, and the Mac was busy, so they don't compare processors.
+
+**Where a 0 says nothing.** On the M2 Max and the Neoverse-V3, 15 of the 26
+tests showed witnesses without their order. These 11 didn't, so the test can't
+tell whether their order is needed there: `loads` in all four forms, `rmw` in
+the other five shapes, and `stores` and `observe` with `sc`. In the last seven,
+at least one thread uses `swp` or `ldadd` for both words.
+
+**The container is no second Linux result.** There only `replace` and `buffer`
+ever showed witnesses, also for plain `str` and `ldr`. A load passed an earlier
+store, and nothing else moved, as on x86. Docker Desktop's Rosetta setting was
+on, and Apple's processors have such a mode for it. That is the likely cause,
+but it wasn't tested. A missing acquire or release can stay unseen in such a
+container.
 
 ## The tests
 
@@ -82,8 +128,8 @@ python3 -B arm64-evidence/reordering/run.py OUT --programs arm64-evidence/reorde
 
 Both write `OUT/results.json`. The
 [workflow](../../.github/workflows/reordering.yml) does the second on a hosted
-machine. Two cores have to be free most of the time, or few of the races are
-close.
+machine, whose processor can differ from run to run. Two cores have to be free
+most of the time, or few of the races are close.
 
 ## What it does not show
 
