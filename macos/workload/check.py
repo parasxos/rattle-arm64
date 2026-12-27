@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Run guest.rs, and compare its answers and the files it leaves with values worked out here."""
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -67,14 +68,22 @@ def contents(folder):
     return found
 
 
-def resident(pid):
-    """The mebibytes of memory that a process has now, or None after its end."""
-    found = subprocess.run(["ps", "-o", "rss=", "-p", str(pid)], capture_output=True, text=True).stdout.strip()
-    return int(found) / 1024 if found.isdigit() and int(found) else None
+def memory(pid):
+    """The mebibytes that a process uses now, also those that the system compressed or swapped out."""
+    if platform.system() == "Darwin":
+        usage = (ctypes.c_uint64 * 128)()
+        if ctypes.CDLL(None).proc_pid_rusage(pid, 2, usage):  # RUSAGE_INFO_V2
+            return 0
+        return usage[9] / MIB  # ri_phys_footprint
+    try:
+        status = Path(f"/proc/{pid}/status").read_text()
+    except OSError:  # it has just ended
+        return 0
+    return sum(map(int, re.findall(r"^Vm(?:RSS|Swap):\s+(\d+) kB$", status, re.M))) / 1024
 
 
 def run(command, seconds, every=None):
-    """The output of a program, the seconds until its end, its largest memory in MiB and samples of it."""
+    """The output of a program, its seconds, those of processor time, its peak memory in MiB and samples of it."""
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
         start = time.monotonic()
         child = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=err)
@@ -87,7 +96,7 @@ def run(command, seconds, every=None):
                     child.kill()
                     return
                 if every:
-                    samples.append(resident(child.pid))
+                    samples.append(memory(child.pid))
         watcher = threading.Thread(target=watch)
         watcher.start()
         try:
@@ -100,12 +109,13 @@ def run(command, seconds, every=None):
         out.seek(0)
         err.seek(0)
         output, problem = out.read(), err.read()
+    busy = used.ru_utime + used.ru_stime
     if late.is_set():
-        raise ValueError(f"no end after {seconds} seconds")
+        raise ValueError(f"no end after {seconds} seconds, with {busy:.1f} of processor time")
     if child.returncode or problem:
         raise ValueError(f"ended with status {child.returncode} and {problem[:500].decode(errors='replace')!r}")
     peak = used.ru_maxrss / (MIB if platform.system() == "Darwin" else 1024)
-    return output.decode().splitlines(), took, peak, [it for it in samples if it]
+    return output.decode().splitlines(), took, busy, peak, [it for it in samples if it]
 
 
 def split(lines, parts, took):
@@ -124,7 +134,7 @@ def split(lines, parts, took):
 def once(program, folder, right):
     lines, files = right
     load = os.getloadavg()[0]
-    output, took, peak, _ = run([program, str(folder)], WAIT)
+    output, took, busy, peak, _ = run([program, str(folder)], WAIT)
     answers, times = split(output, PARTS, took)
     if answers != lines:
         wrong = next((pair for pair in zip(answers, lines) if pair[0] != pair[1]), (len(answers), len(lines)))
@@ -138,6 +148,7 @@ def once(program, folder, right):
         wrong = sorted(name.decode(errors="replace") for name in {*found, *files} if found.get(name) != files.get(name))
         raise ValueError(f"left other files or bytes: {wrong}")
     return {"load": [round(load, 1), round(os.getloadavg()[0], 1)], "seconds": round(took, 3),
+            "processor_seconds": round(busy, 3),
             "milliseconds": {name: round(value / 1000, 1) for name, value in times.items()}, "peak_mib": round(peak)}
 
 
@@ -150,7 +161,7 @@ def grows(samples):
 
 def sustained(program, folder, seconds):
     load = os.getloadavg()[0]
-    output, took, peak, samples = run([program, str(folder), str(seconds)], seconds + SLACK,
+    output, took, busy, peak, samples = run([program, str(folder), str(seconds)], seconds + SLACK,
                                       max(0.25, seconds / SAMPLES))
     answers, times = split(output, ["all"], took)
     if times["all"] < seconds * 1_000_000:
@@ -176,8 +187,9 @@ def sustained(program, folder, seconds):
     if grows(samples):
         raise ValueError(f"the memory in use grows: {[round(it) for it in samples]} MiB")
     return {"load": [round(load, 1), round(os.getloadavg()[0], 1)], "asked_seconds": seconds,
-            "seconds": round(took, 3), "rounds": sum(rounds), "rounds_by_worker": rounds,
-            "peak_mib": round(peak), "resident_mib": [round(it) for it in samples]}
+            "seconds": round(took, 3), "processor_seconds": round(busy, 3),
+            "rounds": sum(rounds), "rounds_by_worker": rounds,
+            "peak_mib": round(peak), "memory_mib": [round(it) for it in samples]}
 
 
 def main():
