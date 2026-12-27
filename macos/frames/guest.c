@@ -79,9 +79,12 @@ static u64 *c_stack(void) {
     return (u64 *)(*(u64 *)((slots & ~7ull) + rat_key_offset) + 672);
 }
 
+/* A round and the next have opposite bits everywhere, so no byte that a call writes can
+   look like the paint in both. */
 static u64 paint(u64 at, unsigned round) {
-    u64 z = (at ^ (u64)(round + 1) << 56) * 0x9e3779b97f4a7c15ull;
-    return z ^ z >> 29;
+    u64 z = (at + round / 2 + 1) * 0x9e3779b97f4a7c15ull;
+    z = (z ^ z >> 30) * 0xbf58476d1ce4e5b9ull;
+    return (z ^ z >> 27) ^ (round & 1 ? ~0ull : 0);
 }
 static void fill(u64 low, u64 high, unsigned round) {
     for (u64 at = low; at < high; at += 8) *(volatile u64 *)at = paint(at, round);
@@ -113,23 +116,27 @@ static void enter_at(struct block *b, void (*entry)(void)) {
     b->leave = PTR(frame);
 }
 
-/* The registers that differ, as a list of names. */
-struct names { char text[600]; size_t used; };
-static void add(struct names *n, const char *kind, int number) {
-    if (n->used + 16 > sizeof n->text) return;
-    char digits[4] = "";
-    if (number >= 0) snprintf(digits, sizeof digits, "%d", number % 100);
-    n->used += (size_t)snprintf(n->text + n->used, 16, "%s%s%s", n->used ? " " : "", kind, digits);
+/* The registers that a call changed: x0 to x30 and then the four after them, and v0 to v31. */
+struct changed { u64 x, v; };
+enum { SP = 31, NZCV, FPCR, FPSR };
+static void compare(struct changed *c, const struct state *a, const struct state *b) {
+    for (int i = 1; i <= 30; ++i)
+        if (i < 16 || i > 18) c->x |= (u64)(a->x[i] != b->x[i]) << i;
+    c->x |= (u64)(a->sp != b->sp) << SP | (u64)(a->nzcv != b->nzcv) << NZCV |
+            (u64)(a->fpcr != b->fpcr) << FPCR | (u64)(a->fpsr != b->fpsr) << FPSR;
+    for (int i = 0; i < 32; ++i) c->v |= (u64)(a->q[i] != b->q[i]) << i;
 }
-static void compare(struct names *n, const struct state *a, const struct state *b) {
-    for (int i = 1; i < 31; ++i)
-        if ((i < 16 || i > 18) && a->x[i] != b->x[i]) add(n, "x", i);
-    if (a->sp != b->sp) add(n, "sp", -1);
-    if (a->nzcv != b->nzcv) add(n, "nzcv", -1);
-    if (a->fpcr != b->fpcr) add(n, "fpcr", -1);
-    if (a->fpsr != b->fpsr) add(n, "fpsr", -1);
+static void put_changed(struct changed c, char vector) {
+    static const char *const others[] = {"sp", "nzcv", "fpcr", "fpsr"};
+    if (!c.x && !c.v) { printf("\tkept"); return; }
+    char before = '\t';
+    for (int i = 0; i <= FPSR; ++i) {
+        if (!(c.x >> i & 1)) continue;
+        if (i < SP) printf("%cx%d", before, i); else printf("%c%s", before, others[i - SP]);
+        before = ' ';
+    }
     for (int i = 0; i < 32; ++i)
-        if (a->q[i] != b->q[i]) add(n, "v", i);
+        if (c.v >> i & 1) { printf("%c%c%d", before, vector, i); before = ' '; }
 }
 
 struct test {
@@ -142,7 +149,7 @@ struct test {
 struct seen {
     int64_t reply;
     int wrong;                   /* the answer or the effect */
-    struct names registers, native;
+    struct changed registers, native;
     u64 watched;                 /* times that a watching gate reported */
     long below, arguments;       /* bytes of the program's stack: deepest below sp, first above it */
     long above;                  /* first byte of the host stack above the start of the call */
@@ -152,12 +159,12 @@ struct seen {
 static int first_free;                 /* descriptors from here on belong to one case */
 static struct shot shot, child_shot;
 static struct block *block, *child_block;
-static struct names child_names;
+static struct changed child_registers;
 static long child_below, child_arguments;
 static int child_ran;
 static _Atomic int child_in, child_go, all_done;
 static u64 host_low, host_top;         /* of this thread's own stack */
-enum { WATCH = 1 << 20, ABOVE = 1 << 14, ROUNDS = 4 };
+enum { WATCH = 1 << 20, ABOVE = 1 << 14, ROUNDS = 8 };
 static unsigned char above[ABOVE];
 
 static void find_host_stack(void) {
@@ -167,14 +174,13 @@ static void find_host_stack(void) {
 }
 
 static void set_registers(struct state *s, u64 sp, unsigned round) {
-    /* A round and the next have opposite bits everywhere. */
-    u64 flip = round & 1 ? ~0ull : 0, seed = round / 2 + 1;
-    for (unsigned i = 0; i < 31; ++i) s->x[i] = (0x0101010101010101ull * (seed * 40 + i)) ^ flip;
+    u64 flip = round & 1 ? ~0ull : 0, seed = round / 2;
+    for (unsigned i = 0; i < 31; ++i) s->x[i] = (0x0101010101010101ull * (seed * 32 + i)) ^ flip;
     for (unsigned i = 0; i < 32; ++i)
-        s->q[i] = (u128)((0x0101010101010101ull * (seed * 40 + 80 + i)) ^ flip) << 64 | (paint(i, seed) ^ flip);
+        s->q[i] = (u128)paint(2 * i + 1, round) << 64 | paint(2 * i, round);
     s->sp = sp;
     s->nzcv = (round & 1 ? 5ull : 10ull) << 28;
-    s->fpcr = 0;
+    s->fpcr = round & 1 ? 3 << 22 : 0;      /* round toward zero, or to the nearest */
     s->fpsr = round & 1 ? 0x0800009f : 0; /* all of the cumulative bits, or none */
 }
 
@@ -214,17 +220,16 @@ static void once(const struct test *t, unsigned round, struct seen *seen, u64 st
     long below = (long)(sp - first_change(PTR(block->stack), sp, round));
     if (below > seen->below) seen->below = below;
     u64 changed = first_change(sp, PTR(block) + BLOCK, round);
-    if (changed != PTR(block) + BLOCK) seen->arguments = (long)(changed - sp);
-    if (!seen->registers.used) compare(&seen->registers, before, after);
+    if (changed != PTR(block) + BLOCK && (seen->arguments < 0 || (long)(changed - sp) < seen->arguments))
+        seen->arguments = (long)(changed - sp);
+    compare(&seen->registers, before, after);
     if (got.count) {
         seen->watched += got.count;
-        struct names *n = &seen->native;
-        if (!n->used) {
-            if (got.x[0] != PTR(slot) - 672) add(n, "x", 19); /* where the gate has the frame */
-            for (int i = 1; i < 11; ++i) if (got.x[i] != before->x[19 + i]) add(n, "x", 19 + i);
-            for (int i = 0; i < 8; ++i) if ((u64)got.q[i] != (u64)before->q[8 + i]) add(n, "d", 8 + i);
-            if (got.sp != (start ? start : own)) add(n, "sp", -1);
-        }
+        struct changed *c = &seen->native;
+        c->x |= (u64)(got.x[0] != PTR(slot) - 672) << 19; /* where the gate has the frame */
+        for (int i = 1; i < 11; ++i) c->x |= (u64)(got.x[i] != before->x[19 + i]) << (19 + i);
+        for (int i = 0; i < 8; ++i) c->v |= (u64)((u64)got.q[i] != (u64)before->q[8 + i]) << (8 + i);
+        c->x |= (u64)(got.sp != (start ? start : own)) << SP;
     }
     int64_t r = (int64_t)after->x[0];
     seen->reply = r;
@@ -235,16 +240,20 @@ static void once(const struct test *t, unsigned round, struct seen *seen, u64 st
 /* The least room for the C calls, each try in a copy of this process. */
 static u64 floor_of_room;
 static void too_deep(int signal) { (void)signal; _exit(3); }
+/* Darwin doesn't hand this on to a forked copy, and a fault would then end it with a crash report. */
+static void use_other_stack(void) {
+    static char other[1 << 16];
+    stack_t alternate = {.ss_sp = other, .ss_size = sizeof other};
+    if (sigaltstack(&alternate, NULL)) stop("set a stack for signals");
+}
 static void prepare_room(void) {
     enum { SIZE = 1 << 20 };
     size_t page = (size_t)getpagesize();
     char *p = mmap(NULL, page + SIZE, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
     if (p == MAP_FAILED || mprotect(p + page, SIZE, PROT_READ | PROT_WRITE)) stop("map a guarded stack");
     floor_of_room = PTR(p) + page;
-    static char other[1 << 16];
-    stack_t alternate = {.ss_sp = other, .ss_size = sizeof other};
     struct sigaction action = {.sa_handler = too_deep, .sa_flags = SA_ONSTACK};
-    if (sigaltstack(&alternate, NULL) || sigaction(SIGSEGV, &action, NULL) || sigaction(SIGBUS, &action, NULL))
+    if (sigaction(SIGSEGV, &action, NULL) || sigaction(SIGBUS, &action, NULL))
         stop("catch a fault");
 }
 static int works(const struct test *t, u64 room) {
@@ -254,8 +263,9 @@ static int works(const struct test *t, u64 room) {
     if (!pid) {
         struct seen seen = {.arguments = -1, .above = -1};
         alarm(60);
+        use_other_stack();
         once(t, 0, &seen, floor_of_room + room);
-        _exit(seen.wrong || seen.registers.used || seen.arguments >= 0 || seen.below ? 4 : 0);
+        _exit(seen.wrong || seen.registers.x || seen.registers.v || seen.arguments >= 0 || seen.below ? 4 : 0);
     }
     int status;
     while (waitpid(pid, &status, 0) < 0) if (errno != EINTR) stop("wait for a copy");
@@ -285,20 +295,23 @@ static void or_none(long n) { if (n < 0) printf("\t-"); else printf("\t%ld", n);
 static void run(struct test t) {
     struct seen seen = {.least = LONG_MAX, .arguments = -1, .above = -1};
     child_ran = 0;
-    child_names.used = 0;
+    child_registers = (struct changed){0, 0};
     for (unsigned round = 0; round < ROUNDS; ++round) once(&t, round, &seen, 0);
     long room = find_room ? least_room(&t, (u64)seen.most) : -1;
-    printf("%s\t%llu\t%s\t%s\t%lld\t%s\t%s\t%ld", mode, t.number, t.call, t.name, seen.reply,
-           seen.wrong ? "UNEXPECTED" : "expected", seen.registers.used ? seen.registers.text : "kept", seen.below);
+    printf("%s\t%llu\t%s\t%s\t%lld\t%s", mode, t.number, t.call, t.name, seen.reply,
+           seen.wrong ? "UNEXPECTED" : "expected");
+    put_changed(seen.registers, 'v');
+    printf("\t%ld", seen.below);
     or_none(seen.arguments);
     or_none(seen.above);
-    printf("\t%s", !seen.watched ? "-" : seen.native.used ? seen.native.text : "kept");
+    if (seen.watched) put_changed(seen.native, 'd'); else printf("\t-");
     printf("\t%ld\t%ld", seen.least, seen.most);
     or_none(room);
     printf("\n");
     if (child_ran) {
-        printf("%s\t%llu\t%s\t%s\t0\texpected\t%s\t%ld", mode, t.number, t.call, "in the new thread",
-               child_names.used ? child_names.text : "kept", child_below);
+        printf("%s\t%llu\t%s\t%s\t0\texpected", mode, t.number, t.call, "in the new thread");
+        put_changed(child_registers, 'v');
+        printf("\t%ld", child_below);
         or_none(child_arguments);
         printf("\t-\t-\t-\t-\t-\n");
     }
@@ -403,7 +416,7 @@ static int check_child(void) {
     struct state expected = shot.before;
     u64 sp = expected.sp = PTR(child_block) + HALF;
     child_ran = 1;
-    if (!child_names.used) compare(&child_names, &expected, &child_shot.after);
+    compare(&child_registers, &expected, &child_shot.after);
     child_below = (long)(sp - first_change(PTR(child_block->stack), sp, 0));
     u64 changed = first_change(sp, PTR(child_block) + BLOCK, 0);
     child_arguments = changed == PTR(child_block) + BLOCK ? -1 : (long)(changed - sp);
@@ -590,8 +603,8 @@ static void sockets(void) {
 }
 
 static void processes(void) {
-    RUN("getpid", 172, "this process", getpid(), getpid(), );
-    RUN("getppid", 173, "its parent", getppid(), getppid(), );
+    CHECK("getpid", 172, "this process", 1, INT_MAX, r == getpid(), );
+    CHECK("getppid", 173, "its parent", 1, INT_MAX, r == getppid(), );
     RUN("getuid", 174, "the user", getuid(), getuid(), );
     RUN("geteuid", 175, "the user", geteuid(), geteuid(), );
     RUN("getgid", 176, "the group", getgid(), getgid(), );
