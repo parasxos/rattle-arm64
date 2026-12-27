@@ -32,6 +32,32 @@ pairs of inputs, in Node and in a headless Chrome, and compares each result
 with the native program's. Then it changes one line and expects mismatches, and
 expects threads to be refused. This is a test of these cases, not a proof.
 
+## Memory and streams
+
+```sh
+node macos/mir/test-memory.mjs
+```
+
+A module imports only what [host.mjs](host.mjs) gives it: fresh zeroed pages up
+to a limit (1 GiB unless the caller says less), 128-bit arithmetic, and a few
+system calls on in-memory streams and files. The test runs
+[fixtures/streams.rt](fixtures/streams.rt) and compares its output with the
+native program's, checks the allocator's bounds, stops the same module with a
+24 MiB limit, and offers it a module with an unknown import, which the host
+refuses by name. This is a test, not a proof.
+
+## An application with files
+
+```sh
+node macos/mir/test-application.mjs
+```
+
+[fixtures/files.rt](fixtures/files.rt) reads a file, builds its result on the
+heap, writes another file and reads it back. Its status, output and written file
+match the native program's in Node and in a headless Chrome, with the files kept
+in memory. Three programs have to be refused at build, each by name: a call of a
+C function, a thread, and a socket. This is a test, not a proof.
+
 ## Limits of the WebAssembly back end
 
 It refuses, by name, threads, coroutines, C functions, fused multiply-add,
