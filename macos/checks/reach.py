@@ -2,15 +2,15 @@
 # SPDX-License-Identifier: Apache-2.0
 """Follow the far jumps of real Rattle functions in signed Mac programs.
 
-  python3 -B macos/checks/reach.py KIT/bin/rattle-host -O3 [SIZE...]
+  python3 -B macos/checks/reach.py KIT/bin/rattle-host -O3 26213 26214
 
 The generated program has an `if` and a `while` that jump over a body of
-SIZE statements. Each build lists the jumps that span over 30000 bytes in
-the linked code and compares the output with values computed here. Without
-sizes it searches for the first body that a single conditional branch no
-longer spans. Every build compiles the library again. Allow some minutes.
+SIZE statements. For each size this lists the jumps over a body in the
+linked code and compares the output with values computed here. Every build
+compiles the library again, which takes about a minute.
 """
 import argparse
+from bisect import bisect_left
 from pathlib import Path
 import random
 import struct
@@ -24,7 +24,7 @@ sys.path.insert(0, str(HERE.parent))
 import cross
 import macho
 
-LIMIT, WORD, SEED = 1 << 20, (1 << 64) - 1, 12345
+WORD, SEED = (1 << 64) - 1, 12345
 FORMS = (("b", 0xfc000000, 0x14000000, 0, 26), ("b.cond", 0xff000010, 0x54000000, 5, 19),
          ("cbz", 0x7e000000, 0x34000000, 5, 19), ("tbz", 0x7e000000, 0x36000000, 5, 14))
 
@@ -70,29 +70,32 @@ def expected(size):
     return f"{rounds[0]} {SEED} {SEED} {rounds[2]}\n"
 
 
-def far_jumps(program):
-    """Name, offset and distance of each jump over 30000 bytes in the guest's code."""
+def body_jumps(program, size):
+    """Name, offset and distance of each jump over one whole body and little else."""
     files = {}
     macho.layout(program, 2, file_ranges=files)
-    offset, size = files["__RTEXT"]
+    offset, length = files["__RTEXT"]
     with program.open("rb") as f:
         f.seek(offset)
-        code = f.read(size)
+        words = [word for word, in struct.iter_unpack("<I", f.read(length))]
+    # The section also holds tables, and some of their words look like jumps.
+    # Every statement has one multiplication of two 64-bit registers.
+    products = [4*n for n, word in enumerate(words) if word & 0xffe0fc00 == 0x9b007c00]
     found = []
-    for at, (word,) in enumerate(struct.iter_unpack("<I", code)):
+    for at, word in enumerate(words):
         for name, mask, fixed, low, width in FORMS:
             if word & mask == fixed:
-                words = word >> low & (1 << width) - 1
-                distance = 4 * (words - (words >> width - 1 << width))
-                if abs(distance) > 30000 and 0 <= 4*at + distance < size:
+                field = word >> low & (1 << width) - 1
+                distance = 4 * (field - (field >> width - 1 << width))
+                start, end = sorted((4*at, 4*at + distance))
+                first, last = bisect_left(products, start), bisect_left(products, end)
+                if last - first == size and products[first] < start + 256 and end < products[last-1] + 256:
                     found.append((name, 4*at, distance))
     return found
 
 
 def check(args, size, work):
-    """Whether a single conditional branch still spans the body, from a checked run."""
-    program, image = work / f"reach{size}", work / "image.s"
-    file = work / "reach.rt"
+    file, image, program = work / "reach.rt", work / "image.s", work / f"reach{size}"
     file.write_text(source(size))
     image.unlink(missing_ok=True)
     start = time.monotonic()
@@ -100,44 +103,21 @@ def check(args, size, work):
     subprocess.run(["/bin/sh", cross.LINK, image, program], check=True, stdin=subprocess.DEVNULL)
     seconds = time.monotonic() - start
     run = subprocess.run([program, str(SEED)], capture_output=True, text=True, timeout=60)
-    jumps = far_jumps(program)
+    jumps = body_jumps(program, size)
     program.unlink()
     print(f"{size} statements in {seconds:.0f} s:",
           ", ".join(f"{name} {distance:+} at {at:#x}" for name, at, distance in jumps), flush=True)
     if (run.returncode, run.stdout) != (0, expected(size)):
         raise ValueError(f"{size}: status {run.returncode}, {run.stdout!r} for {expected(size)!r}")
-    return [abs(distance) for name, _, distance in jumps if name != "b"]
-
-
-def search(test):
-    near = 1500
-    spans = test(near)
-    if not spans:
-        print("no single conditional branch at this size")
-        return test(near * 20)
-    # The span grows with the body, so this is about where the reach ends.
-    far = near * LIMIT // max(spans)
-    for size in (far * 49//50, far * 51//50):
-        if not test(size):
-            far = size
-            break
-        near = size
-    else:
-        raise ValueError("a single conditional branch at every size")
-    while far - near > 1:
-        middle = (near + far) // 2
-        if test(middle):
-            near = middle
-        else:
-            far = middle
-    print(f"a single conditional branch up to {near} statements")
+    if {distance > 0 for _, _, distance in jumps} != {True, False}:
+        raise ValueError(f"{size}: expected a jump over the body in each direction")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("compiler", type=Path, help="hosted Rattle compiler for this Mac")
-    parser.add_argument("sizes", type=int, nargs="*", metavar="SIZE")
+    parser.add_argument("sizes", type=int, nargs="+", metavar="SIZE")
     parser.add_argument("--library", type=Path, help="matching library sources")
     group = parser.add_mutually_exclusive_group()
     for flag in ("--baseline", "--quick", "-O3"):
@@ -147,11 +127,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="rattle reach ") as tmp:
         work = Path(tmp).resolve()
         try:
-            if args.sizes:
-                for size in args.sizes:
-                    check(args, size, work)
-            else:
-                search(lambda size: check(args, size, work))
+            for size in args.sizes:
+                check(args, size, work)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             parser.exit(1, f"reach: {error}\n")
 
