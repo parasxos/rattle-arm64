@@ -60,6 +60,9 @@ The five runs that failed are hangs of `guest.rs`, for the second reason below. 
 first one passed 20 of 20 times alone. [earlier.json](results/earlier.json) has the
 failures of two runs of 12,200 before, with seed 25.
 
+Both runs used the runtime of commit 5f25ae8c6. Since then `read` and `readv` answer
+an empty read of a socket themselves, in `signals.h` and `io.h`.
+
 ## What it found
 
 **An empty receive didn't wait, now fixed.** `library/net/empty` failed in 121 of
@@ -79,13 +82,14 @@ every byte arrived and another `recv` sees the end at once.
 cc macos/stress/lost-end.c -o lost-end && ./lost-end 45
 ```
 
-In C it came about once in 2,800 to 28,000 rounds. It needs only one reader and one
+In C it came about once in 2,800 to 24,000 rounds. It needs only one reader and one
 `shutdown`. It wasn't seen when the reader called `poll` before each `read`
 (227,141 rounds), or with `close` in place of `shutdown` (471,996 rounds). In the
-hung runs of `guest.rs` both of its writers had ended without an error, no byte was
-waiting where we looked, and one thread slept in the system's `read`. That fits this
-fault and nothing else that we know of, but we didn't watch the kernel. Why it is more
-frequent there than in C is open.
+hung runs of `guest.rs` neither writer reported an error, and one thread slept in the
+system's `read`. In the two that we looked at while they hung, no byte was waiting.
+That fits this fault and nothing else that we know of, but we didn't watch the
+kernel. The three rounds of 300 runs had 0, 1 and 5 hangs, and we don't know why the
+number rose.
 
 So `stress.py` can report a hang of `guest.rs` on a Mac without a fault of Rattle's.
 The Mac runtime doesn't work around it, since that would cost every read another
