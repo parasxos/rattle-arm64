@@ -1,6 +1,6 @@
 # Darwin ARM64 checks
 
-**4 of 4 requested checks passed.** Run `python3 -IB arm64-evidence/wc/status.py`
+**10 of 10 requested checks passed.** Run `python3 -IB arm64-evidence/wc/status.py`
 from the repository root to verify the recorded results and input hashes.
 This command also regenerates the WC14 declarations in memory and checks
 their hashes. The sections below explain how to rerun the actual checks.
@@ -8,7 +8,13 @@ their hashes. The sections below explain how to rerun the actual checks.
 | Item | Result |
 | --- | --- |
 | [WC03](#wc03-reserved-register-and-stack) | 56 checked declarations including two generated Mach-O prologues |
+| [WC04](macho/README.md) | 199 checked declarations for a Mach-O writer and loader and the fetch of each word, on a signed file from LLD and a program that Rattle compiled, with 11 changed files refused |
 | [WC05](#wc05-darwin-processor) | 48 checked declarations for fixed integer calls |
+| [WC06](exit/README.md) | 97 checked declarations for exit status 42 and the sum of all pairs, with 11 altered versions rejected and the words run on Apple Silicon |
+| [WC07](max/README.md) | 89 checked declarations for the unsigned maximum of all pairs, with 15 altered branches rejected |
+| [WC08](#wc08-stack-spill) | 81 checked declarations for a 16-byte frame and every `u64`, with six altered programs that fail |
+| [WC09](compose/README.md) | 202 checked declarations for a caller and the addition in one simulation, with argument passing, return and preserved state, and 13 altered versions rejected |
+| [WC10](expression/README.md) | 191 checked declarations for a compiler of constants, sums, differences and products, correct for every expression and all arguments, with 15 altered versions rejected and 468 expressions run in an emulator |
 | [WC12](#wc12-four-way-instruction-comparison) | 34 hardware steps, 442 matching fields per model |
 | [WC14](#wc14-kernel-checks) | 535 successful checks and one expected rejection |
 
@@ -82,6 +88,54 @@ compiler-wide calling convention or function simulation is claimed.
 
 [Scoped record](records/processor.txt). From the view used for WC03 run
 `bash ../arm64-evidence/wc/check.sh Roles Calling DarwinStep Processor`.
+
+## WC08. Stack spill
+
+[Spill](src/Spill.antt) proves a six-instruction function on the
+[WC05 processor](#wc05-darwin-processor), for every `u64`. It stores its
+argument in a 16-byte frame, clears the register, and returns what it
+loads back.
+
+```asm
+sub sp, sp, #16
+str x0, [sp, #8]
+mov x0, #0
+ldr x0, [sp, #8]
+add sp, sp, #16
+ret
+```
+
+| Obligation | What is proved |
+| --- | --- |
+| Value | `round_trip` ends in the interface's `Returns` with the argument as the result. As the reload begins, X0 is zero and the slot holds the argument. |
+| Every run | At each of the six instructions the processor can go on, and any step that it can take keeps the conditions below (`Runs`). |
+| Frame | SP stays between its value at entry and 16 below, inside the stack, and is restored. Every byte outside those 16 is unchanged throughout. `least_rights` needs access to these 16 bytes and no others. |
+| Reserved register | X18 has its value from entry in every state. |
+| Alignment | SP is a multiple of 16 in every state, and the slot's address a multiple of 8. |
+| Words | `encoded` shows that Rattle's assembler gives these six words. |
+| Any other spill | `recovered` covers a 64-bit store and a later load with any registers and addressing, if the address is the same and nothing in between changes the eight bytes. |
+
+The premises are a valid WC05 entry with one argument, the six words in
+the image, 16 free bytes of stack, a stack that ends by 2^48 and code
+that ends by 2^64. [SpillCases](src/SpillCases.antt) builds a program,
+an image and an entry state that meet all of them for each `u64`. It
+also runs six altered programs from one concrete state:
+
+| Change | Outcome |
+| --- | --- |
+| Reload from `[sp]` | Returns 0 for 42 |
+| Spill X1 | Returns 0 for 42 |
+| Clear X18 instead of X0 | Returns 42, X18 lost |
+| Free 0 bytes | Returns 42, SP 16 too low |
+| Spill to `[sp, #16]` and reload from there | Returns 42, overwrites the caller's stack |
+| Reserve 8 bytes | The store faults on a misaligned SP |
+
+The six instructions were written for this check. They are not compiler
+output, and the theorem does not say that the compiler's spills have
+this form. Nothing ran on an Apple processor here.
+
+[Record](records/spill.txt), from an empty cache. From the view used for
+WC03 run `bash ../arm64-evidence/wc/check.sh Spill SpillCases`.
 
 ## WC12. Four-way instruction comparison
 
