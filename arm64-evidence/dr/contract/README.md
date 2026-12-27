@@ -95,13 +95,13 @@ files already gives that (`RunsWell`).
 ## On ARM64 Linux
 
 A [workflow](../../../.github/workflows/elf-launch.yml) writes the file from
-the words in the proof and runs it 100 times on a GitHub machine. Each run has
-to end with status 42.
+the words in the proof and runs it 100 times on a GitHub machine. Each run
+must end with status 42. On Linux 7.0.0-1020-azure all 100 did.
 
 ## Run it
 
-This needs Linux, a built `antt` and Python 3. It takes about five minutes and 9 GiB of
-memory, and starts no ARM64 program.
+This needs Linux, a built `antt` and Python 3. It takes about seven
+minutes on four cores, and starts no ARM64 program.
 
 ```sh
 ANTT=/path/to/antt arm64-evidence/dr/contract/check.sh OUT
