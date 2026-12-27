@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the mode check. A stand-in takes the place of the compiler."""
 import collections
+import json
 import os
 from pathlib import Path
 import shutil
@@ -83,6 +84,11 @@ class Controls(unittest.TestCase):
                 f"note: `core::num::f` is left to the baseline generator ({reason})\n"
                 "note: `kernels::sum` stays shared in `app::main` (the MIR optimizer: no copy)\n")
         self.assertEqual(modes.left_to_baseline(said), {"kernels::many": reason})
+
+    def test_item_ids(self):
+        """`mixed.py` recorded the compiler's own number for a function that had no body."""
+        said = json.loads((modes.EXAMPLE.parent / "mixed-results.json").read_text())["refused"]
+        self.assertIn(f"{modes.item_id('helper', 'fold'):x}", said["right-without-helper-bodies"])
 
     def test_dependencies_come_first(self):
         self.assertEqual(modes.below("app"), [*mixed.cross.LIBRARY, "kernels"])
