@@ -129,8 +129,8 @@ python3 -B macos/hosted/resume.py "$CLI" "$BUNDLE" "$WORK/resume" --cli-sha256 "
    of the edited sources. Both compilers then report an unknown name, each
    with its own message.
 
-This passed on an M2 Max with macOS 27.3 on 2026-12-27, for the sources of
-commit `790d220dc` with a supplied Rust library. [The report](resume-results.json)
+This passed on an M2 Max with macOS 27.3 on 2026-12-27, for the compiler sources of
+main at `e8befd42a` with a supplied Rust library. [The report](resume-results.json)
 has the digests and tools.
 
 | Build | From checkpoints | Seconds |
