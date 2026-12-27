@@ -1,0 +1,3126 @@
+{
+ "host": "Linux 7.0.14-linuxkit, aarch64",
+ "compiler": "266fb8ff47e843e14af0925d0deedbb8f86ad21ad73fee656ba4f9edea2cabee",
+ "sources": "e24074fe78f54318d15bdc7a7f725bf0de4963e9b4baf998cc097606d299dd3e",
+ "passed": true,
+ "tests": 444,
+ "failed": 0,
+ "errors": 1818,
+ "reports": "b9266b89e31a22157527bb393392caeacd0e95405d664d669843044322ae401e",
+ "sources_unchanged": true,
+ "good_source": [
+  "accepted",
+  "wrote",
+  "report"
+ ],
+ "results": [
+  {
+   "test": "//compiler/borrowck/tests:annotations_test",
+   "status": 1,
+   "report": "612928f0fd957f7ea989241c3ef473997f302363f27cb977b37b816f6a5d32a0",
+   "errors": 14,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:binders_test",
+   "status": 1,
+   "report": "290268c23a3cd1858733ac8edeb3c7d304287ae9a0396b099cc7b6755056aeed",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:blocks_test",
+   "status": 1,
+   "report": "5f933c436198b650cdc6694d817261fb94c71b2a71adb840346e3f13d93fdd93",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:captures_test",
+   "status": 1,
+   "report": "4c56a4291fcaf86c87b5f32b8a77a2c6a372d511b807d2bf6041b72df196ad33",
+   "errors": 17,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:chains_test",
+   "status": 1,
+   "report": "50483994bf524d6b3f020e11783fde8968929fe4a246fb7b9b00c29fa2c65ffe",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:closure_methods_test",
+   "status": 1,
+   "report": "dfaaa54a4c979e82071b51bd698052a79ce5356a93ddfbbe8e4e246967e3cceb",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:closures_test",
+   "status": 1,
+   "report": "0cb57422ff1dc4faf79148dff3515c52aa5fad1864e99b44485b4035d6583f27",
+   "errors": 13,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:declared_test",
+   "status": 1,
+   "report": "23523c14360043de34f9bd5d1e6b971144587b982159165506039746a73638ea",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:deep_promises_test",
+   "status": 1,
+   "report": "039a20ab0e6bd4941ce8e4db081c5ab754d7a6934112c77897cb3b673030f467",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:drops_test",
+   "status": 1,
+   "report": "55d6e07f6af42af92296ca50d779be34b7bed9aaceef86f3d6b8ac797d16cd3a",
+   "errors": 13,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:dyn_bounds_test",
+   "status": 1,
+   "report": "2db0cf9075410da7979507c9c23c75242c532fd7de1c2220adbcde8ace76143b",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:family_bounds_test",
+   "status": 1,
+   "report": "4f8b68e5c8494edf90096a470bef93282cd5c0416c40037f594baa156d2bc99b",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:family_promises_test",
+   "status": 1,
+   "report": "b05eeaacecc9474eb35a4497309a9c028e0378b87fedefa30620c9a2106c55a5",
+   "errors": 12,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:fields_test",
+   "status": 1,
+   "report": "7472f279a64f63fa186f634945197abca033e15c9077aa0e73cd64b334124eb1",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:forwarding_test",
+   "status": 1,
+   "report": "0bc543b16e2f64f16eeeec8ce6c008d0066c0eeb3192c24a2b13bd534508ad69",
+   "errors": 13,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:implied_static_test",
+   "status": 1,
+   "report": "7992bce382dd37385bb90738a6a8703c8b55abb08e3292f62244a42b97b550ec",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:late_test",
+   "status": 1,
+   "report": "41894b93671723f3e0db3fe4cf80c4ad0fda6c1602ba952d8c276879223336ff",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:later_calls_test",
+   "status": 1,
+   "report": "770dbac7632f93a5451bbf4f3763a958802b9912f838ffc65337a27b1ec0ba1b",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:lazy_values_test",
+   "status": 1,
+   "report": "fb0b4391a0c180140119ee842bdb0d0fbe494916cccf92e64c26718106271217",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:lifetime_arguments_test",
+   "status": 1,
+   "report": "418f316d06050869f395cc5c540964133a40cf6f8bf294d550884eda0e0a19a8",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:loans_test",
+   "status": 1,
+   "report": "2c38cd02764c53421aebda07afe9c6c9121004e2d36ae8336e5c1beadeff9a82",
+   "errors": 17,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:loans_in_values_test",
+   "status": 1,
+   "report": "2e99d0c30c7eb48a23f9687ae873ca665ad6a889f474cc4935d2ea9452d04d2b",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:long_chains_test",
+   "status": 1,
+   "report": "a1591a4b57450e7796c5a781c47b582ed226818807f2bb82629233fccc5ec30b",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:lost_test",
+   "status": 1,
+   "report": "e7a095d5a5bb099c8f5d0a844613e5f02d282c8f158c149b8743adb358990761",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:moves_test",
+   "status": 1,
+   "report": "24c01d106e07c2e96b1bf78e98f1893ff9cd72e74e939b32b21e3bf5e272efb4",
+   "errors": 13,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:nested_test",
+   "status": 1,
+   "report": "e1f1573ed7c359344d3fba28e759e243322d9a8b933ddb2799b1481391e7a82f",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:objects_test",
+   "status": 1,
+   "report": "c905b271620bf766b04e4b3d931a74b64841bb6bdc9c2ac3a22f99c646f09b82",
+   "errors": 17,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:opened_test",
+   "status": 1,
+   "report": "3f5feaaafef23a462c491deee1794d3b80636cf5d444091e30ff736d9b1ff500",
+   "errors": 15,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:part_promises_test",
+   "status": 1,
+   "report": "b72fd218b6ee788cda8cc49de0a8515734975373670750dd8697e08f02cfcb19",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:pointers_test",
+   "status": 1,
+   "report": "5f9e7d22f87100138ed82034e58bcc501ee0950b1f9fa401a2da9b87b6e87321",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:promises_test",
+   "status": 1,
+   "report": "74119f19be649922811e257e0cf47609e519e40655a2655d4f5412e077ee61f4",
+   "errors": 11,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:returned_test",
+   "status": 1,
+   "report": "07167a0dceb69c7b415b6ef1d38630fbdf0fabd43c61a7676ad5eea77774784d",
+   "errors": 23,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:scopes_test",
+   "status": 1,
+   "report": "6eafb3160fb82e6a9d37f919d9846cc9af4340d78920fde00f138ced3740001f",
+   "errors": 11,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:shared_test",
+   "status": 1,
+   "report": "ff2239b2382bdd72a6ac4798872f8b26c482a26738b8afb23be5bef866ac505e",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:signatures_test",
+   "status": 1,
+   "report": "71887c23b4cfef5f61ef7bca2663bbf4e1077f437a2f07ebdc9e1930bc499353",
+   "errors": 14,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:stronger_test",
+   "status": 1,
+   "report": "951d6e753b37122a64b46c7ad2bc839391456c9f5a53048b7d8a62f8ef20f749",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:threads_test",
+   "status": 1,
+   "report": "6330b0ef61164b5949752a575221df1aa55a8d9bd8999e1700012c6ad5820c2a",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:turns_test",
+   "status": 1,
+   "report": "b7097a6bc00c049aebd1e065b79a10d960370b8aa925ae1215da22a4b586cb0c",
+   "errors": 12,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:upcasts_test",
+   "status": 1,
+   "report": "13e81d53ea3699dfb6c620efe3a23fbac4669fa532fbd5aeb033a45b498d5939",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//compiler/borrowck/tests:values_of_impls_test",
+   "status": 1,
+   "report": "41f3aefa2a9b5abfffe9929bda3255fd428d352b1aa244fd8f6cc8aeeb55fa75",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:boxes_test",
+   "status": 1,
+   "report": "1b134fc114e8c41c57fbf75dc70b5696dfc36650865b08cd3ff785bcb2abab29",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:constant_drop_test",
+   "status": 1,
+   "report": "993e91c4a75eaec13a2b0f25ada7f7d9e1abe385f5ea7056d0e0c595aa384dd9",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:constants_test",
+   "status": 1,
+   "report": "52676858e79e6794750509173a4f8b6f06743a68690faa9a714c9a4de75a6c43",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:deref_move_test",
+   "status": 1,
+   "report": "017b79f5cb93680db03f4150bf7c6b7699c1a6c90175ca7c54c6179442cdc7c6",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:drop_by_value_test",
+   "status": 1,
+   "report": "b3a553a29b6778297ddff29721d52b328f4b7655309d1cdfb9abb7cbb90b3dc0",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:exhaustive_test",
+   "status": 1,
+   "report": "7678765f62aba99171d91b06fcbd46b3e433937b5cb41fe60756907e25cecbb1",
+   "errors": 11,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:guards_test",
+   "status": 1,
+   "report": "600f0db97c0247fec2ac9138f16243e1dc5bac3e9ebc2f1d44152376c7dd2ab1",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:lang_items_test",
+   "status": 1,
+   "report": "6aa10d85eff5fcd1640435897d6efe2164b34b29395ae8c742fa2292b1fb772b",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:linear_test",
+   "status": 1,
+   "report": "1e499d40a918384a1c546002c191010268f796fbbb92bd5e576aaf45a0b2ee8b",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:operands_test",
+   "status": 1,
+   "report": "fc53de23cafb7184b52f007125269822e4587b70e445f9025bb5328abea0abb3",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:promoted_test",
+   "status": 1,
+   "report": "9fe7bcdfbd1049accc991179667a1b7b937deaf84d31d67edaef822ad27324d5",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:recycled_test",
+   "status": 1,
+   "report": "dd104b039d70140969bd2b506a8fff2914867016387ae95f5d7bbeb4862cabb6",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:rows_test",
+   "status": 1,
+   "report": "20f0b4477e1e1f10227bafcefa6aa026801a6a4fbf1355e1c1722ecdf9f57a7d",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:trait_constant_test",
+   "status": 1,
+   "report": "06a88983b17b9b5f98357bade6d5f5904281f27abcf8a101908f0ff125c9e2c9",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/elaborate/tests/errors:written_drop_test",
+   "status": 1,
+   "report": "c224204e558f45021e91e5847a10b25a6e7f0a93ecb50eac60f3a00251c901bb",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:picks_test",
+   "status": 1,
+   "report": "4cf2fd481a222063a76edca2225fc93d46eb8671161c19e6a92c43c8a6e545b5",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:two_witnesses_test",
+   "status": 1,
+   "report": "441e17136982c2e33edd289f742dd6e9243a9db52c356f33c5d7914cd51bf209",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:undecided_test",
+   "status": 1,
+   "report": "51123e3933167dc937f0e403b22faad133e9b8645b380678b05c1855de0c0897",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:type_bounds_test",
+   "status": 1,
+   "report": "d62a6d7412bfcceec96604723f4d1cd25339c54e057195b92485ae6d719b2bb8",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:open_types_test",
+   "status": 1,
+   "report": "942d570a4fbeead0b290cf60c4eb56db493ebc57598b6dde75e4ce606b9a4c8e",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:endless_header_test",
+   "status": 1,
+   "report": "dd055e69739475f8ae0582494d3f45923bcaf928b2dd14f16a8eec804cb1cb8b",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:endless_type_test",
+   "status": 1,
+   "report": "675b2ceb8c10184833666c0f7e2065e53e07d9d536d2d040b7132e8d9f2f4b6b",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:endless_type_in_body_test",
+   "status": 1,
+   "report": "c9db6c0c03fe04132d89ace2f6ff9dfe8b6c9d7adb2b915db2d237e6481444cb",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:repeated_parts_test",
+   "status": 1,
+   "report": "638dd0eb859d5131bcad966d87167f03009e96fb34de2edadbeb2a2b01644b95",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:repeated_other_test",
+   "status": 1,
+   "report": "2a085f3d261de37e2a2464dcdd653923a8d3b3697d87b7caf79bd2a9a84e7849",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/traits/tests/errors:unsized_impls_test",
+   "status": 1,
+   "report": "da16658f19028df7d2ff719000fc55c4390e4f2d84412879a07494328b2be7b4",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//compiler/types/lang_items/tests:dialect_test",
+   "status": 1,
+   "report": "f2e87f62eaffb8127cc6a033a21bc28d40bd59219947ba218c8debc7d1b5d91c",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/types/lang_items/tests:family_test",
+   "status": 1,
+   "report": "30f6043cd96984bb60cdcca9bcb3ab3f18b0dd8bc538bb19d8b5bb752732bbea",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//compiler/types/lang_items/tests:misdeclared_test",
+   "status": 1,
+   "report": "22f8072e7fafdb2507f6e2490bd7562507171269a7ec67712d3a0ebcba328891",
+   "errors": 17,
+   "faults": []
+  },
+  {
+   "test": "//library/std/tests/dangling:still_read_test",
+   "status": 1,
+   "report": "934e62497c7d66a70dd0a12837f540d26f1708aed820873645e18909d941d3b5",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/conditions/gauges:misuses_test",
+   "status": 1,
+   "report": "60ec634cbe9b2b18fb646195f3457b30e0e3a39e25a232956f4be671558078bb",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/constants/text:refused_test",
+   "status": 1,
+   "report": "dede652dc85500490f6ed57d5228958bc45499eb51450f23afd15a20a3f80f4d",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/dyn_impls/shapes:bare_test",
+   "status": 1,
+   "report": "2b527a06700cdc6f200a94a9a7247094d6b521d70e142546870d1c6566c997c6",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/dyn_impls/shapes:headers_test",
+   "status": 1,
+   "report": "ea393e5da3f6e6c746732aecbfe64335d8c1f5d3f82ebd5ed1b5ed060dd91377",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/dyn_impls/shapes:misuses_test",
+   "status": 1,
+   "report": "5f388938048c0c37f1a01c4306399bca627915e24113d5c70871c9a1dbc5b1e0",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/inherent_impls:overlapping_test",
+   "status": 1,
+   "report": "c5b372a3e4c21e1ba7b259292d1b00252ab46dd591813b4f10b049dbb0a4c563",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/patterns/taken_apart:refused_test",
+   "status": 1,
+   "report": "ba8b7607e860e913ca49284573050e7ffd1680bc254381c0304033c9c6ca6cf3",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/printed_address:refused_test",
+   "status": 1,
+   "report": "728ad4b6d57d5f2d705cc16ba3bdc917d4dd5a83eb05f4ba01fc19fe5119f7e1",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/raw_reads:refused_test",
+   "status": 1,
+   "report": "04711dd3ed8fb1b0a4f7d496ec10836e7aa2329e1e59318409cc50102e7c001d",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/dialect/unsized_paths:refused_test",
+   "status": 1,
+   "report": "5b3da51e6d3a13d3d73de728778c48553ae6eebd133915caed383393bd5ceddd",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/alias_of_private_trait_test",
+   "status": 1,
+   "report": "97868ccd16db3e533e996e89576e9950b91583d28e0e3fc0886de1cb7c17ce42",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/async_clauses_test",
+   "status": 1,
+   "report": "8a4a3f801e83cacef762cb3f971520a9f1ea66b7a25f9396ecca1de822951255",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/async_closures_test",
+   "status": 1,
+   "report": "5359d7666280ce3b8e3b19aef1a91e90a4f17089971e95ae72b52a38c95841e4",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/default_under_binder_test",
+   "status": 1,
+   "report": "127b14e3c9378419aa7756ad9fb5b9df05bdcbc279e79049080c20f5a493acf3",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/every_lifetime_test",
+   "status": 1,
+   "report": "cb881bf27a3aba89f9f5b8227830556424466aeeec0e32f8ac2ba47dd90ce5ea",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/guarded_rests_test",
+   "status": 1,
+   "report": "093ec93aef34e4a5d053657c5106465a8824940b5f025693283819ed5b514f11",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/inner_name_test",
+   "status": 1,
+   "report": "8f7fbf5d855f61c169a8d6f8dcb11de98b319bff84cf152e7720f7ae9984d60c",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/kept_test",
+   "status": 1,
+   "report": "5965335cad47f9a48295d82665ce06cf743986c1d025334dd207883b72bc3985",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/late_defaults_test",
+   "status": 1,
+   "report": "204638e3a4fb1fa8db362d0c3e60524598cf0782f1993cfd0e02987ef129489c",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/left_out_test",
+   "status": 1,
+   "report": "f11b013d283f55c13179c6f804af5a13ef04a23ad7fb0174782f97a9b012fb70",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/missing_variable_test",
+   "status": 1,
+   "report": "62842e992cbf9bce511cc962b2ff9863689324d32be6fe64c5e4db3ac69a07aa",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/moved_where_test",
+   "status": 1,
+   "report": "df7737ebde2a207a951de34922730700507ef50ec98d85ae1361134523364097",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/named_impl_lifetime_test",
+   "status": 1,
+   "report": "24374ac0bb035586306c6427c86d2acf95327c2be4651847f468b3ddbbb66974",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/names_test",
+   "status": 1,
+   "report": "edbdb84cdf64278b566a12fccb8e529b7e6d034feabca26fb7cd365b2b39c790",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/pinned_temporaries_test",
+   "status": 1,
+   "report": "e090553126bf32cc39fdbf0c89e0398f13e263fea88e731f7e999ba539280ad2",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/projected_test",
+   "status": 1,
+   "report": "f3e594bdf2dff2027c3da2ffdf82b5bd493f3616aee9e50a1cb80cde3f778231",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/unimported_test",
+   "status": 1,
+   "report": "ea8d9da136ab97903916379fa4dc99aca074d2c87ad22b547a40a28e3f9bc49c",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bindings/where_clause_test",
+   "status": 1,
+   "report": "6da2f046b5d8d9831c00581e13528acc477f9b513e9ac88344359cc0e3cbd29f",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:bodies_test",
+   "status": 1,
+   "report": "a17440bc52cfd851f8a3c5b7f21a43a1232151bdd36e3c8f466585b86801277a",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:constants/block_keeps_temporary_test",
+   "status": 1,
+   "report": "a92178d1196dcf19408249b30d99c311183d084e04f5737c7438f52a4a357fd0",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:constants/block_reads_cell_test",
+   "status": 1,
+   "report": "bbc75a05c3ff97d65acd0dc75a541e74bf36a4ebec32a8f769ebd278f3110ce8",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:derives/bulk_clones_test",
+   "status": 1,
+   "report": "39b624123c8526136ff7c32f40c5d7e2603015dc3c5c4f59c12f7bd5bff32abe",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:derives/derive_helpers_test",
+   "status": 1,
+   "report": "c403560499bce684b74397c7f90c8755a23f68f41cd1fa43fd8dad48f9f72760",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:derives/drop_over_copy_test",
+   "status": 1,
+   "report": "6fbac5b29ae675585c87a0efdd254cacac997795e7d350ea27a26d11cff6143e",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:derives/total_other_test",
+   "status": 1,
+   "report": "0aa55342e540eb1d1a144fa5548c77c873098037c7d7b6aa40be431841e9eec9",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:derives/total_twice_test",
+   "status": 1,
+   "report": "9a1f15998ae76bee4f04ed1abf4997ed2f62a608a0a4ae91e76e106cc149134b",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/addresses_test",
+   "status": 1,
+   "report": "4849f51a1b8a2435c5cb46acd1a883ed8c10f41b5223097ee55d5ec7bf42ab3c",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/alignments_test",
+   "status": 1,
+   "report": "9eb3f86a4a87342d9fc2e12e92ccc961d8326f534eb29bfef1f2409641e4d012",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/causes_test",
+   "status": 1,
+   "report": "770e7dbcc4dd5975ba7bc5acc25bef91e87423b4ee08964fad01167d4bac969c",
+   "errors": 11,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/const_blocks_test",
+   "status": 1,
+   "report": "e8d9444aa5155d05ef659db8d890142075c87bdbea047bc0ec5057d838a7af65",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/constant_location_test",
+   "status": 1,
+   "report": "584af5959132f7f71a7c87073e54725dfd4d9a50b3bdef76db3270989ae743d4",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/constants_test",
+   "status": 1,
+   "report": "1a67bde7613673900ba58c86e7976157778bd2fe0f854f0e5fdbed2045296a55",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/dialect_attributes_test",
+   "status": 1,
+   "report": "e3d81f1efb8e7e295135d177502344ea27b39bd9fa6dc328ef8ab0aed3c3b1c6",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/dialects_test",
+   "status": 1,
+   "report": "7bd892b4b9acc1a13edfb82019e68f7c8c6045e2751cb0dc41d93887c2d0e414",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/drop_bound_test",
+   "status": 1,
+   "report": "7054354429d0660a32631e9998616a8f27253f972d131e08ff8b3623bfee1b25",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/dropping_constants_test",
+   "status": 1,
+   "report": "6df473218b4fcaf5fa76b3beda71d2f85cd58e23d2cb2e782eba04c472a75413",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/globs_test",
+   "status": 1,
+   "report": "295cc407ef24de6720dbd317fd5aa84914dbd725224a6d12cf0b991448540031",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/macro_imports_test",
+   "status": 1,
+   "report": "45e2e69fd06a192cedc1777c2e6b24834e7dc74c3f858307c8d7626d9a072c5b",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/macro_places_test",
+   "status": 1,
+   "report": "aae76c9fa809b19253a0689f7fca18835ac5e4150526b980db46271e6d1a3494",
+   "errors": 11,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/macros_test",
+   "status": 1,
+   "report": "315cb7feaa2db1d92d80b8da4203338e6409ffa8fb30f92cd7b5aca1a7d24076",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/mark_on_derive_test",
+   "status": 1,
+   "report": "18ae3578c2ae0e563182210f297c3ffc3bf9e97b2ca22d1161f14a23dfd368e3",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/mixed_orders_test",
+   "status": 1,
+   "report": "877b2598e343ffd0de933b1d08aca4e69350922c2f7abfb01a30545b71e92206",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/nan_constant_test",
+   "status": 1,
+   "report": "bebdb60abbee9c8ccbe669fa43dc63f95836d0eaccf2911a25c66aeed2e8c8d0",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/object_max_test",
+   "status": 1,
+   "report": "ccb9cf0c7c40fc1a2eb41f6d4458c654513ed9ddb0f95748f106999c8950a3ab",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/raw_names_test",
+   "status": 1,
+   "report": "7d7ebe747c01069cfa23847aa52b275c66f65cf60fcc3640b46355959d317963",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/repeated_nan_test",
+   "status": 1,
+   "report": "37f3214a6d5f19e3937e8e70c3be385305b2ca0b8ea449e8201578104f0b11e5",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/repeated_nan_block_test",
+   "status": 1,
+   "report": "6d881ee19538449f2638c4d30a818ec25b24a2944562e7011c87cfbaffe9a9cf",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/reprs_test",
+   "status": 1,
+   "report": "cfdab42e466eb5817f718a2f79346f24ea4744d37a17569a194ab40f1ff9e1d9",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/rs_attributes_test",
+   "status": 1,
+   "report": "1b07c001b41930ac166d972dfddcc37e4bafa38fe6d1ff0bd35e66c3e874409d",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/rs_contracts_test",
+   "status": 1,
+   "report": "5278d0621c09442de6b071e29d79f4cdfcf50a11ae2e2caf526b05671b76f9c2",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/rs_macro_marks_test",
+   "status": 1,
+   "report": "bb07069d2b78627e13d76eefb938bf2b44d255980d5c60e51d3a9471c17806f6",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/rs_macros_test",
+   "status": 1,
+   "report": "767d74f678d64872f71aea56bb3e5d6bd477405a957b9ee578c7b129adb24105",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/unfinished_test",
+   "status": 1,
+   "report": "40495090da75eb65ce8833567059145122b28944a7dea487ab58e20cf766999f",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/unfinished_linear_test",
+   "status": 1,
+   "report": "3851c502b519709fcc5b72c42b696a82daa8cacc7c449c25295a1f033bf6074e",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/unsized_addresses_test",
+   "status": 1,
+   "report": "cf30d05b12559b2fcb7d822753714403abf1a6e6149170b11de2af9cd9c0d480",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/unsized_arguments_test",
+   "status": 1,
+   "report": "f4dcf94b2824f5c21a73c6fcdeb204d5647f6f45986a8b3b234947c959a67d3e",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:dialect/waiting_constants_test",
+   "status": 1,
+   "report": "ea51c316345bf5d63200ee312a379d9318b2221187ef83a0c985d7d6a694d904",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:empty_match_test",
+   "status": 1,
+   "report": "73f358d31734be254e77bbabb5833756103e76d92cd9f8e121b14a68a6991212",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:endless_future_test",
+   "status": 1,
+   "report": "08d1f28a2e4c6d8a2d150b9cd314db9b4fdf5af4e26cb934d8a2dae25ecdc371",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:expansion/crowded_name_test",
+   "status": 1,
+   "report": "ae9ab415d3761b4902de728474f7acb9a705ec5233ebbc26c9b4320b5b4828e9",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:expansion/format_arguments_test",
+   "status": 1,
+   "report": "da028a38d2a6b6117407ad5f8121f80b70c35968afb67d4f1f71b551b64726a9",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:expansion/format_as_item_test",
+   "status": 1,
+   "report": "0361f77e75e0137ae6a7707649c83eb92ea1d4d5fb1ab385dcf29bfefb2df028",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:expansion/format_as_pattern_test",
+   "status": 1,
+   "report": "de85c53331301c35ce9bea4af862c1d6e478688e47edce4a32ed481d0fba681d",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:expansion/format_borrows_test",
+   "status": 1,
+   "report": "e3c71c168e12f0f4872e67762ca9726fce51b843cf196b97f908eeeab95bc813",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:expansion/format_loans_test",
+   "status": 1,
+   "report": "ab647b77f6a9215f17c5898524e268d7ac666ab4b813791694eb67ad8641888c",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:expansion/late_import_test",
+   "status": 1,
+   "report": "12564a7c6c86cd73a3437c9611b0dd3d9a9732934420ed786737e2204735650b",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:expansion/macro_writer_test",
+   "status": 1,
+   "report": "3a58b498e5db41d5c426928d17c5e77a5ea590c0782a15fcf1b80d2a6c1bb54e",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/assembly_test",
+   "status": 1,
+   "report": "a156e06a5562e9a3af942c2dc289a25833917aeed3703cbed75b4a25feb3c034",
+   "errors": 23,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/assembly_spec_test",
+   "status": 1,
+   "report": "e39debb791469dc2db5f24c70b6e9dd5cff545e16436cfb2b565d94548d83e94",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/blocks_test",
+   "status": 1,
+   "report": "96adb389d1197c9a0c92b080d563daedb42f946f019428ccd6a9c19324ea575c",
+   "errors": 23,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/definitions_test",
+   "status": 1,
+   "report": "0775b3095aae5515336c8ecb147f693aee02b52f11c57b6196e5f4d6e8be56f0",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/drop_marks_test",
+   "status": 1,
+   "report": "bcbc7c2e8c5406a3c84da4561943c2008e1bf52c3ec5220cac13eb60f58887a2",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/drops_test",
+   "status": 1,
+   "report": "7bb19d5a3967cca0fff1a6755e11148d7c81254229ebf887a318d26eae05ec3e",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/markers_test",
+   "status": 1,
+   "report": "603f622d78af776a2b9684496beb90fa075f167b56e00414f54db174fddf2143",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/models_test",
+   "status": 1,
+   "report": "4d05362e1541cd3ab861bd7fa927305e49fe848b193af134b4c6ddb3383bd31e",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/pointers_test",
+   "status": 1,
+   "report": "da7fd0ad51046faef2bbbb0b12946176fd9d4267b27a42f822c803d2f3dbd13d",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/signatures_test",
+   "status": 1,
+   "report": "daf2c42fa9d1217eca0be99e9fec17d75a9fe87cc426bd261fd252d4c336a263",
+   "errors": 16,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/transparent_test",
+   "status": 1,
+   "report": "63f9fbf31979afe746d5663a2a6747f8e31ff4897d65d8a5fef726f8a052b84f",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:foreign/uses_test",
+   "status": 1,
+   "report": "dde406921b33825a1b79d2f6cc5fa3700717175bf33e50e9d4ad9e78a5fffd54",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:guesses_test",
+   "status": 1,
+   "report": "eeecbe1f0cfc6a5b25f987f03f6d3965fcd2bfef69d53b54903f1c81559875db",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_index/numbers_test",
+   "status": 1,
+   "report": "378328b70070e0278c7d7f6c5033740bf79bb809ebee23f6a3a117e04ae58c80",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_index/other_trait_test",
+   "status": 1,
+   "report": "889898deda3229b897a465631511dcf3176b1a5e3828f43e2054b8fee8ed6abc",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/bodies_test",
+   "status": 1,
+   "report": "935d38a9d6dcb7093388062e87e44a39d5bc4acc907efd2441e52fd6168c8155",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/captures_test",
+   "status": 1,
+   "report": "bea10837743e3992472a21d5ec302cd45bfb2b74f8d7d94c7162cb32f68a7aee",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/families_test",
+   "status": 1,
+   "report": "aedda6078021cba3762162e6fa152c3cddf2d0e616c1d2457970dac02ca72143",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/headers_test",
+   "status": 1,
+   "report": "af45c84de889ba5392bb8a1c6cb943facc70c6b6149ef5015cb0e4788ab98cab",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/in_traits_test",
+   "status": 1,
+   "report": "161dbde5b4d6f0b29c27d4ed454b8db095e50a7ec25f9cffaabd2e9db80b1c8c",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/inside_test",
+   "status": 1,
+   "report": "09bd0e4fde4b0875f6d1362c4762248e10718a90d3b56302a685a4d17486b35e",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/lifetime_bounds_test",
+   "status": 1,
+   "report": "f1a4dce5bb071f7878bf7a1753c58bb318befa2f73c860232aa3827324102eea",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/parts_test",
+   "status": 1,
+   "report": "240d59067dee3b3e23d67d1ebd4c59551a23b5f46eeb5d3965fb2fc0021669ca",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/promised_items_test",
+   "status": 1,
+   "report": "0f9a7e2c587a25e741a682e347815454d7ae724bf2aa1e64d03c7442a37480db",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/repeated_test",
+   "status": 1,
+   "report": "28ca0bfb7933fb3234d8729274776b0fce0526e988e737b9bcdd0db7f435ea26",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/several_test",
+   "status": 1,
+   "report": "94f8349bd5b92810030cac28974a663b1cc16f21d8ef3c5579d9cef4431d7661",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:impl_trait/supertraits_test",
+   "status": 1,
+   "report": "9fd871e7147e7d3c72c1f0c0197d106e9a8188423d8aaceaf3f6ea062d4e51a7",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:indices_test",
+   "status": 1,
+   "report": "13660603a1957bfac1e2dcf5efa1169f4a01d903530b3f4dcfc3f7df7129928e",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:iteration_test",
+   "status": 1,
+   "report": "107ff550404e74b176424f59347612470defa166160fc26a23c1850962368f8c",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:levels/bodies_test",
+   "status": 1,
+   "report": "2dfca21f219a5f1e56bc5195c3b10868781d4084e863aa56b7099a96fb155510",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:levels/functions_test",
+   "status": 1,
+   "report": "ac27da486a9423c57d4de21a956f4aff1a34d67364e88d339ef3e951776aa527",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:levels/heads_test",
+   "status": 1,
+   "report": "c67a89c6d931a9162bd74c91713a9ba8ee29de3d88c1b0675855ed57a21a2a5e",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:levels/lists_test",
+   "status": 1,
+   "report": "55cf1e7d7987f87236c9674930d34769d0ba4c48d207c1b2bc75ca90a4a172cd",
+   "errors": 19,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:levels/overlap_test",
+   "status": 1,
+   "report": "b856567aa02511307f2ceac905d66c284cdeaf8a24e9ba65c2005409091bf904",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:levels/rings_test",
+   "status": 1,
+   "report": "ab282aaec4beafbda55b7f2554274fb9c33124c093409b8124999f200674cc93",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/assumed_under_binder_test",
+   "status": 1,
+   "report": "c659c85ff426df7b11ea5b0c0c04fdd2524955053f0beb84e975161f57066e44",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/copy_under_binder_test",
+   "status": 1,
+   "report": "cb6256f1ab38f9d3b72e24e7c1efd504a8ce662da8aa229aa13465582719b5f6",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/downcasts_test",
+   "status": 1,
+   "report": "013da8f21f6d7a9ad9c9f6d0a12dd4d7fa07cec22bb2256886e1396448ad7c81",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/dyn_supertrait_test",
+   "status": 1,
+   "report": "5304e09f5a009d9f823c14ef4c06cc8aedcc43961b00d1eb5332fd13df4f05da",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/held_witness_test",
+   "status": 1,
+   "report": "08e780c8ad0a07b65b9b631ebe720fcf643d5f3d6d92b89befa444cb2c27632c",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/impl_header_test",
+   "status": 1,
+   "report": "6425fa23567e5f2cbf4780ad2f24bc0f3b26778d425cc5919aa557b27e577d9d",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/impl_under_binder_test",
+   "status": 1,
+   "report": "e363beaffe6471ad7725761fadac4baf5895936eb5cb4bd0c119e3a7522aecb1",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/inferred_lifetimes_test",
+   "status": 1,
+   "report": "35437302b1f0f8f89c228e54f5f6b3bdb8f49d0a9d73dfdec591e09c4494e5a7",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/lifetimes_test",
+   "status": 1,
+   "report": "faee58f09f54ebab187451ccdf5aff2a1552ac040b25445e0b474e1ddc3e8fb8",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/markers_test",
+   "status": 1,
+   "report": "d68e1018135d71a2babf794093d2787fa9d1bb4dfa0b3c33a8698f5c6c319c98",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/nested_binder_test",
+   "status": 1,
+   "report": "118e6b0317c309bdc90bde2efbc2d4025ed455f4fc7908e27cef1b3490a566c6",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/async_result_test",
+   "status": 1,
+   "report": "221e8c8acbb7fe071bffb03c0e1e225d1f31dcea60cecbc97f3aca19c8eaea85",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/bound_projection_test",
+   "status": 1,
+   "report": "93f8f9c5e24df5bb3795964e29b6fa87c310d1eea03e136bd86152d6de161af8",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/escaping_test",
+   "status": 1,
+   "report": "cc2c56056f93ef832df76830a61bc74809a3602392217bfaee4262f09802801e",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/misplaced_projection_test",
+   "status": 1,
+   "report": "7fb8567eaa1a6fee75071a6689412fe13a895c00af7d4898b9a436447c952739",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/named_projection_test",
+   "status": 1,
+   "report": "271b02972b0feda65f18729b5fa46f860e464ce81046b7f5b36b2c3f963e7a69",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/open_projection_test",
+   "status": 1,
+   "report": "b62d32903a8f84b287950f70a5d768a12fcb6a78cd928a7d4f4f5400dde44771",
+   "errors": 11,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/projection_bounds_test",
+   "status": 1,
+   "report": "2775beea945101af3a6d364147d22b652a8229ea1adbf9c18067208ead64f289",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/through_binder_test",
+   "status": 1,
+   "report": "c4e5cfcc7fa5e2514fd93d0ff0db1edc868f69dfe5b58764db0291eb60c8aadc",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/undecided_test",
+   "status": 1,
+   "report": "b6937bc6688a7ab659586b6172056ccd49ba1a62dc926958a695763159fda2b2",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/undecided_condition_test",
+   "status": 1,
+   "report": "ea2691abf060838bae907ca5a717db1a4c9b2f17c8cbad12fbe6bffb350b49c9",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/undecided_result_test",
+   "status": 1,
+   "report": "0b6cdbf795345f2c23fb61d70bb36b16478ff90d9e82c36211e423da39c3eda6",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/projections/written_projection_test",
+   "status": 1,
+   "report": "95eb2e298bb0e0967dcd617eb34fb40e1bc1539cf4a401bab98fbe61dc870f95",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/repeated_bound_test",
+   "status": 1,
+   "report": "b32340d7721d64e64ce34e769446ad9a48a69ff362c405a1660cc2f12f61f5fd",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/result_lifetime_test",
+   "status": 1,
+   "report": "bd42ddc713555f66fd8be1ffb80c82f8f9dc1fbf9f4b194fd0ec5f86b135c20f",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/static_dyn_test",
+   "status": 1,
+   "report": "48ca71e91086310616ecac90d72f8030c5e8a25d550a4a01f028d002a7698901",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/supertrait_under_binder_test",
+   "status": 1,
+   "report": "d9e2bd9973168a988d486162d2790da9100945899d4b155d11b4428c509ff0c8",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/supertraits_test",
+   "status": 1,
+   "report": "d69e601c789846f4ebbd0a825d9b06f560f10431d2232401db8788492ec0481e",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:lifetimes/unconstrained_test",
+   "status": 1,
+   "report": "7cd18ae5205c977c372b8346100d6633568d910377048e0aeddc6c03bd2b79a6",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/closure_in_itself_test",
+   "status": 1,
+   "report": "be802b1ed5626c61daca541edc25f472f4470862b4096bcf4478a1e523f9d6e2",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/colliding_members_test",
+   "status": 1,
+   "report": "cd7adb26d3e13ec61a1318f2ed0111284fad1431519903a927a9ac4159e3d789",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/colliding_methods_test",
+   "status": 1,
+   "report": "9c4ea2f5399d09284907f844755b7044fe65ba719ebeb1ea3f8407e4698848c2",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/colliding_names_test",
+   "status": 1,
+   "report": "4925ae19880549d8b5c966d476daaa3855b40b168226db06266d6d2011b3671b",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/computed_array_test",
+   "status": 1,
+   "report": "743e8472750afaf835ebf61ff89b7a7f7289a32d2638d78d6aba1e66ba4c7b4f",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/const_block_cycle_test",
+   "status": 1,
+   "report": "cbc2c920f68198e962c876b3a3689d61b4b9211862d9d88df12d0561b7aaf6d6",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/copied_static_test",
+   "status": 1,
+   "report": "250b2f168fab50745818cce9f5849eaf3cd21b85b2507b09cdd4d4f27f8bfa47",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/growing_type_test",
+   "status": 1,
+   "report": "373dacd2b820fe86826d796ce13f7953adb651b7f897b4af589da9470bc3ebe8",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/held_types_test",
+   "status": 1,
+   "report": "3ee998c9a98ac307c88a394af26a65ff96026bbc03dc2e059c933ba04de3c1bb",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/long_dyn_test",
+   "status": 1,
+   "report": "192a9591450df89d0135a38adb6ef0bfd2d42f061af5f21084393d5f74233d61",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/nested_markers_test",
+   "status": 1,
+   "report": "25fbf5ccb6526725f13832c1e23fc7236241454fd3a0175fa324b7c27570d657",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/shared_at_late_await_test",
+   "status": 1,
+   "report": "99853bc9bd54d062b29aad2f83cd536dbd89e9d59f6c7be8be157443d9f32ead",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/static_too_large_test",
+   "status": 1,
+   "report": "e9ce339e04d774f384556af0fdfef4981d1bceaa5d2e61595abe5594ea02a1f2",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:limits/type_too_large_test",
+   "status": 1,
+   "report": "e52c193736ff2dd9383d0d5dae5c8d9cc890f7762291a760e82d1d034b01fefe",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/blocks_test",
+   "status": 1,
+   "report": "d47d1f53044266119d3932957bdd8cff126fd30148a93a7942e81de42b1abb47",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/bounds_test",
+   "status": 1,
+   "report": "58d958116cef65a9597de1c3de072e0391cb695e5fdba59b878575a8f40adeaa",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/marks_test",
+   "status": 1,
+   "report": "e9c3ed92f6051b8544f2af5f3ef64a17cbb878775852a588a8d6a17b18770849",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/shapes_test",
+   "status": 1,
+   "report": "021685f03ee493e09fbb040d18b6468c69f16807f705a3f4fbbe83cd5aae2da3",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/signature_test",
+   "status": 1,
+   "report": "ce71afc642a2a069328eea8ec20097e951484a7e59a4c6561de2657ce145bf81",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/targets_test",
+   "status": 1,
+   "report": "034383e1b527f591a8819680ee7439a84fe9a14f4ee7274c6f66524bb99d6165",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/threads_test",
+   "status": 1,
+   "report": "ba96ed3374ffe53c4ea76474d8091a6edc176e2a4f2c6a340c04d6360f83f6fa",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/twice_test",
+   "status": 1,
+   "report": "0a5225153abc617d9e8e33624f0247c2b2925d2cb690b2e787ac62800c9fdb97",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:linked/unnamed_test",
+   "status": 1,
+   "report": "c3da9ce661f64c62f030a20860597dd57963f8ff3ebedd7c98c482401341a487",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:long_tuples_test",
+   "status": 1,
+   "report": "69762f44e17fdeecaf2c22d939e8da1f142a1b6c7b69ed2133d005f9b907191a",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:main_test",
+   "status": 1,
+   "report": "d39a6f3f96996308713ccecb45a6154a11d0eeb1d71c8774ff338d38161d7424",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/assumed_test",
+   "status": 1,
+   "report": "82bb6343ddf9796bf9b96fb21302ee4d7490ef4c78747159e9150f88a008fbc8",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/cloned_references_test",
+   "status": 1,
+   "report": "40340de9991d1444b5a39a3c6b3c49574bda98e0572bec9170690faa536b06a0",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/colliding_impl_keys_test",
+   "status": 1,
+   "report": "c23d982886ebc959a78e2e402e41e9988db58abe9407b2e03c1b66a1454d52e7",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/colliding_keys_test",
+   "status": 1,
+   "report": "9b98d45070cfc7c3ba5244c5f0d92b7d44dc344b0f080ffb89110f3297834572",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/dyn_pointers_test",
+   "status": 1,
+   "report": "b1064be2153f9ce09e65be4663a9f321617387298500befc5cd2ebb471ca7c24",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/in_headers_test",
+   "status": 1,
+   "report": "8893febb56ea2484ac39c90e9e6285b4cc738b36ec12893c72292a9be66df351",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/inferred_unpin_test",
+   "status": 1,
+   "report": "9a29f1767c5991d6084fb13666266f14647b836429429851dbe64050703a5ed1",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/marker_rules_test",
+   "status": 1,
+   "report": "07920a74442e9ba5fc0646feb621e680dca057e84d67d395106a88b092660fc6",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/may_dangle_test",
+   "status": 1,
+   "report": "f134676110142129efe71ddcec37df9c03fb9afa2acd063cb168a584bf79ec58",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/own_bounds_test",
+   "status": 1,
+   "report": "1294a66da1dc82084a2b5319308af94286be5490bfc09e61c8b576f62fac4586",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/pinned_boxes_test",
+   "status": 1,
+   "report": "4b6b20b99f0ac0bf9a7e1ac8808623795edf3343c7c2059e809c00eaf0b7c1f0",
+   "errors": 11,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/pinned_captures_test",
+   "status": 1,
+   "report": "90b2473d0265470e8294978c54af108c2f85654af7a4d50601a8cac94935679c",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/pinned_locals_test",
+   "status": 1,
+   "report": "056c0b671d700bf414af6d282f83e71f5b360758643b306197028282cc4ff967",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/pinned_methods_test",
+   "status": 1,
+   "report": "8d0aeee9ccd4991b0fe51b18dae57d4e1a22356e6ee9f6e25d844ba5b9036599",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/pinned_slices_test",
+   "status": 1,
+   "report": "276ae77046e5726abf263d674a38c2b26d1621cd7c2b528396d92df77bb464d1",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/projected_fields_test",
+   "status": 1,
+   "report": "f481a3f515e1a9e01f837232ac31998f931d2569be21122180cdc53ecbfb6d35",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/shared_pins_test",
+   "status": 1,
+   "report": "8cd2eac92c3bf9e5f2add04ae08797f342894d12a31b96417044434c1e4d2e39",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/unconditional_test",
+   "status": 1,
+   "report": "c5877dce0eaf4598fe8918dbc4e0285d28dff58656496ee686f39084e5151d6c",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/unpin_impls_test",
+   "status": 1,
+   "report": "570dfd3a6ed9fbbf7a7e599e72a657e96b2b31173febacc61f46027576460881",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/unpin_lifetimes_test",
+   "status": 1,
+   "report": "7da92c996c888b6f8774371b6331883ca56419d60943fe427d3d779416256776",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/unsafe_impls_test",
+   "status": 1,
+   "report": "d6e84319f896c6e498763a38e6d8b8943844b01201d7a639f1a40fd7ecd2c6d8",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/vectors_test",
+   "status": 1,
+   "report": "2af02722f7ccd914aaf1e08baa1aa34590469611626e1dfb35a70b59f98747de",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:markers/withheld_test",
+   "status": 1,
+   "report": "11ffa57218e11b68f583478b24fea81330a270411ef223f906da2d3e688d3528",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:messages/compared_references_test",
+   "status": 1,
+   "report": "1a4ad58a7e99303ca6a4159f2bcc3ebe95877eeb3b8247057aa26320be4972d8",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:messages/held_impls_test",
+   "status": 1,
+   "report": "0ff8074444beb7a6204dce8749c1240badf769259cde4543da0e5b0f7e07aa1c",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:messages/method_lifetime_test",
+   "status": 1,
+   "report": "49d5e3f96142c8ec226fe2a154597fc92a9ffe35e92282236eaf26c4a2f428f3",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:messages/reasons_test",
+   "status": 1,
+   "report": "7793b95f8f3855ec16ded4d0ee1879bf110629e589071f319c76286bd91081bc",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:messages/unmet_arguments_test",
+   "status": 1,
+   "report": "8d8adbdf56f245272036abf65c9344a4b14c8f41edce700e4e79b258f5bf4f0c",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:missing/unions_test",
+   "status": 1,
+   "report": "92a652cdb45db288bf508e00b2f16d6d8153b216bdd7707256505fbb75f3887d",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:missing/unsized_headers_test",
+   "status": 1,
+   "report": "432491a2ee669fadf47f565f586869ddf34a1230c057b271ec3c92313c92de08",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/contract_words_test",
+   "status": 1,
+   "report": "659e6b7f8150d42ab2b40a4af99674a4c7b17116970d13b5896dcbc099439766",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/hidden_macro_test",
+   "status": 1,
+   "report": "6f47b8eb55d9af7a0cc18af95e5c6e41ed6f2e15b3a7747ceffb2f09494b02e3",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/missing_module_test",
+   "status": 1,
+   "report": "552ee7ef45c127db6cca6cd13f2e3636ed527f8116d11b910ee7bafb4f71b5dc",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/names_test",
+   "status": 1,
+   "report": "b2c1a27e92e1d2302ddf4b94169ba2e42ccd8a2a1a6f3451a800c3a9223c2284",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/private_in_interface_test",
+   "status": 1,
+   "report": "961e6b70196c0e7e4fdb92074175ef334d47b84bddb7c858134b88e0c517dc38",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/private_types_test",
+   "status": 1,
+   "report": "906b86d07431af0a77f5c0a93d7d5b68d7831f4ddb810e814a8c75286b734ab3",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/repeated_module_test",
+   "status": 1,
+   "report": "25e5c1714197e8ca4d3eb1cb25c7fce16d172f8216e7cd29f3f15a20277e4cf1",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/same_id_as_all_crates_test",
+   "status": 1,
+   "report": "ce9ea28dfa03f8adcb04e821512cf3d7f9250a5a6e6bca5817a15c228b3d91f0",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/same_id_as_part_test",
+   "status": 1,
+   "report": "482baaeddcb38adbf486cd27e13c5197c4240a4847e289d3f2b92b20dd7c4eb4",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/same_path_as_future_test",
+   "status": 1,
+   "report": "09357d053632041db5eb6e3c0351531467c34b4d32aa38bfebe222dd9a03d71a",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/sealed_index_test",
+   "status": 1,
+   "report": "3da97c0e121bf2f9b40fcd3b9f12b16f676e83517bde0dfb7c30bdab1b9ecf1c",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/sealed_range_test",
+   "status": 1,
+   "report": "c741d8cc34e2ac5b1c54dbcd494cbfa6686d4c9fedba3b946867ba82e837bc6a",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/sealed_range_name_test",
+   "status": 1,
+   "report": "f114f4f9710fe98b8b9e84c1da3012470ca6a780ebb02fb5b82834499116e2d0",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/swallowed_macro_test",
+   "status": 1,
+   "report": "0b8fa11c8f9365043e5e69e8cb378f9c2f02f8ceb1ef107e46e547458012423b",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/trait_at_future_test",
+   "status": 1,
+   "report": "dc5bb6032fb6f5982ba2635a379a046b38b29717c2259fe299a3bb5d22357012",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/visible_in_test",
+   "status": 1,
+   "report": "bc4889c1e688e2aed153004e29bfeb6d1138bf0b87c386191930ab4e6297a72b",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:modules/visible_outside_test",
+   "status": 1,
+   "report": "89f6393c93d147af01cd4ba07e67a215108a2289286efee2838c33c9cbf71071",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:objects/copied_test",
+   "status": 1,
+   "report": "e0ce0ed9c0d372e6bff921ce6e58511b5378de6d4345071467bb64e00bd794a4",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:objects/counted_test",
+   "status": 1,
+   "report": "294b489a60232d99a85b7443ced9d5304138135b10faaa1d6dcb1acf83b60390",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:objects/other_pointers_test",
+   "status": 1,
+   "report": "fa1cbbef7582fb73fc6fefd7248197e4750114151b1a90e617eb966d68ae49ca",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:objects/own_supertrait_test",
+   "status": 1,
+   "report": "11533f946a32038e60b765f9efb92a6895e56df754c7a61192c27989d81c90da",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:objects/pinned_upcasts_test",
+   "status": 1,
+   "report": "e5dc0fd5069c9a4d9bcd53af8912acca1f97f60bf937eebdb035927bfaec0099",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:objects/second_call_test",
+   "status": 1,
+   "report": "006d82b80c68d4a86af4b99acd3d1204282142230a2625121c33351252b5b05f",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/atomic_test",
+   "status": 1,
+   "report": "eb7c9f72487613b9f6e457d7ab617db9d94ea5af8298e0dbfae8b481917a1de6",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/bulk_comparisons_test",
+   "status": 1,
+   "report": "ce0dc8e17843f54d281a102d76e6fbd711f45ee2051b865593a95555127d5995",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/c_literals_test",
+   "status": 1,
+   "report": "fbf1ecce20551291e2289d87efd7f8be15dcc9b68608389ac16f91c8d031f41d",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/captured_position_test",
+   "status": 1,
+   "report": "4e9ffd9526ad6f3d1a2abaeec768c5655214663fb54086b13213076fb36b46b1",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/constant_reads_cell_test",
+   "status": 1,
+   "report": "d2edd432a3be2350b70d04c7753911eab135c958dd7611b710b52557c140a105",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/descriptors_test",
+   "status": 1,
+   "report": "ef36c223dac4e4a39e004182b6f17bd660ab9399103c8618f78f976edaa3e7b2",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/discriminants_test",
+   "status": 1,
+   "report": "b751c8e6ddc0b54007643531c09dffed2ca53654d4c67aea18385dbe6310ddef",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/forget_test",
+   "status": 1,
+   "report": "d90bb681c5e27897a834ef98718b2fa6ba42edff503a6b6b99885abb103c1c67",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/guards_test",
+   "status": 1,
+   "report": "a61ada158c81c0c2ef3fa002faeb1d31a51f21a318b9af0f838aee4985d2f590",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/in_constants_test",
+   "status": 1,
+   "report": "1c036fdca8929ba240566c66c87ade4ed5ba964ef5501a564b8098960f4eefc1",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/location_test",
+   "status": 1,
+   "report": "7adba5bc09022e6c200441daa11e7ade97a8dc1a4fd22f19ff37d28b7ded65bd",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/never_zero_test",
+   "status": 1,
+   "report": "8c83ace70db6eae29d339b101a85138dbe0def9b29ce71d08c6193cf200cbde5",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/offsets_test",
+   "status": 1,
+   "report": "149f48875205ec3a3ce38971d3d57a5d3c41e4cce5da1cbd9a918db9cec6fd72",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/plain_drops_test",
+   "status": 1,
+   "report": "bdf440014a9872400d27401b6a1e31f04ff09e5482d4fe069cc30b6c6c407806",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/private_bound_test",
+   "status": 1,
+   "report": "58fcd79ba50a2d10c88b43bb0fab67aedc06553afb7348cfe27e3d59e6079ac6",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/rooms_test",
+   "status": 1,
+   "report": "7e08151c3d7362bdf4b428f4eee62f0678905b0c36167e77adf9c6b794b6e6ed",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/safe_test",
+   "status": 1,
+   "report": "742d0a1a279d44688cf3ee5310c5ca0c98f929c0550bc4ab6b3616cbf93449a0",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/summed_test",
+   "status": 1,
+   "report": "4922e6d13e787d55a2d0614b2d939877a4a9a67564595a1b704df869da87f7e9",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:operations/wide_test",
+   "status": 1,
+   "report": "6c41a7cb1a1e34f711918117f0ddfc260fc872a8190e6f9d44a26f5fe0e7bb12",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:patterns_test",
+   "status": 1,
+   "report": "8524b663eb4e77024dce568d84905bdccd01cc59ba23ab3caca21ce1f021e363",
+   "errors": 16,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:shared_static_test",
+   "status": 1,
+   "report": "b376b65207bf7f8c685bec5a223de85033e54527bd2d5e7f5a23f63fe01a03b8",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:static_closure_test",
+   "status": 1,
+   "report": "344be34132caa89d9732e5e32f6988d91ee93c18e220aa0daab7cf84fd5543b0",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:syntax_test",
+   "status": 1,
+   "report": "7453b8eda7bb238c8f255f29cac9adaceab05cdabef47bd4c8749cbc520454be",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/after_inert_test",
+   "status": 1,
+   "report": "a7109be628ab95cb068e68745818bf51d4b2f9d0bf53a0dc6e25b8ca87772730",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/attributes_test",
+   "status": 1,
+   "report": "ce6630f8402f8f8e7f8aa4bbd277cd8373ee2507a560d18aa27f1c9ba1d87cf1",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/conditions_test",
+   "status": 1,
+   "report": "13390edba6b7ecbc77a1e9f47b3e32fd008580e17d997910b9f8d4711cb34ced",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/erased_control_test",
+   "status": 1,
+   "report": "a778056edbd10dad57e25f0d36d83c84b0115e4b8361cee0b20c0729ce2125af",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/false_clause_test",
+   "status": 1,
+   "report": "2ce140e54590a4804b9b20e51a7d75da4e6f84c6c6e6ee3afebdfaea84a59e78",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/in_macro_test",
+   "status": 1,
+   "report": "33e73db4642269c83124da867a70d291fb9ae1f3e91149bdf1d53861b952b387",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/malformed_test",
+   "status": 1,
+   "report": "4e8a55622e6854c54e67a965e5a4af90503e6ccc8bc039aa033b49ef1d8c7c5f",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/misread_test",
+   "status": 1,
+   "report": "3b0f5491deb5a1937f8c52fa641e02a43c507e7c1c5090df2177c2a5a6a99322",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/swallowed_test",
+   "status": 1,
+   "report": "ccdff53a9ce8fa663fbec05a12371a71a5fe947076e361f25e02a12b4834ce7f",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/two_statements_test",
+   "status": 1,
+   "report": "035ba28ed1c5ee18017623838e56282c2deb8eca9c47dc132a0b1ebf910d90ff",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:tests/unread_text_test",
+   "status": 1,
+   "report": "1a19d7681ab2a28fa7fce4ba967b5a57dea5ed4412ff67b6c2f84048cc73af79",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/bodies_test",
+   "status": 1,
+   "report": "e1de8fa2c79bb310e92529525b1be46c66ff7d2c2e38499437a34aec3f470b9a",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/constant_test",
+   "status": 1,
+   "report": "f7ab12efcb5d56c4b9e49cfe5158958c4a8a8423076168a6a3f138e37055e10c",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/cycle_test",
+   "status": 1,
+   "report": "f8dfc89dad8b48fe36fc0dabb2c65ab8ce5b92c2c0d257144a0b92300488d7b0",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/destructors_test",
+   "status": 1,
+   "report": "b41d223a910f0c9adcee124a7ff99fad2afd73320d46e06388dc16635877d93f",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/drops_test",
+   "status": 1,
+   "report": "1919fb727e3b85213896b62dbe97b003566a4f1083322c04f65f8c38fbdf1148",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/failing_test",
+   "status": 1,
+   "report": "9458667083558ad14e2546534a8e410ce974d81c683cb2375f5f370672f73344",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/items_test",
+   "status": 1,
+   "report": "54c9e0a92a367206de905100a903886a17bc8a9719a385690c94204cad3f722c",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/malformed_test",
+   "status": 1,
+   "report": "2093d2e8eb542b28422570f4f7d407f93a38512c958eb51febef4e4b7f8c5795",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/misplaced_test",
+   "status": 1,
+   "report": "435e205cc40da09789445df226bc655b7fec3e6e37e0c6156de6b9777e80e2f9",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/stage_test",
+   "status": 1,
+   "report": "bea820c2064a858fce30d1af8d86a79c8cc4866e65ebf9e0aa73ecdb1cc414a3",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/type_cycle_test",
+   "status": 1,
+   "report": "a82a133ae9e59d5719a845abdf4a33f8323d89039569dd04b844c94636835475",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/type_malformed_test",
+   "status": 1,
+   "report": "a164be52f54eed92c23d62d3e12b013d830a7752dc766a1fed68dd57957adf9c",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/types_test",
+   "status": 1,
+   "report": "89699592f0e63ab14b9b1680f8a732fe2db989a3fca2ad47b9d1e9e4ca316bca",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/uncomputed_test",
+   "status": 1,
+   "report": "19a9ceea6274cf6cc856a8fad41d5aa579c6be629b06525a359f726da5af4b07",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:thread_locals/zeros_test",
+   "status": 1,
+   "report": "7f958f1e20cf47a59971130d5f1c2245a8387fe7b87dc5a1babb2130c426d949",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/any_test",
+   "status": 1,
+   "report": "bcb2bca6ccff352c037733fbc9765b9691d04f79a9c85d245175633a60d8a572",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/any_held_test",
+   "status": 1,
+   "report": "e8452241f04347b7a9a49897da49f162b6300fab83619788ba750210762ca488",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/comparisons_test",
+   "status": 1,
+   "report": "2a8ab3a6d025c0e471c4fb25f1aea73f3855769c823898f1714676eeff95d302",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/const_arguments_test",
+   "status": 1,
+   "report": "f3193d2e789a2a1080a8052d3eb6f70fcd3dcdb948dce421e2629ea8ffc4b7f5",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/copy_projection_test",
+   "status": 1,
+   "report": "45017d2d560d7e20c882d5a9928e6115148f9d888f58f9d76728b52d8204ad96",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/defaults_test",
+   "status": 1,
+   "report": "41ec9f14cbfb3671664e92cda198d0c12363751a02a8f3a20c49f82679f2c826",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/derived_supertraits_test",
+   "status": 1,
+   "report": "6508044267f3d534f5334af9b4d317e9e2ff544c32d0aa52ec26d603537a7032",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/error_downcasts_test",
+   "status": 1,
+   "report": "7342acf39323fe54dffeca8cc1b0e808e0536b6b74c44f528b3a5eaa94f0a31e",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/final_methods_test",
+   "status": 1,
+   "report": "f37935a9c74431a577fe1ce146481a7f0603cfaf6cab7f722f06f3c00c530bdc",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/fn_ptr_test",
+   "status": 1,
+   "report": "8739cb0ad2d565a48e6d7bbe1510cc06451a70c29f783fec08bcba36ce9f3719",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/fn_ptr_impl_test",
+   "status": 1,
+   "report": "89350de8c11ea84eeb8a2316fff4eeec294c16f23c350dfc94d5109b3f83bedd",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/from_sized_test",
+   "status": 1,
+   "report": "345408ef9db0f6dfa4d669085f29d9e360625275b0ae0c3a340786046fe2006c",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/impls_test",
+   "status": 1,
+   "report": "140e8d23850c964577bce22d3b6d1d0ca59391daf11fdbf3fbc7b4713de94c21",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/inherited_drop_test",
+   "status": 1,
+   "report": "5b8a0389afadf912ef10d0b00e011e6dc57a489065bde7f0247687b20479b98c",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/inner_bound_test",
+   "status": 1,
+   "report": "d4caead1464d236928d707b7766c486a2c6a4391e6f5c3c71b9fe494f2cf6336",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/long_tuples_test",
+   "status": 1,
+   "report": "6bc6816c6672465224f5c05359eaee9507a87ed361fa4657b1447450edea68ca",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/misplaced_final_test",
+   "status": 1,
+   "report": "9275cd2e2aaeb410ddded3becf7f9f1c4b74b36e26dae0deffaec9ad34f3af71",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/objects_test",
+   "status": 1,
+   "report": "ffca6fa92c2178e4d1accf385ff3d342ca443cb90fb1f67045da52951de8aeb8",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/own_cycle_test",
+   "status": 1,
+   "report": "3ed69e0a0e1bf7ad5397245fd457499dc50f7b2997b7810bca82533d3c91f427",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/own_namesakes_test",
+   "status": 1,
+   "report": "7b7972cee9f1ad5bf25881aba0b25c8f7ad4e81b454f7cfef5e39911684abbb1",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/own_types_test",
+   "status": 1,
+   "report": "594d6f1fe286842af5036b4f5623440d9bff42728c18288a2430bd99e40e626b",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/private_types_test",
+   "status": 1,
+   "report": "95831327cc1ac25cf154d32314939b0f618a03535082a79defba6c7647cab315",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/projections_test",
+   "status": 1,
+   "report": "33afb7f7107afa79f44bf8c3ec5f82749e22181fd9439a67e78899958c4b9931",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/repeated_in_dyn_test",
+   "status": 1,
+   "report": "6b578e5ef7a229c1fd5685c1274621ade406a0d9ec1811a14c732936336c09c3",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/sole_impls_test",
+   "status": 1,
+   "report": "9894a175eac727c75cbe8f8555347fb6e8ed4cca2508d1f9ad2cc134e6d7861d",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/unheld_contracts_test",
+   "status": 1,
+   "report": "de1845c2dd0d412cc926ed657ac98f8890cbde59fbb1ae2594bf61574e67061f",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/unmet_supertrait_test",
+   "status": 1,
+   "report": "0764bca8e8fa65c7b56f00aca647023f78da4196bb98696c42397f211db3583a",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/errors:traits/unwritten_bounds_test",
+   "status": 1,
+   "report": "d1cbf91f5dd3669caa145afe173ce6134afb8415a6ff95b3d9589e8e8fb94e2a",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/ffi/transparent/errors:hidden_test",
+   "status": 1,
+   "report": "2568f35c7ee84332d9979b0ec17f5ccb7658210cd38bd1fcebae7ea125844289",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/constants/borrowed_values/errors:in_constants_test",
+   "status": 1,
+   "report": "2013fdb1ab8d04d9285543bdf424ea9e65a85bc945f584edfb6afcaef60df512",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/constants/borrowed_values/errors:in_functions_test",
+   "status": 1,
+   "report": "c5d9d158092151595140744abd4172d255329f7b74a8a1cea6af892edfe64577",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/constants/uncomputed:uncomputed_test",
+   "status": 1,
+   "report": "1021d4cc4882e591509dc1c2870f3294e4f8241457bb6e578d63c7ab83bbc71f",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:blankets_test",
+   "status": 1,
+   "report": "f0ef25db5a637cdcf71ae4eef838cd3ada438bb31a8e3cc1a980efeca3fa4cbb",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:circular_argument_test",
+   "status": 1,
+   "report": "551a6de9116f362918f36652de072bd91352e82fa244adce51b136de1930e08f",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:circular_supertrait_test",
+   "status": 1,
+   "report": "2770bd0ac31295d24e27f6078d6bb0f3a89ce640921bd06b72293de4c15f4ce1",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:copy_alone_test",
+   "status": 1,
+   "report": "90f79aea4c51df441496edbf8e86bb623f9a8ea2a5ed240c39431937d7411880",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:derefs_test",
+   "status": 1,
+   "report": "86aae304a5d500c59afca6c176914e88d55d6fc9e8a36660a7cc088ba3f1546f",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:early_macros_test",
+   "status": 1,
+   "report": "cb882f4a29021e78321c3bc23aac7c1d8bbfdea48a04bca0da86e39760e08d0c",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:empty_ranges_test",
+   "status": 1,
+   "report": "083e25bc187710646a2c046ca2024e97691004fef32b5dfeaa916f2f10331579",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:macro_contracts_test",
+   "status": 1,
+   "report": "8f1f97901bd9062b5c951d1e37c138b8e3168f8ff641fd2bf73d6b0dd18c3f85",
+   "errors": 11,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:macro_contracts_derive_test",
+   "status": 1,
+   "report": "ff3c31f5a462793f4b2f8eb099b4ca9c098acf66a96b0963712da4501a3d2a55",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:macro_contracts_later_test",
+   "status": 1,
+   "report": "e757f4cf07a5dd78bcc32d90d8d88c321fc6bd799650734f2a62a317d7f9f827",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:macro_marks_test",
+   "status": 1,
+   "report": "ce1ae0281638dab6e5abf40545b7f79f8620fe55a641cc3f4f4c8a505ad74a05",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:macro_marks_stored_test",
+   "status": 1,
+   "report": "e3b168611e4b9af6451a7da5b22972285e681f77f6fc9d6fb70214f707497138",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:macros_test",
+   "status": 1,
+   "report": "9867d8bd2e20dd4eabe264fa79c7fc6cb5a0b2781793fa144ab16e1c06a0aff8",
+   "errors": 13,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:open_receivers_test",
+   "status": 1,
+   "report": "62818f19b28313aaace1fbf121997297e8aabac157e51e1993da411e55a59802",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:picks_test",
+   "status": 1,
+   "report": "f34dd16be39da427b4c7821f5309f9d97ee07956ca3f265b8ba946c955f85267",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:rivals_test",
+   "status": 1,
+   "report": "ee397033e4c786f76b48455e49f77f3baba89bb104a0f2bc3c982b2047b2ede8",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:self_calls_test",
+   "status": 1,
+   "report": "d15597de4a87038d8868bc5b1594d9029935328ded23687a11b9cdf71a212c5d",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/errors:target_test",
+   "status": 1,
+   "report": "366e5e2e0de2f914f00179a43b7067f4ecffa545fc8858446ef80dd33e2f5d9b",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/families/errors:declarations_test",
+   "status": 1,
+   "report": "2fd5101c2122bafa81328337de6be97f8498fca09c1bf54f341afa77b350a4d6",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/families/errors:routes_test",
+   "status": 1,
+   "report": "f14cbf448660f603db1982469ff06994607c560c368b85ebcfac8d92259bc679",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/families/errors:unsupported_test",
+   "status": 1,
+   "report": "d2a4017022eb1307bbe2f9ecb698cab54f8e0cb200ce5526b036e3de2db375e1",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/families/errors:uses_test",
+   "status": 1,
+   "report": "c38490f5d64d574bd2ee381ef28c7e4af2399fb61dd2321d02c5bc1d3788956f",
+   "errors": 13,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/borrowed:must_stay_test",
+   "status": 1,
+   "report": "43e342125cab0e5e8e90eee65062be76dff0b5cbfdda9d109592f5866ee0a018",
+   "errors": 5,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/borrowed:twice_test",
+   "status": 1,
+   "report": "f07f684b06270a99beb0fd6a3b6fc26e8500189b1ad0704190485cdcdeaa4e82",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/errors:assigned_twice_test",
+   "status": 1,
+   "report": "b5ab911faa5bfa4c404e6083096b049d0080d666964bc5a698d80610e9f3d3aa",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/errors:blocks_test",
+   "status": 1,
+   "report": "c97ae5f8b4f88220dee9de7525bc0d1077a3bfa342b5452b08accdcb103c714e",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/errors:canceled_test",
+   "status": 1,
+   "report": "1b2bd1738e87dfe727a8eeec83a895305bcce1b59338ccd1950a008aee0c03f4",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/errors:generic_test",
+   "status": 1,
+   "report": "e560bb07b52bcdd4652269afd48d215abbda38d0b13064267df4ef1c884e0228",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/errors:growing_test",
+   "status": 1,
+   "report": "3fde91cde8ac25f8de8b88311ff89ed24ecfa59a6d22663b86112598ae9502ce",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/errors:lent_test",
+   "status": 1,
+   "report": "8d438797c53348747ba1486700ea17db4108542af5ad49933e344ae64dbd6469",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/errors:outputs_test",
+   "status": 1,
+   "report": "248944df69f6f77e09f76de874c55aa0b166fa3af3771095dbca86c1c33325a8",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/errors:wrapped_test",
+   "status": 1,
+   "report": "1e9ff6504b06056aa2e10afe67f01a607917985f9c4446b8d5cbd3cbdcccb098",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/futures/sent:refused_test",
+   "status": 1,
+   "report": "691abe6de9fa10811f6af449791960c817b9fa54cbb1815d7a623e6a49887d08",
+   "errors": 16,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/hidden/errors:borrows_test",
+   "status": 1,
+   "report": "5d95d9b88a3939827f128965a8948b447b17a43e0fe734227f2d4609a1401d8d",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/hidden/errors:escapes_test",
+   "status": 1,
+   "report": "7bc4996e88b8c48e108f2877a91eef0a3bc473cdab45739cff2adfaddff27b6b",
+   "errors": 13,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/hidden/errors:named_test",
+   "status": 1,
+   "report": "3cbc78ef79f55df4eb8465426ba64af66b4524738cc01bb82e6d71a6068c1148",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/hidden/errors:under_binder_test",
+   "status": 1,
+   "report": "a0714798137c243293e57ed85b093151dd8f900d1b35ed06dd4c35379d2ff2f6",
+   "errors": 9,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/local_items:bodies_test",
+   "status": 1,
+   "report": "d0754baaa7acf04bbb7d0e8728c412689ef801f63c2d647a30778ba09a5d1540",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/local_items:headers_test",
+   "status": 1,
+   "report": "069af27f2e398ad084ae471f5130bf4afa1b50c70262f5f7d7a74bde61bea42e",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/ring/errors:bodies_test",
+   "status": 1,
+   "report": "b098c0cc8804b115793d36f1ba0a17d94c3f6ce70b29f97ad9a28fc25544dfee",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/ring/errors:constants_test",
+   "status": 1,
+   "report": "103628fbaccf61b99a3f95a72cd2d1d3342785aa60024a9a80b9b444c82dcc63",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/errors:boxes_test",
+   "status": 1,
+   "report": "72aa8e239ef6a554eee953a6b6c241500f8997fc7e86b3940ca3e286958f5071",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/errors:dyn_form_test",
+   "status": 1,
+   "report": "14181e11c3cbc11ec3b54de964ff9b7a41add9056db43dc154aa195cc690a581",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/errors:fallbacks_test",
+   "status": 1,
+   "report": "a5592028dfa8500732c8996b56347ac436f5d45ce478c6233ba907f1eeb372a2",
+   "errors": 6,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/errors:overlap_test",
+   "status": 1,
+   "report": "057cc1574223b030df0de18499e61ce7400529cc79e6d5f6ce017d279d16064e",
+   "errors": 14,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/errors:own_rules_test",
+   "status": 1,
+   "report": "6d63cfed998ce44019e724cb8a52321a486899aa455d4dc86e85b031ab55d644",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/errors:unsupported_test",
+   "status": 1,
+   "report": "937a27b2ee11481eab0ef3780896fa158b87d9b06747af3389b9f14ac5e7f4a0",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/lasting:repeated_test",
+   "status": 1,
+   "report": "59a6550c07178537aa3f2241964c46de5bf1ef09dd3da31cd3375bddf08d7780",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/unseen/errors:inferred_test",
+   "status": 1,
+   "report": "ab05ca49bc379c0acc9001bd4fcd34f81d80c35703fde92d650a48d145679809",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/unseen/errors:mixed_test",
+   "status": 1,
+   "report": "e70cbd749b5dcff6c0196ab36b9077d9403a8e48c0420f31832f32c69333476c",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/unseen/errors:named_test",
+   "status": 1,
+   "report": "2606d2c521870a233aef31318c7593703f46d48543499a5775c6ac7ef1af6f6d",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/language/rival_impls/unseen/errors:private_test",
+   "status": 1,
+   "report": "bf234c0c56affc19cbe989d7ad2d59f2a9d2f0018460ebe1cd034c484820ded6",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/library/formatting:borrows_test",
+   "status": 1,
+   "report": "3a70dbfa274e677b423d0453540c31834c56a6d8be51630c07f6aecbff07260c",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/library/formatting:refused_test",
+   "status": 1,
+   "report": "5d1e5a10b39d33d144b750712b10fe2924a271bcc415c35b1d2ef90e94d68dcb",
+   "errors": 10,
+   "faults": []
+  },
+  {
+   "test": "//tests/library/operators:refused_test",
+   "status": 1,
+   "report": "e2e049d102512fb70aa10afcb0fe35064daa066b0ff500f6b02e7f1dde68ea9b",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/library/threads:orderings_test",
+   "status": 1,
+   "report": "3af9de573bf447704b34960409e75407a1a990451e1b43dce21350e7c3fbf9ab",
+   "errors": 8,
+   "faults": []
+  },
+  {
+   "test": "//tests/library/vec:read_at_drop_test",
+   "status": 1,
+   "report": "31af49c6c37e9e885a36c9d9285d853611aff99e41d793ccf3d26724869962f8",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/destructors/chain:foreign_test",
+   "status": 1,
+   "report": "8480cf8c5599ebe7a5fc044dc37762a06c3a8b49b5de6d9bb10ae58e29145429",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/linear:leaks_test",
+   "status": 1,
+   "report": "4177493b01bdd40f27c4809fb647a1a5b8b69f905ccc36c012c6a78403b9530d",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/linear:lent_test",
+   "status": 1,
+   "report": "248c6879fda9da405b843f76c50a6ecc8c08194462a671102f1d739c284bb9eb",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:associated_test",
+   "status": 1,
+   "report": "b3da6cabe4df37cb693af16c74ef9a3c5f5c17813bc8697f8a3e1391ac9a1aa4",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:beside_test",
+   "status": 1,
+   "report": "b30ef7faefb2c65ff1c684da043db93499cf7c1381bd362dc9e68981df95e2df",
+   "errors": 4,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:bodies_test",
+   "status": 1,
+   "report": "6328829132089459ee2fe0db994c14f0826900aa7121c270379023bda1d5e08f",
+   "errors": 14,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:headers_test",
+   "status": 1,
+   "report": "146657f1df25dfba8fcf190f903717681a4702602be252b6008dd4bebe55e8bb",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:hidden_test",
+   "status": 1,
+   "report": "2f3977b41e1c10c9ced3a283cc40207885e6255e3e65494b39de730c92478f73",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:impls_test",
+   "status": 1,
+   "report": "e3db75e2d5e3f3d6d43200e859d5c4f24c2762a4a573c4fb91fbce5a80ae8077",
+   "errors": 3,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:loose_test",
+   "status": 1,
+   "report": "19e3558fa2f7355dffff7b2bfccdc6aba5233ed7d62eea87158bcf891d00bd33",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:many_routes_test",
+   "status": 1,
+   "report": "b865cb3f0c19f6bb0d2433ec5fd0d79743d86ef0c4907b2ef2c5f6646cadf7ec",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:operators_test",
+   "status": 1,
+   "report": "3ed36a26616baf86c87255abc30d4c9cf6a2722ed09f8195132c452a40f7f778",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:replaced_test",
+   "status": 1,
+   "report": "82f0f041a60939f81f054e5af8b7bc5a9dedbad427e2c98cef131af27e86ad64",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:routes_test",
+   "status": 1,
+   "report": "1b70b4508615175a4f6ea1dc5c7bd7c4a0041b554bb8628937680b4aa9c69bc6",
+   "errors": 1,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:searched_test",
+   "status": 1,
+   "report": "c108152aeac4b25b49e6a66450222ff77f8aa4a95b7520a672076d8eaaa93d23",
+   "errors": 7,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:subjects_test",
+   "status": 1,
+   "report": "3739404d75a5260f4f58dbe6977bf4a053d82209bad4898b685ceea715ca9403",
+   "errors": 2,
+   "faults": []
+  },
+  {
+   "test": "//tests/programs/orders/errors:uncalled_test",
+   "status": 1,
+   "report": "199306c9337794da53837e53dc32a7503f5ff3adc569802851833e4ef8270d25",
+   "errors": 5,
+   "faults": []
+  }
+ ]
+}
