@@ -26,6 +26,7 @@ for script in \
     macos/test_live.py \
     macos/locking/test_check.py \
     macos/replies/test_replies.py \
+    macos/raytracer/test_check.py \
     macos/live/test_mcp.py \
     macos/live/test_step.py \
     macos/package/test_package.py \
@@ -45,6 +46,7 @@ for script in \
     macos/hosted/test_hosted.py \
     macos/hosted/test_generations.py \
     macos/hosted/test_mixed.py \
+    macos/smoke/test_smoke.py \
     macos/llvm/test_llvm.py \
     macos/contracts/test_build_llvm.py
 do
