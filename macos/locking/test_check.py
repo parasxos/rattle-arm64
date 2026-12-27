@@ -38,7 +38,9 @@ FAULTS = {
 
 class CheckTests(unittest.TestCase):
     def setUp(self):
-        self.folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        made = tempfile.TemporaryDirectory()
+        self.addCleanup(made.cleanup)
+        self.folder = Path(made.name)
 
     def program(self, source):
         path = self.folder / "program.py"
