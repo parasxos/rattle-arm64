@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the verdicts cover. `modes.py` also compiles it with rustc, without the contracts.
+
+#[inline(never)]
+pub fn low(x: u32) -> u32
+    ensures { result ≡ bit_and x 255 }
+{
+    x & 255
+}
+
+#[inline(never)]
+pub fn choose(x: u32) -> u32 {
+    if low(x) > 99 {
+        !x
+    } else if x > 1000 {
+        x ^ 4097
+    } else {
+        x | 16
+    }
+}
+
+#[inline(never)]
+pub fn scramble(x: u32) -> u32 {
+    let mut value = x | 1;
+    let mut left = 255;
+    while left != 0 {
+        value = value ^ (value << 13);
+        value = value ^ (value >> 17);
+        value = value ^ (value << 5);
+        left = left >> 1;
+    }
+    value
+}
