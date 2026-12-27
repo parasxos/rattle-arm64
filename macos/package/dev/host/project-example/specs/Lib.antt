@@ -1,3 +1,0 @@
-from Prim.Native.Nat use ℕ
-abbrev pub status : ℕ
-status = 0
