@@ -112,8 +112,8 @@ refusals and the same functions left to the baseline generator.
   functions to the baseline generator, and names them in its notes. In these
   programs that is the small function of every upcast between two `dyn`, and
   every function that calls a `self: Box<Self>` method through a `dyn`. So for
-  those two, both modes test the baseline generator's code. The driver has the
-  list and fails if it changes.
+  those two, both modes test the baseline generator's code. The driver
+  fails if O3 leaves out any other function.
 * **`std::env::consts::ARCH` is `x86_64`** in a program for ARM64, at every
   level, while `cfg` is right. It is a [known
   gap](../../rattle/bootstrap/backend-aarch64/README.md#not-yet) of the library.
