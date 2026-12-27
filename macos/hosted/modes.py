@@ -148,10 +148,12 @@ def routes(rattle, inputs, threads):
         why = reasons(step, level, on)
         out = folder / str(number)
         out.mkdir()
-        given = inputs[step] if why else [MISSING]
+        given = inputs[step] if why else ["--logic-hashes", MISSING, MISSING] if step == "verdict" else [MISSING]
         result = rattle.call(step, "app", out / "output", *words(level, on), *given)
         where = title(step, level, on)
-        require(result.returncode == 1 and not result.stdout and result.stderr.startswith("error: "),
+        # An incremental build also answers on its standard output.
+        answer = "failed\n" if not why and "incremental" in on else ""
+        require(result.returncode == 1 and result.stdout == answer and "error: " in result.stderr,
                 f"{where} should be refused, but exited {result.returncode}: {result.stderr[:4096]}")
         require(not list(out.iterdir()), f"{where} was refused and left {sorted(out.iterdir())}")
         out.rmdir()
