@@ -44,7 +44,8 @@ or the mode of a file. Linux needs the same number or layout there. On Linux
 no source names, such as `DT_DIR`, were collected by hand. The audit can't tell
 if one of those is missing.
 
-**`since`** gives the first SDK of three names that the layer uses only if they exist.
+**`since`** gives the first SDK known to have three names that the layer uses only
+if they exist: `dup3`, `pipe2` and `MADV_ZERO`.
 
 The numbers were first read from Apple's headers, not from a second source. So
 the audit shows that nothing has changed since and that the layer and the SDK
@@ -52,7 +53,23 @@ fit. For the `same` rows Linux's headers are the second source.
 
 ## What was tried
 
-RESULTS
+On 2026-12-27, with Apple clang 21 on an M2 Max with macOS 27.3:
+
+* **All rows agree** with SDK 27.3 and SDK 26.5, and the table has every use. SDK
+  26.5 has no `dup3` and `pipe2`, so those two rows wait there.
+* **Every row can fail.** 1,241 altered copies of the 497 checked rows, such as
+  another offset, number, result or argument, each failed, and nothing else did.
+* **A changed SDK shows.** Twelve headers were replaced by changed copies: a field's
+  size, sign or place, a constant, a missing name, a result, an argument, a macro
+  and the width of `socklen_t`, which reaches 13 rows. Just the rows about the
+  change failed.
+* **A changed layer shows.** A new function, field, constant or call without a row is
+  refused, and so are a missing call and a row that lost its use.
+
+The 130 `same` rows agree with the headers of Linux 6.8 and glibc 2.39, on x86-64
+and ARM64. The headers of SDK 15.1, 15.5 and 26.4 that Zig ships agree as well. They
+lack the two for `mach_vm_copy` and the `os_sync` functions, whose rows were not
+tried there.
 
 ## What stays unchecked
 

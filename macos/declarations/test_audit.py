@@ -154,6 +154,8 @@ class Audit(Case):
             "a function": ("shim.c", "case 124: sched_yield();", "case 124: usleep(1);",
                            ["call 124 uses usleep", "usleep is used and has no row", "sched_yield has a row and is not used"]),
             "a field": ("fs.h", "s.st_blksize", "s.st_flags", ["stat.st_flags is used and has no row"]),
+            "a field in an initializer": ("net.h", "struct msghdr msg = {0};", "struct msghdr msg = {.msg_control = NULL};",
+                                          ["msghdr.msg_control is used and has no row"]),
             "a constant": ("fs.h", "O_NOFOLLOW", "O_NOFOLLOW_ANY",
                            ["O_NOFOLLOW_ANY is used and has no row", "O_NOFOLLOW has a row and is not used"]),
             "a new call": ("shim.c", "case 124:", "case 81: sync(); r = 0; break;\n    case 124:",

@@ -341,7 +341,7 @@ constant	LOCK_EX	0x2	same	-
 constant	LOCK_NB	0x4	same	-
 constant	LOCK_SH	0x1	same	-
 constant	LOCK_UN	0x8	same	-
-constant	MADV_ZERO	11	-	26.0
+constant	MADV_ZERO	11	-	15.1
 constant	MAP_ANON	0x1000	-	-
 constant	MAP_FIXED	0x10	-	-
 constant	MAP_NORESERVE	0x40	-	-

@@ -125,6 +125,7 @@ class Reach:
     def __init__(self, functions, enumerators):
         self.functions, self.enumerators = functions, enumerators
         self.assigned, self.known, self.changed, self.body = {}, {}, set(), None
+        self.entry = None
 
     def of(self, name, number=None):
         self.number, self.found, self.active = number, set(), set()
@@ -144,12 +145,13 @@ class Reach:
                         target := self.plain(node["inner"][0]))["kind"] == "DeclRefExpr":
                     changed.add(target["referencedDecl"]["id"])
             self.assigned[name] = changed
-        outer = self.known, self.changed, self.body
+        outer = self.known, self.changed, self.body, self.entry
+        self.entry = key
         parameters = [n for n in function["inner"] if n["kind"] == "ParmVarDecl"]
         self.known = {p["id"]: v for p, v in zip(parameters, arguments) if v is not None}
         self.changed, self.body = self.assigned[name], function["inner"][-1]
         self.visit(self.body)
-        self.known, self.changed, self.body = outer
+        self.known, self.changed, self.body, self.entry = outer
 
     @staticmethod
     def plain(node):
@@ -215,6 +217,7 @@ class Reach:
             return self.run(self.labelled(node), lambda labels: True)
         if kind == "SwitchStmt":
             statements, value = self.labelled(inner[-1]), self.value(inner[-2])
+            self.visit(inner[-2])
             if value is None:
                 for _, n in statements:
                     self.visit(n)
@@ -223,6 +226,7 @@ class Reach:
             left = self.run(statements, lambda labels: wanted in labels)
             return left if left == "leave" else None
         if kind in ("IfStmt", "ConditionalOperator") and (value := self.value(inner[0])) is not None:
+            self.visit(inner[0])
             taken = inner[1:2] if value else inner[2:3]
             return self.visit(taken[0]) if taken else None
         if kind == "IfStmt":
@@ -230,8 +234,8 @@ class Reach:
             return left[1] if len(left) == 3 and left[1] == left[2] else None
         if kind == "GotoStmt":
             target = node["targetLabelDeclId"]
-            if (target, "goto") not in self.active:
-                self.active.add((target, "goto"))
+            if (target, self.entry) not in self.active:
+                self.active.add((target, self.entry))
                 block = next(n for n in nodes(self.body) if n["kind"] == "CompoundStmt"
                              and any(target in labels for labels, _ in self.labelled(n)))
                 self.run(self.labelled(block), lambda labels: target in labels)
@@ -320,6 +324,9 @@ def used(sdk, runtime=RUNTIME):
                     fields.add(f"{record}.{item}")
             elif node["kind"] == "DeclRefExpr" and node["referencedDecl"]["kind"] == "FunctionDecl":
                 called.add(node["referencedDecl"]["name"])
+    # The tree has no names for { .l_type = ... }.
+    for name in {n for t in texts.values() for n in re.findall(r"[{,]\s*\.(\w+)\s*=", t)}:
+        fields |= {f"{r}.{name}" for r, items in layouts.items() if r in words - ours and name in items}
     gate = (runtime / "gate.s").read_text()
     called -= functions.keys() | set(re.findall(r"\.globl _(\w+)", gate))
     words |= {f"struct {n}" for t in texts.values() for n in re.findall(r"\bstruct\s+(\w+)", t)}
