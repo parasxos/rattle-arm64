@@ -140,6 +140,13 @@ form one word further.
 python3 -B macos/test_reach.py -v
 ```
 
+[Zero-length statics](checks/SECTIONS.md) have a check that each one keeps its
+section in the object file and in the program of either linker.
+
+```sh
+python3 -B macos/test_sections.py -v
+```
+
 ## Local development
 
 [Create a stateful example](live/README.md), replace the program on save,
@@ -198,6 +205,8 @@ assembly fixtures and checks rejection of a single changed instruction.
 
 * [Exchange zlib streams with zlib 1.4](compression/README.md) at every level
   with the native programs of the zlib example.
+* [Contend for a locked file](locking/README.md) with two compiled processes,
+  on the Mac and on ARM64 Linux.
 * [Try the WebAssembly example](web/README.md) using a small pure integer
   subset of Rust-dialect source.
 * [Check native builds](checks/README.md) against clean, cached and watched
