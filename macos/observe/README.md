@@ -62,3 +62,73 @@ A symbolic link that loops has no kind that a program can name, so the library s
 
 Limits: these calls only, on the baseline compiler. Sockets and pipes go through `std::os::linux`,
 and the kind is what `io::Error` gives the number.
+
+## empty
+
+A read or receive with no room must take nothing that Linux would keep. This check runs
+[empty.rt](empty.rt) with 24 such calls: receives, peeks, reads and vectored reads of UDP and TCP
+sockets with and without data waiting, each followed by a read of what is there, and reads of an
+owned and a shared file, a directory and a write-only file. A socket read of nothing takes
+nothing, and a receive of nothing takes its datagram, as on Linux. It links the program with the
+Mac runtime of this checkout, so it tests the current `shim.c` with an installed compiler. Without
+the runtime's case for sockets, `libSystem`'s `read` and `readv` take the waiting datagram in three
+of the calls, and the check refuses that.
+
+One difference stays: on an idle UDP socket, a receive or a peek of nothing answers 0 at once,
+where Linux waits for a datagram.
+
+Limits: these calls on the loopback, baseline build. The expected answers are Linux's as its
+source gives them. They were not run on Linux here.
+
+## widths
+
+The atomics of one program reach memory by 8 to 64 bits. This check has two threads reach one
+64-bit word, one with 32-bit and one with 64-bit instructions, on each half and in both
+assignments of the widths: a message passed by a flag, two stores each followed by a load of the
+other's, additions, and data in the other half of the flag's own word. The ordered forms are the
+instructions that Rattle's code uses (`stlr`, `ldar`, `ldaddal`). The relaxed controls use `swp`,
+`ldr` and `ldadd`, the unfenced ones `str`, `ldr`, and for additions a load, an add and a store.
+[widths.c](widths.c) has the cases and [widths-results.txt](widths-results.txt) one run of
+1,000,000 attempts per case. It needs no Rattle compiler.
+
+No ordered case gave the forbidden outcome. The controls showed it for the crossed stores 253
+times, and the unfenced additions lost updates. The controls of the two message cases never
+showed it, so those ordered rows are no evidence of ordering here.
+
+This is a test on hardware and no proof. A zero means that the run didn't see it.
+
+## explain
+
+Which generator compiled each function of an optimized program, and why one didn't. This check
+builds [explain.rt](explain.rt) with Quick and with O3, gives every linked function its generator
+and the first reason of each fallback from the compiler's notes, and links and runs the Mac
+program. Quick leaves `app::wide`, which has a variable over 1 MiB, to the baseline generator, and
+O3 compiles it. A note on a function that isn't linked is refused. The names come from the Linux
+file of the same build, whose code is the Mac file's but for its system calls, and the check
+compares the two.
+
+```sh
+python3 -B macos/observe/run.py explain --kit PREFIX
+```
+
+It needs a kit with `rattle-host`. Limits: the choice is what the compiler reports, not something
+read from the instructions. A function that was inlined everywhere has no symbol and no row.
+
+## paths
+
+A program's calls leave through stubs that jump to what the loader put in a slot. This check reads
+each stub of a built program and requires `adrp`, `ldr`, `br` through `x16`, a slot that the file
+tells the loader to bind to that stub's own name, and no slot used twice. The stub changes no other
+register, so the arguments arrive as they were. It reads that the runtime's gate sends the six
+identity calls to their functions. Then it runs [paths.rt](paths.rt) with [record.c](record.c)
+inserted, and requires that `write`, the mapping, the new thread, the sleep, the wait, the wake and
+the exit ask `libSystem` for what the program asks. It refuses a stub of `write` that loads another
+slot, and a gate that sends `getpid` to `getppid`.
+
+It assumes that the loader binds each slot to the function of that name, at load or at first use,
+that nothing writes the slots later, and that no library is inserted in normal runs. The program
+can't be assumed to leave the slots alone by this check: they are in writable memory where the
+linker binds on first use.
+
+Limits: one program on one Mac, and it is a test. It doesn't cover the other calls of the
+runtime's switch, or what `libSystem` and the kernel then do.
