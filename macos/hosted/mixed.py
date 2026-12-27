@@ -96,15 +96,15 @@ class Compiler:
     def interfaces(self, name, built):
         return [arg for dep in GRAPH[name] for arg in (
             "--interface", built[dep] / (dep + ".interface"),
-            "--codegen-interface", built[dep] / (dep + ".codegen-interface"))]
+            "--codegen-interface", built[dep] / (dep + ".rtc"))]
 
     def front(self, name, root, built, folder):
         """What other crates are compiled against, and the bodies."""
         flags = self.interfaces(name, built)
         self.run("interface", name, folder / (name + ".interface"), *flags,
-                 "--codegen-output", folder / (name + ".codegen-interface"), root)
+                 "--codegen-output", folder / (name + ".rtc"), root)
         self.run("bodies", name, folder / (name + ".bodies"), *flags,
-                 "--export-output", folder / (name + ".export"), root)
+                 "--export-output", folder / (name + ".rtg"), root)
         built[name] = folder
 
     def baseline(self, name, root, built, output):
@@ -222,7 +222,7 @@ def matrix(rattle, library, seeds):
         objects[name, "baseline"] = rattle.baseline(name, root, built, parts / (name + ".baseline"))
         objects[name, "o3"] = rattle.optimized(name, built, parts / (name + ".o3"))
     for name in ("left", "right"):
-        objects[name, "o3-exports"] = rattle.optimized(name, built, parts / (name + ".o3-exports"), "export")
+        objects[name, "o3-exports"] = rattle.optimized(name, built, parts / (name + ".o3-exports"), "rtg")
     helper = objects["helper", "o3"]
     report["helper_object_sha256"] = reused = llvm.digest(helper)
 
@@ -283,7 +283,7 @@ def matrix(rattle, library, seeds):
         chosen = [it for it in choose("baseline", kind, kind) if it != helper]
         refused[name] = rattle.refuse("`left` depends on `helper`, whose object is missing", "link", "app",
                                       work / name, "--unproved", *chosen)
-    inputs = [built[d] / "helper.export" if d == "helper" else built[d] / (d + ".bodies")
+    inputs = [built[d] / "helper.rtg" if d == "helper" else built[d] / (d + ".bodies")
               for d in ("app", *below("app"))]
     refused["whole-program-helper-export"] = rattle.refuse(
         "lacks some of its crate's bodies", "object", "app", work / "whole-program-helper-export",
