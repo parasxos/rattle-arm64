@@ -181,12 +181,15 @@ def check(label, program, linux, expected):
         raise ValueError(f"{label} moved its statics apart")
     slide, = slides
     base, = [it.address for it in sections if it[:2] == ("__RRO", "__const")]
+    sizes = {name: int(size) for name, size, *_ in map(str.split, facts[:len(places)])}
     for section, members in STATICS.items():
         for name in members:
-            at = places[name] - slide
-            old = [it.name for it in kinds if it.name in PLACES and it.holds(at)]
-            new = [it[:2] for it in sections if it.segment.startswith("__R") and it.holds(base + at)]
-            if old != [section] or new != [PLACES[section]]:
+            at, size = places[name] - slide, sizes[name]
+            old = [it.name for it in kinds if it.name in PLACES and it.holds(at, size)]
+            new = [it[:2] for it in sections if it.segment.startswith("__R") and it.holds(base + at, size)]
+            # One of no bytes can also be at the end of the section before its own.
+            if (section not in old or PLACES[section] not in new
+                    or size and (len(old) != 1 or len(new) != 1)):
                 raise ValueError(f"{label} has {name} at {at:#x} in {old} and {new}")
     empty = [it for it in sections if not it.size]
     print(f"{label}: {len(symbols)} symbols in {len(sections)} sections, {len(empty)} of them empty.",

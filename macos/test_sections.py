@@ -3,9 +3,10 @@
 """Name statics of no bytes in Mac images, and check which section each one gets.
 
 Rattle's Mac writer leaves guest statics without a name. These images name them,
-at the start, in the middle and at the end of each data section and alone in a
-section of its own. A linker that lost one would give it another section, or
-none with a warning. No Rattle compiler is needed.
+at the start, in the middle and at the end of a data section and alone in a
+section of its own. The object file and the program of each linker have to file
+each one under its own section, also where the next section has the same
+address. No Rattle compiler is needed.
 """
 import os
 from pathlib import Path
@@ -165,6 +166,22 @@ class ImageTests(unittest.TestCase):
                 self.assertEqual(self.places(program, statics),
                                  {name: (section, offset) for name, section, offset in statics})
                 self.assertEqual(subprocess.run([program], timeout=60).returncode, 42)
+
+    def test_wrong_section(self):
+        # The end of __data is also where the empty section after it is, so the
+        # linker takes this silently. Only the comparison with the source tells.
+        source, obj, program = (self.work / name for name in ("image.s", "image.o", "program"))
+        source.write_text(assembly(own=True)[0])
+        macho.build(source, obj, True)
+        parts, _ = sections.macho(obj)
+        data = [it[:2] for it in parts].index(("__RDATA", "__data")) + 1
+        with obj.open("r+b") as f:
+            f.seek(symbol_offset(obj, "none_rw") + 5)
+            f.write(bytes([data]))
+        macho.build(obj, program)
+        statics = [it for it in STATICS if it[0] == "none_rw"]
+        for path in (obj, program):
+            self.assertEqual(self.places(path, statics)["none_rw"][0], ("__RDATA", "__data"))
 
     def test_among_others(self):
         self.check(own=False)
