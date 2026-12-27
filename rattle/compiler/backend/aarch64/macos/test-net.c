@@ -314,7 +314,7 @@ static void message_header(void) {
     CHECK(CALL(211, pair[1], PTR(header), 0) == -95 && CALL(212, pair[0], PTR(header), 0) == -95);
     header[5] = 0;
     header[2] = 0;
-    CHECK(CALL(211, pair[1], PTR(header), 0) == -14);
+    CHECK(CALL(211, pair[1], PTR(header), 0) == -14 && CALL(212, pair[0], PTR(header), 0) == -14);
     close(pair[0]);
     close(pair[1]);
     CHECK(munmap(pages, 2 * page) == 0);

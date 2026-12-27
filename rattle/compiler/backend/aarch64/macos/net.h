@@ -249,8 +249,9 @@ static int64_t rat_net_message(const uint64_t *x) {
         ssize_t r = sendmsg((int)x[0], &msg, flags);
         return r < 0 ? fail() : r;
     }
-    size_t room = 0;
-    for (uint64_t i = 0; i < h[3]; ++i) room += msg.msg_iov[i].iov_len;
+    /* A missing list is left to the kernel, which refuses it. */
+    size_t room = h[3] && !h[2];
+    for (uint64_t i = 0; h[2] && i < h[3]; ++i) room += msg.msg_iov[i].iov_len;
     char byte;
     struct iovec spare = {&byte, 1};
     int empty = !room && rat_net_datagram((int)x[0]);
