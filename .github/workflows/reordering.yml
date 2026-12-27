@@ -1,0 +1,30 @@
+name: Look for reordering on ARM64 Linux
+
+'on':
+  push:
+    branches: [paris/project-thread-jagvx9]
+
+permissions:
+  contents: read
+
+jobs:
+  race:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            arm64-evidence
+            macos
+      - name: Trial with rustc
+        run: |
+          set -eu
+          lscpu
+          rustc --version
+          cd arm64-evidence/reordering
+          python3 -B litmus.py "$RUNNER_TEMP/r" --rust
+          cd "$RUNNER_TEMP/r"
+          rustc -O --edition 2021 -C target-feature=+lse litmus.rs -o litmus 2>&1 | tail -5
+          for seed in 1 2 3; do time ./litmus 20000 $seed; done

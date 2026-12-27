@@ -63,7 +63,7 @@ def function(name, side, is_rust):
         lines, result = [first, KINDS[kind][2], second], f"{a} * 2 + {b}" if a and b else a or b or "0"
     body = "\n        ".join(filter(None, [*lines, result]))
     # rustc drops the names of equal functions otherwise.
-    start = "#[inline(never)]\n" + "#[unsafe(no_mangle)]\n" * is_rust
+    start = "#[inline(never)]\n" + "#[no_mangle]\n" * is_rust
     return f"""{start}fn {name}_{side}(x: *mut u32, y: *mut u32) -> u32 {{
     unsafe {{
         {body}
