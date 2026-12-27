@@ -13,7 +13,8 @@ macro_rules! traits {
 traits!(A B C D E F G H I J K L M N O);
 
 fn last(it: &dyn Sixteen) -> u32 {
-    O::run(it)
+    let up: &dyn O = it;
+    up.run()
 }
 
 fn main() {}
