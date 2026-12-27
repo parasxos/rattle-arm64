@@ -64,5 +64,7 @@ getsockname of a descriptor never opened, room for 128: -9
 getsockname of descriptor -1, room for 128: -9
 getsockname of a file, room for 128: -88
 getsockname of a pipe, room for 128: -88
-getsockname to a null pointer: -14
+getsockname to a null pointer: -14, length 0-0 = 07
+getsockname to a null pointer, room for 0: 0, length 7
 getsockname without a length: -14
+getsockname, a length of -1: -22

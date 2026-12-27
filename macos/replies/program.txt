@@ -11,3 +11,4 @@ read a closed pipe: -9, wrote 0 bytes up to 0
 read more from a closed pipe: -9, wrote 0 bytes up to 0
 fstat a closed folder: -9, wrote 0 bytes up to 0
 getsockname of a closed socket: -9, wrote 0 bytes up to 0, length 128
+read_to_end with room for more than 2 GiB: 5

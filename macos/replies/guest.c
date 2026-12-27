@@ -2,7 +2,8 @@
 /* Prints what read, close, fstat and getsockname answer and which bytes they write.
    One source, three programs:
      Linux     asks the kernel. linux.txt has its lines.
-     Mac       asks gate.s and shim.c, as a compiled Rattle program does. Same lines.
+     Mac       asks gate.s and shim.c, as a compiled Rattle program does. Same lines
+               but for the three that test_replies.py names.
      -DDIRECT  asks libSystem for these four calls. darwin.txt has its lines.
    Each destination lies in a block between two pages without access. A call is
    repeated at four places in the block and with three fill bytes, so any byte
@@ -243,7 +244,8 @@ static int create(const char *path) {
 }
 
 static void prepare(void) {
-    u64 map = must("map", ask(MMAP, 0, 3 * BLOCK, 0, 0x22, -1, 0));
+    /* Linux refuses a count that would end past the program's addresses, so keep room for it. */
+    u64 map = must("map", ask(MMAP, 0, 3 * BLOCK + (1ull << 31), 0, 0x22, -1, 0));
     block = (uint8_t *)map + BLOCK;
     must("open the block", ask(MMAP, map + BLOCK, BLOCK, 3, 0x32, -1, 0));
     big = create("big");
@@ -348,7 +350,9 @@ __attribute__((noreturn)) void BEGIN(void) {
     NAME("getsockname of a file", a_big, 128);
     NAME("getsockname of a pipe", quiet_pipe, 128);
     CASE("getsockname to a null pointer", GETSOCKNAME, a_named, 0, 128, NO_BUFFER);
+    CASE("getsockname to a null pointer, room for 0", GETSOCKNAME, a_named, 0, 0, NO_BUFFER);
     CASE("getsockname without a length", GETSOCKNAME, a_named, 128, 0, NO_LENGTH);
+    CASE("getsockname, a length of -1", GETSOCKNAME, a_named, 128, 0xffffffff);
     stop(0);
 }
 #ifndef __linux__

@@ -4,6 +4,7 @@
 //! destination has 16 bytes on either side that no call may write. A status has
 //! 144 bytes here, since the runtime turns Linux's 128 into x86-64's layout.
 
+use std::io::{self, Read, Write};
 use std::os::linux;
 
 const READ: u32 = 0;
@@ -84,6 +85,16 @@ fn pair_of(bytes: &[u8; 8]) -> (u32, u32) {
     (bytes[0] as u32 | (bytes[1] as u32) << 8, bytes[4] as u32 | (bytes[5] as u32) << 8)
 }
 
+/// The library passes all the room of a vector as the count, here more than an i32.
+#[unconfined]
+fn read_with_much_room() -> io::Result<usize> {
+    let (mut reader, mut writer) = io::pipe()?;
+    writer.write_all(b"hello")?;
+    drop(writer);
+    let mut bytes = Vec::with_capacity((1 << 31) + 64);
+    reader.read_to_end(&mut bytes)
+}
+
 #[unconfined]
 fn main() -> u8 {
     let mut ends = [0u8; 8];
@@ -113,5 +124,9 @@ fn main() -> u8 {
     check("read more from a closed pipe", READ, reader, 128, None);
     check("fstat a closed folder", FSTAT, folder, 144, None);
     check("getsockname of a closed socket", NAME, socket, 128, None);
+    match read_with_much_room() {
+        Ok(count) => println!("read_to_end with room for more than 2 GiB: {count}"),
+        Err(error) => println!("read_to_end with room for more than 2 GiB: {error}"),
+    }
     0
 }
