@@ -23,6 +23,8 @@ EXITKILL, PRSTATUS = 0x100000, 1
 PAGE = mmap.PAGESIZE
 LAUNCHES = 50
 SVC = 0xD4000001
+STEPPING = 1 << 21
+NAMES = ["x%d" % i for i in range(31)] + ["sp", "pc", "pstate"]
 READ, WRITE = 63, 64
 libc = ctypes.CDLL(None, use_errno=True)
 libc.ptrace.restype = ctypes.c_long
@@ -193,9 +195,11 @@ def differences(elf, path):
         if how != "SIGTRAP":
             found.append("runs_entry: %s%s" % (how, " at the entry" if where == start[32] else ""))
         else:
-            # `mov x19, sp` changes one register.
-            expect("runs_entry", word == 0x910003F3 and after == start[:19] + [start[31]] + start[20:32]
-                   + [start[32] + 4, start[33]])
+            # `mov x19, sp` changes one register. Of the program status, the step's own bit is left out.
+            start[33], after[33] = start[33] & ~STEPPING, after[33] & ~STEPPING
+            due = start[:19] + [start[31]] + start[20:32] + [start[32] + 4, start[33]]
+            others = ["%s is %#x and not %#x" % (n, x, y) for n, x, y in zip(NAMES, after, due) if x != y]
+            expect("runs_entry: " + ", ".join(others or ["%#x" % word]), word == 0x910003F3 and not others)
     return sorted(set(found)), base, sp
 
 
@@ -213,11 +217,10 @@ def main():
         ("the stack may run", elf.changed("<I", elf.header(0x6474E551) + 4, 7), ["never_runs_stack", "never_runs_written"]),
         ("the entry is between two instructions", elf.changed("<Q", 24, elf.entry + 2), ["runs_entry: SIGBUS"]),
         ("the entry is in the data", elf.changed("<Q", 24, 0x20000), ["runs_entry: SIGSEGV at the entry"]),
-        ("another first instruction", elf.changed("<I", elf.entry, 0x910003F4), ["runs_entry"]),
+        ("another first instruction", elf.changed("<I", elf.entry, 0x910003F4), ["runs_entry: "]),
         ("for another processor", elf.changed("<H", 18, 62), "ENOEXEC"),
         ("another first byte", elf.changed("<B", 0, 0x7E), "ENOEXEC"),
     ]
-    good = True
     with tempfile.TemporaryDirectory() as folder:
         def write(name, data):
             path = os.path.join(folder, name)
@@ -227,14 +230,15 @@ def main():
             return path
 
         path = write("longest", elf.data)
-        bases, stacks = set(), set()
+        bases, stacks, wrong = set(), set(), set()
         for _ in range(LAUNCHES):
             found, base, sp = differences(elf, path)
             bases.add(base)
             stacks.add(sp)
-            if found:
-                good = False
-                print("FAIL the file as it is:", ", ".join(found))
+            wrong |= set(found)
+        good = not wrong
+        for line in sorted(wrong)[:10]:
+            print("FAIL the file as it is:", line)
         print("%s the file as it is: %d launches at %d addresses, with %d stack pointers" % (
             "PASS" if good else "FAIL", LAUNCHES, len(bases), len(stacks)))
         for number, (name, data, expected) in enumerate(altered):
@@ -243,7 +247,7 @@ def main():
                 found = differences(Elf(data), path)[0]
             except Refused as e:
                 found = str(e)
-            same = found == expected or isinstance(expected, list) and set(expected) <= set(found)
+            same = found == expected if isinstance(expected, str) else all(any(f.startswith(e) for f in found) for e in expected)
             good &= same
             print("PASS" if same else "FAIL", name + ":", found if isinstance(found, str) else ", ".join(found) or "no difference")
     sys.exit(not good)
