@@ -62,3 +62,37 @@ A symbolic link that loops has no kind that a program can name, so the library s
 
 Limits: these calls only, on the baseline compiler. Sockets and pipes go through `std::os::linux`,
 and the kind is what `io::Error` gives the number.
+
+## empty
+
+A read or receive with no room must take nothing that Linux would keep. This check runs
+[empty.rt](empty.rt) with 24 such calls: receives, peeks, reads and vectored reads of UDP and TCP
+sockets with and without data waiting, each followed by a read of what is there, and reads of an
+owned and a shared file, a directory and a write-only file. A socket read of nothing takes
+nothing, and a receive of nothing takes its datagram, as on Linux. It links the program with the
+Mac runtime of this checkout, so it tests the current `shim.c` with an installed compiler. Without
+the runtime's case for sockets, `libSystem`'s `read` and `readv` take the waiting datagram in three
+of the calls, and the check refuses that.
+
+One difference stays: on an idle UDP socket, a receive or a peek of nothing answers 0 at once,
+where Linux waits for a datagram.
+
+Limits: these calls on the loopback, baseline build. The expected answers are Linux's as its
+source gives them. They were not run on Linux here.
+
+## widths
+
+The atomics of one program reach memory by 8 to 64 bits. This check has two threads reach one
+64-bit word, one with 32-bit and one with 64-bit instructions, on each half and in both
+assignments of the widths: a message passed by a flag, two stores each followed by a load of the
+other's, additions, and data in the other half of the flag's own word. The ordered forms are the
+instructions that Rattle's code uses (`stlr`, `ldar`, `ldaddal`). The relaxed controls use `swp`,
+`ldr` and `ldadd`, the unfenced ones `str`, `ldr`, and for additions a load, an add and a store.
+[widths.c](widths.c) has the cases and [widths-results.txt](widths-results.txt) one run of
+1,000,000 attempts per case. It needs no Rattle compiler.
+
+No ordered case gave the forbidden outcome. The controls showed it for the crossed stores 253
+times, and the unfenced additions lost updates. The controls of the two message cases never
+showed it, so those ordered rows are no evidence of ordering here.
+
+This is a test on hardware and no proof. A zero means that the run didn't see it.
