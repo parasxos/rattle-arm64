@@ -1,0 +1,3 @@
+# case, the exit status that its certificate proves, and the SHA-256 of its image
+then  42  e26c3347a74cf3734d2f9c8cebeeb683f5dc85aa2bd9ce7f5053b7186b630e9f
+else  83  1a45070e0f8fabdb214540f54a8306794863ebf629912daff5a8781479c2f420
