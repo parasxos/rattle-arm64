@@ -15,7 +15,17 @@ hosted compiler, such as `rattle-host` from the
 [developer package](../package/dev/README.md). It builds [guest.rs](guest.rs)
 with each of the three code generators.
 
-RESULTS
+[Our results](results.json) are from macOS 27.3 on an M2 Max with APFS. Every
+program passed all five runs. The table has the median milliseconds. The Mac
+was busy with other work, at a load of 77 to 159 on 12 processors, so these
+are no benchmark. The results file has each run with its load and its
+processor time.
+
+| Generator | Names | File | Threads | Map | Memory | Whole run |
+| --- | --- | --- | --- | --- | --- | --- |
+| O3 | 2 | 10 | 9 | 26 | 425 | 522 |
+| quick | 2 | 14 | 9 | 96 | 382 | 560 |
+| baseline | 2 | 373 | 39 | 689 | 18,560 | 19,668 |
 
 ## What it checks
 
@@ -45,7 +55,19 @@ memory. The number of bytes that each thread returns has to fit its number of ro
 At the end no file may be left or open, and the memory in use must not grow
 after the first quarter of the time.
 
-SUSTAINED
+| Generator | Seconds | Rounds | Threads joined | Memory in use | Load |
+| --- | --- | --- | --- | --- | --- |
+| O3 | 600 | 875,206 | 3,500,832 | 104 to 114 MiB | 42 to 62 |
+| quick | 120 | 98,455 | 393,828 | 99 to 109 MiB | 60 to 96 |
+| baseline | 120 | 5,795 | 23,188 | 72 to 117 MiB | 96 to 160 |
+
+These ran with `nice -n 19`. The load is the one before and after each run.
+
+The first sustained runs failed, since the Mac runtime kept the last 16 KiB
+page of each thread's stack. The O3 program then grew to 9.8 GB in ten
+minutes. [shim.c](../../rattle/compiler/backend/aarch64/macos/shim.c) now
+gives that page back, and `test-memory.c` beside it checks this. A program
+that was linked with an older `shim.c` has to be linked again.
 
 ## Test the check
 
