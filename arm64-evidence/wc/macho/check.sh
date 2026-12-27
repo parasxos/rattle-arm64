@@ -32,4 +32,4 @@ for m in MachO MachORead MachOFetch SmallImage Answer AnswerChanges RattleHeader
     "$antt" check -j "${JOBS:-2}" "src/$m.antt"
 done
 echo '== Altered'
-python3 -IB "$here/altered.py" "$antt" "$project"
+python3 -IB "$here/broken.py" "$antt" "$project"

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Alter the writer, the loader or a file, and see what the checker says.
 
-usage: altered.py ANTT PROJECT    PROJECT is the folder that check.sh prepares, with the modules of ../src
+usage: broken.py ANTT PROJECT    PROJECT is the folder that check.sh prepares, with the modules of ../src
 
 A control passes if the checker refuses the declarations named here. The edits are made in a copy of the project.
 """

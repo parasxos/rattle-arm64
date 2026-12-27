@@ -1,11 +1,5 @@
 name: Run the proved Mach-O file on Apple Silicon
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/mac-image.yml'
-      - 'arm64-evidence/wc/macho/image.py'
-      - 'arm64-evidence/wc/src/Answer*.antt'
   pull_request:
     branches: [main]
     paths:
