@@ -133,7 +133,6 @@ def reserved(elf, program):
     functions = [(anchor + address, length) for _, address, length in validate.symbols(elf)]
     found = registers.scan(program, functions, (anchor + start, size))
     require(not found["x18"], f"{program.name} names X18: {found['x18'][:4]}")
-    require(not found["undecoded_function_words"], f"{program.name} has undecoded words in functions")
     return {key: len(value) if isinstance(value, list) else value for key, value in found.items()}
 
 

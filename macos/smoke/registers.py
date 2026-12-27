@@ -40,41 +40,11 @@ def shown(match):
     return f"{int(match[1], 16):#x}: {match[2]} {' '.join(match[3].split())}"
 
 
-def scan(program, functions=(), text=(0, 0), command=OBJDUMP):
-    """Count the program's words and list those that name X18.
-
-    A Rattle program has tables between its functions, which `objdump` decodes as if they were instructions.
-    `text` is the first address and the size of that part, and `functions` has the same of each function in it.
-    What is in `text` and in no function is a table. Everything else, like the runtime, counts as instructions."""
-    ranges = [(start, start + size) for start, size in sorted(functions)]
-    if any(end > start for (_, end), (start, _) in zip(ranges, ranges[1:])):
-        raise ValueError("overlapping functions")
-    found = {"words": 0, "function_words": 0, "undecoded_function_words": 0, "table_words": 0,
-             "x18": [], "x18_in_tables": []}
-    at = 0
-    for match in filter(None, map(LINE.match, lines(program, command))):
-        address = int(match[1], 16)
-        found["words"] += 1
-        while at < len(ranges) and address >= ranges[at][1]:
-            at += 1
-        inside = at < len(ranges) and address >= ranges[at][0]
-        table = not inside and text[0] <= address < text[0] + text[1]
-        found["table_words"] += table
-        if inside:
-            found["function_words"] += 1
-            found["undecoded_function_words"] += "<unknown>" in match[3]
-        if named(match[3]):
-            found["x18_in_tables" if table else "x18"].append(shown(match))
-    if found["function_words"] * 4 != sum(end - start for start, end in ranges):
-        raise ValueError(f"objdump left out functions of {program.name}")
-    return found
-
-
 class Text:
-    """The compiler's own code and the tables in it, whose functions have no names.
+    """Rattle's code and the tables in it, for a program that may not say where its functions are.
 
-    A function starts at a multiple of 16 bytes and holds only instructions, and words that are 0 where it can't
-    get. So for a word of a function there is a start from which its instructions lead there, with no undecodable
+    A function starts at a multiple of 16 bytes. Its instructions come first, with 0 where it can't get, and may be
+    followed by constants. So for an instruction there is a start from which others lead there, with no undecodable
     word before it, and without ever going on into one."""
 
     def __init__(self, words, unknown):
@@ -122,6 +92,45 @@ class Text:
         while first and not self.undecoded(first - 1):
             first -= 1
         return [i for i in range(first + 3 & -4, target + 1, 4) if target in self.reached(i)]
+
+
+def scan(program, functions=(), text=(0, 0), command=OBJDUMP):
+    """Count the program's words and list those that name X18.
+
+    A Rattle program has tables between its functions, which `objdump` decodes as if they were instructions.
+    `text` is the first address and the size of that part, and `functions` has the same of each function in it.
+    What is in `text` and in no function is a table. Everything else, like the runtime, counts as instructions.
+    At O3 a function may end in constants for vectors, so not all of its words decode, but it may not run into
+    one that doesn't."""
+    ranges = [(start, start + size) for start, size in sorted(functions)]
+    if any(end > start for (_, end), (start, _) in zip(ranges, ranges[1:])):
+        raise ValueError("overlapping functions")
+    found = {"words": 0, "function_words": 0, "constant_words": 0, "table_words": 0, "x18": [], "x18_in_tables": []}
+    words, unknown, holders = array("I"), set(), set()
+    at = 0
+    for match in filter(None, map(LINE.match, lines(program, command))):
+        address = int(match[1], 16)
+        found["words"] += 1
+        while at < len(ranges) and address >= ranges[at][1]:
+            at += 1
+        inside = at < len(ranges) and address >= ranges[at][0]
+        table = not inside and text[0] <= address < text[0] + text[1]
+        found["table_words"] += table
+        found["function_words"] += inside
+        if address == text[0] + 4 * len(words) and len(words) * 4 < text[1]:
+            words.append(int(match[2], 16))
+        if inside and "<unknown>" in match[3]:
+            unknown.add((address - text[0]) // 4)
+            holders.add((ranges[at][0] - text[0]) // 4)
+        if named(match[3]):
+            found["x18_in_tables" if table else "x18"].append(shown(match))
+    if found["function_words"] * 4 != sum(end - start for start, end in ranges) or len(words) * 4 != text[1]:
+        raise ValueError(f"objdump left out functions of {program.name}")
+    code = Text(words, unknown)
+    if not all(code.reached(start) for start in holders):
+        raise ValueError(f"a function of {program.name} runs into a word that LLVM can't decode")
+    found["constant_words"] = len(unknown)
+    return found
 
 
 def compiler(program, command=OBJDUMP):

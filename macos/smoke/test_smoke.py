@@ -67,12 +67,27 @@ class Registers(unittest.TestCase):
                      "add x0, x1, #18", "bl 0x5c <_x18>", "mov w0, #0x18 ; =24 x18", "b 0x18", "ldr x0, [x1, #0x18]"):
             self.assertFalse(registers.named(text), text)
 
-    def object(self, work):
-        """x18.s as an ARM64 Mac object, which any Clang can make."""
-        output = Path(work) / "x18.o"
-        subprocess.run(["clang", "-target", "arm64-apple-macos15", "-march=armv8.1-a", "-c", HERE / "x18.s",
+    def object(self, work, source=HERE / "x18.s"):
+        """An ARM64 Mac object, which any Clang can make."""
+        output = Path(work) / (source.stem + ".o")
+        subprocess.run(["clang", "-target", "arm64-apple-macos15", "-march=armv8.1-a", "-c", source,
                         "-o", output], check=True)
         return output
+
+    @unittest.skipUnless(shutil.which("clang") and OBJDUMP, "needs clang and llvm-objdump")
+    def test_constants(self):
+        """A function may end in words that aren't instructions, if it can't run into them."""
+        with tempfile.TemporaryDirectory() as work:
+            for name, last in (("after", "ret"), ("into", "nop")):
+                source = Path(work) / (name + ".s")
+                source.write_text(f"ldr q0, L_constant\ncbz x0, L_end\nnop\nL_end: {last}\n"
+                                  "L_constant: .fill 4, 4, 0x80808080\n")
+                built = self.object(work, source)
+                if name == "after":
+                    self.assertEqual(registers.scan(built, [(0, 32)], (0, 32), (OBJDUMP,))["constant_words"], 4)
+                else:
+                    with self.assertRaisesRegex(ValueError, "runs into"):
+                        registers.scan(built, [(0, 32)], (0, 32), (OBJDUMP,))
 
     @unittest.skipUnless(shutil.which("clang") and OBJDUMP, "needs clang and llvm-objdump")
     def test_scan(self):
@@ -129,7 +144,7 @@ class Recorded(unittest.TestCase):
         self.assertEqual(sorted(programs), sorted(smoke.LEVELS))
         for program in programs.values():
             self.assertIn("adhoc", program["signature"])
-            self.assertEqual((program["registers"]["x18"], program["registers"]["undecoded_function_words"]), (0, 0))
+            self.assertEqual(program["registers"]["x18"], 0)
             self.assertGreater(program["registers"]["function_words"], 0)
 
 
