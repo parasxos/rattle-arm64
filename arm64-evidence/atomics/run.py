@@ -8,11 +8,12 @@
 
 For each program and generator this writes a Mac program and the Linux file
 with the same code. The Mac program has to print what the reference says.
-Every function under test has to have the same bytes in both, and trace.py
-or threads.py reads the Linux file. OUT gets results.json and the reports.
+Every function under test, and the library's atomic functions, have to have
+the same bytes in both, and trace.py or threads.py reads the Linux file. OUT gets results.json and the reports.
 """
 
 import argparse
+from collections import Counter
 import hashlib
 import json
 from pathlib import Path
@@ -74,8 +75,11 @@ def check(options, mode, name):
     repeats = REPEATS.get(name, 1)
     right = sum(subprocess.run([program], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, timeout=300).stdout == wanted
                 for _ in range(repeats))
-    functions = [f"app::{line.split()[0]}" for line in wanted.decode().splitlines()]
-    same = len(validate.check(elf, program, functions))
+    functions = {f"app::{line.split()[0]}" for line in wanted.decode().splitlines()}
+    # The baseline generator calls the library's functions for the operations.
+    names = Counter(symbol for symbol, _, _ in validate.symbols(elf))
+    functions |= {symbol for symbol, count in names.items() if "tomic" in symbol and count == 1}
+    same = len(validate.check(elf, program, sorted(functions)))
     checks = ([["threads.py", elf, "--seed", str(seed)] for seed in (1, 2)] if name == "shared"
               else [["trace.py", name, elf, "--altered"]])
     runs = [subprocess.run([sys.executable, "-B", HERE / script, *rest], stdout=subprocess.PIPE, text=True)
