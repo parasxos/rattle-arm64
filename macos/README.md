@@ -35,6 +35,8 @@ repeat a four-way test, or inspect the [three-language sieve
 measurements](bench/README.md#baseline-measurement-on-apple-m2-max).
 The [mixed object check](hosted/MIXED.md) links one O3 dependency under
 baseline and O3 callers and tests which old objects are refused.
+The [mode check](hosted/MODES.md) runs every approved combination of steps
+and optimization options and refuses all others.
 The [smoke probes](smoke/README.md) are another port's 35 test sources, compiled
 and run at three levels, with a search for the reserved register X18.
 The [feature checks](features/README.md) compare dispatch, generics, arithmetic and
@@ -210,8 +212,12 @@ assembly fixtures and checks rejection of a single changed instruction.
   with the native programs of the zlib example.
 * [Force four system calls to fail](replies/README.md) and compare each answer
   and every byte written with Linux's.
+* [Compare the Mac layer's declarations](declarations/README.md) with the SDK:
+  each supported call, its functions, layouts and constants.
 * [Contend for a locked file](locking/README.md) with two compiled processes,
   on the Mac and on ARM64 Linux.
+* [Use files, threads and memory](workload/README.md) in one process, once or
+  for a longer time.
 * [Render small pictures](raytracer/README.md) with the native ray tracer
   example, and compare them with an independent build's.
 * [Try the WebAssembly example](web/README.md) using a small pure integer

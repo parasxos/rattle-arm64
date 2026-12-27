@@ -83,6 +83,23 @@ class Programs(unittest.TestCase):
         words = (0xD63F0100, 0xD63F03C0, 0xD61F0100, 0xD65F03C0, 0x94000001, 0xD63F0801)
         self.assertEqual(features.calls(struct.pack("<6I", *words)), 2)
 
+    def test_generators(self):
+        """A function that O3 says it leaves out, one with the same frame that it doesn't name, and an upcast."""
+        framed = features.FRAME + bytes(8)
+        own = [("app::take", framed), ("app::shared", framed), ("app::up::call-1", framed), ("app::plain", bytes(16)),
+               ("app::take.thunk", framed)]
+        note = "note: `{}` is left to the baseline generator (loading: a reason)\n"
+        notes = "".join(map(note.format, ("app::take", "app::up::call-1", "core::other")))
+        self.assertEqual(features.generators("dispatch", own, "o3", notes),
+                         {"functions": 4, "from_baseline": 2, "upcasts_from_baseline": 1})
+        self.assertEqual(features.generators("dispatch", own, "dev", "")["from_baseline"], 3)
+        for name, bad, reason in (("dispatch", "", "leaves"), ("casts", notes, "leaves"),
+                                  ("dispatch", notes + note.format("app::plain"), "another frame")):
+            with self.assertRaisesRegex(ValueError, reason):
+                features.generators(name, own, "o3", bad)
+        with self.assertRaisesRegex(ValueError, "another generator"):
+            features.generators("dispatch", own, "baseline", "")
+
 
 @unittest.skipUnless(RESULTS.is_file(), "no recorded run")
 class Recorded(unittest.TestCase):
