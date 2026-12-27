@@ -249,15 +249,14 @@ def expected_file(case, protocol, stream):
 
 
 def survey(rattle):
-    """The declared programs, and the files that Qubitpage's search finds but that aren't programs of `std` alone."""
+    """The declared programs, and the files that Qubitpage's search finds but that no BUILD file makes a program of."""
     cases, others = [], []
     for path, package, files, programs, tests in declared.candidates(rattle):
         row = {"id": case_id(path), "label": label(path)}
-        extra = sorted({dep for it in programs.values() for dep in it.get("deps") or []} - declared.STD)
-        if not programs or extra:
-            why = f"needs {', '.join(extra)}" if extra else "no BUILD file makes a program of it"
-            others.append(row | {"why": why, "sources": [pin(rattle, path)]})
+        if not programs:
+            others.append(row | {"why": "no BUILD file makes a program of it", "sources": [pin(rattle, path)]})
             continue
+        extra = sorted({dep for it in programs.values() for dep in it.get("deps") or []} - declared.STD)
         wanted = {json.dumps([it["status"], it.get("output"), it.get("input"), it["arguments"], it["variables"],
                               it["signal"], it["ulimits"]]) for it in tests.values()}
         if len(wanted) != 1:
@@ -270,6 +269,7 @@ def survey(rattle):
         cases.append(row | {
             "tests": sorted(f"//{package}:{it}" for it in tests),
             "sources": [pin(rattle, it) for it in listed],
+            "other_crates": extra,
             "upstream": {"status": status, "stdout": fixture[0] if fixture else None},
             "protocols": {
                 "bare": {"arguments": [], "ulimits": ["-s 8192"]},
@@ -292,9 +292,13 @@ def freeze(args):
         rows = [next(it for it in result["programs"] if it["label"] == case["label"]) for result in results]
         if any("missing" in it for it in rows):
             reason = next(it for path, it in reasons.items() if label(path) == case["label"])["reason"]
-            others.append({"id": case["id"], "label": case["label"], "why": "std alone doesn't build it",
-                           "reason": reason, "sources": case["sources"]})
+            extra = case["other_crates"]
+            others.append({"id": case["id"], "label": case["label"],
+                           "why": f"needs {', '.join(extra)}" if extra else reason.splitlines()[0],
+                           "sources": case["sources"]})
             continue
+        # The build links all of `std`'s crates, and that is enough even for one that names another of them.
+        del case["other_crates"]
         stdout = case["upstream"]["stdout"]
         fixtures = {stdout["sha256"]: f"rattle/{stdout['path']}"} if stdout else {}
         case["expect"] = {}
