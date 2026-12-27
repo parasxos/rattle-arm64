@@ -3,9 +3,9 @@
 **Proved: whatever valid launch ARM64 Linux makes of a closed ELF file, the
 process first runs the file's own instruction at the file's entry. Every
 segment has the file's bytes and exactly the rights that the file asks for.
-The stack can be read and written, but not run.** This holds for any address that Linux picks, any arguments and
-any environment. Linux and the processor are the models that the process
-theorem for [`cat`](../../ARM64.md) uses.
+The stack can be read and written, but not run.** This holds for any address
+that Linux picks, any arguments and any environment. Linux and the processor
+are the models that the process theorem for [`cat`](../../ARM64.md) uses.
 
 A file is [closed](src/Closed.antt) if it parses, names no dynamic linker,
 asks for no running stack and for no page that is both written and run, can
@@ -112,7 +112,8 @@ process can reach, and DR03 ends at the first instruction.
 
 ## Run it
 
-This needs Linux, a built `antt`, Python 3 and 9 GiB of memory.
+This needs Linux, a built `antt` and Python 3. It takes about two minutes and
+1 GiB of memory, and starts no ARM64 program.
 
 ```sh
 ANTT=/path/to/antt arm64-evidence/dr/check.sh OUT

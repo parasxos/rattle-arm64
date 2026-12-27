@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 # check.sh OUT: checks the proofs of the committed checkout from an empty cache, then that altered versions are refused.
-# It runs on any Linux in about five minutes with JOBS=4, and starts none of the files that it is about.
+# It runs on any Linux in about two minutes with JOBS=4, and starts none of the files that it is about.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../.." && pwd)
