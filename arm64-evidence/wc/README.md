@@ -1,0 +1,137 @@
+# Darwin ARM64 checks
+
+**4 of 4 requested checks passed.** Run `python3 -IB arm64-evidence/wc/status.py`
+from the repository root to verify the recorded results and input hashes.
+This command also regenerates the WC14 declarations in memory and checks
+their hashes. The sections below explain how to rerun the actual checks.
+
+| Item | Result |
+| --- | --- |
+| [WC03](#wc03-reserved-register-and-stack) | 56 checked declarations including two generated Mach-O prologues |
+| [WC05](#wc05-darwin-processor) | 48 checked declarations for fixed integer calls |
+| [WC12](#wc12-four-way-instruction-comparison) | 34 hardware steps, 442 matching fields per model |
+| [WC14](#wc14-kernel-checks) | 535 successful checks and one expected rejection |
+
+These checks use this tree's A64 decoder, instruction semantics and
+assembler. The AnTT checks use the ordinary cache and native extensions.
+Each record identifies the checker and module hashes and reports cache
+reuse. A passing implication applies under its stated premises.
+
+## WC03. Reserved register and stack
+
+| Check | Evidence |
+| --- | --- |
+| 1. X18 and SP write semantics | [Base](src/Base.antt) distinguishes register 31 as a zero destination or the stack pointer. |
+| 2. Integer instructions | [Arithmetic](src/Arithmetic.antt) covers MOVZ, MOVK, ADD and SUB with immediate or register operands, SUBS, MUL including the MADD alias, AND, ORR and EOR. |
+| 3. Memory | [Memory](src/Memory.antt) covers LDR, STR, LDRB, STRB, LDP and STP. It also handles halfword and word scalar transfers and both writeback modes. |
+| 4. Control | [Control](src/Control.antt) covers ADRP, B, B.cond, CBZ, CBNZ, BL, BLR, RET and NOP. |
+| 5. All finite prefixes | [Sequence.run](src/Sequence.antt) fetches at the current PC and uses the production decoder. All states on the path retain the initial X18 and an SP divisible by 16. |
+| 6. Generated sequences | [NativeFrame](src/NativeFrame.antt) and [Frame](src/Frame.antt) check two concrete prologues against [linked Mach-O words](records/frames.txt). |
+
+Each step must complete successfully and meet the operand restrictions.
+The incoming SP is aligned. Explicit destinations and writeback bases
+cannot overwrite X18. Ordinary stack adjustments are multiples of 16.
+Reading X18 is distinct from changing its value. This is a preservation
+theorem, not a claim that the compiler never reads X18.
+
+For the generated cases, the model executes each listed word and derives
+the alignment required by the register-to-SP copy. The native driver
+reserves 128 bytes. The hosted example reserves 368 bytes on the normal
+signed GE branch, skipping the overflow branch. Exact subtraction
+requires a 64-bit SP with enough room. The proof does not establish
+memory permissions, loader correctness or coverage of every Mach-O path.
+
+[AnTT output](records/abi.txt) covers 56 declarations. Reproduce in a
+disposable Linux AArch64 `rattle/` directory after preparing the
+[proof view](../ow/theory/FiniteProcess.md#reproduce-the-scoped-check)
+through `view.sh`, with `ANTT` set to an absolute checker path.
+
+```sh
+bash ../arm64-evidence/wc/check.sh Base Arithmetic Memory Control Sequence Frame NativeFrame
+```
+
+On Apple Silicon, from the repository root, use `rattle-mac macos/hello.rt
+-o hello` and `python3 arm64-evidence/wc/frames.py native hello`.
+The native case was built on macOS 27.3 using the local kit at source
+`7114c55084afe0d55b4663c2658c347ab14217e5`. The hosted case uses the
+saved PU04 hello image. Use `frames.py hosted PATH` on that image or
+an equivalent build. The check compares the actual section words
+at the stated offsets. Other compiler versions can produce other code.
+
+## WC05. Darwin processor
+
+[The instance](src/Processor.antt) has the repository's
+[`RattleFunction.Processor` type](../../rattle/compiler/backend/aarch64/proofs/refinement/function/src/Processor.antt).
+It models a native fixed-signature function boundary. Rattle's
+[internal convention](../../rattle/compiler/backend/aarch64/PORT.md#registers)
+remains separate.
+
+| Check | Evidence |
+| --- | --- |
+| 1. Register roles | [Roles](src/Roles.antt) assigns X0 through X7 to arguments, X0 to the scalar result, X8 to indirect results, X9 through X15 to temporaries and X16 and X17 to linker scratch. X18 is reserved. X19 through X28 are preserved, X29 is the frame pointer and X30 holds the return address. |
+| 2. Passing arguments | [Calling.Entry](src/Calling.antt) requires a declared direct target with matching signature, entry in the image and a 16-byte aligned stack pointer within the stack bounds. The index proof identifies the actual argument register. |
+| 3. Returning | [Calling.Exit](src/Calling.antt) checks X0, the saved link address, restored SP, X18 through X29 and the low 64 bits of V8 through V15. |
+| 4. Executing | [DarwinStep](src/DarwinStep.antt) requires fetch from the image, decoding, a supported step and suitable memory rights. WC03 gives the reserved register and alignment conclusions. |
+| 5. Composition | [Processor.identity](src/Processor.antt) runs a fetched RET on an arbitrary one-word input at a valid entry and derives the interface's return relation with unchanged memory. |
+
+This instance admits zero through eight register arguments and one
+result, all `u64`. It has no stack arguments, lent result area, dynamic
+witness tables, variadic calls, pointers or aggregate results. The
+identity example requires the RET to be present in the image. No
+compiler-wide calling convention or function simulation is claimed.
+
+[Scoped record](records/processor.txt). From the view used for WC03 run
+`bash ../arm64-evidence/wc/check.sh Roles Calling DarwinStep Processor`.
+
+## WC12. Four-way instruction comparison
+
+[The fixed 26-instruction comparison](oracle/README.md) connects
+Rattle's actual assembler, Lean, AnTT and native execution on an
+Apple M2 Max. Both models agree on all 442 recorded state fields
+across 34 steps. See [the input rows](records/before.txt) and
+[hardware outputs](records/after.txt).
+
+## WC14. Kernel checks
+
+| Operation | Checked result |
+| --- | --- |
+| [Encode](records/matrix.txt) | AnTT's encoder produced the same four bytes as the Rattle assembler for all [250 distinct words](records/vectors.tsv). |
+| [Round trip](matrix/Readback.antt) | Reading those bytes in little-endian order and applying the production decoder recovered all 250 canonical instructions. |
+| [Step](records/steps.txt) | The kernel checked 35 equalities over 13 fields each. The first 34 reuse WC12 hardware observations. A hand-derived SUB case wraps zero to 2^64 minus 37 and preserves NZCV. |
+| [One-bit control](records/matrix.txt) | Changing only the expected MOVZ word from `d2a24680` to `d2a24681` made AnTT reject the equality. The low byte was 128 and the altered expectation was 129. |
+
+The [inputs](matrix/vectors.py) cover 26 forms. The first word in each
+family must agree with WC12. The other cases vary registers, shifts,
+immediates and nonnegative offsets, including unscaled accesses and
+maximum forward branch distances. MUL uses the decoder's canonical
+MADD with a zero addend. These are concrete checks, with no universal
+claim about other operand combinations.
+
+### Replay WC14
+
+1. On AArch64 Linux use the same staged compiler, native harness crates
+   and environment as [WC12](oracle/README.md#replay). The probe uses
+   the harness object crate and links with `--unproved`. See the
+   [compiler and input hashes](records/compiler.txt). From the repository
+   root run the following to produce fresh words.
+
+   ```sh
+   words=$(mktemp)
+   bash arm64-evidence/wc/matrix/compiler.sh > "$words"
+   cmp "$words" arm64-evidence/wc/records/vectors.tsv
+   ```
+
+2. From the disposable Linux `rattle/` proof view used for WC03, with
+   `arm64-evidence/wc` available alongside `arm64-evidence/ow`, run
+   the two checks below. Set `ANTT` to the absolute checker path.
+   Omitting the argument to `check.sh` uses the recorded words.
+
+   ```sh
+   bash ../arm64-evidence/wc/matrix/check.sh "$words"
+   bash ../arm64-evidence/wc/matrix/steps.sh
+   ```
+
+The [runner](matrix/check.sh) requires zero holes, all 500 positive
+encoding and round trip checks, and a type mismatch for the changed
+word. The [step runner](matrix/steps.sh) checks 35 more declarations.
+The negative control is separate from the 535 passing checks.
