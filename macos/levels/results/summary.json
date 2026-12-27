@@ -1,0 +1,276 @@
+{
+ "levels": {
+  "baseline": {
+   "bare": {
+    "raw": {
+     "same": 466,
+     "of": 469,
+     "different": {
+      "library/net/empty": [
+       "signal SIGILL, not exit 0",
+       "stderr"
+      ],
+      "library/net/options": [
+       "stdout"
+      ],
+      "library/pointers/heap/rebuild": [
+       "stdout"
+      ]
+     }
+    },
+    "normalized": {
+     "same": 466,
+     "of": 469,
+     "different": {
+      "library/net/empty": [
+       "signal SIGILL, not exit 0",
+       "stderr"
+      ],
+      "library/net/options": [
+       "stdout"
+      ],
+      "library/pointers/heap/rebuild": [
+       "stdout"
+      ]
+     }
+    },
+    "not_built": [],
+    "different_between_runs": {
+     "library/net/empty": 2
+    },
+    "endings_linux_then_mac": {
+     "exit 0 -> signal SIGILL": 1,
+     "signal SIGILL -> signal SIGILL": 50,
+     "signal SIGTRAP -> signal SIGTRAP": 2
+    }
+   },
+   "declared": {
+    "raw": {
+     "same": 463,
+     "of": 469,
+     "different": {
+      "library/io/extensions": [
+       "stdout"
+      ],
+      "library/net/empty": [
+       "signal SIGILL, not exit 0",
+       "stderr"
+      ],
+      "library/net/options": [
+       "stdout"
+      ],
+      "library/paths/attributes": [
+       "exit 125, not exit 0",
+       "stderr",
+       "stdout"
+      ],
+      "library/paths/tree": [
+       "exit 1, not exit 0",
+       "stderr",
+       "stdout"
+      ],
+      "library/pointers/heap/rebuild": [
+       "stdout"
+      ]
+     }
+    },
+    "normalized": {
+     "same": 463,
+     "of": 469,
+     "different": {
+      "library/io/extensions": [
+       "stdout"
+      ],
+      "library/net/empty": [
+       "signal SIGILL, not exit 0",
+       "stderr"
+      ],
+      "library/net/options": [
+       "stdout"
+      ],
+      "library/paths/attributes": [
+       "exit 125, not exit 0",
+       "stderr",
+       "stdout"
+      ],
+      "library/paths/tree": [
+       "exit 1, not exit 0",
+       "stderr",
+       "stdout"
+      ],
+      "library/pointers/heap/rebuild": [
+       "stdout"
+      ]
+     }
+    },
+    "not_built": [],
+    "different_between_runs": {
+     "library/net/empty": 2
+    },
+    "endings_linux_then_mac": {
+     "exit 0 -> exit 1": 1,
+     "exit 0 -> exit 125": 1,
+     "exit 0 -> signal SIGILL": 1,
+     "signal SIGILL -> signal SIGILL": 40,
+     "signal SIGTRAP -> signal SIGTRAP": 2
+    }
+   }
+  },
+  "o3": {
+   "bare": {
+    "raw": {
+     "same": 466,
+     "of": 469,
+     "different": {
+      "library/net/empty": [
+       "signal SIGILL, not exit 0",
+       "stderr"
+      ],
+      "library/net/options": [
+       "stdout"
+      ],
+      "library/pointers/heap/rebuild": [
+       "stdout"
+      ]
+     }
+    },
+    "normalized": {
+     "same": 466,
+     "of": 469,
+     "different": {
+      "library/net/empty": [
+       "signal SIGILL, not exit 0",
+       "stderr"
+      ],
+      "library/net/options": [
+       "stdout"
+      ],
+      "library/pointers/heap/rebuild": [
+       "stdout"
+      ]
+     }
+    },
+    "not_built": [],
+    "different_between_runs": {
+     "library/net/empty": 2
+    },
+    "endings_linux_then_mac": {
+     "exit 0 -> signal SIGILL": 1,
+     "signal SIGILL -> signal SIGILL": 50,
+     "signal SIGTRAP -> signal SIGTRAP": 2
+    }
+   },
+   "declared": {
+    "raw": {
+     "same": 463,
+     "of": 469,
+     "different": {
+      "library/io/extensions": [
+       "stdout"
+      ],
+      "library/net/empty": [
+       "signal SIGILL, not exit 0",
+       "stderr"
+      ],
+      "library/net/options": [
+       "stdout"
+      ],
+      "library/paths/attributes": [
+       "exit 125, not exit 0",
+       "stderr",
+       "stdout"
+      ],
+      "library/paths/tree": [
+       "exit 1, not exit 0",
+       "stderr",
+       "stdout"
+      ],
+      "library/pointers/heap/rebuild": [
+       "stdout"
+      ]
+     }
+    },
+    "normalized": {
+     "same": 463,
+     "of": 469,
+     "different": {
+      "library/io/extensions": [
+       "stdout"
+      ],
+      "library/net/empty": [
+       "signal SIGILL, not exit 0",
+       "stderr"
+      ],
+      "library/net/options": [
+       "stdout"
+      ],
+      "library/paths/attributes": [
+       "exit 125, not exit 0",
+       "stderr",
+       "stdout"
+      ],
+      "library/paths/tree": [
+       "exit 1, not exit 0",
+       "stderr",
+       "stdout"
+      ],
+      "library/pointers/heap/rebuild": [
+       "stdout"
+      ]
+     }
+    },
+    "not_built": [],
+    "different_between_runs": {
+     "library/net/empty": 2
+    },
+    "endings_linux_then_mac": {
+     "exit 0 -> exit 1": 1,
+     "exit 0 -> exit 125": 1,
+     "exit 0 -> signal SIGILL": 1,
+     "signal SIGILL -> signal SIGILL": 40,
+     "signal SIGTRAP -> signal SIGTRAP": 2
+    }
+   }
+  }
+ },
+ "levels_differ": {
+  "bare": [],
+  "declared": []
+ },
+ "normalization": {
+  "ending_becomes": {
+   "signal SIGILL": "panic",
+   "signal SIGTRAP": "overflow or abort",
+   "exit 101": "panic"
+  },
+  "results_that_it_changes_to_the_same": {
+   "baseline": 0,
+   "o3": 0
+  }
+ },
+ "fallbacks": {
+  "baseline": {
+   "programs": 469,
+   "functions": 4727,
+   "functions_with_its_frame": 4727
+  },
+  "o3": {
+   "programs": 469,
+   "functions": 1489,
+   "whole_program_second_tries": [],
+   "programs_with_a_function_left": 9,
+   "functions_left": 25,
+   "reasons": {
+    "lowering: shared code doesn't cover this use of a generic type or of a witness": 25
+   },
+   "other_notes": {
+    "gets no specializing or inlining": 9,
+    "stays shared": 6,
+    "is simplified only in part": 3
+   },
+   "library_second_tries": [],
+   "library_functions_left": 458,
+   "programs_with_a_library_function_left": 0
+  }
+ }
+}
