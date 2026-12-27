@@ -60,6 +60,8 @@ class Checker:
     def __init__(self, prefix, work):
         self.prefix, self.work = prefix, work
         self.share = prefix / "share/rattle"
+        # The installation is only read, so Python must not cache the driver in it.
+        sys.dont_write_bytecode = True
         sys.path.insert(0, str(self.share / "host"))
         os.environ.update(RATTLE_MACOS_MIN="26.0", MACOSX_DEPLOYMENT_TARGET="26.0")
         import build
