@@ -37,6 +37,7 @@ FAULTS = {
 LOSES_TWO = "    bl _loses\n    b L_identity\n_loses:\n    mov x23, #0\n    movi v11.16b, #0\n    b _getuid\n"
 DEEP = """static __attribute__((noinline)) void deep(void) {
     volatile char room[40000];
+    __asm__ volatile("" : : "r"(room)); /* or Clang keeps only the byte below */
     room[%d] = 1;
 }
 """
