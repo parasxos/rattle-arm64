@@ -1,6 +1,6 @@
-a083d8b70f9b6ee160f2b47f2dc708ca3d6143a0
-antt 0.0.0 (build src-55928580a45b895424671949ad84bdac232e1d608206f3fbfc7fe9be79f7be58.bid-f41fd01f0c03a1fc7391940bc7c2f93f4a426cdc)
-63a14b68e1b7012d25adc6b7b51033f4159d7c2eda29289dec224a591a561819
+51c03b8ae4eb43c92a43c8e6f85652cbe175dac3
+antt 0.0.0 (build src-55928580a45b895424671949ad84bdac232e1d608206f3fbfc7fe9be79f7be58.bid-07ee715918dfe0edb9644e367bb74e07d6ac2bfb)
+d49a6610d8d93e835b6093120394eefbe9bfaa023f9e943d6eb88fc2611b80b4
 == The certificates
 PASS literal: certified, status 42, 21+5+1 declarations
 PASS branch: certified, status 42, 21+5+1 declarations
@@ -8,6 +8,10 @@ PASS helper: certified, status 42, 21+5+1 declarations
 PASS product: certified, status 42, 21+5+1 declarations
 PASS comparison: certified, status 37, 21+5+1 declarations
 PASS local: certified, status 33, 21+5+1 declarations
+PASS gcd_252_105: certified, status 21, 21+5+1 declarations
+PASS gcd_119_34: certified, status 17, 21+5+1 declarations
+PASS sum_to_10: certified, status 55, 21+5+1 declarations
+PASS sum_to_7: certified, status 28, 21+5+1 declarations
 == Made again
 PASS literal: the program, the hints and the image are the same when they are made again
 PASS branch: the program, the hints and the image are the same when they are made again
@@ -15,11 +19,19 @@ PASS helper: the program, the hints and the image are the same when they are mad
 PASS product: the program, the hints and the image are the same when they are made again
 PASS comparison: the program, the hints and the image are the same when they are made again
 PASS local: the program, the hints and the image are the same when they are made again
+PASS gcd_252_105: the program, the hints and the image are the same when they are made again
+PASS gcd_119_34: the program, the hints and the image are the same when they are made again
+PASS sum_to_10: the program, the hints and the image are the same when they are made again
+PASS sum_to_7: the program, the hints and the image are the same when they are made again
 == Altered
  pieces [512, 0, 512, 0, 512, 6656, 1838, 78, 132, 6144, 0, 512, 0, 0] sha256 ae9e7fd76412434ea7b0857b1a841470e44f31f453606ec8f7e89e53c69da98f
  pieces [512, 0, 512, 0, 512, 6656, 1838, 78, 132, 6144, 0, 512, 0, 0] sha256 f153d5d8ae57c56a8b0b3d6d06eb45fa840647f22e7b3da2415e553287c83a85
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 144, 66, 6144, 0, 512, 0, 0] sha256 9ce477c2b237e6e07c431aaff8355af835c055d128576571444e0cb1301b4f9f
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 154, 56, 6144, 0, 512, 0, 0] sha256 ec4455890a62414bb04119f67a2f49faa2f9d41fdf868d13c0473faf561bf2d0
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 154, 56, 6144, 0, 512, 0, 0] sha256 c2307cbc9e84761e0a0bcbf599c8efc32ba2728c7e18b099d82b2b5d9c284ab9
+ pieces [512, 0, 512, 0, 512, 6656, 1838, 154, 56, 6144, 0, 512, 0, 0] sha256 9d1b903b34058c222353d8fbb2ff1d204375e1d655519354d5914547a9958dcc
 PASS literal, a false postcondition: refused at meets_contract
-PASS literal, the image of local: refused at is_the_generator's
+PASS literal, the image of sum_to_7: refused at is_the_generator's
 PASS branch, a false postcondition: refused at meets_contract
 PASS branch, the image of literal: refused at is_the_generator's
 PASS helper, a false postcondition: refused at meets_contract
@@ -30,5 +42,17 @@ PASS comparison, a false postcondition: refused at meets_contract
 PASS comparison, the image of product: refused at is_the_generator's
 PASS local, a false postcondition: refused at meets_contract
 PASS local, the image of comparison: refused at is_the_generator's
+PASS gcd_252_105, a false postcondition: refused at meets_contract
+PASS gcd_252_105, the image of local: refused at is_the_generator's
+PASS gcd_119_34, a false postcondition: refused at meets_contract
+PASS gcd_119_34, the image of gcd_252_105: refused at is_the_generator's
+PASS sum_to_10, a false postcondition: refused at meets_contract
+PASS sum_to_10, the image of gcd_119_34: refused at is_the_generator's
+PASS sum_to_7, a false postcondition: refused at meets_contract
+PASS sum_to_7, the image of sum_to_10: refused at is_the_generator's
 PASS comparison, the other way round, all made again: refused at meets_contract
 PASS local, a product that overflows, all made again: refused at is_byte, meets_contract, returns_byte
+PASS gcd_252_105, a loop that divides by zero, all made again: refused at is_byte, meets_contract, returns_byte
+PASS sum_to_10, one round more, all made again: refused at meets_contract
+PASS sum_to_10, a sum that overflows in the loop, all made again: refused at is_byte, meets_contract, returns_byte
+PASS sum_to_7, a loop that never ends, all made again: refused at is_byte, meets_contract, returns_byte

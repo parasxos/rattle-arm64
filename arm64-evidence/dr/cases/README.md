@@ -15,7 +15,7 @@ stops for lack of room for its stack.** The images also ran on ARM64 Linux,
 | [local](local/local.rt) | `let x = 9u8; x * 4u8 - 3u8` | 33 | 33 |
 | [gcd_252_105](gcd_252_105/gcd_252_105.rt) | `gcd(252, 105)`, Euclid's algorithm in three rounds | 21 | 21 |
 | [gcd_119_34](gcd_119_34/gcd_119_34.rt) | `gcd(119, 34)`, in two rounds | 17 | 17 |
-| [sum_to_10](sum_to_10/sum_to_10.rt) | `triangle(10)`, which adds 1 to 10 in a loop | 55 | 55 |
+| [sum_to_10](sum_to_10/sum_to_10.rt) | `triangle(10)`, the sum of 1 to 10 in a loop | 55 | 55 |
 | [sum_to_7](sum_to_7/sum_to_7.rt) | `triangle(7)` | 28 | 28 |
 
 The first six are DR07 and the four with a `while` loop are DR09. They have
@@ -88,9 +88,9 @@ ends. It speaks only of the two numbers, or the one, that `main` passes.
 
 [check.sh](check.sh) needs Linux, a built `antt` and Python 3, and starts no
 ARM64 program. It checks the ten certificates, makes the images again and
-compares them, and runs the changes above. In the folder that DR06's check
-filled for the same commit it takes about two minutes, and in a fresh one
-about eight. [checked.txt](checked.txt) is the output of a run.
+compares them, and runs the changes above. In a fresh folder it takes
+about ten minutes on four cores, and less in the folder that DR06's check
+filled for the same commit. [checked.txt](checked.txt) is the output of a run.
 
 ```sh
 ANTT=/path/to/antt arm64-evidence/dr/contract/check.sh OUT
