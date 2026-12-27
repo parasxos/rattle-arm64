@@ -26,6 +26,11 @@ def ordered(word):
             or word & 0x3b800000 == 0x28000000 or word & 0xfffff01f == 0xd503301f)
 
 
+def of_system(word):
+    """The system register that `mrs` or `msr` names, or None. The emulator holds 0 in most of them."""
+    return word >> 5 & 0x7fff if word & 0xffd00000 == 0xd5100000 else None
+
+
 class Twins:
     def __init__(self, seed, states=200):
         self.uc = uc = Uc(UC_ARCH_ARM64, UC_MODE_ARM)
@@ -96,11 +101,11 @@ class Twins:
         return ("trap",) if fault or self.exception is not None else (left, tuple(self.writes))
 
     def compare(self, one, other):
-        """"same" if no state tells them apart and at least one runs, "order" if another thread could, or "other"."""
-        if privileged(one) or privileged(other):
+        """"same" if no state tells them apart and at least one runs, "order" if another thread could, or "other".
+
+        Two words that never run are "other": a function's tables decode as such words."""
+        if privileged(one) or privileged(other) or of_system(one) != of_system(other):
             return "other"
-        if not one >> 16 and not other >> 16:  # Two words that Arm leaves undefined for good.
-            return "same"
         if (one, other) not in self.seen:
             self.seen[one, other] = self.tried(one, other)
         return self.seen[one, other]

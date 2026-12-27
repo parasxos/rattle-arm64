@@ -58,7 +58,9 @@ CASES = {
             "no memory": Case(("7",), failing={(MAP, 0): ENOMEM}, stack=SMALL),
             "write fails": Case(("7",), failing={(WRITE, 2): EIO}, stack=SMALL), "whole": Case(("7",))},
 }
-LONG = "whole"  # 79 million instructions with Quick, so only for bits that no other case uses.
+# 79 million instructions with Quick, so only for bits that no other case uses, outside the functions that both checks
+# compare.
+LONG = "whole"
 # The parts of the Mac program.
 PARTS = ("compared functions", "functions with a system call", "functions that share a name", "between functions",
          "system call stubs", "read-only data", "variables", "runtime gate", "runtime C code", "rest of the file")
@@ -216,7 +218,9 @@ def effect(it, mac, offset, before, after, part):
     is_reached = False
     for name, (outcome, reached, steps) in it.originals().items():
         if address not in reached or (name == LONG and is_reached):
-            continue  # This run doesn't use the bit, or takes too long to add to the others.
+            continue
+        if name == LONG and not part:
+            return "unknown", "", "only the long case reaches it"
         is_reached = True
         new = it.machine.run(mac, it.cases()[name], 2 * steps + 100_000, changed=address & -4 if is_code else None)
         difference = outcome.difference(new)
