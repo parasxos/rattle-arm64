@@ -1,6 +1,7 @@
 name: Record the common set on x86-64 Linux
 
-# The first run builds upstream's own compiler from source, which takes about four hours. Later ones reuse it.
+# The first run builds upstream's own compiler from source, which can take longer than one job may.
+# So a run that stops early keeps its work, and the next one goes on from there. Later ones reuse the compiler.
 on:
   push:
     branches-ignore: [main]
@@ -11,10 +12,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: common-reference-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   reference:
@@ -45,13 +42,25 @@ jobs:
         with:
           path: ${{ runner.temp }}/compiler
           key: common-reference-${{ env.UPSTREAM }}-${{ hashFiles('arm64-evidence/common/reference.sh') }}
+      - if: steps.compiler.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/upstream/rattle/build/stage1
+          key: common-reference-part-${{ env.UPSTREAM }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: common-reference-part-${{ env.UPSTREAM }}-
       - name: Build upstream's compiler
+        id: build
         if: steps.compiler.outputs.cache-hit != 'true'
         run: |
           set -eu
           command -v gawk || sudo apt-get install -y gawk
           rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t x86_64-unknown-linux-musl
-          bash arm64-evidence/common/reference.sh "$RUNNER_TEMP/upstream" "$RUNNER_TEMP/compiler/rattle-bootstrap"
+          timeout 300m bash arm64-evidence/common/reference.sh "$RUNNER_TEMP/upstream" "$RUNNER_TEMP/compiler/rattle-bootstrap"
+      - if: failure() && steps.build.outcome == 'failure'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/upstream/rattle/build/stage1
+          key: common-reference-part-${{ env.UPSTREAM }}-${{ github.run_id }}-${{ github.run_attempt }}
       - if: steps.compiler.outputs.cache-hit != 'true'
         uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
