@@ -86,7 +86,7 @@ impl Tree for Branch {
 
     fn into_sum(self: Box<Self>) -> u64 {
         let Branch { left, own, right } = *self;
-        left.into_sum() * 2 + own as u64 + right.into_sum() * 3
+        sum_of(left) * 2 + own as u64 + sum_of(right) * 3
     }
 }
 
@@ -128,6 +128,13 @@ impl Visitor for Kept {
     }
 }
 
+// O3 leaves such calls, which take the box itself, to the baseline generator. So they are alone here.
+#[inline(never)]
+fn wrapped(it: Held) -> Held { it.wrap() }
+
+#[inline(never)]
+fn sum_of(it: Held) -> u64 { it.into_sum() }
+
 #[inline(never)]
 fn labels(it: &dyn Labeled) -> usize {
     it.label().len()
@@ -148,13 +155,13 @@ fn main() {
     let mut tree = held(Branch { left: low, own: n / 2, right: held(Leaf(4)) });
     show(&tree);
     for _ in 0..n % 5 + 2 {
-        tree = tree.wrap();
+        tree = wrapped(tree);
     }
     show(&tree);
     let mut leaf = held(Leaf(n));
     for _ in 0..n % 3 {
-        leaf = leaf.wrap();
+        leaf = wrapped(leaf);
     }
     show(&leaf);
-    println!("{} {}", tree.into_sum(), leaf.into_sum());
+    println!("{} {}", sum_of(tree), sum_of(leaf));
 }

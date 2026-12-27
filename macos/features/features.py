@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import platform
+import re
 import shutil
 import struct
 import subprocess
@@ -48,6 +49,12 @@ NO_ANSWER = compare.Result(125, b"before\n", b"shim: Linux system call 26 is not
 # The least number of calls through a table in each function that gets an object of an unknown type.
 ROUTES = {"as_root": 1, "as_root_default": 1, "as_left": 2, "as_right": 2, "as_middle": 1, "as_byte": 1,
           "as_half": 1, "as_leaf": 1, "by_object": 8, "by_steps": 10}
+# Generic functions that six types share. Baseline makes one copy, which finds the type's methods in a table, and O3
+# makes one for each type.
+GENERIC = ("by_bound", "by_erasing", "erased")
+# What strict O3 still leaves to the baseline generator, by name: calls through a `dyn` that take the box itself.
+# It also leaves each upcast, in a small function that is called `...::call-N`.
+LEFT = {"dispatch": {"app::take"}, "hidden": {"app::wrapped", "app::sum_of"}}
 # The functions of the baseline generator begin with `stp x29, x30, [sp, #-16]!` and `mov x29, sp`.
 FRAME = struct.pack("<II", 0xA9BF7BFD, 0x910003FD)
 
@@ -104,20 +111,34 @@ def calls(code):
     return sum(word & 0xFFFFFC1F == 0xD63F0000 for word, in struct.iter_unpack("<I", code))
 
 
-def dispatch(own):
-    """An optimizer that knew the objects' types could answer without a table, which would check nothing."""
+def dispatch(own, level):
+    """The calls through a table in each function, or in each copy of a generic one.
+
+    An optimizer that knew the objects' types could answer without a table, which would check nothing.
+    """
     found = {}
     for route, least in ROUTES.items():
-        counts = [calls(code) for name, code in own if name == f"app::{route}"]
-        require(counts and min(counts) >= least, f"{route} has {counts} calls through a table, not {least}")
-        found[route] = counts
+        found[route], = [calls(code) for name, code in own if name == f"app::{route}"]
+        require(found[route] >= least, f"{route} has {found[route]} calls through a table at {level}, not {least}")
+    for route in GENERIC:
+        found[route] = [calls(code) for name, code in own if name.split("#")[0] == f"app::{route}"]
+        copies = {"baseline": 1, "o3": 6, "whole": 6}.get(level, len(found[route]))
+        require(len(found[route]) == copies, f"{route} has {len(found[route])} copies at {level}, not {copies}")
+    require(level != "baseline" or found["by_bound"][0] >= 10, "the shared copy of by_bound doesn't use its table")
     return found
 
 
-def generators(own):
-    """How many of the program's functions each generator made, and which generic ones have several copies."""
-    baseline = [name for name, code in own if code[:8] == FRAME]
-    return {"functions": len(own), "from_baseline": len(baseline)}
+def generators(name, own, level):
+    """Which of the program's functions the baseline generator made. `--no-fallback` doesn't refuse those."""
+    # Code that is entered through a table has a small function before it, always from the baseline generator.
+    own = [(label, code) for label, code in own if not label.endswith(".thunk")]
+    left = {label for label, code in own if code[:8] == FRAME}
+    upcasts = {label for label in left if re.search(r"::call-\d+$", label)}
+    if level == "baseline":
+        require(len(left) == len(own), f"another generator than the baseline made some of {name}")
+    elif level != "dev":
+        require(left - upcasts == LEFT.get(name, set()), f"{level} leaves {sorted(left - upcasts)} of {name}")
+    return {"functions": len(own), "from_baseline": len(left), "upcasts_from_baseline": len(upcasts)}
 
 
 def programs(rattle):
@@ -136,9 +157,9 @@ def programs(rattle):
             for n in INPUTS:
                 require(seen[n] == answers[n], f"{program.name} differs at {n}: {difference(seen[n], answers[n])}")
             own = functions(elf)
-            row["levels"][level] = {**smoke.inspect(rattle, elf, program), **generators(own)}
+            row["levels"][level] = {**smoke.inspect(rattle, elf, program), **generators(name, own, level)}
             if name == "dispatch":
-                row["levels"][level]["calls_through_tables"] = dispatch(own)
+                row["levels"][level]["calls_through_tables"] = dispatch(own, level)
         report[name] = row
         print("PASS", name, flush=True)
         shutil.rmtree(folder)

@@ -314,6 +314,10 @@ fn mutable(n: u32) {
     }
 }
 
+/// O3 leaves such a call, which takes the box itself, to the baseline generator. So it is alone here.
+#[inline(never)]
+fn take(it: Box<dyn Leaf>) -> u32 { it.taken() }
+
 fn owned(n: u32) {
     for place in 0..KINDS {
         let kind = place + n as usize;
@@ -323,7 +327,7 @@ fn owned(n: u32) {
         let root: Box<dyn Root> = right;
         println!("boxed {place} {seen:?} {}", root.root());
         drop(root);
-        println!("taken {place} {}", object(kind, n + 1).taken());
+        println!("taken {place} {}", take(object(kind, n + 1)));
         // An upcast that is dropped at once, and one that skips each trait between.
         let _unused: Box<dyn Tagged<u16>> = object(kind, n + 3);
     }
