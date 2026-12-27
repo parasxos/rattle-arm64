@@ -38,9 +38,11 @@ class Probes(unittest.TestCase):
         with (HERE / "map.tsv").open(encoding="utf-8", newline="") as f:
             rows = list(csv.DictReader(f, delimiter="\t"))
         self.assertEqual([row["probe"] for row in rows], [p.name for p in probes.PROBES])
+        # The Mac workflows check out only a part of the repository.
+        whole = (ROOT / "rattle/tests/language").is_dir()
         for row in rows:
             self.assertTrue(all(row.values()), row)
-            self.assertTrue((ROOT / row["closest_source_test"]).is_file(), row)
+            self.assertTrue(not whole or (ROOT / row["closest_source_test"]).is_file(), row)
 
     @unittest.skipUnless(shutil.which("rustc"), "needs rustc")
     def test_programs_are_valid_rust(self):
@@ -125,6 +127,15 @@ class Registers(unittest.TestCase):
 
 @unittest.skipUnless(RESULTS.is_file(), "no recorded run")
 class Recorded(unittest.TestCase):
+    def test_compiler(self):
+        """The search for X18 in the compiler was in the one that built the programs."""
+        found = json.loads((HERE / "compiler.json").read_text())
+        self.assertEqual(found["sha256"], json.loads(RESULTS.read_text())["compiler"]["sha256"])
+        self.assertEqual((found["x18_in_runtime"], found["control"]["missed"]), ([], 0))
+        # Each word that could be an instruction would be a function of its own.
+        for shown, starts in found["of_these_possible"].items():
+            self.assertEqual([shown.split(":")[0]], starts)
+
     def test_record(self):
         report = json.loads(RESULTS.read_text())
         self.assertEqual(list(report["probes"]), sorted(p.name for p in probes.PROBES))

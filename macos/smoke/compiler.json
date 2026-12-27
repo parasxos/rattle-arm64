@@ -3,10 +3,13 @@
  "words": 25001027,
  "own_words": 12991008,
  "x18_in_runtime": [],
- "own_words_like_x18": 2957,
+ "own_words_like_x18": 3195,
  "of_these_possible": {
   "0x103ac4940: 4b2e0012 sub w18, w0, w14, uxtb": [
    "0x103ac4940"
+  ],
+  "0x1044310d0: c98e0012 cast x14, x18, [x0]": [
+   "0x1044310d0"
   ],
   "0x104432830: b22e0012 orr x18, x0, #0x4000000040000": [
    "0x104432830"

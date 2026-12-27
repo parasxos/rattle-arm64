@@ -118,7 +118,7 @@ fn main() {
     Probe("non_exhaustive_match",
           "pub enum E { A, B, C } pub fn bad(e: E) -> u32 { match e { E::A => 1, E::B => 2 } }",
           'println!("{} {} {}", bad(E::A) + n, bad(E::B), bad(E::C));',
-          "error: this `match` has no arm for some values", ("E::B => 2 }", "E::B => 2, E::C => 3 }")),
+          "error: this `match` doesn't cover `E::C`", ("E::B => 2 }", "E::B => 2, E::C => 3 }")),
     Probe("mut_reborrow", "pub fn bump(c: &mut u32) { *c = *c + 1; } pub fn run() -> u32 "
           "{ let mut c: u32 = 0; let r = &mut c; bump(r); *r }",
           'let mut c = n; bump(&mut c); bump(&mut c); println!("{} {c}", run());'),
