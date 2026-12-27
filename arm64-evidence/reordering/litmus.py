@@ -111,9 +111,9 @@ fn meet(ground: &Ground, me: usize, turn: &mut u32) {
     let mut waited: u32 = 0;
     while ground.arrived[(1 - me) * 32].load(Acquire) < *turn {
         waited += 1;
-        if waited < 5000 {
-            spin_loop();
-        } else {
+        spin_loop();
+        // On a busy machine the other thread may wait for a core. To give up this one too early keeps them apart.
+        if waited % 1000000 == 0 {
             std::thread::yield_now();
         }
     }

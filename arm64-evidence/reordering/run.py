@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
@@ -60,7 +61,7 @@ def build(options):
     source = options.out / "litmus.rt"
     source.write_text(litmus.program())
     (options.out / "linux").mkdir(exist_ok=True)
-    for mode in ("quick", "o3"):
+    for mode in options.only:
         elf, mac = options.out / f"{mode}.elf", options.out / f"{mode}.mac"
         for old in (elf, mac):
             old.unlink(missing_ok=True)
@@ -107,7 +108,8 @@ def add(total, more):
             old["witnesses"].setdefault(code, {"count": 0, "first": seen["first"]})["count"] += seen["count"]
 
 
-def measure(options, mode, elf, mac):
+def measure(options, mode, elf, mac, save):
+    """Races the program until it has all repeats or no time is left. `save` gets the results after each repeat."""
     code, out = Code(elf), {"generator": mode, "linux": digest(elf)} | ({"mac": digest(mac)} if mac else {})
     tests = {name: {"in_order": [code.is_kept(name, side) for side in (0, 1)],
                     "code": [", ".join(code.instructions(name, side)) for side in (0, 1)]} for name in litmus.NAMES}
@@ -123,7 +125,7 @@ def measure(options, mode, elf, mac):
                 changes.update({at: word for part in words for at, word in part.items()})
             programs[way] = Path(folder) / way
             weaken(code, changes, mac, programs[way])
-        found = {way: {} for way in programs}
+        found, end = {way: {} for way in programs}, time.monotonic() + 60 * options.minutes
         for repeat in range(options.repeats):
             for way, program in programs.items():
                 seed = 1 + options.repeats * list(programs).index(way) + repeat
@@ -131,16 +133,20 @@ def measure(options, mode, elf, mac):
                 run = subprocess.run([program, str(rounds), str(seed)], check=True, stdin=subprocess.DEVNULL,
                                      stdout=subprocess.PIPE, text=True, timeout=3000)
                 seen = litmus.judge(run.stdout)
-                for name, result in seen.items():
+                for result in seen.values():
                     for witness in result["witnesses"].values():
                         witness["first"] = f"seed {seed}, round {witness.pop('first_round')}"
                 add(found[way], seen)
-    for name, test in tests.items():
-        test |= found["compiled"][name]
-        test["weakened"] = {way: {"words": altered[way][name], "pairs": found[way][name]["pairs"],
-                                  "witnesses": found[way][name]["witnesses"]}
-                            for way in WEAKENED if name in altered[way]}
-    return out | {"load_after": round(os.getloadavg()[0], 1), "tests": tests}
+            for name, test in tests.items():
+                test |= found["compiled"][name]
+                test["weakened"] = {way: {"words": altered[way][name], "pairs": found[way][name]["pairs"],
+                                          "witnesses": found[way][name]["witnesses"]}
+                                    for way in WEAKENED if name in altered[way]}
+            out |= {"repeats": repeat + 1, "load_after": round(os.getloadavg()[0], 1), "tests": tests}
+            save(out)
+            if time.monotonic() > end:
+                break
+    return out
 
 
 def count(result):
@@ -168,7 +174,8 @@ def judge(program):
 
 def written(results):
     """JSON with one line for each test."""
-    text = json.dumps(results | {"programs": []})[:-2]
+    rest = {key: value for key, value in results.items() if key != "programs"}
+    text = json.dumps(rest)[:-1] + ', "programs": ['
     for i, program in enumerate(results["programs"]):
         lines = ",\n  ".join(f"{json.dumps(name)}: {json.dumps(test)}" for name, test in program["tests"].items())
         rest = {key: value for key, value in program.items() if key != "tests"}
@@ -181,25 +188,32 @@ def main():
     parser.add_argument("out", type=Path)
     parser.add_argument("--host", type=Path)
     parser.add_argument("--programs", type=Path)
-    parser.add_argument("--rounds", type=int, default=20_000, help="of 128 pairs each")
-    parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--only", nargs="+", choices=("quick", "o3"), default=("quick", "o3"), help="for --host")
+    parser.add_argument("--rounds", type=int, default=5_000, help="of 128 pairs each")
+    parser.add_argument("--repeats", type=int, default=20)
+    parser.add_argument("--minutes", type=float, default=30, help="after which a program gets no further repeat")
     options = parser.parse_args()
     if bool(options.programs) == bool(options.host):
         parser.error("give --host or --programs")
     options.out = options.out.resolve()
     options.out.mkdir(parents=True, exist_ok=True)
-    results = {"hardware": hardware(), "rounds": options.rounds, "repeats": options.repeats, "programs": []}
+    results = {"hardware": hardware(), "rounds": options.rounds, "programs": []}
     print(json.dumps(results["hardware"]))
     if options.host:
         results["rattle-host"] = digest(options.host)
     is_wrong = False
     with tempfile.TemporaryDirectory(dir=options.out) as folder:
         for mode, elf, mac in unpack(options, Path(folder)) if options.programs else build(options):
-            program = measure(options, mode, elf, mac)
+            done = results["programs"]
+
+            def save(program):
+                results["programs"] = [*done, program]
+                (options.out / "results.json").write_text(written(results))
+
+            program = measure(options, mode, elf, mac, save)
             wrong, program["never_reordered"] = judge(program)
             is_wrong |= bool(wrong)
-            results["programs"].append(program)
-            (options.out / "results.json").write_text(written(results))
+            save(program)
             sys.stdout.flush()
     return 1 if is_wrong else 0
 
