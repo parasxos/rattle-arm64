@@ -128,6 +128,14 @@ at 2 GiB including rounded data and BSS. It rejects over 16 MiB of padding
 between segments. The large-image test touches the last byte of a static
 zero-initialized array, without allocating a multi-gigabyte file.
 
+[Branch reach](checks/REACH.md) has its own images. They follow `b`, `bl`,
+`b.eq`, `cbz` and `tbz` to the last word each can encode and use the longer
+form one word further.
+
+```sh
+python3 -B macos/test_reach.py -v
+```
+
 ## Local development
 
 [Create a stateful example](live/README.md), replace the program on save,
@@ -184,6 +192,8 @@ assembly fixtures and checks rejection of a single changed instruction.
   covers 214 crates, the signed CLI and a program built by each CLI.
   [See the measured results](hosted/generation-results.json).
 
+* [Exchange zlib streams with zlib 1.4](compression/README.md) at every level
+  with the native programs of the zlib example.
 * [Try the WebAssembly example](web/README.md) using a small pure integer
   subset of Rust-dialect source.
 * [Check native builds](checks/README.md) against clean, cached and watched
