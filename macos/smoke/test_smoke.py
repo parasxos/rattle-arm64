@@ -95,6 +95,19 @@ class Registers(unittest.TestCase):
                 registers.scan(built, [(0, 8), (4, 8)], (0, words), (OBJDUMP,))
 
 
+    def test_words_without_symbols(self):
+        """A function, a table with a word that looks like `mov x18, x0`, and a function that ends in a trap."""
+        function = [*registers.PROLOGUE, 0x54000060, 0xAA0003F2, 0x94000000, 0xD65F03C0, 0, 0]
+        table = [0x00310006, 0xAA0003F2, 0x000E0031, 0, 0xAA0003F2, 0x00060031, 0, 0]
+        words = [*function, *table, *registers.PROLOGUE, 0xD65F03C0, 0]
+        text = registers.Text(words, {8, 10, 13})
+        self.assertEqual(text.starts(3), [0])
+        self.assertEqual([text.starts(i) for i in (9, 12)], [[], []])
+        # With 0 after it, it could be a function of one instruction and a trap.
+        self.assertEqual(registers.Text([*words[:13], 0, *words[14:]], {8, 10}).starts(12), [12])
+        self.assertEqual(text.starts(18), [16])
+
+
 @unittest.skipUnless(RESULTS.is_file(), "no recorded run")
 class Recorded(unittest.TestCase):
     def test_record(self):

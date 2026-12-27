@@ -283,18 +283,13 @@ def killed(program):
     return f"codesign: {said}. Killed by macOS (SIGKILL)"
 
 
-def check(path, library, destination, guest=None):
+def check(path, library, destination):
     require((platform.system(), platform.machine()) == ("Darwin", "arm64"), "use an Apple Silicon Mac")
     require(not destination.exists() and not destination.is_symlink(), "choose a new output file")
     path, library = path.resolve(strict=True), library.resolve(strict=True)
     identity = mir_replay.digest(path)
     report = {"scope": "unproved builds and a finite comparison with rustc", "proved": False, "peer_commit": COMMIT,
               "compiler": {"sha256": identity, "signature": signature(path)}, "macos": platform.mac_ver()[0]}
-    if guest:
-        # The peer looks for X18 in its compiler. Ours has no symbols, so its functions come from this ELF.
-        report["compiler"].update(guest_sha256=mir_replay.digest(guest), system_calls=rewritten(guest, path),
-                                  registers=reserved(guest, path))
-        print("PASS the compiler never names X18", flush=True)
     for key, command in (("rustc", ["rustc", "-V"]), ("objdump", ["xcrun", "objdump", "--version"])):
         lines = subprocess.run(command, check=True, capture_output=True, text=True).stdout.splitlines()
         report[key] = next(line.strip() for line in lines if "version" in line or key in line)
@@ -321,10 +316,9 @@ def main():
     parser.add_argument("compiler", type=Path, help="trusted native hosted rattle executable")
     parser.add_argument("--library", type=Path, required=True, help="the library sources of the same installation")
     parser.add_argument("-o", "--output", type=Path, required=True, help="new JSON file for the results")
-    parser.add_argument("--guest", type=Path, help="the unstripped ELF inside the compiler, to look for X18 there too")
     args = parser.parse_args()
     try:
-        report = check(args.compiler, args.library, args.output.absolute(), args.guest)
+        report = check(args.compiler, args.library, args.output.absolute())
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"smoke: {error}\n")
     rows = report["probes"].values()
