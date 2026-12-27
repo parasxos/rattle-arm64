@@ -64,6 +64,18 @@ These have to be refused for a missing version or body:
 
 Each refusal has to exit with 1, give the expected reason and leave no output.
 
+## Recorded run
+
+[mixed-results.json](mixed-results.json) is one complete run on an Apple M2 Max
+with macOS 27.3, using the published 0.3.0 hosted compiler and its library
+sources. All 17 programs matched rustc on the 17 inputs and all 22 refusals
+gave the expected reason. The merged and separate baseline ELF files were
+identical. The merged and separate O3 files differed and gave the same results.
+One program, a baseline application with both callers at O3, needed `writer.py`.
+
+The [workflow](../../.github/workflows/mac-mixed.yml) repeats the check on a
+hosted macOS 26 runner. It has no result yet, since no runner was available.
+
 ## Limits
 
 * The compiler's Mac writer puts the system call stubs between the code and the
