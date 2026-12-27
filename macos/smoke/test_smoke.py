@@ -81,7 +81,7 @@ class Registers(unittest.TestCase):
             for name, last in (("after", "ret"), ("into", "nop")):
                 source = Path(work) / (name + ".s")
                 source.write_text(f"ldr q0, L_constant\ncbz x0, L_end\nnop\nL_end: {last}\n"
-                                  "L_constant: .fill 4, 4, 0x80808080\n")
+                                  "L_constant: .fill 4, 4, 0xffffffff\n")
                 built = self.object(work, source)
                 if name == "after":
                     self.assertEqual(registers.scan(built, [(0, 32)], (0, 32), (OBJDUMP,))["constant_words"], 4)
