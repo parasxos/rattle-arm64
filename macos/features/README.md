@@ -92,7 +92,9 @@ the call's number.
 [results.json](results.json) is one complete run on an Apple M2 Max with macOS
 27.3 and rustc 1.100.1. The compiler was built from this repository's sources of
 2026-12-27, whose code generators are those of the commit that added this
-check. The library is the repository's.
+check. The library is the repository's. It took 12 minutes on a busy machine.
+The published 0.3.0 compiler with its own library passes too, with the same
+refusals and the same functions left to the baseline generator.
 
 | | Result |
 |---|---|
@@ -120,4 +122,6 @@ check. The library is the repository's.
   are, and don't tell the user that a feature is missing.
 * Programs that have to panic or trap aren't here. All programs run to their
   end, apart from the one with the missing system call.
+* The digests of the programs differ from run to run, since each file has the
+  path of its sources, and that is a new temporary folder each time.
 * The inputs are finite and no theorem covers these programs.
