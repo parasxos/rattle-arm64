@@ -15,6 +15,7 @@ import argparse
 import base64
 import collections
 import concurrent.futures
+import csv
 import hashlib
 import json
 import os
@@ -136,7 +137,9 @@ def build_one(compiler, rattle, out, path):
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=1800)
     shutil.rmtree(work)
     if done.returncode:
-        return {"path": path, "built": False, "reason": done.stderr.decode(errors="replace")[:600]}
+        # A compiler that itself panics may say nothing.
+        reason = done.stderr.decode(errors="replace").strip() or f"the compiler ended with {ending(done.returncode)}"
+        return {"path": path, "built": False, "reason": reason[:600]}
     program = out / "bin" / name
     program.chmod(0o755)
     return {"path": path, "built": True, "sha256": digest(program.read_bytes())}
@@ -164,15 +167,29 @@ def limits(options):
     return [(names[option], int(value) * 1024) for option, value in (it.split() for it in options)]
 
 
-def execute(program, protocol):
-    """Runs a program once. The two outputs are files, as in both upstream's and Qubitpage's scripts."""
-    caps = limits(protocol["ulimits"])
-
+def limiter(options):
     def prepare():
         resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-        for name, value in caps:
+        for name, value in limits(options):
             resource.setrlimit(name, (value, resource.getrlimit(name)[1]))
+    return prepare
 
+
+def refused(cases):
+    """The `ulimit` options that this system doesn't take. Linux takes them all."""
+    options = sorted({it for case in cases for name in PROTOCOLS for it in case["protocols"][name]["ulimits"]})
+    found = []
+    for option in options:
+        try:
+            subprocess.run(["/usr/bin/env", "true"], preexec_fn=limiter([option]), check=True, capture_output=True)
+        except (subprocess.SubprocessError, OSError):
+            found.append(option)
+    return found
+
+
+def execute(program, protocol, without=()):
+    """Runs a program once. The two outputs are files, as in both upstream's and Qubitpage's scripts."""
+    prepare = limiter([it for it in protocol["ulimits"] if it not in without])
     with tempfile.TemporaryDirectory(prefix="rattle-common-") as top:
         folder, scratch = Path(top, "cwd"), Path(top, "scratch")
         folder.mkdir()
@@ -206,7 +223,7 @@ def decoded(result):
     return result | {key: base64.b64decode(result[key]) for key in ("stdout", "stderr")}
 
 
-def run_cases(programs, cases, runs, jobs):
+def run_cases(programs, cases, runs, jobs, without=()):
     """Every distinct result of `runs` runs. A program with more than one isn't deterministic."""
     def one(case):
         program = (programs / case["label"]).resolve()
@@ -217,7 +234,7 @@ def run_cases(programs, cases, runs, jobs):
         for name in PROTOCOLS:
             seen = []
             for _ in range(runs):
-                result = encoded(execute(program, case["protocols"][name]))
+                result = encoded(execute(program, case["protocols"][name], without))
                 if result not in seen:
                     seen.append(result)
             row[name] = seen
@@ -229,8 +246,10 @@ def run_cases(programs, cases, runs, jobs):
 
 def run(args):
     cases = load(args.cases)["cases"]
-    rows = run_cases(args.programs.resolve(), cases, args.runs, args.jobs)
-    write_json(args.result, {"host": host(), "runs": args.runs, "programs": rows}, rows=("programs",))
+    without = refused(cases)
+    rows = run_cases(args.programs.resolve(), cases, args.runs, args.jobs, without)
+    record = {"host": host() | {"refused_limits": without}, "runs": args.runs, "programs": rows}
+    write_json(args.result, record, rows=("programs",))
     missing = sum("missing" in it for it in rows)
     print(f"ran {len(rows) - missing} programs {args.runs} times under each protocol, {missing} missing")
 
@@ -368,6 +387,11 @@ def check(args):
         stdout = upstream["stdout"]["sha256"] if upstream["stdout"] else digest(b"")
         if (shell_status(expect["ending"]), expect["stdout"]["sha256"]) != (upstream["status"], stdout):
             wrong.append(f"{case['id']}: the declared run isn't what upstream's test wants")
+    ids = {it["id"] for it in manifest["cases"]}
+    with open(HERE / "codex.tsv", encoding="utf-8") as file:
+        for row in csv.DictReader(file, delimiter="\t"):
+            if row["case"] != "-" and row["case"] not in ids:
+                wrong.append(f"codex.tsv: no case {row['case']}")
     found = {path for path, *_ in declared.candidates(rattle)}
     known = {it["path"] for case in manifest["cases"] + manifest["left_out"] for it in case["sources"]}
     new = sorted(found - known)
@@ -395,6 +419,9 @@ def compare(args):
     if not {it["label"] for it in manifest["cases"]} <= set(rows):
         raise SystemExit("the record isn't of this set")
     totals, failed = collections.Counter(), False
+    for option in record["host"].get("refused_limits", []):
+        held = [it["id"] for it in manifest["cases"] if option in it["protocols"]["declared"]["ulimits"]]
+        print(f"this host doesn't take `ulimit {option}`, which {len(held)} cases ask for")
     for protocol in PROTOCOLS:
         for case in manifest["cases"]:
             row = rows[case["label"]]
