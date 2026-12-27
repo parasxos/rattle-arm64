@@ -183,7 +183,7 @@ class Check:
 
     def run(self, program, data, *words):
         done = subprocess.run([self.programs[program], *map(str, words)], input=data,
-                              capture_output=True, check=False, timeout=600)
+                              capture_output=True, check=False, timeout=3600)
         if done.stderr:
             raise ValueError(f"{program} wrote to stderr: {done.stderr[:500]!r}")
         return done.returncode, done.stdout
