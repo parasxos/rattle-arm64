@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest import mock
 
 import mixed
 import modes
@@ -84,6 +85,25 @@ class Controls(unittest.TestCase):
                 f"note: `core::num::f` is left to the baseline generator ({reason})\n"
                 "note: `kernels::sum` stays shared in `app::main` (the MIR optimizer: no copy)\n")
         self.assertEqual(modes.left_to_baseline(said), {"kernels::many": reason})
+
+    def test_generators_are_told_apart(self):
+        elf, other = self.root / "elf", modes.FRAME[4:] + modes.FRAME[:4]
+        elf.write_bytes(modes.FRAME + other)
+        rows = [("kernels::sum", 0, 8, 8), ("kernels::many", 0, 8, 0), ("kernels::generic", 0, 8, 8),
+                ("kernels::generic", 0, 8, 0), ("core::sort", 0, 8, 0)]
+        said = "note: `kernels::many` is left to the baseline generator (a reason)\n"
+        with mock.patch.object(modes.validate, "_functions", lambda data: iter(rows)), \
+                mock.patch.dict(modes.LEFT, {"o3": {"many"}}):
+            self.assertEqual(modes.baseline_code(elf, "kernels", ("sum", "many", "generic")), {"many", "generic"})
+            found = modes.check_generators("program", elf, "kernels", ("sum", "many"), "o3", said)
+            self.assertEqual((list(found["left_to_baseline"]), found["baseline_code"]), (["kernels::many"], ["many"]))
+            for names, kind, notes, reason in (
+                    (("sum", "sort"), "o3", said, "has no {'sort'}"),
+                    (("sum", "many"), "o3", "", "leaves others"),
+                    (("sum", "many", "generic"), "o3", said, r"for \['many'\], not \['generic', 'many'\]"),
+                    (("sum", "many"), "quick-fuel", "", r"for \['many', 'sum'\], not \['many'\]")):
+                with self.subTest(names=names, kind=kind), self.assertRaisesRegex(ValueError, reason):
+                    modes.check_generators("program", elf, "kernels", names, kind, notes)
 
     def test_item_ids(self):
         """`mixed.py` recorded the compiler's own number for a function that had no body."""

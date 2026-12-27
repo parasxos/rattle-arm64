@@ -11,6 +11,7 @@ from pathlib import Path
 import platform
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -28,8 +29,14 @@ import run as llvm
 EXAMPLE = Path(__file__).resolve().parent / "modes-example"
 KERNELS = ("signed", "divide", "count", "branch", "switch", "repeat", "long", "float", "sum", "sort",
            "generic", "dynamic", "text", "aligned", "large", "spread")
-# What each generator leaves to the baseline one. A quick build with no fuel copies no generic function.
-LEFT = {"baseline": set(), "quick": {"large"}, "quick-fuel": {"large", "generic"}, "o3": {"many", "spread"}}
+# `many` has no line of its own, since `spread` calls it. The crate above can make copies of `generic`.
+COMPARED = (*(it for it in KERNELS if it != "generic"), "many")
+# What each generator says that it leaves to the baseline one. With no fuel, a quick build uses the
+# baseline generator for all, and doesn't say so.
+LEFT = {"baseline": set(), "quick": {"large"}, "quick-fuel": set(), "o3": {"many", "spread"}}
+WHOLLY_BASELINE = ("baseline", "quick-fuel")
+# `stp x29, x30, [sp, #-16]!` and `mov x29, sp`. Only the baseline generator starts a function so.
+FRAME = struct.pack("<2I", 0xa9bf7bfd, 0x910003fd)
 # The profile says that these ran, the first most often.
 HOT = {"kernels": ("many", "sort", "divide"), "steps": ("spread", "low")}
 GRAPH = {**cross.LIBRARY, "kernels": ("core", "std"), "app": ("core", "std", "kernels")}
@@ -39,6 +46,8 @@ LEVELS = {"quick": (), "o3": ("-O3",), "baseline": ("--baseline",), "o3+baseline
 SWITCHES = {"whole-program": ("--whole-program",), "no-fallback": ("--no-fallback",), "fuel": ("--fuel", "0"),
             "profile": ("--profile", "ran.profile"), "macos": ("--target", "aarch64-macos"), "mir": ("--mir",),
             "incremental": ("--incremental",), "unproved": ("--unproved",)}
+# With this fuel, Quick still compiles each function, but shares more generic code.
+SCARCE = {"scarce-fuel": ("--fuel", "1")}
 # Each reason to refuse a command line, and when it holds. A combination is approved if none does.
 RULES = {
     "takes only one of `-O3` and `--baseline`": lambda step, level, on: level == "o3+baseline",
@@ -77,7 +86,7 @@ def reasons(step, level, on):
 
 
 def words(level, on):
-    return [*LEVELS[level], *(word for name in on for word in SWITCHES[name])]
+    return [*LEVELS[level], *(word for name in on for word in (SWITCHES | SCARCE)[name])]
 
 
 def title(step, level, on):
@@ -106,6 +115,27 @@ def left_to_baseline(notes):
     """The functions of the example that a pass gave up on, with its reason."""
     found = (NOTE.search(line) for line in notes.splitlines())
     return {it[1]: it[2] for it in found if it and it[1].split("::")[0] in ("kernels", "app", "steps")}
+
+
+def baseline_code(elf, crate, names):
+    """The functions whose machine code starts as only the baseline generator's does. A generic one
+    can have several copies, and is here if any copy is."""
+    data, found = elf.read_bytes(), {}
+    for label, _, _, at in validate._functions(data):
+        owner, _, name = label.partition("::")
+        if owner == crate and name in names:
+            found[name] = found.get(name, False) or data.startswith(FRAME, at)
+    require(found.keys() == set(names), f"{elf.name} has no {set(names) - found.keys()}")
+    return {name for name, is_baseline in found.items() if is_baseline}
+
+
+def check_generators(name, elf, crate, names, kind, said):
+    """The notes and the machine code have to tell the same functions apart. Returns both."""
+    left, code = left_to_baseline(said), baseline_code(elf, crate, names)
+    require(set(left) == {f"{crate}::{it}" for it in LEFT[kind]}, f"{name} leaves others to the baseline: {left}")
+    wanted = set(names) if kind in WHOLLY_BASELINE else LEFT[kind]
+    require(code == wanted, f"{name} should have baseline code for {sorted(wanted)}, not {sorted(code)}")
+    return {"generator": kind, "left_to_baseline": left, "baseline_code": sorted(code)}
 
 
 class Compiler(mixed.Compiler):
@@ -233,16 +263,14 @@ class Results:
 
     def __init__(self, rattle, seeds, expected):
         self.rattle, self.seeds, self.expected = rattle, seeds, expected
-        self.programs, self.first, self.baseline = {}, {}, {}
+        self.programs, self.first = {}, {}
 
     def add(self, name, elf, make, said, kind):
-        digest, left = llvm.digest(elf), left_to_baseline(said)
-        about = {"elf_sha256": digest, "generator": kind, "left_to_baseline": left}
-        require(set(left) == {f"kernels::{it}" for it in LEFT[kind]}, f"{name} leaves others to the baseline: {left}")
+        digest = llvm.digest(elf)
+        about = {"elf_sha256": digest, **check_generators(name, elf, "kernels", COMPARED, kind, said)}
         if digest in self.first:
             about["same_as"] = self.first[digest]
         else:
-            self.compare_code(name, elf, kind)
             program = make()
             validate.check(elf, program, ["app::main", *(f"kernels::{it}" for it in plain(elf))])
             seen = observe(program, self.seeds)
@@ -253,16 +281,6 @@ class Results:
             self.first[digest] = name
         self.programs[name] = about
         print("PASS", name, *(["same file as", about["same_as"]] if "same_as" in about else []), flush=True)
-
-
-    def compare_code(self, name, elf, kind):
-        """A function that Quick or O3 compiled can't have the baseline generator's code."""
-        code = {it: mixed.code(elf, f"kernels::{it}") for it in plain(elf)}
-        if kind == "baseline":
-            self.baseline = self.baseline or code
-            return
-        same = {it for it in code if code[it] == self.baseline[it]}
-        require(same <= LEFT[kind], f"{name} has the baseline's code for {same}")
 
 
 def plain(elf):
@@ -457,10 +475,8 @@ def verdicts(rattle, approved, logic, refused):
         if "mir" in on:
             mir[name] = digest
             continue
-        left, kind = left_to_baseline(rattle.said[output.name]), generator(level, on)
-        require(set(left) == {f"steps::{it}" for it in LEFT[kind] - {"generic"}},
-                f"{name} leaves others to the baseline: {left}")
-        about = programs[name] = {"elf_sha256": digest, "generator": kind, "left_to_baseline": left}
+        about = programs[name] = {"elf_sha256": digest, **check_generators(
+            name, output, "steps", (*PROVED, "many"), generator(level, on), rattle.said[output.name])}
         if digest in first:
             about["same_as"] = first[digest]
         else:
@@ -503,7 +519,8 @@ def second_try(rattle, core, refused):
         for step, inputs in (("build", ["--unproved", *crates]), ("object", [bodies, built / "core.bodies"])):
             name = f"{step}-second-try-{scope}"
             output = rattle.run(step, "app", rattle.work / name, *flags, *inputs)
-            require("no specialized copies" in rattle.said[name], f"{name} needed no second try: {rattle.said[name]}")
+            require(any(it in rattle.said[name] for it in ("no specialized copies", "nothing is specialized or inlined")),
+                    f"{name} needed no second try: {rattle.said[name]}")
             if step == "object":
                 objects = [output] if scope == "whole" else [built / "core.o3", output]
                 output = rattle.run("link", "app", rattle.work / (name + ".elf"), "--unproved", *objects)
@@ -557,16 +574,18 @@ def matrix(rattle, library, logic):
     expected = observe(reference(work, sources, 3), mixed.SEEDS)
     require(expected == observe(reference(work, sources, 0), mixed.SEEDS), "two levels of rustc disagree")
     results, refused = Results(rattle, mixed.SEEDS, expected), {}
-    merged(rattle, results, approved, below_, sources)
-    separate(rattle, results, approved, below_, sources, refused)
+    also = [("build", "quick", ("scarce-fuel", "unproved")), ("object", "quick", ("scarce-fuel",))]
+    merged(rattle, results, [*approved, *also], below_, sources)
+    separate(rattle, results, [*approved, *also], below_, sources, refused)
     second_try(rattle, below_["core"], refused)
     proved = verdicts(rattle, approved, logic, refused)
-    # Each switch has to change something, or be named as one that doesn't.
-    same = {it: about["same_as"] for it, about in {**results.programs, **proved["programs"]}.items()
-            if "same_as" in about}
-    for name in ("build-quick-fuel", "build-o3-profile", "build-o3-whole-program", "build-o3-whole-program-profile",
-                 "object-quick-fuel", "object-o3-profile", "verdict-quick-fuel", "verdict-o3-profile"):
-        require(name not in same, f"{name} is the same file as {same.get(name)}")
+    # Each of these switches has to change the executable.
+    files = {it: about["elf_sha256"] for it, about in {**results.programs, **proved["programs"]}.items()}
+    for name, switch in (("build-quick", "fuel"), ("build-quick", "scarce-fuel"), ("object-quick", "fuel"),
+                         ("object-quick", "scarce-fuel"), ("verdict-quick", "fuel"), ("build-o3", "whole-program"),
+                         ("build-o3", "profile"), ("build-o3-whole-program", "profile"), ("object-o3", "profile"),
+                         ("verdict-o3", "profile")):
+        require(files[f"{name}-{switch}"] != files[name], f"{switch} doesn't change {name}")
     return {"scope": "finite comparison with rustc, and no theorem about an executable",
             "sources_sha256": {it.name: llvm.digest(it) for it in sorted(EXAMPLE.iterdir())},
             "library_root_sha256": {name: llvm.digest(it) for name, it in below_.items()},
