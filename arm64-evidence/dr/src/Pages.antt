@@ -3,7 +3,7 @@
 -- launch that the model of Linux covers.
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌
 use Rattle.a64_linux_chip.specs.Base.Table as Table
-from Rattle.a64_linux_chip.specs.Init use ◌∈◌
+from Rattle.a64_linux_chip.specs.Init use ◌#◌, ◌∈◌
 from Rattle.a64_linux_chip.specs.State.Translation use AccessKind
 use Rattle.a64_linux_chip.specs.Std.Option as Option
 from Rattle.a64_linux_user.specs.Abi.Elf use
@@ -28,27 +28,49 @@ from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 abbrev pub offset_in : Segment → (address : ℕ) → ℕ
 offset_in segment address = segment.offset + address - segment.addr
 
--- The segment has the address, and the file has its byte.
-pub record Holds (segment : Segment) (address : ℕ) : Type 0 where
-  pub from_start : segment.addr ≤ address
-  pub in_file : address < segment.addr + segment.fileSize
-  pub in_memory : segment.fileSize ≤ segment.memSize
+-- One of the segment's pages has the address. Its first page may start before the segment, and its
+-- last may end after it.
+pub record Covers (segment : Segment) (address : ℕ) : Type 0 where
+  pub from_page : segment.addr / 4096 * 4096 ≤ address
+  pub to_page : address < (segment.addr + segment.memSize + 4096 - 1) / 4096 * 4096
+
+pub covers : {segment : Segment} {address : ℕ}
+    → segment.addr ≤ address
+    → address < segment.addr + segment.memSize
+    → Covers segment address
+covers from_start in_memory = record {
+  from_page = omega only from_start;
+  to_page = omega only in_memory;
+}
 
 pub is_covered : {segment : Segment} {address : ℕ}
-    → Holds segment address
+    → Covers segment address
     → Segment-contains segment address ≡ true
 unfolding Segment-contains Segment-pageStart Segment-pageEnd
-is_covered {segment} {address} holds =
-    let above : segment.addr / 4096 * 4096 ≤ address = omega only holds.from_start in
-    let below : address < (segment.addr + segment.memSize + 4096 - 1) / 4096 * 4096 =
-      omega only (holds.in_file, holds.in_memory) in
-    grind_qf only (above, below)
+is_covered it = grind_qf only (it.from_page, it.to_page)
 
+-- `Segment-byte` is what a covered address has: the file's byte, up to the end of the file's part,
 pub file_byte : {segment : Segment} {address : ℕ} (file : File)
-    → Holds segment address
+    → segment.addr ≤ address
+    → address < segment.addr + segment.fileSize
     → Segment-byte segment file address ≡ File-get file (offset_in segment address)
 unfolding Segment-byte
-file_byte {segment} {address} file holds = grind_qf only (holds.from_start, holds.in_file)
+file_byte {segment} {address} file from_start in_file = grind_qf only (from_start, in_file)
+
+-- and then zeros.
+pub zero_byte : {segment : Segment} {address : ℕ} (file : File)
+    → segment.fileSize < segment.memSize
+    → segment.addr + segment.fileSize ≤ address
+    → Segment-byte segment file address ≡ 0 # 8
+unfolding Segment-byte
+zero_byte {segment} {address} file is_longer after = grind_qf only (is_longer, after)
+
+-- Which accesses these rights allow.
+abbrev pub allows : (readable writable executable : Bool) → AccessKind → Bool
+allows readable _ _ AccessKind.read = readable
+allows _ writable _ AccessKind.write = writable
+allows _ _ executable AccessKind.execute = executable
+allows _ _ _ _ = false
 
 mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
     (valid : ProcessImage-Valid x boot file launch) where
@@ -67,12 +89,6 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
     executable = executable;
     state = State.PageState.normal;
   }
-
-  abbrev pub allows : (readable writable executable : Bool) → AccessKind → Bool
-  allows readable _ _ AccessKind.read = readable
-  allows _ writable _ AccessKind.write = writable
-  allows _ _ executable AccessKind.execute = executable
-  allows _ _ _ _ = false
 
   -- A mapped page grants what its rights allow, and refuses the rest.
   pub granted : (kind : AccessKind) (address frame : ℕ) (readable writable executable : Bool)
@@ -105,7 +121,7 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
   pub record InSegment (address : ℕ) : Type 0 where
     pub segment : Segment
     pub is_listed : segment ∈ x.program.elf.segments
-    pub holds : Holds segment address
+    pub is_covering : Covers segment address
 
   mod _ {address : ℕ} (inside : InSegment address) where
     abbrev pub loaded_at : ℕ
@@ -119,7 +135,8 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
         × (Table.get x.contents (place frame loaded_at)
             ≡ Segment-byte inside.segment x.program.file address)
         × (loaded_at < x.stackLow * 4096)
-    is_there = valid.segments inside.segment address inside.is_listed (is_covered inside.holds)
+    is_there =
+        valid.segments inside.segment address inside.is_listed (is_covered inside.is_covering)
 
     unfoldable pub frame : ℕ
     frame = is_there.0
@@ -132,14 +149,10 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
     unfolding frame
     is_mapped = is_there.1
 
-    pub has_file_byte :
-        Table.get x.contents (place frame loaded_at)
-        ≡ File-get file (offset_in inside.segment address)
+    pub has_byte :
+        Table.get x.contents (place frame loaded_at) ≡ Segment-byte inside.segment file address
     unfolding frame
-    has_file_byte =
-        is_there.2
-        ∙ file_byte x.program.file inside.holds
-        ∙ ap (λ f. File-get f (offset_in inside.segment address)) valid.parsed.0
+    has_byte = is_there.2 ∙ ap (λ f. Segment-byte inside.segment f address) valid.parsed.0
 
     pub is_below_stack : loaded_at < x.stackLow * 4096
     is_below_stack = is_there.3

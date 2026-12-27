@@ -3,14 +3,15 @@
 -- file's own instructions from its entry on, and has the rights that the file asks for.
 from ClosedImage.Fetching use Undisturbed
 from ClosedImage.Launched use
-    CodeWord, can_fetch, fetches_only, is_code, is_low, sees_pages, segment_finds, segment_refuses,
-    stack_has, stack_refuses_code, starts_as, word_in
+    CodeWord, can_fetch, fetches_only, is_code, is_low, sees_pages, segment_finds, segment_has,
+    segment_refuses, stack_has, stack_refuses_code, starts_as, word_in
 use ClosedImage.Pages as Pages
-from ClosedImage.Pages use Holds, InSegment, allows, offset_in, place
+from ClosedImage.Pages use Covers, InSegment, allows, has_byte, offset_in, place
 from ClosedImage.Process use Forbids, IsRunning, IsStack, Reaches, machine_with
 from ClosedImage.Unwritten use Unwritten, at_first
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌^◌, ◌≤◌
 from Rattle.a64_linux_chip.specs.Base.Bits use ofNat, toNat
+use Rattle.a64_linux_chip.specs.Base.Table as Table
 from Rattle.a64_linux_chip.specs.Init use ◌∈◌
 from Rattle.a64_linux_chip.specs.Isa use execute
 from Rattle.a64_linux_chip.specs.Machine.Memory use Memory
@@ -18,7 +19,7 @@ from Rattle.a64_linux_chip.specs.State.Regs use UserRegs
 from Rattle.a64_linux_chip.specs.State.Translation use AccessKind
 use Rattle.a64_linux_chip.specs.Std.BitVec as BitVec
 use Rattle.a64_linux_chip.specs.Std.Option as Option
-from Rattle.a64_linux_user.specs.Abi.Elf use Elf, File, Image-entry, Segment, parse
+from Rattle.a64_linux_user.specs.Abi.Elf use Elf, File, Image-entry, Segment, Segment-byte, parse
 from Rattle.a64_linux_user.specs.Abi.Flags use isTaskId
 from Rattle.a64_linux_user.specs.Linux.Execve.Loaded use
     Launch, Launch-InterpreterFor, Launch-stackBytes, Launch-valid, Loaded, ProcessImage,
@@ -90,16 +91,21 @@ mod _ (file : File) (elf : Elf) (h : UserConfig) (allocator : Allocator) (x : Pr
         → Unwritten x.contents m
         → Undisturbed h (linux_with allocator) 6 (machine_with x boot launch (Thread.ready u) m) b
         → IsRunning h allocator x boot launch u (word_of code) b
-    pub keeps_code : (g : Segment) (address : ℕ)
+    -- The pages of each segment have the file's bytes and after them zeros, which is what
+    -- `Segment-byte` says. An access that the segment allows gets to that byte,
+    pub has_contents : (g : Segment) (address : ℕ)
         → g ∈ elf.segments
-        → Holds g address
-        → g.writable ≡ false
-        → Forbids h allocator x boot launch AccessKind.write (x.program.base + address)
-    pub never_runs_data : (g : Segment) (address : ℕ)
+        → Covers g address
+        → (to : ℕ) × (Table.get x.contents to ≡ Segment-byte g file address)
+          × ((kind : AccessKind)
+              → allows g.readable g.writable g.executable kind ≡ true
+              → Reaches h allocator x boot launch kind (x.program.base + address) to)
+    -- and any other is a fault.
+    pub keeps_rights : (g : Segment) (address : ℕ) (kind : AccessKind)
         → g ∈ elf.segments
-        → Holds g address
-        → g.executable ≡ false
-        → Forbids h allocator x boot launch AccessKind.execute (x.program.base + address)
+        → Covers g address
+        → allows g.readable g.writable g.executable kind ≡ false
+        → Forbids h allocator x boot launch kind (x.program.base + address)
     -- This is so of every address, in the file or not.
     pub never_runs_written : (address to other : ℕ)
         → Reaches h allocator x boot launch AccessKind.write address to
@@ -120,7 +126,7 @@ mod _ (file : File) (elf : Elf) (h : UserConfig) (allocator : Allocator) (x : Pr
     -- So no store to the stack changes a byte that the file gave.
     pub stack_is_apart : (g : Segment) (address on_stack to : ℕ) (kind : AccessKind)
         → g ∈ elf.segments
-        → Holds g address
+        → Covers g address
         → IsStack x on_stack
         → Reaches h allocator x boot launch AccessKind.write on_stack to
         → Reaches h allocator x boot launch kind (x.program.base + address) to
@@ -157,11 +163,11 @@ mod _ (file : File) (elf : Elf) (h : UserConfig) (allocator : Allocator) (x : Pr
     }
 
     abbrev byte_in :
-        (g : Segment) (address : ℕ) → g ∈ elf.segments → Holds g address → InSegment valid address
-    byte_in g address listed holds = record {
+        (g : Segment) (address : ℕ) → g ∈ elf.segments → Covers g address → InSegment valid address
+    byte_in g address listed covered = record {
       segment = g;
       is_listed = subst⁻¹ (λ (e : Elf). g ∈ e.segments) same_elf listed;
-      holds = holds;
+      is_covering = covered;
     }
 
     -- The six steps, as the theorem about any file has them.
@@ -193,7 +199,7 @@ mod _ (file : File) (elf : Elf) (h : UserConfig) (allocator : Allocator) (x : Pr
         ∙ omega only (is_low valid (code_in closed.entry))
 
     reaches_stack : (address : ℕ) (inside : IsStack x address) (kind : AccessKind)
-        → allows valid true true x.program.elf.executableStack kind ≡ true
+        → allows true true x.program.elf.executableStack kind ≡ true
         → Reaches h allocator x boot launch kind address
             (place valid (Pages.stack_frame valid inside) address)
     reaches_stack address inside kind allowed = stack_has valid h allocator inside kind allowed
@@ -224,12 +230,13 @@ mod _ (file : File) (elf : Elf) (h : UserConfig) (allocator : Allocator) (x : Pr
               run);
       runs_code =
           λ address code u m b is_there unwritten run. is_running code is_there unwritten run;
-      keeps_code = λ g address listed holds not_writable.
-          segment_refuses valid h allocator (byte_in g address listed holds) AccessKind.write
-            not_writable (rw (closed.are_readable g listed) refl);
-      never_runs_data = λ g address listed holds not_executable.
-          segment_refuses valid h allocator (byte_in g address listed holds) AccessKind.execute
-            not_executable (rw (closed.are_readable g listed) refl);
+      has_contents = λ g address listed covered.
+          let inside = byte_in g address listed covered in
+          (_, has_byte valid inside,
+            λ kind allowed. segment_has valid h allocator inside kind allowed);
+      keeps_rights = λ g address kind listed covered left_out.
+          segment_refuses valid h allocator (byte_in g address listed covered) kind left_out
+            (rw (closed.are_readable g listed) refl);
       never_runs_written = λ address to other written run.
           let seen = sees_pages valid h allocator in
           absurd (
@@ -242,12 +249,12 @@ mod _ (file : File) (elf : Elf) (h : UserConfig) (allocator : Allocator) (x : Pr
           reaches_stack address inside AccessKind.write refl);
       never_runs_stack =
           λ address inside. stack_refuses_code valid h allocator inside no_running_stack;
-      stack_is_apart = λ g address on_stack to kind listed holds inside written reached.
+      stack_is_apart = λ g address on_stack to kind listed covered inside written reached.
           let at_stack : to ≡ place valid (Pages.stack_frame valid inside) on_stack =
             cc only (written, reaches_stack on_stack inside AccessKind.write refl) in
           let at_segment =
-            segment_finds valid h allocator (byte_in g address listed holds) reached in
-          Pages.frames_differ valid formed (byte_in g address listed holds) inside
+            segment_finds valid h allocator (byte_in g address listed covered) reached in
+          Pages.frames_differ valid formed (byte_in g address listed covered) inside
             (sym at_segment ∙ at_stack);
     }
 

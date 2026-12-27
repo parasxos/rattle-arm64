@@ -169,10 +169,10 @@ def differences(elf, path):
         rights = lambda address: next((r for low, high, r, _ in maps if low <= address < high), "none")
         in_file = set()
         for address, offset, size, whole, asked in elf.segments:
-            expect("contents", p.memory(base + address, whole) == elf.data[offset:offset + size] + bytes(whole - size))
+            expect("has_contents", p.memory(base + address, whole) == elf.data[offset:offset + size] + bytes(whole - size))
             pages = range(address // PAGE * PAGE, address + whole, PAGE)
             in_file |= {base + page for page in pages}
-            expect("rights of a segment", {rights(base + page) for page in pages} == {asked})
+            expect("keeps_rights", {rights(base + page) for page in pages} == {asked})
         expect("never_runs_written", not any("w" in r and "x" in r for _, _, r, _ in maps))
         low, high, asked, _ = next(m for m in maps if m[0] <= sp < m[1])
         expect("has_stack", sp % 16 == 0 and asked[:2] == "rw")

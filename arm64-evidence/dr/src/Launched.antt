@@ -4,8 +4,9 @@
 from ClosedImage.Fetching use
     Granted, Refuses, Runs, Undisturbed, can_run, now, runs_only, sees, word_at
 from ClosedImage.Pages use
-    InSegment, OnStack, allows, frame, granted, has_file_byte, is_below_stack, is_mapped, loaded_at,
-    offset_in, page_with, place, refused, stack_frame, stack_is_mapped, the_space
+    InSegment, OnStack, allows, covers, file_byte, frame, granted, has_byte, is_below_stack,
+    is_mapped, loaded_at, offset_in, page_with, place, refused, stack_frame, stack_is_mapped,
+    the_space
 from ClosedImage.Unwritten use Unwritten
 from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.a64_linux_chip.specs.Base.Address use PAddr
@@ -87,11 +88,8 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
     byte_in k small = record {
       segment = code.segment;
       is_listed = code.is_listed;
-      holds = record {
-        from_start = omega only code.from_start;
-        in_file = omega only (code.in_file, small);
-        in_memory = code.in_memory;
-      };
+      is_covering =
+          covers (omega only code.from_start) (omega only (code.in_file, code.in_memory, small));
     }
 
     pub is_low : x.program.base + address + 4 ≤ 2 ^ 48
@@ -128,7 +126,10 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
         let byte = byte_in k small in
         let same : offset_in code.segment (address + k) ≡ offset_in code.segment address + k =
           omega only code.from_start in
-        rw (found k small) (has_file_byte valid byte ∙ ap (File-get file) same)
+        rw (found k small) (
+          has_byte valid byte
+          ∙ file_byte file (omega only code.from_start) (omega only (code.in_file, small))
+          ∙ ap (File-get file) same)
 
     -- The word that memory has there is the one that the file has.
     same_word :
@@ -283,7 +284,7 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
         → address < 2 ^ 64
         → Table.get x.pages (address / 4096)
           ≡ some (page_with valid frame readable writable executable)
-        → allows valid readable writable executable kind ≡ false
+        → allows readable writable executable kind ≡ false
         → (writable
             || (Table.get (ProcessImage-imagePages x) (address / 4096)
                 && (readable || not executable)))
@@ -321,17 +322,32 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
           Segment-pageEnd
       is_image =
           let page = loaded_at valid inside / 4096 in
-          let holds = inside.holds in
+          let it = inside.is_covering in
           let above : x.program.base ≤ page * 4096 = omega only valid.placed.0 in
           let starts : its.addr / 4096 * 4096 ≤ page * 4096 - x.program.base =
-            omega only (holds.from_start, valid.placed.0) in
+            omega only (it.from_page, valid.placed.0) in
           let ends : page * 4096 - x.program.base
               < (its.addr + its.memSize + 4096 - 1) / 4096 * 4096 =
-            omega only (holds.in_file, holds.in_memory, valid.placed.0) in
+            omega only (it.to_page, valid.placed.0) in
           let any =
             any_mem (λ g. Segment-contains g (page * 4096 - x.program.base)) inside.is_listed
               (grind_qf only (starts, ends)) in
           rw Table.get_ofFn (grind_qf only (above, any))
+
+      -- What the segment's rights allow, the process may do.
+      pub segment_has : (kind : AccessKind)
+          → allows its.readable its.writable its.executable kind ≡ true
+          → lookup
+              (sees h (linux_with allocator) kernel_at_first x.contents)
+              kind
+              (toNat (ofNat 64 (loaded_at valid inside)))
+            ≡ some (place valid (frame valid inside) (loaded_at valid inside))
+      segment_has kind allowed =
+          let same : toNat (ofNat 64 (loaded_at valid inside)) ≡ loaded_at valid inside =
+            BitVec.toNat_ofNat 64 (loaded_at valid inside) ∙ omega only segment_is_low in
+          rw (sees_pages, same)
+            (granted valid kind (loaded_at valid inside) (frame valid inside) _ _ _
+              (is_mapped valid inside) allowed)
 
       -- Any access to it that may be made finds the byte where the file's byte is.
       pub segment_finds : {kind : AccessKind} {to : ℕ}
@@ -346,7 +362,7 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
           let same : toNat (ofNat 64 address) ≡ address =
             BitVec.toNat_ofNat 64 address ∙ omega only segment_is_low in
           let here = rw (sees_pages, same) at found in
-          by_test (allows valid its.readable its.writable its.executable kind)
+          by_test (allows its.readable its.writable its.executable kind)
             (λ allowed. cc only (here,
               granted valid kind address (frame valid inside) _ _ _ (is_mapped valid inside)
                 allowed))
@@ -357,7 +373,7 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
 
       -- What the segment's rights leave out, the process may not do.
       pub segment_refuses : (kind : AccessKind)
-          → allows valid its.readable its.writable its.executable kind ≡ false
+          → allows its.readable its.writable its.executable kind ≡ false
           → (its.readable || not its.executable) ≡ true
           → Refuses h
               (linux_with allocator)
@@ -376,7 +392,7 @@ mod _ {x : ProcessImage} {boot : Boot} {file : File} {launch : Launch}
 
       -- The thread may read and write each byte of the stack,
       pub stack_has : (kind : AccessKind)
-          → allows valid true true x.program.elf.executableStack kind ≡ true
+          → allows true true x.program.elf.executableStack kind ≡ true
           → lookup
               (sees h (linux_with allocator) kernel_at_first x.contents)
               kind
