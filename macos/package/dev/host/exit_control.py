@@ -18,8 +18,8 @@ BODY = "    identity(42)\n"
 # The new body of main, the command's exit status and what the refusal must say.
 CASES = {
     "accepted": (BODY, 42, ()),
-    "changed": ("    identity(43)\n", 1, ("goal returns",)),
-    "endless": ("    loop {}\n", 1, ("loop",)),
+    "changed": ("    identity(43)\n", 1, ("goal returns", "= `43`")),
+    "endless": ("    loop {}\n", 1, ("goal loop-smaller",)),
 }
 
 
