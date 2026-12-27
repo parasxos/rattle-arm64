@@ -452,13 +452,13 @@ fn udp(seed: u64) -> io::Result<()> {
 
 fn send_and_receive(stream: &UnixStream, bytes: &[u8]) -> io::Result<u64> {
     thread::scope(|scope| {
-        let sending = scope.spawn(move || -> io::Result<()> {
-            (&*stream).write_all(bytes)?;
-            stream.shutdown(Shutdown::Write)
+        // An error has to end the program here, since the other end would wait for the rest.
+        scope.spawn(move || {
+            (&*stream).write_all(bytes).expect("a write to a Unix stream");
+            stream.shutdown(Shutdown::Write).expect("the end of a Unix stream");
         });
         let mut found = Vec::new();
         (&*stream).read_to_end(&mut found)?;
-        sending.join().unwrap()?;
         Ok(digest(&found))
     })
 }
