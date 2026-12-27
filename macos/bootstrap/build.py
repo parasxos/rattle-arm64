@@ -123,7 +123,9 @@ def build(prefix, source, output, emit_asm=False, cache_dir=None, apple_link=Fal
                 raise ValueError("manifest changed during snapshot")
         # The kit's own linker takes the compiler's executable, so no Apple tool runs.
         linker = prefix / "bin/rattle-native"
-        native = not (linux or emit_asm or apple_link) and linker.is_file()
+        # Kits up to 0.3.2 have a linker that only takes source.
+        native = (not (linux or emit_asm or apple_link) and linker.is_file()
+                  and b"--image" in linker.read_bytes())
         if linux or native:
             image = work / "image.elf"
         compile_project(compiler, library, source, work, image, linux=linux or native, cache=cache)
@@ -180,6 +182,13 @@ def main():
               output, args.emit_asm, args.cache, args.apple_link, args.record and args.record.absolute())
         if args.run:
             return subprocess.run([output]).returncode
+    except subprocess.CalledProcessError as error:
+        # The compiler has already said what is wrong. Name the crate, not its whole command.
+        words = [str(word) for word in error.cmd]
+        step = Path(words[0]).name
+        if "--crate-name" in words:
+            step = f"crate {words[words.index('--crate-name') + 1]}, step {words[1]},"
+        parser.exit(1, f"build: {step} failed with status {error.returncode}\n")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         parser.exit(1, f"build: {error}\n")
 

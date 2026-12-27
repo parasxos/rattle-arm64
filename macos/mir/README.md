@@ -11,6 +11,8 @@ share that typed program.
 | [layout.mjs](layout.mjs) | concrete types and their layouts |
 | [program.mjs](program.mjs) | the specialized, typed program |
 | [wasm.mjs](wasm.mjs), [host.mjs](host.mjs) | a WebAssembly module, and what it runs on |
+| [cfg.mjs](cfg.mjs) | a function's body as basic blocks |
+| [llvm.mjs](llvm.mjs), [runtime.c](runtime.c), [native.mjs](native.mjs) | LLVM IR, what it links with on a Mac, and the build |
 | [build.mjs](build.mjs) | gets the MIR of a program and of the standard library |
 
 This is plain Node 20 with no packages, and everything but `build.mjs` also
@@ -58,10 +60,84 @@ match the native program's in Node and in a headless Chrome, with the files kept
 in memory. Three programs have to be refused at build, each by name: a call of a
 C function, a thread, and a socket. This is a test, not a proof.
 
+## The compiler's test programs
+
+```sh
+python3 macos/mir/programs.py
+```
+
+It builds every `program_test` of `rattle/tests/programs` and
+`rattle/tests/first_programs` that links no C or Rust library (144 programs)
+into a module, runs it in Node, and compares status and output with what the
+BUILD file declares. On macOS 27.3 with compiler 0.3.2: 109 match, none gives a
+wrong answer, and 35 are refused when they're built, 29 for threads (one of
+them also waits for a signal) and 6 for system calls that the host doesn't
+have. The programs that are written for an x86-64 processor level are built as
+any other. A match is a test result, not a proof, and the signal is never sent.
+
 ## Limits of the WebAssembly back end
 
-It refuses, by name, threads, coroutines, C functions, fused multiply-add,
+It refuses, by name, threads, C functions,
 SHA-256 operations and system calls that the host doesn't have. A `dev`
 overflow or index check is part of the program's MIR, so it panics as natively;
 undefined behavior has no defined result here either. Addresses stay 64-bit
 values and are cut to 32 bits on access. The host keeps files in memory.
+
+## The LLVM back end
+
+It needs an LLVM with `clang` and `opt` (set `LLVM_BIN`; the default is
+Homebrew's). It writes textual IR for an AArch64 Mac, and it covers no proof:
+LLVM is outside every theorem here.
+
+```sh
+node macos/mir/rattle-llvm.mjs program.rt -o program
+```
+
+### A typed function, read back
+
+```sh
+node macos/mir/test-llvm-read.mjs
+```
+
+It lowers `mix` of [fixtures/arithmetic.rt](fixtures/arithmetic.rt), lets LLVM
+parse, check and print the IR again, and compares the result type, the
+parameters and each block's successors with the MIR's. A type that is missing
+from the MIR files is refused.
+
+### Branches and direct calls
+
+```sh
+node macos/mir/test-llvm-calls.mjs
+```
+
+[fixtures/branches.rt](fixtures/branches.rt) has a function with a conditional
+that calls another. On 49 pairs of inputs the LLVM build prints what the native
+compiler's does. A changed condition prints something else, and a call of a C
+function, of `spawn` or of a socket is refused by name. This is a test of these
+inputs, not a proof.
+
+### Aggregates and memory
+
+```sh
+node macos/mir/test-llvm-memory.mjs
+```
+
+[fixtures/aggregates.rt](fixtures/aggregates.rt) reads a struct's field, changes
+structs through a mutable slice and returns a struct. The sizes, alignments and
+field offsets that the native build prints are the ones this back end computes,
+and the whole output is the same. A wider slice changes two lines of it. This is
+a test of one program, not a proof.
+
+### A whole program with the standard library
+
+```sh
+node macos/mir/test-llvm-program.mjs
+python3 macos/mir/programs.py --llvm
+```
+
+The first builds [fixtures/generics.rt](fixtures/generics.rt), with a generic
+function at two types, trait calls, `Vec`, `BTreeMap`, `String` and formatting,
+and compares it with the native build. The second runs the compiler's 144 test
+programs through LLVM: 109 match, none is wrong, and 35 are refused by name (29
+with threads, 6 with system calls that runtime.c lacks). Measured on macOS 27.3
+with compiler 0.3.2 and Homebrew LLVM 23. These are tests, not a proof.
