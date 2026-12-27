@@ -119,6 +119,19 @@ class Check(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
 
+    def test_each_report_is_kept(self):
+        """Tests that run at once don't share a file."""
+        folder = self.top / "rattle/tests/errors"
+        for n in range(24):
+            for suffix, text in ((".rt", SOURCE), (".stderr", REPORT)):
+                (folder / f"it{n}{suffix}").write_text(text.replace("it.rt", f"it{n}.rt"))
+        out = self.top / "many"
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertTrue(check.run_all(self.compiler, out, 4))
+        kept = {it.name: it.read_text() for it in (out / "reports").glob("*.stderr")}
+        self.assertEqual(kept, {f"tests.errors.{it.stem}_test.stderr": it.read_text() for it in folder.glob("*.stderr")})
+        self.assertEqual(len(kept), 25)
+
     def run_with(self, fault, seconds=30):
         out = self.top / (fault.replace(" ", "-") or "none")
         with mock.patch.dict(os.environ, {"FAULT": fault}), mock.patch.object(check, "SECONDS", seconds):
@@ -204,6 +217,14 @@ class Suite(unittest.TestCase):
         self.assertEqual(len(wanted), len(used))
         with contextlib.redirect_stdout(io.StringIO()):
             self.assertTrue(check.list_tests())
+
+    def test_recorded_runs(self):
+        """What results.json records of each run is what every test's expected report gives."""
+        lines = "".join(f"{it.label} 1 {check.digest((check.ROOT / it.package / it.expected).read_bytes())}\n" for it in check.tests())
+        record = json.loads((Path(__file__).parent / "results.json").read_text())
+        self.assertEqual({it["host"].split()[0] for it in record["runs"]}, {"macOS", "Linux"})
+        for it in record["runs"]:
+            self.assertEqual((it["passed"], it["failed"], it["reports"]), (True, 0, check.digest(lines.encode())))
 
 
 if __name__ == "__main__":

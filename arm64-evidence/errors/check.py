@@ -279,7 +279,7 @@ def run(words, folder, output):
     """Runs a compiler that should write nothing: its status, both outputs and the files that it left."""
     output.parent.mkdir(parents=True)
     # stdout and stderr are files outside the folder that has to stay empty.
-    logs = [output.parent.with_suffix(it) for it in (".stdout", ".stderr")]
+    logs = [output.parent.with_name(output.parent.name + it) for it in (".stdout", ".stderr")]
     with logs[0].open("wb") as out, logs[1].open("wb") as err:
         try:
             status = subprocess.run(words, cwd=folder, stdin=subprocess.DEVNULL, stdout=out, stderr=err, timeout=SECONDS).returncode
