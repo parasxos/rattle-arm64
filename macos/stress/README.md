@@ -45,18 +45,34 @@ the answers in [mac.json](mac.json), which also says why they differ.
 * A failure keeps its output. The first one of each program runs 20 times more
   with the same seed while no other program of the check runs.
 
+## Results
+
+The runs of 27 December 2026, with the compiler of this checkout's `rattle/`, seed
+26 and four programs at once. The Mac is an M2 Max with macOS 27.3, at a load of 32
+to 137. Linux 7.0 ran in a container on it, without a network.
+
+| System | Runs | Passed | Longest run that passed |
+| --- | --- | --- | --- |
+| [macOS](results/macos.json) | 12,200 | 12,195 | 0.8 s |
+| [ARM64 Linux](results/linux.json) | 12,200 | 12,200 | 6.7 s |
+
+The five runs that failed are hangs of `guest.rs`, for the second reason below. Each
+first one passed 20 of 20 times alone. [earlier.json](results/earlier.json) has the
+failures of two runs of 12,200 before, with seed 25.
+
 ## What it found
 
-**An empty receive didn't wait, now fixed.** `library/net/empty` failed in some
-of its runs. With no room in the buffer Linux still waits for a datagram and uses
-it up. macOS returns 0 at once if none has arrived, and the next receive then got
-the wrong one. [net.h](../../rattle/compiler/backend/aarch64/macos/net.h) now
-receives into a spare byte, and `test-net.c` beside it checks this. A program
-that was linked with an older runtime has to be linked again.
+**An empty receive didn't wait, now fixed.** `library/net/empty` failed in 121 of
+its first 200 runs, and alone in 13 of 40. With no room in the buffer Linux still
+waits for a datagram and uses it up. macOS returns 0 at once if none has arrived,
+and the next receive then got the wrong one.
+[net.h](../../rattle/compiler/backend/aarch64/macos/net.h) now receives into a spare
+byte, and `test-net.c` beside it checks this. All 400 runs since then passed. A
+program that was linked with an older runtime has to be linked again.
 
-**A fault of macOS 27.3 that stays.** One of 300 runs of `guest.rs` hung. A
-`read` from a Unix stream sometimes sleeps on after the other end's `shutdown`,
-though every byte arrived and another `recv` sees the end at once.
+**A fault of macOS 27.3 that stays.** `guest.rs` hung in 6 of 900 runs. A `read`
+from a Unix stream sometimes sleeps on after the other end's `shutdown`, though
+every byte arrived and another `recv` sees the end at once.
 [lost-end.c](lost-end.c) shows it without Rattle:
 
 ```sh
@@ -65,8 +81,31 @@ cc macos/stress/lost-end.c -o lost-end && ./lost-end 45
 
 In C it came about once in 2,800 to 28,000 rounds. It needs only one reader and one
 `shutdown`. It wasn't seen when the reader called `poll` before each `read`
-(227,141 rounds), or with `close` in place of `shutdown` (471,996 rounds). So a run
-of `guest.rs` can hang on a Mac without a fault of Rattle's. The report then shows
-one thread in `read` and no processor time. The Mac runtime doesn't work around it,
-since that would cost every read another system call.
+(227,141 rounds), or with `close` in place of `shutdown` (471,996 rounds). In the
+hung runs of `guest.rs` both of its writers had ended without an error, no byte was
+waiting where we looked, and one thread slept in the system's `read`. That fits this
+fault and nothing else that we know of, but we didn't watch the kernel. Why it is more
+frequent there than in C is open.
 
+So `stress.py` can report a hang of `guest.rs` on a Mac without a fault of Rattle's.
+The Mac runtime doesn't work around it, since that would cost every read another
+system call.
+
+## Limits
+
+* Nothing here looks at every order in which threads can run. A rarer fault can
+  stay unseen in 100 runs.
+* The three programs of [mac.json](mac.json) are tested for repeating their answers.
+  Whether the Mac layer should answer as Linux does there is another question.
+* Only macOS 27.3 was tested. Baseline builds were tested with our two programs only.
+
+## Test the check
+
+```sh
+python3 -B macos/stress/test_stress.py -v
+```
+
+It runs small scripts and `guest.rs` as rustc builds it. The check has to find six
+planted faults, such as a lost addition and a task that nobody wakes, a hang, a wrong
+status, and a program that fails only beside another copy and passes alone. It needs
+no Rattle compiler.
