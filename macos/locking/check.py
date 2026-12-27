@@ -17,9 +17,13 @@ import peer
 
 PEER = [sys.executable, "-IB", str(Path(peer.__file__).resolve())]
 ROUNDS = 1000
-CONTROLS = 20         # races without a lock, until one loses an update
+TRIES = 20             # at a race in which the processes meet, or lose an update without a lock
 WAIT, STILL = 60, 0.3  # seconds for an answer, and to see that none comes
 NOT_FOUND, EXISTS, NOT_A_DIRECTORY, IS_A_LINK = (f"error {n}" for n in (2, 17, 20, 40))
+
+
+class NeverMet(ValueError):
+    """One process ended its race before the other began, so the race shows nothing."""
 
 
 class Process:
@@ -295,7 +299,7 @@ def updates(locking, update):
         if last != 2 * ROUNDS:
             raise ValueError(f"{2 * ROUNDS - last} of {2 * ROUNDS} updates were lost")
         if locking == "try" and not busy:
-            raise ValueError("the processes never met")
+            raise NeverMet("the processes never met")
         return {"lock": "", "state": peer.record(2 * ROUNDS).decode()}
     scenario.__name__ = f"{update} under {locking}"
     return scenario
@@ -313,6 +317,14 @@ class Pair:
         self.count = 0
 
     def run(self, scenario):
+        for _ in range(TRIES - 1):
+            try:
+                return self.attempt(scenario)
+            except NeverMet:
+                pass
+        return self.attempt(scenario)
+
+    def attempt(self, scenario):
         started = []
         with tempfile.TemporaryDirectory(dir=self.folder) as made:
             folder = Path(made)
@@ -330,7 +342,8 @@ class Pair:
                     raise ValueError(f"the folder holds {str(contents(folder))[:500]}")
                 return wanted
             except (ValueError, OSError) as error:
-                raise ValueError(f"{scenario.__name__}: {error}") from error
+                kind = NeverMet if isinstance(error, NeverMet) else ValueError
+                raise kind(f"{scenario.__name__}: {error}") from error
             finally:
                 for it in started:
                     it.close()
@@ -361,7 +374,7 @@ def check(program, folder):
         for scenario in SCENARIOS:
             pair.run(scenario)
         counts[name] = pair.count
-        if left == right and not any(pair.run(without_lock) for _ in range(CONTROLS)):
+        if left == right and not any(pair.run(without_lock) for _ in range(TRIES)):
             raise ValueError("no race lost an update without a lock, so the races show nothing")
     return {"answers": counts, "shared_lock_after_failed_upgrade": Pair(program, program, folder).run(failed_upgrade)}
 

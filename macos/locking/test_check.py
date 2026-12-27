@@ -30,6 +30,7 @@ FAULTS = {
     "the error keeps the Mac's number": ("errno.ELOOP: 40", "errno.ELOOP: 62", "links"),
     "a race takes no lock": ('if locking != "none":', "if False:", "replace under wait"),
     "a race in place takes no lock": ('if locking != "none":', "if False:", "place under wait"),
+    "a race never finds the lock taken": ("busy += 1", "pass", "place under try: the processes never met"),
     "an update is not atomic": ('os.rename(draft, "state")',
                                 "__import__('shutil').copyfile(draft, 'state'); os.unlink(draft)",
                                 "replace under wait"),
@@ -59,8 +60,26 @@ class CheckTests(unittest.TestCase):
                 self.assertIn(line, SOURCE)
                 program = self.program(SOURCE.replace(line, wrong))
                 with self.assertRaisesRegex(ValueError, "^" + scenario):
-                    for _ in range(check.CONTROLS):  # a race may go well by chance
-                        check.Pair(program, program, self.folder).run(scenarios[scenario])
+                    for _ in range(check.TRIES):  # a race may go well by chance
+                        check.Pair(program, program, self.folder).run(scenarios[scenario.split(":")[0]])
+
+    def test_repeated_race(self):
+        """A race in which the processes miss each other is run again, and nothing else is."""
+        for error, runs in (check.NeverMet, 3), (ValueError, 1):
+            tried = []
+
+            def scenario(start, folder):
+                tried.append(folder)
+                if len(tried) < 3:
+                    raise error("no")
+                return {}
+            pair = check.Pair(check.PEER, check.PEER, self.folder)
+            if error is ValueError:
+                with self.assertRaisesRegex(ValueError, "^scenario: no"):
+                    pair.run(scenario)
+            else:
+                pair.run(scenario)
+            self.assertEqual(len(tried), runs)
 
     def test_one_wrong_process(self):
         line, wrong, _ = FAULTS["a taken lock is granted"]

@@ -21,7 +21,8 @@ python3 -B macos/locking/check.py lock-programs/linux/*
 ```
 
 [Our results](results.json) are from macOS 27.3 on an M2 Max, and from Linux
-in a container on that Mac. Every program passed on both.
+7.0 in a container on that Mac, on overlayfs and on tmpfs. Every program
+passed on both systems.
 
 ## What it checks
 
@@ -40,7 +41,10 @@ from Python, in either order.
 | Links | `O_NOFOLLOW` gives error 40, Linux's `ELOOP`, for a link to a file, to a folder or to nothing. With `O_CREAT` or `O_TRUNC` it changes nothing. A link earlier in the path is followed. |
 | Updates | Both processes add one to a 4,608-byte record 1,000 times each. Under `lock` or `try_lock` none of the 2,000 updates is lost, in place or by renaming a draft over the record. A reader never sees part of a record or an older one while drafts replace it. |
 
-The same race without a lock has to lose updates, or the check fails.
+Under `try_lock` a race counts only if a process found the lock taken. One in
+about 30 of the races in place ended before the second process began, so the
+check repeats those, up to 20 times. The same race without a lock has to lose
+updates, or the check fails.
 
 ## Where the systems differ
 
@@ -55,7 +59,7 @@ records this and does not judge it.
 python3 -B macos/locking/test_check.py -v
 ```
 
-It runs the check on the host's own calls, and expects it to find each of 13
+It runs the check on the host's own calls, and expects it to find each of 14
 planted faults, such as a lock that belongs to the process, an error number
 that was not translated and an update without a lock. It needs no Rattle
 compiler. On x86-64 Linux with rustc it also builds `guest.rs` with Rust's
