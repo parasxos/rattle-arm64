@@ -43,6 +43,8 @@ compares six IDs with the host and checks register and flag preservation. The ne
 tests need local socket binding. Use `--offline` to skip that suite explicitly.
 Changing the deployment target tests the executable header. It does not emulate
 a different operating system.
+[The declarations](../../../../../macos/declarations/README.md) that this layer relies on are compared with the
+installed SDK while compiling. Add a row there for a new Darwin function, field or constant.
 
 ## Limits
 
@@ -54,7 +56,8 @@ private descriptor that dup3 cannot replace. A signal subscription
 uses a kqueue and reports the signal number. It does not reproduce Linux pending
 signal or thread-directed delivery semantics. Abstract socket names and arbitrary
 ioctls are unsupported. Some descriptor flags require multiple calls on older Macs.
-Only complete 16 KiB pages are unmapped. Discard requires one tracked,
+A 16 KiB page is unmapped with the last guest page of 4 KiB in it. For shared
+and file mappings only complete pages are. Discard requires one tracked,
 writable private anonymous range. See the [backend replay](../../../../../macos/optimizer/README.md#backend-replay-from-mir)
 for a native compiler experiment using archived intermediate files.
 
