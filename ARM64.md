@@ -55,6 +55,11 @@ The [launch check](arm64-evidence/launch/README.md) stops the archived
 `cat` at its first instruction on a real kernel and proves that this state
 meets the launch condition of the process theorem.
 
+The [load check](arm64-evidence/dr/README.md) proves, for every valid launch
+of a file with the compiler's ELF header, that the process first runs the
+instruction at the file's entry, with the file's bytes and rights in memory
+and a stack that can't be run.
+
 The [long loop](arm64-evidence/loop/README.md) counts 2⁶⁴ − 1 rounds. Its
 termination argument and the process theorem show, without running it, that
 no fair run of its ARM64 file goes on forever, and that it exits with 255,
@@ -67,8 +72,10 @@ of stack.
 
 The [Darwin instruction map](arm64-evidence/darwin-subset/README.md) compares
 the 26 instructions of the ARM64 model in wcygan/rattle with the A64 model.
-Both give the same words, and the same steps under stated conditions. It
-lists the widths, flags and instructions that those 26 leave out.
+Both give the same words, and the same steps under stated conditions. In
+both, decoding an instruction's word gives the instruction back, for all
+operands. The map lists the widths, flags and instructions that those 26
+leave out.
 
 ## Limits
 
