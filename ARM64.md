@@ -55,6 +55,10 @@ The [launch check](arm64-evidence/launch/README.md) stops the archived
 `cat` at its first instruction on a real kernel and proves that this state
 meets the launch condition of the process theorem.
 
+The [long loop](arm64-evidence/loop/README.md) counts 2⁶⁴ − 1 rounds. Its
+termination argument and the process theorem show, without running it, that
+no fair run of its ARM64 file goes on forever, and that it exits with 255.
+
 ## Limits
 
 The optimiser writes its instructions without a proof, and the development generator has none as a whole. For one thread and one-byte accesses the memory of the Linux model is shown to serve what ARM allows; this is not yet joined to the `cat` proof. The production proof does not cover general weakly ordered multithreaded executions. The model of Linux has 4 KiB pages only. In the part about the order of memory, the fetching of instructions is assumed, not proved. Some Linux system calls that are translated, foreign code and programs over 4 GiB are outside the proofs. This is research software. Use an isolated environment and trusted inputs.
