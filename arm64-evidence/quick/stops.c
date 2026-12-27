@@ -22,6 +22,9 @@ static void trace_me(void) { ptrace(PTRACE_TRACEME, 0, 0, 0); }
 static int go_on(pid_t child, int signal) { return ptrace(PTRACE_CONT, child, 0, (long)signal); }
 #endif
 
+/// How many seconds a case may take before it starts again.
+#define LIMIT 20
+
 static void fail(const char *what) {
     perror(what);
     exit(1);
@@ -80,6 +83,7 @@ static void run(char *program, char *class, int number) {
         break;
     }
 
+    alarm(0);
     static unsigned char bytes[1 << 16];
     size_t shown = drain(out[0], bytes, sizeof bytes);
     if (signal) printf("%d signal %d %zu ", number, signal, shown);
@@ -98,16 +102,22 @@ int main(int count, char **words) {
     }
     setvbuf(stdout, 0, _IOLBF, 0);
     for (int number = atoi(words[3]); number < atoi(words[4]); number++) {
-        // Each case has a tracer of its own, whose end takes the case with it.
-        int status;
-        pid_t tracer = fork();
-        if (tracer < 0) fail("fork");
-        if (tracer == 0) {
-            run(words[1], words[2], number);
-            fflush(stdout);
-            _exit(0);
-        }
-        if (waitpid(tracer, &status, 0) != tracer) fail("waitpid");
+        // Each case has a tracer of its own, whose end takes the case with it. On a busy Mac, a
+        // case rarely stays suspended after its first `PT_CONTINUE`, before any of its own code
+        // ran. So a tracer has a time limit, and the case then starts again.
+        int status, tries = 0;
+        do {
+            pid_t tracer = fork();
+            if (tracer < 0) fail("fork");
+            if (tracer == 0) {
+                alarm(LIMIT);
+                run(words[1], words[2], number);
+                fflush(stdout);
+                _exit(0);
+            }
+            if (waitpid(tracer, &status, 0) != tracer) fail("waitpid");
+        } while (WIFSIGNALED(status) && WTERMSIG(status) == SIGALRM && ++tries < 5);
+        if (tries) fprintf(stderr, "case %d: %d tries ended by the time limit\n", number, tries);
         if (!WIFEXITED(status) || WEXITSTATUS(status)) return 1;
     }
     return 0;

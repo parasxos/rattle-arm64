@@ -50,10 +50,12 @@ Vectors are the main gap. The ARM64 version of Quick has no vector registers
 yet (`HAS_VECTOR_REGISTERS` in
 [vectors.rt](../../rattle/compiler/backend/aarch64/quick/src/data/vectors.rt)).
 
-The last two rows come from the machine code. The baseline starts a function
+The generic code shows in the machine code. The baseline starts a function
 with `stp x29, x30, [sp, #-16]!` and `mov x29, sp`. All 3,749 functions under
 test start so in the baseline build. In the Quick build those that the notes
-name do, and no other function under test.
+name do, and no other function under test. Thunks are often too short for a
+frame. They are the baseline's in every build, since only it can write them
+([thunks.rt](../../rattle/compiler/backend/aarch64/baseline/src/thunks.rt)).
 
 The kit and main leave the same functions.
 
@@ -73,7 +75,9 @@ function, and turns that into a Mac program with the repository's translator.
 The compiler's own Mac output has the same bytes, and so have the functions
 in the program that runs.
 
-[stops.c](stops.c) traces each trap case, so macOS writes no crash reports.
+[stops.c](stops.c) traces each trap case, so macOS writes no crash reports. On
+a busy Mac a traced case sometimes stays suspended before it runs any code of
+its own. It then starts again after 20 seconds, and the log says so.
 
 ## What it does not show
 

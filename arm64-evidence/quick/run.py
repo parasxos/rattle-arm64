@@ -179,6 +179,8 @@ class Run:
             code, shown, errors = call([self.out / "stops", self.out / version, name, first, end], self.out, 300)
             if code:
                 raise SystemExit(f"stops: {errors}")
+            if errors:
+                say(f"{version} {name}: {errors.strip()}")
             return job, [line.split() for line in shown.splitlines()]
 
         found = {}
