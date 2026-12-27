@@ -48,6 +48,7 @@ for script in \
     macos/package/test_bottle.py \
     macos/hosted/test_hosted.py \
     macos/hosted/test_generations.py \
+    macos/hosted/test_resume.py \
     macos/hosted/test_mixed.py \
     macos/hosted/test_modes.py \
     macos/smoke/test_smoke.py \
