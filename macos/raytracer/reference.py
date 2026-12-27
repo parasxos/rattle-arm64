@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Build examples/ray_tracer/demo with rustc instead of Rattle, as an independent source of its pictures.
+"""Build examples/ray_tracer's demo and claim with rustc instead of Rattle, as an independent source of pictures.
 
 This leaves out what only Rattle reads, as compression/rust.py does for zlib. The kernel's machine
 code gives way to its body in Rattle, which every unproved ARM64 build runs too. No Rattle compiler
 or library takes part, so equal pictures say that both compilers gave the program the same meaning
-for these scenes. It proves nothing.
+for these scenes. It proves nothing. `claim` renders a scene that `demo save` wrote.
 """
 import argparse
 import os
@@ -20,10 +20,9 @@ import demo
 sys.path.insert(0, str(demo.MAC / "compression"))
 import rust
 
+PROGRAMS = {"demo": demo.DEMO, "claim": "//examples/ray_tracer/claim"}
 # std::thread::join runs its first function on a new thread. Rust's library has no such function.
-SHIM = """
-pub trait Model {}
-
+SHIM = rust.SHIM + """
 pub fn join<A: Send, B>(first: impl FnOnce() -> A + Send, second: impl FnOnce() -> B) -> (A, B) {
     std::thread::scope(|scope| {
         let thread = scope.spawn(first);
@@ -39,6 +38,8 @@ RENAMED = {
     "core::simd::StdFloat": "std::simd::StdFloat",
     "std::alloc::out_of_memory()": "std::process::abort()",
     "use std::thread;": "use shim as thread;",
+    "use std::io;": "use shim::io;",
+    "fn main() -> u8": "fn program() -> u8",
 }
 
 
@@ -61,11 +62,11 @@ def translate(text):
     return text
 
 
-def build(output, rustc="rustc"):
-    if output.exists() or output.is_symlink():
-        raise ValueError("choose a new output file")
+def build(destination, rustc="rustc"):
+    if destination.exists() or destination.is_symlink():
+        raise ValueError("choose a new output folder")
     env = {**os.environ, "RUSTC_BOOTSTRAP": "1"}  # for the feature portable_simd
-    with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
+    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         work = Path(tmp).resolve()
         # A sum that Rattle proves in range stops the program here if it isn't.
         flags = ["--edition=2024", "-O", "-Coverflow-checks=on", "-Zcrate-attr=feature(portable_simd)",
@@ -78,24 +79,27 @@ def build(output, rustc="rustc"):
 
         (work / "shim.rs").write_text(SHIM)
         compile_one("shim", "rlib", work / "shim.rs", ())
-        found = demo.crates()
-        ours = [name for name, (package, _, _) in found.items() if package.startswith("examples/")]
-        for name in ours:
-            package, deps, _ = found[name]
+        found = {name: it for label in PROGRAMS.values() for name, it in demo.crates(label).items()
+                 if it[0].startswith("examples/")}
+        for name, (package, deps, _) in found.items():
             root = demo.ROOT / package / "src"
             for source in root.rglob("*.r[st]"):
                 path = work / "sources" / name / source.relative_to(root).with_suffix(".rs")
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(translate(source.read_text(encoding="utf-8")), encoding="utf-8")
-            is_program = name == ours[-1]
-            main = work / "sources" / name / ("main.rs" if is_program else "lib.rs")
-            compile_one(name, "bin" if is_program else "rlib", main, ["shim", *(it for it in deps if it in ours)])
-        (work / ours[-1]).rename(output)
+            main = work / "sources" / name / ("main.rs" if name in PROGRAMS else "lib.rs")
+            if name == "claim":
+                with main.open("a") as f:
+                    f.write("fn main() { std::process::exit(program().into()) }\n")
+            compile_one(name, "bin" if name in PROGRAMS else "rlib", main, ["shim", *(it for it in deps if it in found)])
+        destination.mkdir()
+        for name in PROGRAMS:
+            (work / name).rename(destination / name)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("output", type=Path, help="new file for the program")
+    parser.add_argument("output", type=Path, help="new folder for demo and claim")
     parser.add_argument("--rustc", default="rustc")
     args = parser.parse_args()
     try:

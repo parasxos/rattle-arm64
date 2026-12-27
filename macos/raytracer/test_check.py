@@ -29,9 +29,16 @@ FAULT
 threads = [threading.Thread(target=time.sleep, args=(0.5,)) for _ in range(workers)]
 for it in threads: it.start()
 for it in threads: it.join()
-sys.stdout.buffer.write(header + pixels)
+sys.stdout.buffer.write(b"the scene" if kind == "save" else header + pixels)
 """
-CASES = (("plain", "stairs", 4, 3), ("fast", "stairs", 64, 36))
+CLAIM = """#!{python} -IS
+import sys
+if sys.stdin.buffer.read() != b"the scene": sys.exit(1)
+pixels = bytes(i * len("desk") % 251 for i in range(432))
+FAULT
+sys.stdout.buffer.write(b"P6 16 9 255\\n" + pixels)
+"""
+CASES = (("plain", "stairs", 4, 3, 2), ("fast", "stairs", 64, 36, 2))
 FAULTS = {
     "wrong header": 'header = b"P6 %d %d 255\\n" % (height, width)',
     "bytes of pixels, not": "pixels = pixels[:-1]",
@@ -42,17 +49,28 @@ FAULTS = {
     "5 threads, and the plain": "workers = 4",
     "exit status 3": "sys.stdout.buffer.write(header + pixels); sys.stdout.flush(); os._exit(3)",
     "exit status 0, b'late": 'print("late", file=sys.stderr)',
-    "no picture in": "time.sleep(60)",
+    "no end in": "time.sleep(60)",
 }
 
 
-def digests(cases):
-    found = {}
-    for kind, scene, width, height in cases:
-        pixels = bytes(i * len(scene) % 251 for i in range(3 * width * height))
-        picture = b"P6 %d %d 255\n" % (width, height) + pixels
-        found[f"{kind} {scene} {width}x{height}"] = hashlib.sha256(picture).hexdigest()
-    return found
+DESK_FAULTS = {
+    "another scene": ('if kind == "save": header, kind = b"other", "fast"', ""),
+    "bytes of pixels, not": ("pixels = pixels[1:]", ""),
+    "than the recorded ones": ("pixels = pixels[::-1]", ""),
+    "than the independent build's": ("", "pixels = pixels[::-1]"),
+    "claim: exit status 1": ("", "sys.exit(1)"),
+}
+
+
+def expected(scene, width, height):
+    pixels = bytes(i * len(scene) % 251 for i in range(3 * width * height))
+    return hashlib.sha256(b"P6 %d %d 255\n" % (width, height) + pixels).hexdigest()
+
+
+def write(path, text, fault):
+    path.write_text(text.replace("{python}", sys.executable).replace("FAULT", fault))
+    path.chmod(0o755)
+    return path
 
 
 class SourceTests(unittest.TestCase):
@@ -78,36 +96,51 @@ class SourceTests(unittest.TestCase):
                 demo.options(unknown)
 
     def test_every_picture_has_a_digest(self):
-        names = [f"{kind} {scene} {width}x{height}" for kind, scene, width, height in check.SMALL + check.LARGE]
+        names = [f"{kind} {scene} {width}x{height}" for kind, scene, width, height, _ in check.CASES]
         self.assertEqual(list(json.loads(check.PICTURES.read_text())["pictures"]), names)
 
 
 class CheckTests(unittest.TestCase):
-    def run_check(self, fault, rounds=2, wait=20):
+    def run_check(self, fault, wait=20):
+        wanted = {f"{kind} {scene} {width}x{height}": expected(scene, width, height)
+                  for kind, scene, width, height, _ in CASES}
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
-            program = Path(tmp) / "demo"
-            program.write_text(PROGRAM.replace("{python}", sys.executable).replace("FAULT", fault))
-            program.chmod(0o755)
-            return check.check(program, digests(CASES), CASES, rounds, wait)
+            return check.check(write(Path(tmp) / "demo", PROGRAM, fault), wanted, CASES, wait)
 
-    def test_good_program_passes(self):
+    def run_desk(self, fault, claim_fault):
+        wanted = {"scene": hashlib.sha256(b"the scene").hexdigest(), "picture": expected("desk", 16, 9)}
+        with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
+            program = write(Path(tmp) / "demo", PROGRAM, fault)
+            return check.check_desk(program, wanted, write(Path(tmp) / "claim", CLAIM, claim_fault))
+
+    def test_good_programs_pass(self):
         found = self.run_check("")
         self.assertEqual([it["bytes"] for it in found.values()], [47, 6925])
         self.assertEqual(found["fast stairs 64x36"]["most_threads"], 5)
+        self.assertTrue(self.run_desk("", "")["same_from_claim"])
 
     def test_every_fault_is_found(self):
         for message, fault in FAULTS.items():
             with self.subTest(message), self.assertRaisesRegex(ValueError, message):
                 self.run_check(fault, wait=1 if "sleep" in fault else 20)
+        for message, faults in DESK_FAULTS.items():
+            with self.subTest(message), self.assertRaisesRegex(ValueError, message):
+                self.run_desk(*faults)
 
 
 @unittest.skipUnless(os.environ.get("RATTLE_RAYTRACER_RUSTC"), "needs RATTLE_RAYTRACER_RUSTC")
 class ReferenceTests(unittest.TestCase):
     def test_small_pictures(self):
         with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stderr(io.StringIO()):
-            program = Path(tmp) / "demo"
-            reference.build(program, os.environ["RATTLE_RAYTRACER_RUSTC"])
-            check.check(program, json.loads(check.PICTURES.read_text())["pictures"], rounds=2)
+            made = Path(tmp) / "made"
+            reference.build(made, os.environ["RATTLE_RAYTRACER_RUSTC"])
+            check.check(made / "demo", json.loads(check.PICTURES.read_text())["pictures"], check.CASES[:-1])
+            for scene in ("town", "stairs"):
+                file, _ = check.run("save", [made / "demo", "save", scene, "16", "9"])
+                (Path(tmp) / scene).write_bytes(file)
+                with (Path(tmp) / scene).open("rb") as f:
+                    claimed, _ = check.run("claim", [made / "claim"], f)
+                self.assertEqual(claimed, check.run("demo", [made / "demo", "fast", scene, "16", "9"])[0])
 
 
 if __name__ == "__main__":

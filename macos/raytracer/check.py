@@ -14,11 +14,10 @@ import tempfile
 import time
 
 PICTURES = Path(__file__).with_name("pictures.json")
-SMALL = (("fast", "town", 16, 9), ("fast", "stairs", 16, 9), ("plain", "stairs", 16, 9),
-         ("fast", "town", 64, 36), ("fast", "stairs", 64, 36))
-# The plain renderer tries all 6,251 shapes for each ray. The desk has 5.2 million, and takes 1 GB.
-LARGE = (("plain", "town", 16, 9), ("fast", "desk", 16, 9))
-ROUNDS = 5       # for each small picture, as threads may run in another order each time
+# The renderer, the scene, the size and the rounds, as threads may run in another order each time.
+# The plain renderer tries all 6,251 shapes of the town for each ray.
+CASES = (("fast", "town", 16, 9, 5), ("fast", "stairs", 16, 9, 5), ("plain", "stairs", 16, 9, 5),
+         ("fast", "town", 64, 36, 5), ("fast", "stairs", 64, 36, 5), ("plain", "town", 16, 9, 1))
 WIDE = 64 * 36   # pixels enough that several threads are seen at once
 WAIT = 900       # seconds for one picture
 
@@ -36,18 +35,15 @@ def count_threads(pid):
     return struct.unpack("<6Q12i", info.raw)[15] if size == 96 else 0
 
 
-def render(program, case, wait=WAIT):
-    """The picture's bytes, and the most threads seen at once."""
-    kind, scene, width, height = case
-    name = f"{kind} {scene} {width}x{height}"
+def run(name, command, stdin=subprocess.DEVNULL, wait=WAIT):
+    """What a program writes, and the most threads seen at once."""
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as errors:
-        child = subprocess.Popen([program, kind, scene, str(width), str(height)],
-                                 stdin=subprocess.DEVNULL, stdout=out, stderr=errors)
+        child = subprocess.Popen(command, stdin=stdin, stdout=out, stderr=errors)
         most, end = 0, time.monotonic() + wait
         try:
             while child.poll() is None:
                 if time.monotonic() > end:
-                    raise ValueError(f"{name}: no picture in {wait} seconds")
+                    raise ValueError(f"{name}: no end in {wait} seconds")
                 most = max(most, count_threads(child.pid))
                 time.sleep(0.0002)
         finally:
@@ -55,26 +51,34 @@ def render(program, case, wait=WAIT):
             child.wait()
         out.seek(0)
         errors.seek(0)
-        picture, said = out.read(), errors.read()
+        written, said = out.read(), errors.read()
     if child.returncode or said:
         raise ValueError(f"{name}: exit status {child.returncode}, {said[:500]!r}")
+    return written, most
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def check_size(name, picture, width, height):
     header = f"P6 {width} {height} 255\n".encode()
     if not picture.startswith(header):
         raise ValueError(f"{name}: wrong header {picture[:20]!r}")
     if len(picture) != len(header) + 3 * width * height:
         raise ValueError(f"{name}: {len(picture) - len(header)} bytes of pixels, not {3 * width * height}")
-    return name, picture, most
 
 
-def check(program, wanted, cases=SMALL, rounds=ROUNDS, wait=WAIT):
+def check(program, wanted, cases=CASES, wait=WAIT):
     """Compare each picture with the wanted digest. Without any, only require that the rounds agree."""
     found = {}
-    for case in cases:
-        kind, _, width, height = case
+    for kind, scene, width, height, rounds in cases:
+        name = f"{kind} {scene} {width}x{height}"
         digests, most = set(), 0
         for _ in range(rounds):
-            name, picture, seen = render(program, case, wait)
-            digests.add(hashlib.sha256(picture).hexdigest())
+            picture, seen = run(name, [program, kind, scene, str(width), str(height)], wait=wait)
+            check_size(name, picture, width, height)
+            digests.add(digest(picture))
             most = max(most, seen)
         if len(digests) != 1:
             raise ValueError(f"{name}: {len(digests)} different pictures in {rounds} rounds")
@@ -86,25 +90,52 @@ def check(program, wanted, cases=SMALL, rounds=ROUNDS, wait=WAIT):
         if kind == "fast" and width * height >= WIDE and most < 3:
             raise ValueError(f"{name}: never more than {most} threads at once")
         found[name] = {"bytes": len(picture), "sha256": digests.pop(), "rounds": rounds, "most_threads": most}
-        print(f"PASS {name}, {width * height} pixels, up to {most} threads at once", file=sys.stderr, flush=True)
+        print(f"PASS {name}, {width * height} pixels, most threads at once {most}", file=sys.stderr, flush=True)
     return found
+
+
+def check_desk(program, wanted, claim=None):
+    """The desk's scene file and picture, and that an independent `claim` gives that picture for that file."""
+    size = ("desk", "16", "9")
+    scene, _ = run("save desk", [program, "save", *size])
+    if digest(scene) != wanted["scene"]:
+        raise ValueError("desk: another scene, so its picture cannot be compared")
+    picture, most = run("fast desk", [program, "fast", *size])
+    check_size("fast desk", picture, 16, 9)
+    if digest(picture) != wanted["picture"]:
+        raise ValueError("fast desk: other pixels than the recorded ones")
+    if claim is not None:
+        with tempfile.TemporaryFile() as f:
+            f.write(scene)
+            f.seek(0)
+            other, _ = run("claim", [claim], f)
+        if other != picture:
+            raise ValueError("fast desk: other pixels than the independent build's")
+    print(f"PASS fast desk 16x9, most threads at once {most}", file=sys.stderr, flush=True)
+    return {"bytes": len(picture), "sha256": digest(picture), "scene_sha256": digest(scene), "rounds": 1,
+            "most_threads": most, "same_from_claim": claim is not None}
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("program", type=Path, help="the demo")
-    parser.add_argument("--large", action="store_true", help="also two slow pictures, one of which takes 1 GB")
-    parser.add_argument("--record", action="store_true", help="write new pictures.json from a trusted independent build")
+    parser.add_argument("--desk", action="store_true", help="also a scene of 5.2 million shapes, which takes 1 GB")
+    parser.add_argument("--claim", type=Path, help="with --desk, the claim of reference.py, to render the same scene")
+    parser.add_argument("--record", action="store_true",
+                        help="write the digests of all but the desk to pictures.json, from a trusted independent build")
     args = parser.parse_args()
+    if args.claim and not args.desk or args.record and args.desk:
+        parser.error("--claim needs --desk, and --record goes without it")
     try:
         program = args.program.resolve(strict=True)
-        wanted = None if args.record else json.loads(PICTURES.read_text())["pictures"]
-        found = check(program, wanted)
-        if args.large or args.record:
-            found.update(check(program, wanted, LARGE, 1))
+        claim = args.claim and args.claim.resolve(strict=True)
+        wanted = json.loads(PICTURES.read_text())
+        found = check(program, None if args.record else wanted["pictures"])
+        if args.desk:
+            found["fast desk 16x9"] = check_desk(program, wanted["desk"], claim)
         if args.record:
-            pictures = {name: it["sha256"] for name, it in found.items()}
-            PICTURES.write_text(json.dumps({"pictures": pictures}, indent=2) + "\n")
+            wanted["pictures"] = {name: it["sha256"] for name, it in found.items()}
+            PICTURES.write_text(json.dumps(wanted, indent=2) + "\n")
     except (ValueError, KeyError, OSError) as error:
         parser.exit(1, f"ray tracer check: {error}\n")
     print(json.dumps(found, indent=2))
