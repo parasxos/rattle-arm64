@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the edit session check. A stand-in script takes the place of the compiler."""
+import contextlib
 import json
 import os
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest import mock
 
 import sessions
+sys.path.append(str(sessions.MAC / "native"))
+import boundary
 
 # Its program is a script that holds the answers for the source that it was built from.
 COMPILER = '''#!{python}
@@ -131,13 +135,15 @@ class Controls(unittest.TestCase):
     def test_code_is_compared_without_addresses(self):
         def program(folder, gap, constant):
             """`caller` calls `callee`, forms an address, and adds a constant to something else."""
-            code = {"caller": [0x94000000 | (12 + gap) // 4, 0x90000000 | gap << 5, 0x91000000 | gap << 10,
+            code = {"caller": [0x94000000 | (16 + gap) // 4, 0x90000000 | gap << 5, 0x91000000 | gap << 10,
                                0x91000021 | constant << 10], "callee": [0xd65f03c0]}
-            places = {"caller": (0x1000, 0), "callee": (0x1000 + 12 + gap, 16)}
-            data = b"".join(struct.pack("<I", word) for words in code.values() for word in words)
+            places = {"caller": 0, "callee": 16 + gap}
+            data = bytearray(24 + gap)
+            for name, at in places.items():
+                struct.pack_into(f"<{len(code[name])}I", data, at, *code[name])
             path = self.root / folder
             path.write_bytes(data)
-            return path, [(name, va, len(code[name]) * 4, at) for name, (va, at) in places.items()]
+            return path, [(name, 0x1000 + at, len(code[name]) * 4, at) for name, at in places.items()]
 
         def compared(one, two):
             (ours, first), (theirs, second) = one, two
@@ -148,10 +154,62 @@ class Controls(unittest.TestCase):
         self.assertEqual(compared(program("moved", 64, 7), clean),
                          {"same": 2, "different": [], "only_clean": [], "only_session": []})
         self.assertEqual(compared(program("edited", 64, 8), clean)["different"], ["caller"])
+        # A moved function leaves a jump to its new place, where its symbol is.
+        path, found = program("jump", 64, 7)
+        data = bytearray(path.read_bytes())
+        data[84:88] = data[80:84]
+        struct.pack_into("<I", data, 80, 0x14000001)
+        path.write_bytes(data)
+        self.assertEqual(compared((path, [found[0], ("callee", 0x1000 + 84, 4, 84)]), clean)["different"], [])
         path, found = program("other", 64, 7)
         renamed = [(name.replace("callee", "other"), *rest) for name, *rest in found]
         self.assertEqual(compared((path, renamed), clean),
                          {"same": 0, "different": ["caller"], "only_clean": ["callee"], "only_session": ["other"]})
+
+    @unittest.skipUnless(shutil.which("rustc"), "needs rustc")
+    def test_symbols_are_sorted_for_the_mac_writer(self):
+        """The writer refuses a patched file as it is, and takes the same bytes with sorted symbols."""
+        with contextlib.chdir(self.root):
+            sessions.mir_replay.translator(Path("."))
+        whole, start = boundary.guest(1024), boundary.RX
+        table = struct.unpack_from("<Q", whole, 40)[0]
+        symbols, size = struct.unpack_from("<QQ", whole, table + 2 * 64 + 24)
+        length = struct.unpack_from("<Q", whole, symbols + 16)[0]
+
+        def patched(*entries):
+            """The spare room is the second half of the code, and a function in it is listed before the entry."""
+            names, listed = b"\0_spare\0f\0", b"".join(struct.pack("<IBBHQQ", *it) for it in entries)
+            data = bytearray(whole[:symbols] + listed + names)
+            sections = bytearray(whole[table:table + 3 * 64]) + bytes(64)
+            struct.pack_into("<QQI", sections, 2 * 64 + 24, symbols, len(listed), 3)
+            struct.pack_into("<IIQQQQ", sections, 3 * 64, 0, 3, 0, 0, symbols + len(listed), len(names))
+            struct.pack_into("<Q", data, 40, len(data))
+            struct.pack_into("<H", data, 60, 4)
+            return bytes(data + sections)
+
+        half = length // 8 * 4
+        room, moved, entry = ((1, 0x12, 0, 1, start + half, length - half),
+                              (8, 0x12, 0, 1, start + half + 4, length - half - 4), (8, 0x12, 0, 1, start, half))
+
+        def refused(data):
+            (self.root / "elf").write_bytes(data)
+            result = subprocess.run([self.root / "translator", self.root / "elf", self.root / "s"],
+                                    capture_output=True, text=True)
+            return "invalid executable function" in result.stderr if result.returncode else False
+
+        clean = patched(entry, moved)
+        self.assertFalse(refused(clean))
+        # What comes before is the file's header, which says where its tables are.
+        code = lambda: (self.root / "s").read_text().partition(".section __RTEXT")[2]
+        wanted = code()
+        self.assertIn("b L_stub1\n", wanted)
+        for entries in ((moved, entry), (entry, room, moved), (moved, room, entry)):
+            data = patched(*entries)
+            self.assertTrue(refused(data))
+            fixed = sessions.in_order(data)
+            self.assertEqual((fixed[:symbols], len(fixed)), (data[:symbols], len(data)))
+            self.assertFalse(refused(fixed))
+            self.assertEqual(code(), wanted)
 
 
 if __name__ == "__main__":

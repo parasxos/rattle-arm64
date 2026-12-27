@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import platform
-import re
 import selectors
 import shutil
 import sqlite3
@@ -186,7 +185,7 @@ class Builder:
         for root, _ in roots.values():
             require(root.is_file() and "," not in str(root), f"missing or unusable {root}")
         self.crates = [f"{name}=" + ",".join([str(root), *deps]) for name, (root, deps) in roots.items()]
-        self.made = {}
+        self.made, self.sorted = {}, []
         if self.is_mac:
             with contextlib.chdir(work):
                 self.writer = mir_replay.translator(Path("."))
@@ -215,40 +214,87 @@ class Builder:
         if not self.is_mac:
             return elf
         image, program = self.work / (name + ".s"), self.work / name
-        subprocess.run([self.work / "translator", elf, image], check=True, timeout=300)
+        translate = [self.work / "translator", elf, image]
+        result = subprocess.run(translate, capture_output=True, text=True, timeout=300)
+        if result.returncode and "invalid executable function" in result.stderr:
+            self.sorted.append(name)
+            translate[1] = self.work / (name + ".sorted")
+            translate[1].write_bytes(in_order(elf.read_bytes()))
+            result = subprocess.run(translate, capture_output=True, text=True, timeout=300)
+            translate[1].unlink()
+        require(not result.returncode, f"the Mac writer refused {name}: {result.stderr[:2048]}")
         cross.check_image(image)
         subprocess.run(["/bin/sh", cross.LINK, image, program], cwd=self.work, check=True,
                        stdin=subprocess.DEVNULL, timeout=600)
         image.unlink()
+        counts = collections.Counter(label for label, _, _ in validate.symbols(elf))
+        validate.check(elf, program, [it for it, count in counts.items()
+                                      if count == 1 and it.partition("::")[0] in CRATES])
         return program
 
 
-ADDRESS = re.compile(r"<[^>]*>")
+def in_order(data):
+    """The same file with its function symbols sorted, and no symbol for the session's spare code.
+
+    A session moves a function that has outgrown its place into that spare room, and its symbol with it.
+    The Mac writer wants functions in order, with nothing in two of them. No byte that is loaded changes."""
+    table, = struct.unpack_from("<Q", data, 40)
+    count, = struct.unpack_from("<H", data, 60)
+    sections = [struct.unpack_from("<IIQQQQIIQQ", data, table + 64 * at) for at in range(count)]
+    (_, _, _, _, start, size, strings, _, _, step), = (it for it in sections if it[1] == 2)
+    require(step == 24 and not size % step, "unexpected symbol table")
+    entries, functions_ = [], []
+    for at in range(start, start + size, step):
+        entry = data[at:at + step]
+        name, info, _, _, address, _ = struct.unpack("<IBBHQQ", entry)
+        if info & 15 != 2:
+            entries.append(entry)
+        elif data[sections[strings][4] + name:].startswith(b"_spare\0"):
+            entries.append(entry[:4] + bytes([info & ~15]) + entry[5:])
+        else:
+            functions_.append((address, entry))
+    ordered = b"".join([*entries, *(entry for _, entry in sorted(functions_))])
+    return data[:start] + ordered + data[start + size:]
 
 
 def functions(elf):
     """Each function's instructions, by name. An address in one becomes the function that it leads to, or a
     mark if it leads elsewhere, since a session's program has its parts at other places."""
     data = elf.read_bytes()
-    found = list(validate._functions(data))
+    found = [it for it in validate._functions(data) if it[0] != "_spare"]
     starts = {va: name for name, va, _, _ in found}
+    lead = found[0][3] - found[0][1]
+
+    def leads(target):
+        """A function that a session has moved leaves a jump at its old place."""
+        if target not in starts and 0 <= target + lead <= len(data) - 4:
+            word, = struct.unpack_from("<I", data, target + lead)
+            if word >> 26 == 5:
+                target += signed(word) * 4
+        return starts.get(target, "elsewhere")
+
     code = collections.defaultdict(list)
     for name, va, size, at in found:
         words, pages = [], set()
         for offset in range(0, size - size % 4, 4):
             word, = struct.unpack_from("<I", data, at + offset)
-            words.append(symbolic(word, va + offset, va, size, starts, pages))
+            words.append(symbolic(word, va + offset, va, size, leads, pages))
         code[name].append(tuple(words))
     return {name: sorted(copies, key=repr) for name, copies in code.items()}
 
 
-def symbolic(word, here, start, size, starts, pages):
+def signed(word):
+    """The 26 bits of a branch."""
+    return (word & 0x3ffffff ^ 0x2000000) - 0x2000000
+
+
+def symbolic(word, here, start, size, leads, pages):
     """`pages` holds the registers that an `adrp` has set, whose low bits the next instructions add."""
     base = word >> 5 & 31
     if word & 0x7c000000 == 0x14000000:  # b, bl
-        target = here + ((word & 0x3ffffff ^ 0x2000000) - 0x2000000) * 4
+        target = here + signed(word) * 4
         if not start <= target < start + size:
-            return word & 0xfc000000, starts.get(target, "elsewhere")
+            return word & 0xfc000000, leads(target)
     elif word & 0x1f000000 == 0x10000000:  # adr, adrp
         pages.add(word & 31)
         return word & 0x9f00001f, "address"
@@ -469,11 +515,11 @@ def check(compiler, library, prefix, work, threads):
     report = {"scope": "unproved builds of one three-crate program, compared on a finite set of inputs",
               "proved": False, "system": " ".join((*host, platform.mac_ver()[0] or platform.release())),
               "compiler_sha256": llvm.digest(compiler), "sessions": {}}
-    if builder.is_mac:
-        report["writer_source_sha256"] = builder.writer
     for level in LEVELS:
         for mode in MODES:
             report["sessions"][f"{mode}-{level}"] = session(builder, project, expected, level, mode)
+    if builder.is_mac:
+        report["mac_writer"] = {"source_sha256": builder.writer, "needed_sorted_symbols": builder.sorted}
     folder = work / "live"
     folder.mkdir()
     prefix = prefix or bootstrap(compiler, library, work / "prefix")
