@@ -152,7 +152,7 @@ class Controls(unittest.TestCase):
 
         clean = program("clean", 4, 7)
         self.assertEqual(compared(program("moved", 64, 7), clean),
-                         {"same": 2, "different": [], "only_clean": [], "only_session": []})
+                         {"same": 2, "different": [], "only_clean": [], "only_session": 0})
         self.assertEqual(compared(program("edited", 64, 8), clean)["different"], ["caller"])
         # A moved function leaves a jump to its new place, where its symbol is.
         path, found = program("jump", 64, 7)
@@ -164,7 +164,7 @@ class Controls(unittest.TestCase):
         path, found = program("other", 64, 7)
         renamed = [(name.replace("callee", "other"), *rest) for name, *rest in found]
         self.assertEqual(compared((path, renamed), clean),
-                         {"same": 0, "different": ["caller"], "only_clean": ["callee"], "only_session": ["other"]})
+                         {"same": 0, "different": ["caller"], "only_clean": ["callee"], "only_session": 1})
 
     @unittest.skipUnless(shutil.which("rustc"), "needs rustc")
     def test_symbols_are_sorted_for_the_mac_writer(self):

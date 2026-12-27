@@ -305,12 +305,13 @@ def symbolic(word, here, start, size, leads, pages):
 
 
 def compare_code(session, clean):
-    """How the session's functions differ from the clean build's. It may keep some that nothing reaches."""
+    """How the clean build's functions differ from the session's. A generic one can have several copies. The
+    session's program also has those that nothing reaches, so only their number is of interest."""
     ours, theirs = functions(session), functions(clean)
-    return {"same": sum(ours.get(name) == code for name, code in theirs.items()),
-            "different": sorted(name for name, code in theirs.items() if name in ours and ours[name] != code),
-            "only_clean": sorted(theirs.keys() - ours.keys()),
-            "only_session": sorted(ours.keys() - theirs.keys())}
+    different = sorted(name for name, code in theirs.items() if name in ours and set(code) - set(ours[name]))
+    absent = sorted(theirs.keys() - ours.keys())
+    return {"same": len(theirs) - len(different) - len(absent), "different": different, "only_clean": absent,
+            "only_session": len(ours.keys() - theirs.keys())}
 
 
 class Session:
