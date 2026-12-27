@@ -33,7 +33,7 @@ COLUMNS = [*((d, p) for d in DIALECTS for p in PROMISES), *RUST]
 # proof, R by a check at run time, and - for nowhere.
 CAUGHT = {
 }
-GOAL = re.compile(r"\bgoal (\S+?)(?:, line \d+)? : ⟦(.*?)⟧")
+GOAL = re.compile(r"(?m)^ *goal (\S+?)(?:, line \d+)? : (.+)$")
 
 
 def require(holds, message):
@@ -52,8 +52,8 @@ def first_error(text):
 
 
 def goals(text):
-    """The open goals that a refused proof names. Long ones wrap, behind comment signs."""
-    return GOAL.findall(" ".join(re.sub(r"(?m)^\s*-- ?", "", text).split()))
+    """The open goals that a refused proof names, each with its proposition."""
+    return GOAL.findall(text)
 
 
 class Checker:
