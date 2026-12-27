@@ -36,15 +36,16 @@ def wanted(only=None):
     return {name: said for name, said in found.items() if not only or any(text in name for text in only)}
 
 
-def build(path, library, destination, only=None, planted=False):
+def build(path, library, destination, only=None):
     require((platform.system(), platform.machine()) == ("Darwin", "arm64"), "use an Apple Silicon Mac")
     require(not destination.exists() and not destination.is_symlink(), "choose a new output folder")
     path, library = path.resolve(strict=True), library.resolve(strict=True)
-    chosen = wanted(["guest"] if planted else only)
+    chosen = wanted(only)
     require(chosen, "no program has such a name")
     identity = mir_replay.digest(path)
     report = {"compiler_sha256": identity,
-              "runtime_sha256": {name: mir_replay.digest(RUNTIME / name) for name in ("gate.s", "shim.c")}}
+              "runtime_sha256": {it.name: mir_replay.digest(it) for it in
+                                 [RUNTIME / "gate.s", RUNTIME / "shim.c", *sorted(RUNTIME.glob("*.h"))]}}
     made, refused = {"macos": {}, "linux": {}}, {}
     with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
         work = Path(tmp).resolve()
@@ -59,9 +60,6 @@ def build(path, library, destination, only=None, planted=False):
         rattle.library(library, parts)
         for name, said in chosen.items():
             root, levels = said.pop("root"), said.pop("levels")
-            if planted:
-                root = work / "planted.rs"
-                root.write_text(programs.planted(), encoding="utf-8")
             said["source_sha256"] = mir_replay.digest(root)
             folder = work / "app"
             folder.mkdir()
@@ -69,7 +67,7 @@ def build(path, library, destination, only=None, planted=False):
                 rattle.run("bodies", "app", folder / "app.bodies", *rattle.interfaces("app", rattle.built), root)
                 rattle.built["app"] = folder
                 for level in levels:
-                    label = f"{'planted' if planted else name.replace('/', '-')}.{level}"
+                    label = f"{name.replace('/', '-')}.{level}"
                     own = rattle.compiled("app", root, LEVELS[level], folder / f"app.{level}")
                     library_objects = [rattle.objects[it, LEVELS[level]] for it in smoke.cross.LIBRARY]
                     program = rattle.link("app-" + level, [*library_objects, own])
@@ -101,10 +99,9 @@ def main():
     parser.add_argument("--library", type=Path, default=MAC.parent / "rattle/library",
                         help="the library sources of the compiler (default: this checkout's)")
     parser.add_argument("--only", action="append", metavar="TEXT", help="the programs whose name contains this")
-    parser.add_argument("--planted", action="store_true", help="build only guest.rs, with a race that loses additions")
     args = parser.parse_args()
     try:
-        made, refused = build(args.compiler, args.library, args.output.absolute(), args.only, args.planted)
+        made, refused = build(args.compiler, args.library, args.output.absolute(), args.only)
     except (ValueError, OSError, RuntimeError, subprocess.SubprocessError) as error:
         parser.exit(1, f"stress build: {error}\n")
     print(f"{len(made)} programs built, {len(refused)} sources refused")

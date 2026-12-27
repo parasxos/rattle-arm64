@@ -16,18 +16,6 @@ KNOWN = {"srcs", "root", "output", "status", "signal", "arguments", "loopback", 
 ALONE = {"programs/linux/options/options"}
 # Ours. Each run gets its own seed.
 SEEDED = {"guest": HERE / "guest.rs", "signals": HERE / "signals.rt"}
-# A race for guest.rs: two consumers can add at the same time, and one sum is lost.
-RACE = ("sum.fetch_add(mix(0, item), SeqCst);", """let old = sum.load(SeqCst);
-                thread::yield_now();
-                sum.store(old.wrapping_add(mix(0, item)), SeqCst);""")
-
-
-def planted():
-    """The source of guest.rs with that race."""
-    source = SEEDED["guest"].read_text(encoding="utf-8")
-    if source.count(RACE[0]) != 1:
-        raise ValueError("the race doesn't match guest.rs once")
-    return source.replace(*RACE)
 
 
 class Build(dict):
