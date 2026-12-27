@@ -152,6 +152,7 @@ class Image:
         if data[:4] != b"\x7fELF" or data[18:20] != b"\xb7\0":
             raise ValueError("not an ELF file for AArch64")
         header = struct.unpack_from("<HHIQQQIHHHHHH", data, 16)
+        self.entry = header[3]
         self.segments = []
         for i in range(header[9]):
             kind, flags, offset, address, _, stored, size, _ = struct.unpack_from("<IIQQQQQQ", data, header[4] + i * header[8])
