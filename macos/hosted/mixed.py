@@ -97,7 +97,7 @@ class Compiler:
         require(message in result.stderr and not result.stdout,
                 f"{step} of {output.name} should say {message!r}: {result.stderr[:4096]}")
         require(not output.exists(), f"{step} was refused and still wrote {output.name}")
-        return result.stderr.strip()
+        return result.stderr.strip().replace(f"{self.work}/", "")
 
     def interfaces(self, name, built):
         return [arg for dep in GRAPH[name] for arg in (
