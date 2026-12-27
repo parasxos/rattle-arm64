@@ -86,3 +86,38 @@ Both modes also refuse `--target x86_64-linux`, an unknown target, and
 [system_call](refused/system_call.rs) compiles, and calls a Linux feature that
 the Mac has no answer to. At each level it has to stop there with status 125 and
 the call's number.
+
+## Recorded run
+
+[results.json](results.json) is one complete run on an Apple M2 Max with macOS
+27.3 and rustc 1.100.1. The compiler was built from this repository's sources of
+2026-12-27, whose code generators are those of the commit that added this
+check. The library is the repository's.
+
+| | Result |
+|---|---|
+| Programs | 9 at 4 levels, all equal to the expected answers on the five inputs |
+| Calls through tables | the same number at every level in each of the ten functions, as many as in the source |
+| Generic functions of `dispatch` | one copy each in baseline, six in dev, o3 and whole |
+| Refused programs | 14 of 14, with the same text in both modes. rustc accepts ten of them and refuses three. |
+| Refused targets | 3 of 3 in both modes |
+| Missing system call | status 125 and its number at 4 of 4 levels |
+| Signatures and X18 | valid for all 36 programs, and no instruction names X18, by the [smoke check](../smoke/README.md)'s scan |
+
+## What falls short
+
+* **Strict O3 isn't O3 alone.** `--no-fallback` lets the compiler leave single
+  functions to the baseline generator, and names them in its notes. In these
+  programs that is the small function of every upcast between two `dyn`, and
+  every function that calls a `self: Box<Self>` method through a `dyn`. So for
+  those two, both modes test the baseline generator's code. The driver has the
+  list and fails if it changes.
+* **`std::env::consts::ARCH` is `x86_64`** in a program for ARM64, at every
+  level, while `cfg` is right. It is a [known
+  gap](../../rattle/bootstrap/backend-aarch64/README.md#not-yet) of the library.
+  `features.py` expects the wrong answer, so a correction shows here.
+* Three refusals of valid Rust are plain type errors. They are recorded as they
+  are, and don't tell the user that a feature is missing.
+* Programs that have to panic or trap aren't here. All programs run to their
+  end, apart from the one with the missing system call.
+* The inputs are finite and no theorem covers these programs.
