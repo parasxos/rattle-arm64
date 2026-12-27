@@ -63,8 +63,8 @@ after the first quarter of the time.
 
 These ran with `nice -n 19`. The load is the one before and after each run.
 
-The first sustained runs failed, since the Mac runtime kept the last 16 KiB
-page of each thread's stack. The O3 program then grew to 9.8 GB in ten
+An earlier set of these runs failed, since the Mac runtime kept the last
+16 KiB page of each thread's stack. The O3 program grew to 9.8 GB in ten
 minutes. [shim.c](../../rattle/compiler/backend/aarch64/macos/shim.c) now
 gives that page back, and `test-memory.c` beside it checks this. A program
 that was linked with an older `shim.c` has to be linked again.
