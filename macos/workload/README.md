@@ -50,7 +50,7 @@ python3 -B macos/workload/check.py workloads/macos/o3 --sustained 600
 
 Eight threads repeat small rounds in one process until the time is up. Each
 round writes a file of up to 200 kB, reads it again, renames, lists and removes
-it, joins four more threads, fills and empties a map, and uses up to 7 MB of
+it, joins four more threads, fills and empties a map, and uses up to 7.2 MB of
 memory. The number of bytes that each thread returns has to fit its number of rounds.
 At the end no file may be left or open, and the memory in use must not grow
 after the first quarter of the time.
