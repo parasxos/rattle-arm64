@@ -488,7 +488,8 @@ def alter(tests, out):
             if isinstance(tests, Matrix) and tests.form != "private":
                 if own[-1].kind == "W":
                     trades.add((tests.around[1], own[-1].at))
-                if any(e.kind == "R" for e in own):
+                # A store by `swpal` also reads, but nobody gets that value.
+                if item.operation != "store" and any(e.kind == "R" for e in own):
                     trades.add((own[-1].at, tests.around[2]))
         changed = []
         for at, e in sites.items():
