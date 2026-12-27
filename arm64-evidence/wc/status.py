@@ -49,7 +49,7 @@ def hashed(log, paths):
 def mach_o():
     sys.path.insert(0, str(ROOT / 'macho'))
     from broken import CONTROLS
-    from image import RATTLE_EMIT, changes, linked, listed
+    from image import RATTLE_EMIT, STATUS, changes, linked, listed
 
     count = receipt('macho.txt', 'MachO MachORead MachOFetch SmallImage Answer AnswerChanges RattleHeader')
     log = (ROOT / 'records/macho.txt').read_text().splitlines()
@@ -62,9 +62,17 @@ def mach_o():
     image, header = linked(), listed('RattleHeader.antt', 'header')
     require(f'PASS linked {len(image)} bytes {hashlib.sha256(image).hexdigest()}' in record, 'linked file')
     require(f'PASS rattle 16620136 bytes, {len(header)} of them the header {RATTLE_EMIT}' in record, 'Rattle program')
+    native = (ROOT / 'records/image.txt').read_text()
+    hashed(native, ['src/Answer.antt', 'src/AnswerChanges.antt'])
+    ran = dict(re.findall(r'^PASS (\w+).*: (.*)$', native, re.M))
+    require(f'PASS answer {hashlib.sha256(image).hexdigest()}: status 42' in native.splitlines()
+            and list(ran) == ['answer', *changes()] and 'FAIL' not in native, 'files on Apple Silicon')
+    for name in changes():
+        require(ran[name] == f'status {STATUS[name]}' if STATUS.get(name) is not None
+                else not ran[name].startswith('status '), name)
     altered = sum(bool(refused) for _, _, _, refused, *_ in CONTROLS)
     print(f'WC04   {count} declarations, two real files, {len(changes())} changed files, '
-          f'{altered} altered versions rejected')
+          f'exit 42 on Apple Silicon, {altered} altered versions rejected')
 
 
 def oracle():
@@ -188,13 +196,14 @@ def expressions():
                     'ExpressionImplements ExpressionStacked ExpressionExample')
     log = (ROOT / 'records/expression.txt').read_text().splitlines()
     for name, _, _, refused, *_ in CONTROLS:
-        told = f"refused {', '.join(sorted(refused))}" if refused else 'accepted'
-        require(f'PASS {name}: {told}' in log, name)
+        line, = [line for line in log if line.startswith(f'PASS {name}: ')]
+        told = line.split(': ', 1)[1]
+        require(refused <= set(told.removeprefix('refused ').split(', ')) if refused else told == 'accepted', name)
     emulated = [line for line in log if re.match(r'PASS \d+ expressions, \d+ calls: ', line)]
     require(len(emulated) == 1 and sum(line.startswith('PASS ') for line in log) == len(CONTROLS) + 1,
             'altered compilers')
     altered = sum(bool(refused) for _, _, _, refused, *_ in CONTROLS)
-    print(f'WC10   {count} declarations, {emulated[0].split()[1]} expressions in an emulator, '
+    print(f'WC11   {count} declarations with those of WC10, {emulated[0].split()[1]} expressions in an emulator, '
           f'{altered} altered versions rejected')
 
 

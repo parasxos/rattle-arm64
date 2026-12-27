@@ -37,6 +37,8 @@ The [mixed object check](hosted/MIXED.md) links one O3 dependency under
 baseline and O3 callers and tests which old objects are refused.
 The [mode check](hosted/MODES.md) runs every approved combination of steps
 and optimization options and refuses all others.
+The [smoke probes](smoke/README.md) are another port's 35 test sources, compiled
+and run at three levels, with a search for the reserved register X18.
 All Mac outputs remain unproved. See [the acceptance list](coverage.tsv)
 and [scoped test evidence](evidence.tsv) for current coverage.
 
@@ -140,6 +142,13 @@ form one word further.
 python3 -B macos/test_reach.py -v
 ```
 
+[Zero-length statics](checks/SECTIONS.md) have a check that each one keeps its
+section in the object file and in the program of either linker.
+
+```sh
+python3 -B macos/test_sections.py -v
+```
+
 ## Local development
 
 [Create a stateful example](live/README.md), replace the program on save,
@@ -198,6 +207,12 @@ assembly fixtures and checks rejection of a single changed instruction.
 
 * [Exchange zlib streams with zlib 1.4](compression/README.md) at every level
   with the native programs of the zlib example.
+* [Force four system calls to fail](replies/README.md) and compare each answer
+  and every byte written with Linux's.
+* [Contend for a locked file](locking/README.md) with two compiled processes,
+  on the Mac and on ARM64 Linux.
+* [Render small pictures](raytracer/README.md) with the native ray tracer
+  example, and compare them with an independent build's.
 * [Try the WebAssembly example](web/README.md) using a small pure integer
   subset of Rust-dialect source.
 * [Check native builds](checks/README.md) against clean, cached and watched
