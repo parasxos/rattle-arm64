@@ -73,6 +73,8 @@ def write(path, text, fault):
     return path
 
 
+@unittest.skipUnless((demo.ROOT / "examples/ray_tracer").is_dir() and (demo.ROOT / "library").is_dir(),
+                     "needs the example and the library in the checkout")
 class SourceTests(unittest.TestCase):
     def test_crates_come_from_bazel(self):
         found = demo.crates()
