@@ -33,9 +33,7 @@ for number in range(1, 1000):
         break
 """
 FAULTS = {
-    "an addition can be lost": ("sum.fetch_add(mix(0, item), SeqCst);", """let old = sum.load(SeqCst);
-                thread::yield_now();
-                sum.store(old.wrapping_add(mix(0, item)), SeqCst);""", r"line 1 is 'queue \d+ \w+', not 'queue "),
+    "an addition can be lost": (*programs.RACE, r"line 1 is 'queue \d+ \w+', not 'queue "),
     "a consumer tells nobody": ("                emptied.notify_one();\n", "", "no end after"),
     "a thread goes out of turn": ("it.0 % threads != own", "it.0 % threads + 1 < own", "line 2 is 'ring "),
     "a message is dropped": ("sender.send((own, number)).unwrap();", "if number != 7 {\n sender.send((own, number)).unwrap();\n}",
@@ -144,6 +142,8 @@ class Selection(unittest.TestCase):
         found = programs.select()
         self.assertEqual(len(found), 58)
         self.assertLessEqual(programs.ALONE, found.keys())
+        for name, said in json.loads(stress.MAC.read_text(encoding="utf-8")).items():
+            self.assertNotEqual((said["status"], said["output"]), (found[name]["status"], found[name]["output"]), name)
         self.assertEqual(found["programs/linux/signals/signals"]["signal"], "TERM")
         self.assertEqual(found["library/promised/promised"]["status"], 7)
         self.assertEqual(found["library/net/threads"]["output"], "xx\n3\n1\n")

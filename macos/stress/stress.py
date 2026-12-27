@@ -22,6 +22,7 @@ import time
 import expected
 
 TIMEOUT = 300   # seconds for one process. A busy machine is slow, and that is no failure.
+MAC = Path(__file__).resolve().with_name("mac.json")
 KEPT = 4000     # characters of a failed run's output
 
 
@@ -161,6 +162,8 @@ class Stress:
                 "passed": len(runs) - len(failures), "failed": len(failures),
                 "seconds": [found["seconds"] for _, _, found in runs],
                 "most_processor_seconds": max(found["processor_seconds"] for _, _, found in runs)}
+            if "why" in said:
+                programs[label]["differs_from_linux"] = said["why"]
             if said["seeded"]:
                 programs[label]["seeds"] = [self.seeds[key] for key in sorted(self.done) if key[0] == label]
             if failures:
@@ -200,7 +203,9 @@ def main():
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     folder = args.folder.resolve(strict=True)
     built = json.loads((folder / "programs.json").read_text(encoding="utf-8"))
-    programs = {label: said for label, said in built["programs"].items()
+    # Three programs of the library ask for what only Linux has. On a Mac they have to repeat these answers.
+    known = json.loads(MAC.read_text(encoding="utf-8")) if platform.system() == "Darwin" else {}
+    programs = {label: {**said, **known.get(said["name"], {})} for label, said in built["programs"].items()
                 if not args.only or any(text in label for text in args.only)}
     if not programs:
         parser.error("no program has such a name")
