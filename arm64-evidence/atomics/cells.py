@@ -45,9 +45,6 @@ def is_signed(t):
 
 def wrap(t, value):
     """The value of `t` with the low bits of `value`."""
-    if t == "bool":
-        assert value in (0, 1)
-        return value
     value &= 2 ** WIDTHS[t] - 1
     return value - 2 ** WIDTHS[t] if is_signed(t) and value >> (WIDTHS[t] - 1) else value
 

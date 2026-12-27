@@ -5,11 +5,10 @@
     trace.py FORM PROGRAM.elf             FORM is a form of storage or `pairs`
     trace.py FORM PROGRAM.elf --altered   weaken the instructions one by one too
 
-It needs the `unicorn` package. PROGRAM.elf is an AArch64 Linux executable
-of matrix.py or pairs.py with its symbols. Nothing here depends on how the
-emulator orders memory: it runs one thread, and says only which accesses the
-instructions make, in program order. The order that Arm promises for them
-comes from the instructions themselves, by the rules in `Order`.
+PROGRAM.elf is an AArch64 Linux executable of matrix.py or pairs.py with its
+symbols. The emulator, a64.py, runs one thread, and says only which accesses
+the instructions make, in program order. The order that Arm promises for them
+comes from the instructions themselves, by the rules in `is_directly`.
 """
 
 import argparse
@@ -19,9 +18,7 @@ import struct
 import sys
 from typing import NamedTuple
 
-import unicorn
-from unicorn import arm64_const as R
-
+import a64
 import cells as C
 import pairs as P
 
@@ -29,7 +26,7 @@ STACK, STACK_SIZE = 0x7000_0000_0000, 0x10_0000
 DATA, DATA_SIZE = 0x6000_0000_0000, 0x1000
 RETURN = 0x5000_0000_0000
 ATOMIC, SECOND, GUARD = DATA + 0x100, DATA + 0x200, DATA + 0x800
-XZR = 31
+XZR = a64.XZR
 DMB = {0b1011: "dmb ish", 0b1111: "dmb sy", 0b1001: "dmb ishld", 0b1101: "dmb ld",
        0b1010: "dmb ishst", 0b1110: "dmb st"}
 
@@ -188,90 +185,59 @@ class Image:
         return next(iter(found))
 
 
-X = [getattr(R, f"UC_ARM64_REG_X{i}") for i in range(31)]
+class Machine(a64.Machine):
+    """Runs one function of an image at a time, and records the accesses of the last one."""
 
-
-class Machine:
-    def __init__(self, image, is_c, is_traced):
+    def __init__(self, image, is_c):
+        super().__init__()
         self.is_c = is_c
-        self.uc = uc = unicorn.Uc(unicorn.UC_ARCH_ARM64, unicorn.UC_MODE_ARM)
-        uc.ctl_set_cpu_model(R.UC_CPU_ARM64_MAX)
-        pages = set()
         for address, size, data, _ in image.segments:
-            for page in range(address & ~0xFFF, address + size, 0x1000):
-                pages.add(page)
-        start = previous = None
-        for page in [*sorted(pages), None]:
-            if previous is not None and page != previous + 0x1000:
-                uc.mem_map(start, previous + 0x1000 - start)
-                start = None
-            start = page if start is None else start
-            previous = page
-        for address, _, data, _ in image.segments:
-            uc.mem_write(address, data)
-        uc.mem_map(STACK, STACK_SIZE)
-        uc.mem_map(DATA, DATA_SIZE)
-        uc.mem_map(RETURN, 0x1000)
+            self.add_region(address, bytearray(data.ljust(size, b"\0")))
+        for start, size in ((STACK, STACK_SIZE), (DATA, DATA_SIZE)):
+            self.add_region(start, bytearray(size))
+        self.is_traced = False
         self.events, self.numbers, self.count, self.now = [], [], 0, None
-        if is_traced:
-            uc.hook_add(unicorn.UC_HOOK_CODE, self.step)
-            uc.hook_add(unicorn.UC_HOOK_MEM_READ | unicorn.UC_HOOK_MEM_WRITE, self.access)
 
-    def word(self, address, size):
-        return int.from_bytes(self.uc.mem_read(address, size), "little")
-
-    def put(self, address, size, value):
-        self.uc.mem_write(address, (value & (2 ** (8 * size) - 1)).to_bytes(size, "little"))
-
-    def register(self, n):
-        return 0 if n == XZR else self.uc.reg_read(X[n])
-
-    def push(self, event):
+    def push(self, kind, address=0, size=0, value=0):
+        it = self.now
+        if it is None:
+            event = Event(self.pc, "str" if kind == "W" else "ldr", kind, address, size, value=value)
+        else:
+            event = Event(self.pc, it.name, kind, address, size, kind == "R" and it.acquires,
+                          kind == "W" and it.releases,
+                          kind == "W" and it.reads and it.acquires and it.releases, value)
         self.events.append(event)
         self.numbers.append(self.count)
 
-    def step(self, uc, address, size, _):
-        """Records what an ordered instruction is about to do."""
-        self.count += 1
-        self.at = address
-        self.now = it = decode(self.word(address, 4))
-        if it is None:
-            return
-        if not it.size:
-            self.push(Event(address, it.name, "F"))
-            return
-        base = uc.reg_read(R.UC_ARM64_REG_SP) if it.base == XZR else self.register(it.base)
-        mask = 2 ** (8 * it.size) - 1
-        writes = it.writes
-        if it.expected is not None:
-            writes = self.word(base, it.size) == self.register(it.expected) & mask
-        if it.reads:
-            self.push(Event(address, it.name, "R", base, it.size, it.acquires, False))
-        if writes:
-            self.push(Event(address, it.name, "W", base, it.size, False, it.releases,
-                            it.reads and it.acquires and it.releases, self.register(it.value) & mask))
+    def before(self, word):
+        if self.is_traced:
+            self.count += 1
+            self.now = decode(word)
+            if self.now and not self.now.size:
+                self.push("F")
 
-    def access(self, uc, kind, address, size, value, _):
-        if self.now is None:
-            is_write = kind == unicorn.UC_MEM_WRITE
-            self.push(Event(self.at, "str" if is_write else "ldr", "W" if is_write else "R", address, size,
-                            value=value & (2 ** (8 * size) - 1) if is_write else 0))
+    def load(self, address, size):
+        if self.is_traced:
+            self.push("R", address, size)
+        return self.word(address, size)
 
-    def call(self, function, arguments):
-        uc = self.uc
+    def store(self, address, size, value):
+        value &= 2 ** (8 * size) - 1
+        if self.is_traced:
+            self.push("W", address, size, value)
+        self.put(address, size, value)
+
+    def call(self, function, arguments, is_traced):
         self.events, self.numbers, self.count, self.now = [], [], 0, None
-        for i in range(31):
-            uc.reg_write(X[i], 0xDEAD_0000 + i)
+        self.is_traced = is_traced
+        self.x = [0xDEAD_0000 + i for i in range(31)] + [0]
         for i, value in enumerate(arguments):
-            uc.reg_write(X[i], value & C.MASK)
+            self.x[i] = value & C.MASK
         # Rattle keeps the stack's limit in x27, and the distance to the thread's variables in x28.
-        uc.reg_write(X[27], STACK + 0x2000)
-        uc.reg_write(X[30], RETURN)
-        uc.reg_write(R.UC_ARM64_REG_SP, STACK + STACK_SIZE - 0x1000)
-        uc.emu_start(function, RETURN)
-        if uc.reg_read(R.UC_ARM64_REG_PC) != RETURN:
-            raise ValueError("the function did not return")
-        return uc.reg_read(X[0 if self.is_c else 9])
+        self.x[27], self.x[30] = STACK + 0x2000, RETURN
+        self.sp = STACK + STACK_SIZE - 0x1000
+        self.run(function, RETURN, limit=20_000)
+        return self.x[0 if self.is_c else 9]
 
 
 # ---- One operation
@@ -292,8 +258,11 @@ def require(condition, kind, text):
 class Matrix:
     """The cells of one form of storage."""
 
-    def __init__(self, form, machines, image):
-        self.form, self.machines, self.image = form, machines, image
+    # Whether each access to the atomic has to acquire or release by itself. `Order` is checked in any case.
+    needs_marks = True
+
+    def __init__(self, form, machine, image):
+        self.form, self.machine, self.image = form, machine, image
         self.static = {}
 
     def items(self):
@@ -312,7 +281,7 @@ class Matrix:
 
     def run(self, cell, given, is_traced):
         """Checks the values, and gives the address of the atomic, if it is known before the call."""
-        machine, form, size = self.machines[is_traced], self.form, C.WIDTHS[cell.type] // 8
+        machine, form, size = self.machine, self.form, C.WIDTHS[cell.type] // 8
         start, a, b = given
         for i, value in enumerate((*C.GUARDS, 17)):
             machine.put(GUARD + 8 * i, 8, value)
@@ -333,8 +302,8 @@ class Matrix:
             address, first = self.static.get(cell.type), []
             if address is None:
                 # Where the function's only indivisible access goes.
-                self.machines[True].call(self.image.function(cell.name), own)
-                used = {e.address for e in self.machines[True].events if e.kind != "F" and e.name not in ("ldr", "str")}
+                machine.call(self.image.function(cell.name), own, True)
+                used = {e.address for e in machine.events if e.kind != "F" and e.name not in ("ldr", "str")}
                 require(len(used) == 1, "place", f"{len(used)} words have ordered accesses")
                 address = self.static[cell.type] = used.pop()
                 require(any(at <= address < at + length and flags & 2 for at, length, _, flags in self.image.segments),
@@ -344,7 +313,7 @@ class Matrix:
             first = [start % 2 ** (8 * size)]
         if address is not None:
             machine.put(address, size, start)
-        returned = machine.call(self.image.function(cell.name), first + own)
+        returned = machine.call(self.image.function(cell.name), first + own, is_traced)
         last, result, _ = C.apply(cell.type, cell.operation, start, a, b)
         guards, wanted = C.finished(result)
         require(returned == wanted, "value", f"returned {returned}, not {wanted}")
@@ -363,7 +332,7 @@ class Matrix:
         address = self.run(cell, given, True)
         if self.form == "private":
             return []
-        events, numbers = self.machines[True].events, self.machines[True].numbers
+        events, numbers = self.machine.events, self.machine.numbers
         size = C.WIDTHS[cell.type] // 8
         first, last = 0, len(events)
         if self.form == "local":
@@ -378,7 +347,7 @@ class Matrix:
         is_written = C.apply(cell.type, cell.operation, *given)[2]
         own = [i for i in range(first, last) if events[i].meets(address, size)]
         reads, writes = split(events, own)
-        check_access(events, own, address, size)
+        check_access(events, own, address, size, self.needs_marks)
         require(len(writes) == is_written, "steps", f"{len(writes)} writes")
         is_store = cell.operation == "store"
         require(reads or is_store, "steps", "no read")
@@ -400,6 +369,7 @@ class Matrix:
             if k >= 2 and not is_store:
                 require(reads[-1] < guard and order.keeps(reads[-1], guard), "order",
                         f"plain access {k}, after the operation, can pass its read")
+        self.around = [events[guards[GUARD + 8 * k]].at for k in range(4)]
         return [events[i] for i in own]
 
 
@@ -407,18 +377,21 @@ def split(events, own):
     return [i for i in own if events[i].kind == "R"], [i for i in own if events[i].kind == "W"]
 
 
-def check_access(events, own, address, size):
+def check_access(events, own, address, size, needs_marks):
     for i in own:
         e = events[i]
         require((e.address, e.size) == (address, size), "width", f"{e.name} of {e.size} bytes at {e.address - address:+}")
-        require(e.acquires if e.kind == "R" else e.releases, "mark", f"{e.name} is not ordered")
+        is_marked = e.acquires if e.kind == "R" else e.releases
+        require(is_marked or not needs_marks, "mark", f"{e.name} is not ordered")
 
 
 class Pairs:
     """Two operations on two words."""
 
-    def __init__(self, machines, image):
-        self.machines, self.image = machines, image
+    needs_marks = True
+
+    def __init__(self, machine, image):
+        self.machine, self.image = machine, image
 
     def items(self):
         return P.PAIRS
@@ -429,21 +402,21 @@ class Pairs:
     paths = inputs
 
     def run(self, pair, given, is_traced):
-        machine, size = self.machines[is_traced], C.WIDTHS[pair.type] // 8
+        machine, size = self.machine, C.WIDTHS[pair.type] // 8
         x, y, a, b = given
         machine.put(ATOMIC, size, x)
         machine.put(SECOND, size, y)
-        returned = machine.call(self.image.function(pair.name), [ATOMIC, SECOND, a, b])
+        returned = machine.call(self.image.function(pair.name), [ATOMIC, SECOND, a, b], is_traced)
         found = returned, machine.word(ATOMIC, size), machine.word(SECOND, size)
         require(found == P.results(pair, given), "value", f"{found}, not {P.results(pair, given)}")
 
     def check(self, pair, given):
         self.run(pair, given, True)
-        events, size = self.machines[True].events, C.WIDTHS[pair.type] // 8
-        order, sides = Order(events, self.machines[True].numbers), []
+        events, size = self.machine.events, C.WIDTHS[pair.type] // 8
+        order, sides = Order(events, self.machine.numbers), []
         for address in (ATOMIC, SECOND):
             own = [i for i, e in enumerate(events) if e.meets(address, size)]
-            check_access(events, own, address, size)
+            check_access(events, own, address, size, self.needs_marks)
             sides.append(own)
         for i in sides[0]:
             for j in sides[1]:
@@ -468,7 +441,7 @@ def check_all(tests, out):
                 names = {(e.at, e.name) for e in tests.check(item, given)}
                 used.update(name for _, name in names)
                 traces += 1
-        except (Wrong, ValueError, unicorn.UcError) as error:
+        except (Wrong, ValueError, a64.Stop) as error:
             failures.append(f"{item.name}: {error}")
     print(f"{len(tests.items())} functions, {runs} runs with the right values, {traces} traces in order, "
           f"{len(failures)} functions fail", file=out)
@@ -478,41 +451,69 @@ def check_all(tests, out):
     return not failures
 
 
+def refusals(tests, item, ways, changes):
+    """What the checks say of a function with other words at some addresses."""
+    machine = tests.machine
+    before = {at: machine.word(at, 4) for at in changes}
+    kinds = set()
+
+    def write(words):
+        for at, word in words.items():
+            machine.put(at, 4, word)
+
+    write(changes)
+    for given in ways:
+        try:
+            tests.check(item, given)
+        except Wrong as wrong:
+            kinds.add(wrong.kind)
+        except (ValueError, a64.Stop):
+            kinds.add("crash")
+    write(before)
+    return kinds
+
+
 def alter(tests, out):
-    """Changes one instruction at a time and expects a refusal each time."""
-    machine = tests.machines[True]
-    told, missed = Counter(), []
+    """Changes the instructions of one function at a time, and expects a refusal each time."""
+    machine = tests.machine
+    told, missed, by_order = Counter(), [], Counter()
     for item in tests.items():
-        ways = tests.paths(item)
-        sites = {}
+        ways, sites, trades = tests.paths(item), {}, set()
         for given in ways:
-            for e in tests.check(item, given):
+            own = tests.check(item, given)
+            for e in own:
                 sites.setdefault(e.at, e)
+            # Which plain access lands on which side matters if the operation writes, or reads.
+            if isinstance(tests, Matrix) and tests.form != "private":
+                if own[-1].kind == "W":
+                    trades.add((tests.around[1], own[-1].at))
+                if any(e.kind == "R" for e in own):
+                    trades.add((own[-1].at, tests.around[2]))
+        changed = []
         for at, e in sites.items():
             word = machine.word(at, 4)
-            changes = weaker(word)
+            changed += [(f"{e.name} with {name}", name, {at: new}) for name, new in weaker(word)]
             if e.kind != "F" and narrower(word) is not None:
-                changes.append(("half the width", narrower(word)))
-            for name, changed in changes:
-                machine.put(at, 4, changed)
-                machine.uc.ctl_remove_cache(at, at + 4)
-                kinds = set()
-                for given in ways:
-                    try:
-                        tests.check(item, given)
-                    except Wrong as wrong:
-                        kinds.add(wrong.kind)
-                    except (ValueError, unicorn.UcError):
-                        kinds.add("crash")
-                machine.put(at, 4, word)
-                machine.uc.ctl_remove_cache(at, at + 4)
-                if kinds:
-                    told[name, "+".join(sorted(kinds))] += 1
-                else:
-                    missed.append(f"{item.name}: {e.name} with {name}")
+                changed.append((f"{e.name} at half the width", "half the width", {at: narrower(word)}))
+        for one, two in trades:
+            changed.append(("a plain access on the other side", "traded places",
+                            {one: machine.word(two, 4), two: machine.word(one, 4)}))
+        for text, name, words in changed:
+            kinds = refusals(tests, item, ways, words)
+            if not kinds:
+                missed.append(f"{item.name}: {text}")
+                continue
+            told[name, "+".join(sorted(kinds))] += 1
+            if "mark" in kinds:
+                tests.needs_marks = False
+                by_order[name, "order" in refusals(tests, item, ways, words)] += 1
+                tests.needs_marks = True
     print(f"  altered: {sum(told.values())} refused, {len(missed)} not", file=out)
     for (name, kind), count in sorted(told.items()):
         print(f"    {name}: {count} by {kind}", file=out)
+    for name in sorted({name for name, _ in by_order}):
+        print(f"    {name}: without the check of marks, {by_order[name, True]} of "
+              f"{by_order[name, True] + by_order[name, False]} still refused for the order", file=out)
     for miss in missed[:20]:
         print("    MISSED " + miss, file=out)
     return not missed
@@ -526,8 +527,8 @@ def main():
     parser.add_argument("--c", action="store_true", help="a program by rustc, with C's calling convention")
     options = parser.parse_args()
     image = Image(options.elf)
-    machines = [Machine(image, options.c, is_traced) for is_traced in (False, True)]
-    tests = Pairs(machines, image) if options.form == "pairs" else Matrix(options.form, machines, image)
+    machine = Machine(image, options.c)
+    tests = Pairs(machine, image) if options.form == "pairs" else Matrix(options.form, machine, image)
     is_right = check_all(tests, sys.stdout)
     if options.altered and is_right:
         is_right = alter(tests, sys.stdout)
