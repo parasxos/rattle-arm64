@@ -170,7 +170,8 @@ class Stress:
                 place, number, why, found = failures[0]
                 alone = [self.once(label, number) for _ in range(again)]
                 wrong = [shown(*it) for it in alone if it[0]]
-                print(f"ALONE {label} run {number}: {again - len(wrong)} of {again} passed", file=sys.stderr, flush=True)
+                print(f"ALONE {label} run {number}: {again - len(wrong)} of {again} passed", file=sys.stderr,
+                      flush=True)
                 programs[label]["failures"] = [{"run": n, "place": at, "why": it} for at, n, it, _ in failures]
                 programs[label]["first_failure"] = {
                     "run": number, "place": place, "seed": self.seeds.get((label, number)), **shown(why, found),

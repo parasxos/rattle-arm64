@@ -36,7 +36,8 @@ FAULTS = {
     "an addition can be lost": (*programs.RACE, r"line 1 is 'queue \d+ \w+', not 'queue "),
     "a consumer tells nobody": ("                emptied.notify_one();\n", "", "no end after"),
     "a thread goes out of turn": ("it.0 % threads != own", "it.0 % threads + 1 < own", "line 2 is 'ring "),
-    "a message is dropped": ("sender.send((own, number)).unwrap();", "if number != 7 {\n sender.send((own, number)).unwrap();\n}",
+    "a message is dropped": ("sender.send((own, number)).unwrap();",
+                             "if number != 7 {\n sender.send((own, number)).unwrap();\n}",
                              "line 4 is 'channel 0 "),
     "a task is not woken": ("        if let Some(waker) = waker {", "        if let (Some(waker), true) = (waker, value != 5) {",
                             "no end after"),
@@ -161,8 +162,8 @@ class Guest(unittest.TestCase):
         """The report of one build of the guest, under its own name."""
         path = self.folder / f"{name.replace(' ', '-')}.rs"
         path.write_text(source, encoding="utf-8")
-        subprocess.run(["rustc", "--edition=2024", f"--{warnings}=warnings", "-Cpanic=abort", "--crate-name=guest", "-O", path,
-                        "-o", path.with_suffix("")], check=True)
+        subprocess.run(["rustc", "--edition=2024", f"--{warnings}=warnings", "-Cpanic=abort", "--crate-name=guest", "-O",
+                        path, "-o", path.with_suffix("")], check=True)
         said = {"name": "guest", "seeded": True, "alone": False, "status": 0}
         run = stress.Stress(self.folder, {path.stem: said}, 3, repeat, timeout)
         run.together(4)
