@@ -292,6 +292,71 @@ def middle(samples, name, what):
     return statistics.median(it[what] for it in samples[name])
 
 
+# The README's tables.
+
+def number(value):
+    return f"{value:,}"
+
+
+def percent(part, whole):
+    share = 100 * part / whole
+    return "0" if not part else f"{share:.1f} %" if share >= 0.05 else "under 0.1 %"
+
+
+def table(head, rows):
+    lines = ["| " + " | ".join(head) + " |", "|" + "|".join([" --- "] + [" ---: "] * (len(head) - 1)) + "|"]
+    return "\n".join(lines + ["| " + " | ".join(str(it) for it in row) + " |" for row in rows])
+
+
+def code_table(found):
+    rows = []
+    for program in PROGRAMS:
+        for name in BUILDS:
+            sums = found["programs"][program][name]["functions_and_bytes"]
+            total = sum(size for _, size in sums.values())
+            made = sums["own"]
+            rows.append([f"`{program}`", name, *(number(it) for it in made), *(number(it) for it in sums["fallback"]),
+                         percent(sums["fallback"][1], total), number(total),
+                         number(found["programs"][program]["rust"]["bytes"])])
+    return table(["Program", "Build", "Own functions", "Bytes", "Left to the baseline", "Bytes", "Share", "All code",
+                  "rustc's"], rows)
+
+
+def reason_table(found):
+    """Each function that a build has from the baseline generator in place of its own, and why."""
+    where = collections.defaultdict(lambda: collections.defaultdict(list))
+    for program in PROGRAMS:
+        for name in OPTIMIZED:
+            for function, _, why in found["programs"][program][name]["fallbacks"]:
+                where[name, why][function.partition("#")[0]].append(program)
+    rows = [[name, why, len(functions), ", ".join(f"`{it}`" for it in sorted(functions))]
+            for (name, why), functions in sorted(where.items(), key=lambda it: OPTIMIZED.index(it[0][0]))]
+    return table(["Build", "Reason", "Functions", "Which"], rows)
+
+
+def run_table(found):
+    rows = []
+    for row, builds in found["rows"].items():
+        for name, it in builds.items():
+            total = sum(it["instructions"].values())
+            rows.append([row, name, f"{total / 1e6:.1f}", *(percent(it["instructions"][made], total) for made in MADE)])
+    return table(["Run", "Build", "Million instructions", "Own code", "Left to the baseline", "Thunks", "Linker"], rows)
+
+
+def cycle_table(found, what, over, form):
+    names = ["rust", *BUILDS]
+    rows = [[row, *(form(middle(samples, name, what)) for name in names),
+             *("{:.2f} ({:.2f}-{:.2f})".format(*ratio(samples, name, over, what)) for name in names if name != over)]
+            for row, samples in found["samples"].items()]
+    return table(["Run", *names, *(f"{name} / {over}" for name in names if name != over)], rows)
+
+
+def tables(args):
+    found = load(args.results / "code.json")
+    print(code_table(found), reason_table(found), run_table(load(args.results / "count.json")),
+          cycle_table(load(args.results / "cycles.json"), 1, "quick", lambda it: f"{it / 1e6:.1f}"), sep="\n\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     steps = parser.add_subparsers(dest="step", required=True)
@@ -314,6 +379,7 @@ def main():
     step = add("measure", measure, "out")
     step.add_argument("--rounds", type=int, default=15)
     step.add_argument("--name", default="cycles", help="the result's file name")
+    add("tables", tables)
     args = parser.parse_args()
     if args.step in ("build", "measure") and (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         parser.exit(2, "this step needs an Apple Silicon Mac\n")
