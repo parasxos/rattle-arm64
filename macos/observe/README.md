@@ -17,9 +17,11 @@ A program reaches Darwin's services by name, through the runtime's calls into `l
 check reads the imported names of a built program, resolves each on the Mac as the loader would,
 and fails on a missing name or on two names with one address. It found 136 names, all present and
 all at distinct addresses. It refuses `_memmove` added to the list, which has the address of
-`_memcpy`, and a name that nothing exports.
+`_memcpy`, and a name that nothing exports. The names that the [gate's model](../../arm64-evidence/wc/src/SystemGate.antt)
+gives to a call, so far `getpid`, have to be among them, and a second name at such an address is
+refused.
 
-Limits: the names are those of the built file, since no model in this repository names symbols.
+Limits: the model names one call. The others are read from the built file.
 `dyld_stub_binder` belongs to the loader and is not resolved. Addresses hold for one run of one
 build of macOS.
 
@@ -153,3 +155,11 @@ the call returns to the next word.
 Limits: the words of one file, no proof. `mprotect`, `madvise` and `mach_vm_copy` are not looked at.
 Neither are the threads and mappings of [hosted](../hosted) and [mir](../mir), which have runtimes of
 their own.
+
+## schedules
+
+The words that the barrier schedules of
+[apart](../../rattle/compiler/backend/aarch64/proofs/apart) are proved over are kept in
+`RuntimeWords.antt`. This check links [paths.rt](paths.rt), reads the words around each call as
+`barriers` finds them, and refuses if the file differs in anything but where a `bl` goes.
+`RATTLE_WRITE=1` writes the file. Limits: the words of one file.

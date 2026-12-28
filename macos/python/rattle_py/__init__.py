@@ -17,12 +17,16 @@ import tempfile
 import types
 import weakref
 
-from .runtime import (TYPES, CallTimeout, ProtocolError, RattleCrash,
-                      RattleError, RattlePanic, populate)
+from .runtime import (RANGES, TYPES, CallTimeout, Disagreement, HandleError, PreconditionError,
+                      ProtocolError, RattleCrash, RattleError, RattlePanic, Redundant, populate)
 
 
 class SignatureError(ValueError):
     """The module is outside the supported Rattle interface subset."""
+
+
+class ProofError(RattleError):
+    """The proof checker gave no verdict, so nothing was built."""
 
 
 class _Lifetime:
@@ -67,7 +71,7 @@ def _tokens(text):
             i = token.end()
 
 
-TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|->|.")
+TOKEN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*|[0-9][A-Za-z0-9_]*|->|<=|>=|.")
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 
 
@@ -77,7 +81,9 @@ def _identifier(name):
     return name
 
 
-def _exports(source):
+def _exports(source, requires=None):
+    """`requires` collects the contracts' preconditions. Without it, a module
+    with contracts is refused, as nothing would check them."""
     tokens = list(_tokens(source))
     exports = {}
     i = 0
@@ -89,7 +95,7 @@ def _exports(source):
         i += 1
         return tokens[i - 1]
 
-    records = {}
+    records, handles = {}, []
 
     def scalar():
         value = take()
@@ -103,7 +109,32 @@ def _exports(source):
             raise SignatureError(f"unsupported type {value!r}")
         return value
 
+    def result_type():
+        if tokens[i:i+1] and tokens[i] in handles:
+            return take()
+        return named()
+
     def parameter():
+        if tokens[i:i+1] == ["&"]:
+            take()
+            mutable = tokens[i:i+1] == ["mut"]
+            if mutable:
+                take()
+            if tokens[i:i+1] == ["["]:
+                take()
+                kind = scalar()
+                take("]")
+                if kind == "char":
+                    raise SignatureError("a buffer of char has no Python format")
+                return ("mutslice:" if mutable else "slice:") + kind
+            value = take()
+            if value in handles:
+                return ("mutref:" if mutable else "ref:") + value
+            if not mutable or value not in records:
+                raise SignatureError("a reference is a slice, a handle's type or `&mut` of a record")
+            return "mut:" + value
+        if tokens[i:i+1] and tokens[i] in handles:
+            return "own:" + take()
         if tokens[i:i+1] != ["Option"]:
             return named()
         take()
@@ -113,11 +144,58 @@ def _exports(source):
         take(">")
         return kind
 
+    def c_layout():
+        """Whether an attribute just before the `pub` at `i - 1` is `repr(C)`."""
+        end = i - 1
+        while end and tokens[end - 1] == "]":
+            start = end - 1
+            while start and tokens[start] != "[":
+                start -= 1
+            if tokens[start + 1:end - 1] == ["repr", "(", "C", ")"]:
+                return True
+            end = start - 1
+        return False
+
+    def operand(params):
+        word = take()
+        if re.fullmatch(r"0|[1-9][0-9]*", word):
+            return int(word)
+        if word not in params or params[word] not in RANGES:
+            raise SignatureError(f"a precondition compares integer parameters and literals, not {word!r}")
+        return word
+
+    def contracts(function, params):
+        """`ensures` is left to the checker. Each `requires` is one comparison,
+        which the bridge can test before a call."""
+        while tokens[i:i+1] in (["requires"], ["ensures"]):
+            if requires is None:
+                raise SignatureError("contracts need checked=True, which proves them")
+            clause = take()
+            if tokens[i:i+1] != ["{"]:
+                take()
+            take("{")
+            if clause == "requires":
+                left = operand(params)
+                test = take()
+                test = {"<=": "≤", ">=": "≥"}.get(test, test)
+                if test not in ("<", "≤", ">", "≥", "≡", "≢"):
+                    raise SignatureError("a precondition is one comparison")
+                requires.setdefault(function, []).append([left, test, operand(params)])
+                take("}")
+            else:
+                depth = 1
+                while depth:
+                    word = take()
+                    depth += (word == "{") - (word == "}")
+
+    def declared(name):
+        if name in records or name in handles or name in TYPES:
+            raise SignatureError(f"duplicate type {name}")
+
     def record():
         """`pub struct NAME { pub FIELD: SCALAR, ... }` after `#[repr(C)]`."""
         name = _identifier(take())
-        if name in records or name in TYPES:
-            raise SignatureError(f"duplicate record {name}")
+        declared(name)
         take("{")
         fields = []
         while tokens[i:i+1] != ["}"]:
@@ -145,10 +223,17 @@ def _exports(source):
             if not nesting or nesting.pop() != word:
                 raise SignatureError("unbalanced delimiters")
         elif not nesting and word == "pub" and tokens[i:i+1] == ["struct"]:
-            if tokens[max(0, i-8):i-1] != ["#", "[", "repr", "(", "C", ")", "]"] and "repr" not in tokens[max(0, i-20):i-1]:
-                raise SignatureError("a public struct needs #[repr(C)]")
+            plain = c_layout()
             take("struct")
-            record()
+            if plain:
+                record()
+            else:
+                # Its fields stay in the program, so Python gets a handle.
+                name = _identifier(take())
+                declared(name)
+                if tokens[i:i+1] != ["{"]:
+                    raise SignatureError(f"expected the fields of {name} in braces")
+                handles.append(name)
         elif not nesting and word == "pub":
             take("fn")
             name = _identifier(take())
@@ -166,19 +251,22 @@ def _exports(source):
                     break
                 take(",")
             take(")")
-            take("->")
-            result = named()
+            result = "()"
+            if tokens[i:i+1] == ["->"]:
+                take()
+                result = result_type()
+            contracts(name, params)
             take("{")
             nesting.append("}")
             exports[name] = (list(params.items()), result)
     if nesting or not exports:
         raise SignatureError("expected complete top-level pub fn definitions")
-    if set(records) & set(exports):
-        raise SignatureError("a record and a function share a name")
-    return exports, records
+    if set(exports) & {*records, *handles}:
+        raise SignatureError("a type and a function share a name")
+    return exports, records, handles
 
 
-def _read(source, *, llvm=False):
+def _read(source, *, llvm=False, checked=False):
     path = Path(source).resolve(strict=True)
     if path.suffix != ".rt":
         raise SignatureError("expected a single .rt module")
@@ -186,33 +274,75 @@ def _read(source, *, llvm=False):
     raw = path.read_bytes()
     if llvm and (len(raw) > 32768 or not raw.isascii()):
         raise SignatureError("LLVM mode accepts at most 32 KiB of ASCII source")
-    functions, records = _exports(raw.decode("utf-8"))
+    requires = {} if checked else None
+    functions, records, handles = _exports(raw.decode("utf-8"), requires)
+    if checked and (handles or any("slice:" in kind for params, _ in functions.values() for _, kind in params)):
+        raise SignatureError("checked mode takes scalars, records and optional references")
     if llvm:
-        if records:
+        if records or handles:
             raise SignatureError("LLVM mode supports only public u32 functions")
         digest = hashlib.sha256(b"rattle-py:llvm-u32-v1\0" + raw).hexdigest()
         return path, raw, {"functions": functions, "id": digest, "backend": "llvm-u32"}
-    digest = hashlib.sha256(b"rattle-py:scalar-v1\0" + raw).hexdigest()
+    digest = hashlib.sha256((b"rattle-py:checked-v1\0" if checked else b"rattle-py:scalar-v1\0") + raw).hexdigest()
     api = {"functions": functions, "id": digest}
+    if checked:
+        api["checked"], api["requires"] = True, requires
     if records:
         api["records"] = records
+    if handles:
+        api["handles"] = handles
     return path, raw, api
 
 
+RUST = {"<": "<", "≤": "<=", ">": ">", "≥": ">=", "≡": "==", "≢": "!="}
+
+
 def _entrypoint(api):
-    """The wrapper's `main`: words from the command line, one result line."""
-    records = api.get("records", {})
-    lines = ["#![dialect(Rust)]", "mod bindings;", "fn word(at: usize) -> String {",
-             "    std::env::args().nth(at).unwrap()", "}", "fn main() -> u8 {",
-             "    let command = word(1);",
-             "    match command.as_str() {",
-             '        "--rattle-api" => {', f'            println!("{api["id"]}");']
+    """The wrapper's `main`: words from the command line, one result line.
+
+    A module with handles keeps its objects, so its `main` stays and serves one
+    request a line from standard input until that closes."""
+    records, handles = api.get("records", {}), api.get("handles", [])
+    lines = ["#![dialect(Rust)]", "mod bindings;"]
+    if handles:
+        lines.extend(["fn word(words: &Vec<String>, at: usize) -> String {",
+                      "    words[at].clone()", "}",
+                      "fn line() -> String {",
+                      "    let mut text = String::new();",
+                      "    std::io::stdin().read_line(&mut text).unwrap();",
+                      "    text", "}"])
+    else:
+        lines.extend(["fn word(at: usize) -> String {",
+                      "    std::env::args().nth(at).unwrap()", "}"])
+    lines.extend(["fn main() -> u8 {", "    let command = word(1);"] if not handles else
+                 ["fn main() -> u8 {",
+                  *(f"    let mut live_{name}: Vec<Option<bindings::{name}>> = Vec::new();" for name in handles),
+                  "    loop {",
+                  "    let request = line();",
+                  "    if request.len() == 0 {",
+                  "        break;",
+                  "    }",
+                  "    let mut words: Vec<String> = Vec::new();",
+                  "    for item in request.split_whitespace() {",
+                  "        words.push(item.to_string());",
+                  "    }",
+                  "    let command = word(1);"])
+    lines.extend(["    match command.as_str() {",
+                  '        "--rattle-api" => {', f'            println!("{api["id"]}");'])
     for name, fields in records.items():
         path = f"bindings::{name}"
         values = [f"std::mem::size_of::<{path}>()", f"std::mem::align_of::<{path}>()",
                   *(f"std::mem::offset_of!({path}, {key})" for key, _ in fields)]
         lines.append(f'            println!("{name}{" {}" * len(values)}", {", ".join(values)});')
     lines.append("        },")
+    for name in handles:
+        # Dropping the object is the release. An empty slot stops the program.
+        lines.extend([f'        "--drop-{name}" => {{',
+                      "            let slot = word(2).parse::<usize>().unwrap();",
+                      f"            let held = live_{name}[slot].take().unwrap();",
+                      "            std::mem::drop(held);",
+                      '            println!("()");',
+                      "        },"])
 
     def read(kind, at):
         """An expression for the value whose first word is at `at`."""
@@ -237,15 +367,51 @@ def _entrypoint(api):
     def typed(kind):
         return f"bindings::{kind}" if kind in records else kind
 
+    def parsed(kind, word):
+        """An expression for one element from the string `word`."""
+        if kind == "bool":
+            return f'{word} == "true"'
+        if kind in ("f32", "f64"):
+            return f"{kind}::from_bits({word}.parse::<u{kind[1:]}>().unwrap())"
+        return f"{word}.parse::<{kind}>().unwrap()"
+
     def width(kind):
         return len(records[kind]) if kind in records else 1
 
     for name, (params, result) in api["functions"].items():
         lines.append('        "' + name + '" => {')
         lines.append("            let mut at: usize = 2;")
-        args = []
+        args, back, held = [], [], []
+        if any("slice:" in kind for _, kind in params) and not handles:
+            lines.extend(["            let mut given = String::new();",
+                          "            std::io::Read::read_to_string(&mut std::io::stdin(), &mut given).unwrap();",
+                          "            let mut rows = given.lines();"])
+        row = "line()" if handles else "rows.next().unwrap()"
         for i, (_, kind) in enumerate(params):
-            if kind.startswith("opt:"):
+            form, _, element = kind.partition(":")
+            if form in ("slice", "mutslice"):
+                lines.extend([f"            let mut arg{i}: Vec<{element}> = Vec::new();",
+                              f"            let row{i} = {row};",
+                              f"            for item in row{i}.split_whitespace() {{",
+                              f"                arg{i}.push({parsed(element, 'item')});",
+                              "            }"])
+                args.append(f"&mut arg{i}[..]" if form == "mutslice" else f"&arg{i}[..]")
+                if form == "mutslice":
+                    back.append((i, element, True))
+            elif form in ("ref", "mutref", "own"):
+                # Out of its table for the call, so that each is borrowed alone.
+                lines.extend([f"            let slot{i} = word(at).parse::<usize>().unwrap();",
+                              "            at += 1;",
+                              f"            let mut arg{i} = live_{element}[slot{i}].take().unwrap();"])
+                args.append({"ref": f"&arg{i}", "mutref": f"&mut arg{i}", "own": f"arg{i}"}[form])
+                if form != "own":
+                    held.append((i, element))
+            elif form == "mut":
+                lines.extend([f"            let mut arg{i}: {typed(element)} = {read(element, 'at')};",
+                              f"            at += {width(element)};"])
+                args.append(f"&mut arg{i}")
+                back.append((i, element, False))
+            elif kind.startswith("opt:"):
                 inner = kind[4:]
                 lines.extend([
                     f"            let held{i}: Option<{typed(inner)}> = if word(at).as_str() == \"1\" {{",
@@ -261,11 +427,53 @@ def _entrypoint(api):
                 lines.extend([f"            let arg{i}: {typed(kind)} = {read(kind, 'at')};",
                               f"            at += {width(kind)};"])
                 args.append(f"arg{i}")
-        lines.append(f"            let value: {typed(result)} = bindings::{name}({', '.join(args)});")
-        parts = [shown(one, f"value.{key}") for key, one in records[result]] if result in records else [shown(result, "value")]
-        lines.extend([f'            println!("{" ".join(["{}"] * len(parts))}", {", ".join(parts)});', "        },"])
-    lines.extend(["        _ => return 64,", "    }", "    0", "}", ""])
-    return "\n".join(lines)
+        start = len(lines)
+        kept = "bindings::" + result if result in handles else typed(result)
+        lines.append(f"            {'' if result == '()' else f'let value: {kept} = '}bindings::{name}({', '.join(args)});")
+        for i, element in held:
+            lines.append(f"            live_{element}[slot{i}] = Some(arg{i});")
+
+        def show(kind, value):
+            parts = [shown(one, f"{value}.{key}") for key, one in records[kind]] if kind in records else [shown(kind, value)]
+            lines.append(f'            println!("{" ".join(["{}"] * len(parts))}", {", ".join(parts)});')
+
+        if result == "()":
+            lines.append('            println!("()");')
+        elif result in handles:
+            lines.extend([f"            live_{result}.push(Some(value));",
+                          f'            println!("{{}}", live_{result}.len() - 1);'])
+        else:
+            show(result, "value")
+        for i, element, is_slice in back:
+            if is_slice:
+                lines.extend([f"            for (index, item) in arg{i}.iter().enumerate() {{",
+                              "                if index > 0 {",
+                              '                    print!(" ");',
+                              "                }",
+                              f'                print!("{{}}", {shown(element, "(*item)")});',
+                              "            }",
+                              '            println!("");'])
+            else:
+                show(element, f"arg{i}")
+        clauses = api.get("requires", {}).get(name)
+        if clauses:
+            # The checker has to get each precondition from this test.
+            place = {key: f"arg{i}" for i, (key, _) in enumerate(params)}
+            tests = " && ".join(f"{place.get(left, left)} {RUST[test]} {place.get(right, right)}"
+                                for left, test, right in clauses)
+            lines[start:] = [f"            if {tests} {{", *("    " + line for line in lines[start:]),
+                             "            } else {", "                return 65;", "            }"]
+        lines.append("        },")
+    lines.extend(["        _ => return 64,", "    }"])
+    if handles:
+        lines.extend(["    std::io::Write::flush(&mut std::io::stdout()).unwrap();", "    }"])
+    lines.extend(["    0", "}", ""])
+    text = "\n".join(lines)
+    if handles:
+        # In the serving loop a word comes from the request.
+        head, loop = text.split("fn main() -> u8 {")
+        text = head + "fn main() -> u8 {" + loop.replace("word(", "word(&words, ")
+    return text
 
 
 def _write(raw, api, folder):
@@ -281,7 +489,65 @@ def wrapper(source, directory):
     return _write(raw, api, Path(directory))
 
 
+def _checked(raw, api, work, prefix):
+    """Prove the module with its wrapper, and build what the verdict covers."""
+    prefix = prefix or os.getenv("RATTLE_PY_NATIVE")
+    if not prefix:
+        raise ValueError("supply prefix or set RATTLE_PY_NATIVE to a Mac kit")
+    macos = Path(os.getenv("RATTLE_PY_CHECKOUT") or Path(__file__).resolve().parents[2]).resolve()
+    if macos.name != "macos":
+        macos = macos / "macos"
+    host = macos / "package/dev/host"
+    if not (host / "proof.py").is_file():
+        raise ValueError("checked builds need this checkout; set RATTLE_PY_CHECKOUT")
+    root = _write(raw, api, work / "sources")
+    (work / "proof").mkdir()
+    # The checker's Python is run apart, with the checkout's modules alone.
+    done = subprocess.run([sys.executable, "-I", "-B", "-c", CHECKED_BUILD, str(host), str(macos),
+                           str(Path(prefix).resolve()), str(root.resolve()), str((work / "proof").resolve())],
+                          stdin=subprocess.DEVNULL, timeout=7200)
+    program = work / "proof/program"
+    if done.returncode == NO_VERDICT:
+        raise ProofError("no verdict: the proof checker refused the module; its messages are above")
+    if done.returncode or not program.is_file():
+        raise ValueError("the module was proved, but its program couldn't be built")
+    program.chmod(0o755)
+    return program
+
+
+NO_VERDICT = 3
+CHECKED_BUILD = """
+import pathlib, subprocess, sys
+host, macos, prefix, root, work = map(pathlib.Path, sys.argv[1:])
+sys.path[:0] = [str(host), str(macos)]
+import cross
+from proof import verify
+from proof_cache import directory
+share = prefix / 'share/rattle'
+host_tool, linker = prefix / 'bin/rattle-host', prefix / 'bin/rattle-native'
+crates = [(n, share / 'library' / n / 'src/lib.rt', d) for n, d in cross.LIBRARY.items()]
+crates.append(('app', root, ['core', 'std']))
+# A newer kit's linker takes the executable that the verdict itself compiled.
+native = linker.is_file() and b'--image' in linker.read_bytes()
+try:
+    verify(host_tool, share, crates, work, cache=directory(), executable='image.elf' if native else None)
+except subprocess.CalledProcessError:
+    sys.exit(3)
+if native:
+    subprocess.run([linker, '--image', work / 'image.elf', '-o', work / 'program'], cwd=work, check=True)
+else:
+    args = [host_tool, 'build', '--unproved', '--threads', '4', '--target', 'aarch64-macos',
+            '--library-crates', ','.join(cross.LIBRARY), '--crate-name', 'app', '--output', work / 'image.s']
+    args += [name + '=' + ','.join([str(path), *deps]) for name, path, deps in crates]
+    subprocess.run(args, cwd=work, check=True)
+    cross.check_image(work / 'image.s')
+    subprocess.run(['/bin/sh', cross.LINK, work / 'image.s', work / 'program'], cwd=work, check=True)
+"""
+
+
 def _build(raw, api, work, prefix, driver):
+    if api.get("checked"):
+        return _checked(raw, api, work, prefix)
     if api.get("backend") == "llvm-u32":
         from . import _llvm
         return _llvm.build(raw, api, work)
@@ -295,12 +561,20 @@ def _build(raw, api, work, prefix, driver):
         raise ValueError("supply driver or set RATTLE_PY_DRIVER to this checkout's macos/bootstrap/build.py")
     root = _write(raw, api, work / "sources")
     program = work / "module"
+    env = dict(os.environ)
+    if int((platform.mac_ver()[0] or "0").split(".")[0]) >= 26:
+        # Else the program and its wheel are for this Mac's version and later.
+        env.setdefault("MACOSX_DEPLOYMENT_TARGET", "26.0")
     subprocess.run([sys.executable, "-B", str(driver), str(prefix), str(root), "-o", str(program)],
-                   stdin=subprocess.DEVNULL, check=True, timeout=1800)
+                   stdin=subprocess.DEVNULL, check=True, timeout=1800, env=env)
     return program
 
 
-def _mode(llvm, prefix, driver, executable):
+def _mode(llvm, prefix, driver, executable, checked):
+    if not isinstance(checked, bool):
+        raise TypeError("checked must be True or False")
+    if checked and (llvm or driver is not None or executable is not None):
+        raise ValueError("a checked build proves and builds the source itself")
     if not isinstance(llvm, bool):
         raise TypeError("llvm must be True or False")
     if llvm and any(x is not None for x in (prefix, driver, executable)):
@@ -309,9 +583,10 @@ def _mode(llvm, prefix, driver, executable):
         raise ValueError("choose a compiler or a prelinked program")
 
 
-def _populate(module, source, *, prefix=None, driver=None, executable=None, timeout=5, llvm=False):
-    _mode(llvm, prefix, driver, executable)
-    path, raw, api = _read(source, llvm=llvm)
+def _populate(module, source, *, prefix=None, driver=None, executable=None, timeout=5, llvm=False,
+              checked=False):
+    _mode(llvm, prefix, driver, executable, checked)
+    path, raw, api = _read(source, llvm=llvm, checked=checked)
     work = tempfile.TemporaryDirectory(prefix="rattle-py-")
     try:
         if executable is None:
@@ -406,11 +681,12 @@ def _platform(program):
     return f"macosx_{max(11, major)}_0_arm64"
 
 
-def wheel(source, output, *, executable=None, prefix=None, driver=None, timeout=5, llvm=False):
+def wheel(source, output, *, executable=None, prefix=None, driver=None, timeout=5, llvm=False,
+          checked=False):
     """Build an independent arm64 wheel using bootstrap, prelinked or explicit LLVM mode."""
     from ._wheel import write_wheel
-    _mode(llvm, prefix, driver, executable)
-    path, raw, api = _read(source, llvm=llvm)
+    _mode(llvm, prefix, driver, executable, checked)
+    path, raw, api = _read(source, llvm=llvm, checked=checked)
     package = path.stem
     if not re.fullmatch(r"[a-z][a-z0-9_]*", package) or package.endswith("_") or "__" in package:
         raise SignatureError("use a lowercase Python module name with single internal underscores")
