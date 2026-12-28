@@ -8,6 +8,7 @@ RATTLE is a trusted full compiler for the machine. Every build is unproved. Each
 that of rustc's program for the same sources, so a stale or wrong one ends the run.
 """
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import ctypes
 import json
 import os
@@ -91,24 +92,27 @@ def states(workload, place):
 def reference(workload, work):
     """What rustc's program prints for the original sources and after each edit."""
     about, given = WORKLOADS[workload], (HERE / workload / "input.txt").read_bytes()
-    answers = {}
-    versions = [("original", "original", {})]
-    versions += [(place, name, {place: text}) for place in PLACES for name, text in states(workload, place).items()]
-    for place, name, changed in versions:
+
+    def answer(version):
+        place, name, changed = version
         folder = work / f"rustc-{workload}-{place}-{name}"
         folder.mkdir()
-        texts = {**files(workload), **changed}
+        texts = files(workload) | changed
         rustc = ["rustc", "--edition=2024", "-Copt-level=3", "-Coverflow-checks=yes", "-Cpanic=abort",
                  "--out-dir", folder, "-L", folder]
         (folder / "dependency.rs").write_text(texts["dependency"])
         (folder / "app.rs").write_text(texts["app"])
-        subprocess.run([*rustc, "--crate-type=rlib", "--crate-name", about["dependency"], folder / "dependency.rs"],
-                       check=True, timeout=LIMIT)
-        subprocess.run([*rustc, "--extern", about["dependency"], *(f"-l{it}" for it in about["libraries"]),
-                        folder / "app.rs"], check=True, timeout=LIMIT)
-        answers[place, name] = subprocess.run([folder / "app"], input=given, capture_output=True, check=True,
-                                              timeout=60).stdout
+        run([*rustc, "--crate-type=rlib", "--crate-name", about["dependency"], folder / "dependency.rs"], work)
+        run([*rustc, "--extern", about["dependency"], *(f"-l{it}" for it in about["libraries"]), folder / "app.rs"],
+            work)
+        found = run([folder / "app"], work, stdin=None, input=given)
         shutil.rmtree(folder)
+        return found
+
+    versions = [("original", "original", {})]
+    versions += [(place, name, {place: text}) for place in PLACES for name, text in states(workload, place).items()]
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        answers = dict(zip([it[:2] for it in versions], pool.map(answer, versions)))
     for place in PLACES:
         steps = [answers["original", "original"], *(answers[place, name] for name in about["edits"][place])]
         require(all(a != b for a, b in zip(steps, steps[1:])), f"an edit of {workload}'s {place} changes no output")

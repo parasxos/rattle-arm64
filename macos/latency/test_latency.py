@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Controls for the edit latency measurement. They need rustc and SQLite, and no Rattle compiler."""
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+import latency
+
+
+class Latency(unittest.TestCase):
+    def test_edits(self):
+        for workload in latency.WORKLOADS:
+            for place in latency.PLACES:
+                before = latency.files(workload)[place].splitlines()
+                after = [text.splitlines() for text in latency.states(workload, place).values()]
+                self.assertEqual(len(after), 5)
+                for text in after:
+                    self.assertEqual(sum(a != b for a, b in zip(before, text, strict=True)), 1)
+                    before = text
+
+    def test_answers(self):
+        with tempfile.TemporaryDirectory() as work:
+            for workload in latency.WORKLOADS:
+                # This refuses an edit that changes no output.
+                self.assertEqual(len(latency.reference(workload, Path(work))), 11)
+
+    def test_refusals(self):
+        with tempfile.NamedTemporaryFile() as file:
+            path = Path(file.name)
+            for answer, before, message in ((b"old", b"old", "from before"), (b"other", b"old", "it prints")):
+                with self.assertRaisesRegex(ValueError, message):
+                    latency.check(path, answer, b"new", before, (), None)
+            if not latency.IS_MAC:
+                with self.assertRaisesRegex(ValueError, "not an ARM64 ELF"):
+                    latency.check(path, b"new", b"new", b"old", (), None)
+
+    def test_clock(self):
+        """The time of a program counts while it runs, and once, after it has ended."""
+        busy = "import time\nwhile time.process_time() < 0.3: pass\nprint(flush=True)\ninput()"
+        clock = latency.Clock()
+        start = clock.now()
+        with subprocess.Popen([sys.executable, "-c", busy], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
+            clock.running = process.pid
+            process.stdout.readline()
+            seen = clock.now() - start
+            clock.running = None
+            process.communicate(b"\n")
+        time.sleep(0.2)
+        for total in (seen, clock.now() - start):
+            self.assertGreater(total, 0.29)
+            self.assertLess(total, 0.55)
+
+
+if __name__ == "__main__":
+    unittest.main()
