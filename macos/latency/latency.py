@@ -485,6 +485,21 @@ def summary(name, rows):
     return lines
 
 
+def table(report):
+    """A Markdown row for each configuration, in milliseconds until the program can start."""
+    rows = []
+    for name, found in report["ways"].items():
+        cells = []
+        for place in ("first", *PLACES):
+            ready = [(row["wall"] - row["run"]) * 1000 for row in found if row["place"] == place]
+            spread = f" ({min(ready):,.0f}–{max(ready):,.0f})" if len(ready) > 1 else ""
+            cells.append(f"{statistics.median(ready):,.0f}{spread}" if ready else "")
+        chosen = [row for row in found if row["place"] == "app"]
+        cells += [f"{statistics.median(row[key] for row in chosen) * 1000:,.0f}" for key in ("cpu", "run")]
+        rows.append(f"| {name} | " + " | ".join([*cells, f"{found[0]['bytes']:,}"]) + " |")
+    return rows
+
+
 def ways(tools, router, notes):
     """Each configuration: its name, what builds, where it edits and how often."""
     for level in LEVELS:
