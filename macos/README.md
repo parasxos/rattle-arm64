@@ -42,6 +42,8 @@ and run at three levels, with a search for the reserved register X18.
 The [feature checks](features/README.md) compare dispatch, generics, arithmetic and
 other language features with rustc in baseline and O3, and keep the reasons that
 both give for unsupported programs.
+The [common set at two levels](levels/README.md) compares 469 of upstream's test
+programs, built with the baseline and with O3, with what they do on x86-64 Linux.
 All Mac outputs remain unproved. See [the acceptance list](coverage.tsv)
 and [scoped test evidence](evidence.tsv) for current coverage.
 
