@@ -5,6 +5,8 @@ compiler, library, work = (pathlib.Path(it).absolute() for it in sys.argv[1:])
 compiler.chmod(0o755)
 root = reuse.RATTLE
 for path in [*root.rglob("*.rt"), *reuse.HERE.rglob("*.rt")]:
+    if not path.is_file() or path.is_symlink():
+        continue
     text = path.read_text()
     if '"x86_64-linux", "aarch64-linux"' in text:
         path.write_text(text.replace('"x86_64-linux", "aarch64-linux"', '"x86_64-linux"'))
