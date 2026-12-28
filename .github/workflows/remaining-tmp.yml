@@ -1,0 +1,125 @@
+name: Remaining live tests (temporary)
+on:
+  push:
+    branches: ['paris/project-thread-i5affi']
+    paths: ['.github/workflows/remaining-tmp.yml']
+permissions:
+  contents: read
+jobs:
+  # GitHub often drops a job that got no Mac in time. The next in its row then asks again.
+  storm1:
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm2:
+    needs: storm1
+    if: always() && !cancelled() && needs.storm1.result != 'success' && needs.storm1.result != 'skipped' && needs.storm1.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm3:
+    needs: storm2
+    if: always() && !cancelled() && needs.storm2.result != 'success' && needs.storm2.result != 'skipped' && needs.storm2.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm4:
+    needs: storm3
+    if: always() && !cancelled() && needs.storm3.result != 'success' && needs.storm3.result != 'skipped' && needs.storm3.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm5:
+    needs: storm4
+    if: always() && !cancelled() && needs.storm4.result != 'success' && needs.storm4.result != 'skipped' && needs.storm4.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm6:
+    needs: storm5
+    if: always() && !cancelled() && needs.storm5.result != 'success' && needs.storm5.result != 'skipped' && needs.storm5.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm7:
+    needs: storm6
+    if: always() && !cancelled() && needs.storm6.result != 'success' && needs.storm6.result != 'skipped' && needs.storm6.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm8:
+    needs: storm7
+    if: always() && !cancelled() && needs.storm7.result != 'success' && needs.storm7.result != 'skipped' && needs.storm7.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm9:
+    needs: storm8
+    if: always() && !cancelled() && needs.storm8.result != 'success' && needs.storm8.result != 'skipped' && needs.storm8.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm10:
+    needs: storm9
+    if: always() && !cancelled() && needs.storm9.result != 'success' && needs.storm9.result != 'skipped' && needs.storm9.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm11:
+    needs: storm10
+    if: always() && !cancelled() && needs.storm10.result != 'success' && needs.storm10.result != 'skipped' && needs.storm10.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm12:
+    needs: storm11
+    if: always() && !cancelled() && needs.storm11.result != 'success' && needs.storm11.result != 'skipped' && needs.storm11.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  compose1:
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose2:
+    needs: compose1
+    if: always() && !cancelled() && needs.compose1.result != 'success' && needs.compose1.result != 'skipped' && needs.compose1.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose3:
+    needs: compose2
+    if: always() && !cancelled() && needs.compose2.result != 'success' && needs.compose2.result != 'skipped' && needs.compose2.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose4:
+    needs: compose3
+    if: always() && !cancelled() && needs.compose3.result != 'success' && needs.compose3.result != 'skipped' && needs.compose3.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose5:
+    needs: compose4
+    if: always() && !cancelled() && needs.compose4.result != 'success' && needs.compose4.result != 'skipped' && needs.compose4.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose6:
+    needs: compose5
+    if: always() && !cancelled() && needs.compose5.result != 'success' && needs.compose5.result != 'skipped' && needs.compose5.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose7:
+    needs: compose6
+    if: always() && !cancelled() && needs.compose6.result != 'success' && needs.compose6.result != 'skipped' && needs.compose6.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose8:
+    needs: compose7
+    if: always() && !cancelled() && needs.compose7.result != 'success' && needs.compose7.result != 'skipped' && needs.compose7.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose9:
+    needs: compose8
+    if: always() && !cancelled() && needs.compose8.result != 'success' && needs.compose8.result != 'skipped' && needs.compose8.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose10:
+    needs: compose9
+    if: always() && !cancelled() && needs.compose9.result != 'success' && needs.compose9.result != 'skipped' && needs.compose9.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose11:
+    needs: compose10
+    if: always() && !cancelled() && needs.compose10.result != 'success' && needs.compose10.result != 'skipped' && needs.compose10.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose12:
+    needs: compose11
+    if: always() && !cancelled() && needs.compose11.result != 'success' && needs.compose11.result != 'skipped' && needs.compose11.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
