@@ -626,8 +626,7 @@ virt_packed-packed-returns-clause-named known =
       [ inl w ↦ rw (w.in-Pmuldq.is, w.value-is) PackedAs.signed_products
       | inr (inl w) ↦ rw (w.in-Pmuludq.is, w.value-is) PackedAs.unsigned_products
       | inr (inr (inl w)) ↦ rw (w.in-Pmaddwd.is, w.value-is) PackedAs.sums_of_products
-      | inr (inr (inr (inl w))) ↦ rw (w.in-Cvtdq2ps.is, w.value-is) PackedAs.floats_from_ints
-      | inr (inr (inr (inr w))) ↦ empty w.value-is
+      | inr (inr (inr w)) ↦ rw (w.in-Cvtdq2ps.is, w.value-is) PackedAs.floats_from_ints
       ]
 
 pub virt_packed-packed_instruction-returns-clause-rows {𝓁} : virt_packed-packed_instruction-returns-clause-rows-goal {𝓁}

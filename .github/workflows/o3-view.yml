@@ -1,0 +1,48 @@
+name: O3 vector contracts
+
+# Temporary, for the branch alone: checks changed crates against their contracts on ARM64, with the compiler that
+# this branch's o3-speed.yml built at 4ac2cb379.
+on:
+  push:
+    branches: [paris/project-thread-nxoyzi]
+    paths: ['.github/workflows/o3-view.yml', 'rattle/**']
+
+permissions:
+  contents: read
+
+jobs:
+  view:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: assemble
+            flags: --define=a64_logic=on
+            targets: //compiler/backend/aarch64/proofs/o3_assemble:x64_assemble_test
+    name: view ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/native
+          key: o3-native-559f849c5f9dc873d943e47a041a9219b2b41be5adb021b27718f22ea1529ecb
+          fail-on-cache-miss: true
+      - name: Check
+        run: |
+          set -u
+          command -v gawk || sudo apt-get install -y gawk
+          command -v bazel || {
+            curl -fsSLo "$RUNNER_TEMP/bazel" https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-arm64
+            chmod +x "$RUNNER_TEMP/bazel"; sudo mv "$RUNNER_TEMP/bazel" /usr/local/bin/bazel; }
+          cd rattle
+          install -D "$RUNNER_TEMP/native/rattle" build/rattle
+          status=0
+          timeout 20000 bazel test -k ${{ matrix.flags }} --test_output=errors --curses=no --show_progress_rate_limit=60 ${{ matrix.targets }} > "$RUNNER_TEMP/log" 2>&1 || status=$?
+          cut -c1-700 "$RUNNER_TEMP/log" | awk '/^error|^ERROR/ {left = 60} /^ *goal / {print; next} left-- > 0' | head -3000
+          echo "=== the end"
+          tail -40 "$RUNNER_TEMP/log" | cut -c1-400
+          exit $status
