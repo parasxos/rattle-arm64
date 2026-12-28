@@ -188,6 +188,6 @@ printed the same.
 - The earlier compiler is of the `rattle/` tree 77c423930871 (SHA-256 7b65ce9e…), some commits before 0e862899b,
   so the cycles compare every change since then. That the three operations are the cause follows from the source and
   from the six functions, not from a build that differs in nothing else.
-- The compiler of today is SHA-256 7f8bf663…, built from the sources of this record's commit. The programs
-  themselves are in commit d5111cbe989d, which isn't on main.
+- The compiler of today is SHA-256 7f8bf663…, which [arm64-evidence/quick](../../../arm64-evidence/quick/README.md)
+  ties to the sources of commit 5472148aa. The programs themselves are in commit d5111cbe989d, which isn't on main.
 - `whole`, O3 over the whole program, declines the same functions. It is only in `code.json` and `count.json`.
