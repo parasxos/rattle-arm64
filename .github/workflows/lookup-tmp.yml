@@ -1,0 +1,34 @@
+name: PU49 name lookup (temporary)
+on:
+  push:
+    branches: [paris/project-thread-i5affi]
+    paths: ['.github/workflows/lookup-tmp.yml']
+permissions:
+  contents: read
+jobs:
+  lookup:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3, 4]
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: macos
+      - run: |
+          cat > "$RUNNER_TEMP/lookup.py" <<'PY'
+          import http.server, os, socket, sys, time
+          sys.path.insert(0, os.path.abspath("macos/page"))
+          import serve
+          for name, call in (("HTTPServer", lambda: http.server.HTTPServer(("127.0.0.1", 0), None)),
+                             ("getfqdn", lambda: socket.getfqdn("127.0.0.1")),
+                             ("serve.Local", lambda: serve.Local(("127.0.0.1", 0), None)),
+                             ("HTTPServer", lambda: http.server.HTTPServer(("127.0.0.1", 0), None))):
+              began = time.perf_counter()
+              got = call()
+              print("TIME", name, round(time.perf_counter() - began, 3), got if isinstance(got, str) else "", flush=True)
+          PY
+          python3 -B "$RUNNER_TEMP/lookup.py"
