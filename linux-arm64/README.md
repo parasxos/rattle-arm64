@@ -165,3 +165,52 @@ compiler of kit 0.3.2 and Linux 7.0.14 with 4,096-byte pages. It leaves a folder
 
 Limits: programs without C or Rust functions. No proof is checked, and no theorem covers the
 executable.
+
+## What a driver session does again after an edit
+
+```sh
+python3 -B linux-arm64/session.py
+```
+
+The session is that of the compiler's driver, one per crate, which the Mac kit has no program to hold.
+Upstream's `compiler/driver/tests/reruns` moves three crates from one version to an edited one in the same
+sessions and prints the functions that it checked and compiled again. The script runs it on the ten edits of
+`tests/programs/separate/edits.sh`, holds the lists against [session-expected.json](session-expected.json) and
+requires the session's objects to equal those of a fresh process on the edited sources.
+
+A changed body is checked and compiled again alone. A new private field reaches the crates above: after one in
+`Tally` it compiles `b::baseline` again, and after one in `Pair` three functions of `c`. A changed proof or
+comment does nothing again. A changed inline body of `a::max` compiles `a::max` alone, and the objects still
+equal a fresh build's. A list that leaves out `b::baseline` is flagged. Linux ARM64 with Bazel, in the
+container described above. It is a test of these edits, not a proof.
+
+
+## The same files with 4, 16 and 64 KiB pages
+
+[pages/check.py](pages/check.py) builds `hello`, `mutex`, `deep`, `stacks.rt` and `remap.rt`, runs them on the runner's own
+4 KiB kernel, and then runs those files in QEMU under pinned kernels with 4, 16 and 64 KiB pages, with
+[page_sizes.sh](../rattle/compiler/backend/aarch64/link/tests/page_sizes.sh), each with three stack limits. It passes if every run
+exits with 0 and prints the same on each kernel. A kernel package whose SHA-256 differs is refused. Control: a C program linked
+for 4 KiB pages only has to run with 4 KiB and be refused with the larger sizes.
+
+```sh
+gh workflow run linux-arm64.yml -f jobs=pages
+```
+
+`record.json` has the files' hashes, each kernel's release and page size, and each run's status and output. Limits: only the
+first run is on a hardware CPU, and that one is in the runner's virtual machine. The QEMU runs emulate the CPU. It runs these
+programs, not the whole test set, and it is a test, not a proof.
+
+## What a clean and a seeded build cost
+
+[ci/cost.sh](ci/cost.sh) runs the clean build (stages 0 to 3 of `bootstrap.sh` and the library, no proofs) and then the build
+from the Mac's saved MIR, on one machine, each under [ci/measure.py](ci/measure.py): wall time, peak memory, peak disk use and
+the machine. The second compares its compiler with the first's.
+
+```sh
+gh workflow run linux-arm64.yml -f jobs=cost
+```
+
+Limits: seeding covers less than the clean build does, so their times don't compare as two ways to the same result. Memory is
+a sum of resident sets sampled twice a second, and disk is the growth of the file system's used space. The clean build runs
+first, on an idle machine; the seeded one runs after it.
