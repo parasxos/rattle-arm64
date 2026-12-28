@@ -327,13 +327,12 @@ def middle(samples, name, what):
 
 # The README's tables.
 
-def number(value):
-    return f"{value:,}"
+SHOWN = ("quick", "O3", EARLIER)  # `whole` is close to O3 everywhere, so only the results have it.
 
 
 def percent(part, whole):
     share = 100 * part / whole
-    return "0" if not part else f"{share:.1f} %" if share >= 0.05 else "under 0.1 %"
+    return "0" if not part else f"{share:.1f} %" if share >= 0.05 else "< 0.1 %"
 
 
 def table(head, rows):
@@ -343,51 +342,80 @@ def table(head, rows):
 
 def code_table(found):
     rows = []
-    for program in PROGRAMS:
-        for name in BUILDS:
-            sums = found["programs"][program][name]["functions_and_bytes"]
+    for program, builds in found["programs"].items():
+        for name in ("baseline", *SHOWN):
+            sums = builds[name]["functions_and_bytes"]
             total = sum(size for _, size in sums.values())
-            made = sums["own"]
-            rows.append([f"`{program}`", name, *(number(it) for it in made), *(number(it) for it in sums["fallback"]),
-                         percent(sums["fallback"][1], total), number(total),
-                         number(found["programs"][program]["rust"]["bytes"])])
-    return table(["Program", "Build", "Own functions", "Bytes", "Left to the baseline", "Bytes", "Share", "All code",
-                  "rustc's"], rows)
+            rows.append([f"`{program}`", name, *(sums[made][0] for made in MADE), f"{total:,}",
+                         percent(sums["fallback"][1], total), f"{total / builds['rust']['bytes']:.2f}"])
+    return table(["Program", "Build", "Own functions", "Left to the baseline", "Thunks", "Linker's", "Code, bytes",
+                  "Left, of the bytes", "Code over rustc's"], rows)
 
 
 def reason_table(found):
-    """Each function that a build has from the baseline generator in place of its own, and why."""
-    where = collections.defaultdict(lambda: collections.defaultdict(list))
-    for program in PROGRAMS:
-        for name in OPTIMIZED:
-            for function, _, why in found["programs"][program][name]["fallbacks"]:
-                where[name, why][function.partition("#")[0]].append(program)
-    rows = [[name, why, len(functions), ", ".join(f"`{it}`" for it in sorted(functions))]
-            for (name, why), functions in sorted(where.items(), key=lambda it: OPTIMIZED.index(it[0][0]))]
-    return table(["Build", "Reason", "Functions", "Which"], rows)
+    """Each reason, and the functions that the programs have from the baseline generator for it."""
+    where = collections.defaultdict(set)
+    for program, builds in found["programs"].items():
+        for name in SHOWN:
+            for function, _, why in builds[name]["fallbacks"]:
+                where[SHOWN.index(name), why].add(function.partition("#")[0])
+    return table(["Build", "Reason", "Functions"], [[SHOWN[at], why, len(it)] for (at, why), it in sorted(where.items())])
 
 
 def run_table(found):
     rows = []
     for row, builds in found["rows"].items():
-        for name, it in builds.items():
-            total = sum(it["instructions"].values())
-            rows.append([row, name, f"{total / 1e6:.1f}", *(percent(it["instructions"][made], total) for made in MADE)])
-    return table(["Run", "Build", "Million instructions", "Own code", "Left to the baseline", "Thunks", "Linker"], rows)
+        for name in SHOWN:
+            sums = builds[name]["instructions"]
+            total = sum(sums.values())
+            rows.append([row, name, f"{total / 1e6:,.0f}", percent(sums["own"], total), percent(sums["fallback"], total),
+                         percent(total - sums["own"] - sums["fallback"], total)])
+    return table(["Run", "Build", "Million instructions", "Own code", "Left to the baseline", "Linker's and thunks"], rows)
 
 
-def cycle_table(found, what, over, form):
-    names = ["rust", *BUILDS]
-    rows = [[row, *(form(middle(samples, name, what)) for name in names),
-             *("{:.2f} ({:.2f}-{:.2f})".format(*ratio(samples, name, over, what)) for name in names if name != over)]
+def cost_table(found):
+    """The same function from each generator, where a fallback ran at least 1 % of a run's instructions."""
+    rows = []
+    for row, builds in found["rows"].items():
+        cost = {name: {function.partition("#")[0]: (made, calls, count) for function, made, calls, count in it["named"]}
+                for name, it in builds.items()}
+        heavy = {function: count for name in SHOWN for function, (made, _, count) in cost[name].items()
+                 if made == "fallback" and count >= sum(builds[name]["instructions"].values()) / 100}
+        for function in sorted(heavy, key=heavy.get, reverse=True):
+            def shown(name):
+                made, _, count = cost[name].get(function, ("inlined", 0, 0))
+                text = f"{count / 1e6:,.0f}"
+                return "in its callers" if made == "inlined" else f"**{text}**" if made == "fallback" else text
+            rows.append([f"`{function}`", row, *(shown(name) for name in (*SHOWN, "baseline"))])
+    return table(["Function", "Run", *SHOWN, "baseline"], rows)
+
+
+def cycle_table(found):
+    """Million cycles, and the ratio to Quick in the same round."""
+    names = list(found["samples"][next(iter(ROWS))])
+    names.remove("whole")
+    rows = [[row, *(f"{middle(samples, name, 1) / 1e6:,.0f}" for name in names),
+             "{:.2f} ({:.2f}-{:.2f})".format(*ratio(samples, "O3", EARLIER, 1))]
             for row, samples in found["samples"].items()]
-    return table(["Run", *names, *(f"{name} / {over}" for name in names if name != over)], rows)
+    return table(["Run", *names, f"O3 over {EARLIER}"], rows)
+
+
+def time_table(paths):
+    """Milliseconds on GitHub's Macs, whose processor counts nothing: the median of each run's medians."""
+    runs = [load(path)["samples"] for path in paths]
+    names = [name for name in runs[0][next(iter(ROWS))] if name != "whole"]
+    rows = [[row, *(f"{statistics.median(middle(run[row], name, 0) for run in runs):,.0f}" for name in names),
+             f"{statistics.median(ratio(run[row], 'O3', EARLIER, 0)[0] for run in runs):.2f}"] for row in ROWS]
+    return table(["Run", *names, f"O3 over {EARLIER}"], rows)
 
 
 def tables(args):
-    found = load(args.results / "code.json")
-    print(code_table(found), reason_table(found), run_table(load(args.results / "count.json")),
-          cycle_table(load(args.results / "cycles.json"), 1, "quick", lambda it: f"{it / 1e6:.1f}"), sep="\n\n")
+    found, counted = load(args.results / "code.json"), load(args.results / "count.json")
+    shown = [code_table(found), reason_table(found), run_table(counted), cost_table(counted),
+             cycle_table(load(args.results / "cycles.json"))]
+    if times := sorted(args.results.glob("times-*.json")):
+        shown.append(time_table(times))
+    print("\n\n".join(shown))
 
 
 def main():
