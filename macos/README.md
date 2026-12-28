@@ -41,6 +41,9 @@ The [fault check](faults/README.md) shows whether the compiler, the proof or a
 check at run time catches 14 toy faults, in Rattle and in Rust.
 The [smoke probes](smoke/README.md) are another port's 35 test sources, compiled
 and run at three levels, with a search for the reserved register X18.
+The [feature checks](features/README.md) compare dispatch, generics, arithmetic and
+other language features with rustc in baseline and O3, and keep the reasons that
+both give for unsupported programs.
 All Mac outputs remain unproved. See [the acceptance list](coverage.tsv)
 and [scoped test evidence](evidence.tsv) for current coverage.
 
@@ -207,6 +210,8 @@ assembly fixtures and checks rejection of a single changed instruction.
   covers 214 crates, the signed CLI and a program built by each CLI.
   [See the measured results](hosted/generation-results.json).
 
+* [Registers and stack of each call](frames/README.md) for 86 calls of the Mac
+  runtime, with the depth of the host stack.
 * [Exchange zlib streams with zlib 1.4](compression/README.md) at every level
   with the native programs of the zlib example.
 * [Force four system calls to fail](replies/README.md) and compare each answer

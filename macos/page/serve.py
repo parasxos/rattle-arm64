@@ -6,7 +6,9 @@
 
 The program follows macos/live.py's protocol (action in argv, JSON state on
 stdin, next state on stdout). Its "view" action prints the page as JSON:
-{"elements":[{"kind":"text","text":..},{"kind":"button","label":..,"action":..}]}.
+{"elements":[{"kind":"text"|"button","text":..,"action":..}]}. An element may also
+say where it was made, as demo/page/lib.rt does: "at" (file, line, column) and
+"chain". The server keeps the source of every version it built and shows that.
 The printed URL carries this run's owner token. Trusted programs only.
 """
 import argparse
@@ -20,25 +22,33 @@ import threading
 import time
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent))
+sys.path[:0] = [str(HERE.parent), str(HERE), str(HERE.parent / "trace")]
 sys.dont_write_bytecode = True
 import live  # noqa: E402
+from editors import Editors  # noqa: E402
 
 LIMIT = 64 * 1024
+IDLE = 30  # seconds after which a silent viewing session is over
+HIDDEN = "[private]"
+JOURNAL = 10000  # steps kept for replay
 
 
 class App:
     """The live database of macos/live.py plus the watcher that fills it."""
 
-    def __init__(self, source, database, native, timeout=5):
+    def __init__(self, source, database, native, timeout=5, tick=None, confine=False):
         self.source, self.database, self.timeout = Path(source).resolve(), Path(database), timeout
+        self.tick, self.paused, self.lock = tick, False, threading.Lock()
+        self.confine = confine
+        self.editors = Editors(self)
+        self.viewers = {}  # session -> [fields disclosed to it, last heard from]
         self.native, self.problem, self.stop = str(native), None, threading.Event()
 
     def arguments(self, mode, **extra):
         values = dict(db=self.database, session="main", editor=None, mode=mode,
                       timeout=self.timeout, show_state=False, source=self.source, llvm=False,
                       native=self.native, image=None, compiler=None, library=None, cache=None,
-                      build_timeout=600)
+                      build_timeout=600, confine=self.confine)
         values.update(extra)
         return argparse.Namespace(**values)
 
@@ -49,32 +59,149 @@ class App:
                 digest = live.fingerprint(self.source)
                 if digest == seen and digest != attempted:
                     attempted = digest
-                    live.build(self.arguments("build"), digest)
+                    texts = self.sources()
+                    live.build(self.arguments("build"), digest, self.commit)
+                    self.record(digest, texts)
                     self.problem = None
                 seen = digest
             except live.ERRORS as error:
                 self.problem = str(error)
             self.stop.wait(0.3)
 
+    def commit(self, args, binary, digest):
+        """Activate a build between two actions, never in the middle of one."""
+        with self.lock:
+            before = self.current()
+            result = live.install(args, binary, digest)
+            if before is not None:
+                self.journal("migrate", before)
+        return result
+
+    def viewer(self, session):
+        """The fields disclosed to a live session. Ends the sessions that fell silent."""
+        now = time.monotonic()
+        for name in [n for n, (_, seen) in list(self.viewers.items()) if now - seen > IDLE]:
+            self.viewers.pop(name, None)
+        if session not in self.viewers:
+            return None
+        self.viewers[session][1] = now
+        return self.viewers[session][0]
+
+    def shown(self, session):
+        """A snapshot for the browser: no state, and private text only where asked for."""
+        data = self.snapshot()
+        del data["state"]
+        fields = self.viewer(session) or set()
+        for item in data["view"]["elements"]:
+            if "private" in item and item["private"] not in fields:
+                item["text"], item["hidden"] = HIDDEN, True
+        return data
+
+    def current_version(self):
+        current = self.current()
+        if current is None:
+            raise ValueError("no version yet")
+        return current[0]
+
+    def current(self):
+        """The active version and its state as stored, or None before the first build."""
+        try:
+            rows = self.database_rows("SELECT id,state,program FROM versions "
+                                      "WHERE session='main' ORDER BY id DESC LIMIT 1")
+        except live.sqlite3.OperationalError:
+            return None
+        return rows[0] if rows else None
+
+    def journal(self, action, before):
+        """What ran, on which state, giving which state. Enough to run it again."""
+        version, after, program = self.current()
+        self.database_rows("INSERT OR IGNORE INTO programs VALUES (?,?)", (version, program))
+        self.database_rows("INSERT INTO journal(version,action,before,after) VALUES (?,?,?,?)",
+                           (version, action, before[1], after))
+        self.database_rows("DELETE FROM journal WHERE id <= (SELECT max(id) FROM journal) - ?", (JOURNAL,))
+
+    def replay(self, programs=None):
+        """Run the journal again. Return the number of steps, or raise at the first difference."""
+        rows = self.database_rows("SELECT id,version,action,before,after FROM journal ORDER BY id")
+        state = rows[0][3] if rows else None
+        for number, version, action, before, after in rows:
+            code = self.database_rows("SELECT program FROM programs WHERE version=?",
+                                      ((programs or {}).get(version, version),))[0][0]
+            if before != state:
+                raise ValueError(f"step {number} does not follow the one before it")
+            state = live.transition(code, state, [action], self.timeout, live.confined(self.database))
+            if state != after:
+                raise ValueError(f"step {number} ({action}, version {version}) gave another state")
+        return len(rows)
+
+    def ticker(self):
+        while not self.stop.wait(self.tick):
+            if not self.paused and self.current() is not None:
+                try:
+                    self.action("tick")
+                except live.ERRORS as error:
+                    self.problem = str(error)
+
+    def sources(self):
+        """The text of every file that goes into a build, by its path in the project."""
+        root = self.source.parent
+        return {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
+                for p in sorted(root.rglob("*"))
+                if p.suffix in (".rt", ".rs", ".crates") and p.is_file()}
+
+    def database_rows(self, query, values=()):
+        with live.closing(live.sqlite3.connect(str(self.database), timeout=30)) as db, db:
+            db.execute("CREATE TABLE IF NOT EXISTS sources "
+                       "(digest TEXT, path TEXT, text TEXT, PRIMARY KEY(digest,path))")
+            db.execute("CREATE TABLE IF NOT EXISTS programs (version INTEGER PRIMARY KEY, program BLOB)")
+            db.execute("CREATE TABLE IF NOT EXISTS journal (id INTEGER PRIMARY KEY AUTOINCREMENT, "
+                       "version INTEGER, action TEXT, before TEXT, after TEXT)")
+            db.execute("CREATE TABLE IF NOT EXISTS bases "
+                       "(editor TEXT, path TEXT, text TEXT, PRIMARY KEY(editor,path))")
+            return db.execute(query, values).fetchall()
+
+    def record(self, digest, texts):
+        for path, text in texts.items():
+            self.database_rows("INSERT OR REPLACE INTO sources VALUES (?,?,?)", (digest, path, text))
+
+    def source_at(self, version, path, line):
+        """The line of the source that the given version was built from."""
+        rows = self.database_rows(
+            "SELECT s.text FROM sources s JOIN versions v ON v.digest=s.digest "
+            "WHERE v.id=? AND s.path=?", (version, path))
+        if not rows:
+            raise ValueError("no source recorded for that file and version")
+        lines = rows[0][0].splitlines()
+        if not isinstance(line, int) or not 1 <= line <= len(lines):
+            raise ValueError("no such line in the recorded source")
+        current = self.source.parent / path  # The path is one that was recorded.
+        edited = not current.is_file() or current.read_text(encoding="utf-8") != rows[0][0]
+        return {"file": path, "line": line, "text": lines[line - 1], "edited": edited}
+
     def snapshot(self):
         """The active version, its state and the view it draws of that state."""
         status = live.operate(self.arguments("status", show_state=True))
         code = self.program(status["version"])
-        view = json.loads(live.transition(code, live.encode(status["state"]), ["view"], self.timeout))
+        view = json.loads(live.transition(code, live.encode(status["state"]), ["view"], self.timeout,
+                                          live.confined(self.database)))
         return {"version": status["version"], "source": status["source"],
-                "state": status["state"], "view": view, "problem": self.problem}
+                "state": status["state"], "view": view, "problem": self.problem,
+                "timed": self.tick is not None, "paused": self.paused,
+                "editors": sorted(self.editors.tokens), "proposals": self.editors.proposals()}
 
     def program(self, version):
-        with live.closing(live.sqlite3.connect(str(self.database), timeout=30)) as db:
-            row = db.execute("SELECT program FROM versions WHERE id=?", (version,)).fetchone()
-        if row is None:
+        rows = self.database_rows("SELECT program FROM versions WHERE id=?", (version,))
+        if not rows:
             raise ValueError("that version is gone, reload")
-        return row[0]
+        return rows[0][0]
 
     def action(self, name):
         if not isinstance(name, str) or not name.isidentifier() or name in ("view", "migrate"):
             raise ValueError("not an application action")
-        live.operate(self.arguments("send", action=name, words=[]))
+        with self.lock:
+            before = self.current()
+            live.operate(self.arguments("send", action=name, words=[]))
+            self.journal(name, before)
 
 
 class Server(ThreadingHTTPServer):
@@ -87,6 +214,10 @@ class Server(ThreadingHTTPServer):
         self.origin = f"http://{self.host}"
         self.url = f"{self.origin}/#{self.token}"
         self.refused = []
+
+    def handle_error(self, request, client_address):
+        if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            super().handle_error(request, client_address)
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -112,6 +243,12 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get_all("Host") != [self.server.host]:
             return "host"
         origin = self.headers.get("Origin")
+        if self.path.startswith("/api/editor/"):
+            # A tool, not a page: it sends no Origin, and a foreign page's is refused.
+            self.editor = self.server.app.editors.who(self.headers.get("X-Rattle-Token", ""))
+            if origin not in (None, self.server.origin):
+                return "origin"
+            return None if self.editor else "token"
         if origin != self.server.origin and (origin is not None or self.command != "GET"):
             return "origin"
         if self.path.startswith("/api/"):
@@ -146,22 +283,63 @@ class Handler(BaseHTTPRequestHandler):
 
     def route(self, body):
         app = self.server.app
+        session = self.headers.get("X-Rattle-Session", "")
+        if (self.command, self.path) == ("POST", "/api/session"):
+            session = secrets.token_urlsafe(16)
+            app.viewers[session] = [set(), time.monotonic()]
+            return self.reply(200, {"session": session})
+        if (self.command, self.path) in (("POST", "/api/disclose"), ("POST", "/api/leave")):
+            fields = app.viewer(session)
+            if fields is None:
+                raise ValueError("this viewing session is over, reload the page")
+            if self.path == "/api/leave":
+                app.viewers.pop(session, None)
+            else:
+                fields.add(str(body["field"]))
+            return self.reply(200, app.shown(session))
         if (self.command, self.path) == ("GET", "/"):
             return self.reply(200, (HERE / "page.html").read_text(), "text/html")
         if (self.command, self.path) == ("GET", "/api/state"):
-            return self.reply(200, app.snapshot())
+            return self.reply(200, app.shown(session))
         if (self.command, self.path) == ("POST", "/api/action"):
             app.action(body["action"])
-            return self.reply(200, app.snapshot())
+            return self.reply(200, app.shown(session))
+        if (self.command, self.path) == ("POST", "/api/pause"):
+            app.paused = bool(body["paused"])
+            return self.reply(200, app.shown(session))
+        if (self.command, self.path) == ("POST", "/api/source"):
+            return self.reply(200, app.source_at(body["version"], body["file"], body["line"]))
+        editors = app.editors
+        if (self.command, self.path) == ("GET", "/api/editor/status"):
+            return self.reply(200, {"editor": self.editor, "version": app.current_version(),
+                                    "proposals": [p for p in editors.proposals()
+                                                  if p["editor"] == self.editor],
+                                    "notices": editors.notices(self.editor)})
+        if (self.command, self.path) == ("POST", "/api/editor/build"):
+            return self.reply(200, editors.build(self.editor))
+        if (self.command, self.path) == ("POST", "/api/editors"):
+            return self.reply(200, editors.add(body["name"]))
+        if self.command == "POST" and self.path in ("/api/swap", "/api/reject", "/api/keep", "/api/undo"):
+            if self.path == "/api/swap":
+                editors.swap(body["ticket"])
+            elif self.path == "/api/reject":
+                editors.reject(body["ticket"])
+            elif self.path == "/api/undo":
+                editors.undo()
+            else:
+                return self.reply(200, dict(app.shown(session), kept=editors.keep(body["editor"])))
+            return self.reply(200, app.shown(session))
         self.reply(404, {"error": "no such page"})
 
 
-def start(source, database, native, port=0):
+def start(source, database, native, port=0, tick=None, confine=False):
     """Serve in background threads. Return the server, whose app watches the source."""
-    app = App(source, database, native)
+    app = App(source, database, native, tick=tick, confine=confine)
     server = Server(app, port)
     threading.Thread(target=app.watch, daemon=True).start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    if tick is not None:
+        threading.Thread(target=app.ticker, daemon=True).start()
     return server
 
 
@@ -177,9 +355,11 @@ def main():
     parser.add_argument("--native", required=True, help="Rattle installation or bootstrap prefix")
     parser.add_argument("--db", type=Path, help="default .rattle-live.sqlite beside the source")
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--tick", type=live.seconds, help='send the "tick" action every TICK seconds')
+    parser.add_argument("--confine", action="store_true", help="run the program in a sandbox")
     args = parser.parse_args()
     database = args.db or args.source.parent / ".rattle-live.sqlite"
-    server = start(args.source, database, args.native, args.port)
+    server = start(args.source, database, args.native, args.port, args.tick, args.confine)
     print(server.url, flush=True)
     try:
         while True:

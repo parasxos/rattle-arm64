@@ -15,7 +15,23 @@ order as part of its processor. No theorem about a file uses what is here, so ea
 | `Linearises` | `Linear.antt` | `ob` of an allowed execution has a total order |
 | `OneThreadSuffices` | `OneThreadProof.antt` | with one thread, each execution that Arm allows is a run of the machine with the same loads and final memory, over abstract loads, stores, swaps and barriers; no machine code |
 | `OnlyThreadRuns` | `OneThreadProof.antt` | a program that gives no other thread an instruction has one-thread executions |
+| `strong_runs` | `Strong.antt` | any number of threads, each load an acquire and each store a release (or a swap or barrier): each execution that Arm allows is a run of the machine with the same loads and final memory. Example: `handed_runs`, two threads |
+| `not_older` | `Published.antt` | a flag stored with a release and loaded with an acquire that reads it: the loader's later load of the data is not older than the writer's earlier write, plain accesses included. `unordered_is_false`: without the acquire it fails, on `Counter.antt`'s execution |
+| `reads_the_word` | `Published.antt` | after the same flag, a load of a byte that only the earlier write stored gets its value: a block handed over by an allocator, a table filled before it was published. `unordered_is_false` is what fails without the publication order |
 | `OneThreadServed` | [`../served/specs/Served.antt`](../served/specs/Served.antt) | for one thread, the memory that the model of Linux runs on has a run with the same loads and final bytes as each execution that Arm allows. It does not speak of accesses wider than a byte, of the instructions of a file, or of the steps of the model of Linux |
+
+## What `strong_runs` assumes
+
+A turn is one step of the store-buffer machine: one thread's next instruction, or one store of its
+buffer reaching memory. Addresses are fixed and cells are bytes, so all accesses have one width.
+The number of threads is given by the program; none is started while it runs, and there is no
+kernel. A thread that halts makes no more events. The execution is `IsAllowed`, the part of Arm's
+model written in `Suffices.antt`. A plain access (`ldr`, `str`) is refused even where it cannot
+race. It does not speak of the instructions of a file: the programs are written out.
+
+`not_older` is over `IsAllowed` executions with fixed addresses and byte cells. It assumes the load
+of the flag read that store. It says nothing of a thread's exit or a library's join, of whether the
+flag is ever seen, or of the instructions of a file.
 
 ## Refuted
 
