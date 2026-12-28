@@ -9,6 +9,27 @@ The programs are the zlib example's [compress and decompress](../../compression/
 [trees](programs/trees.rs), [numbers](programs/numbers.rs) and [atomics](programs/atomics.rs), which are small.
 rustc and Rattle compile the same sources of those three.
 
+## Since then: the three operations are proved
+
+O3 uses `Cvtdq2ps`, `Pmaddwd` and `Pmuludq` again, now with proofs that their ARM64 code does what the x86-64
+operation does. So does the multiply-add of float lanes, which the [ray tracer](../../raytracer/README.md) needs.
+Two compilers that differ only in this change show what it gives:
+
+| Run | Left to the baseline, before | Now | Million instructions, before | Now | Milliseconds, before | Now |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| compress, level 1 | 6 | 0 | 237 | 111 | 27 | 14 |
+| compress, level 6 | 6 | 0 | 1,655 | 501 | 226 | 51 |
+| compress, level 9 | 6 | 0 | 2,636 | 847 | 372 | 94 |
+| decompress | 1 | 0 | 201 | 77 | 25 | 12 |
+
+The instructions are the earlier O3's again, to the million, so the three operations were the whole cause. All
+outputs are equal. The counts are QEMU's, as below. The times are medians of five runs, with the start of the process,
+on one of GitHub's ARM64 Linux machines (Neoverse N2, 4 cores), so they don't compare with the Macs' times below.
+
+O3 still declines the vector operations that have no proof, such as `Pshufb`, `Pmulhw`, `Pmaddubsw`, and
+conversions from floats to integers. None of the programs here needs one. The rest of this page is as measured
+before the change, and "O3" there is the compiler of that day.
+
 ## Findings
 
 - **O3 now leaves the hot loops of compression to the baseline.** It declines six functions of `compress` and one
@@ -202,8 +223,8 @@ printed the same.
 
 - One size of each input, one Mac for the cycles, and builds without proofs (`--unproved`).
 - The earlier compiler is of the `rattle/` tree 77c423930871 (SHA-256 7b65ce9e…), some commits before 0e862899b,
-  so the cycles compare every change since then. That the three operations are the cause follows from the source and
-  from the six functions, not from a build that differs in nothing else.
+  so the cycles compare every change since then. That the three operations are the cause is shown by the two
+  compilers [above](#since-then-the-three-operations-are-proved), which differ in nothing else.
 - The compiler of today is SHA-256 7f8bf663…, which [arm64-evidence/quick](../../../arm64-evidence/quick/README.md)
   ties to the sources of commit 5472148aa. The programs themselves are in commit d5111cbe989d, which isn't on main.
 - `whole`, O3 over the whole program, declines the same functions. It is only in `code.json` and `count.json`.

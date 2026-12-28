@@ -96,8 +96,20 @@ example's sources are the same there.
 times as many cycles as the published one. Its O3 leaves 11 of 435 functions to the baseline
 generator, ten of them in `fast`, such as the loops that test boxes and balls. The published O3 leaves
 none. Since 0e862899b, O3 declines a vector operation that has no proof yet (`is_declined` in
-[walk.rt](../../rattle/compiler/backend/aarch64/o3/assemble/src/walk.rt)). The compiler's note gives
-only a general reason, so that this is the cause here is our inference.
+[walk.rt](../../rattle/compiler/backend/aarch64/o3/assemble/src/walk.rt)). Here that was
+one operation, the multiply-add of float lanes.
+
+**That operation is proved now, and O3 uses it again.** Two compilers that differ only in the
+[vector proofs](../bench/fallback/README.md#since-then-the-three-operations-are-proved) leave 11 functions and
+none. On one of GitHub's ARM64 Linux machines (Neoverse N2, 4 cores) they took, with equal pictures:
+
+| Picture | Before, processor s | Now, processor s | rustc, processor s | Before, seconds | Now, seconds | rustc, seconds |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| town | 364 | 12.0 | 8.4 | 91 | 3.0 | 2.1 |
+| stairs | 418 | 10.2 | 6.9 | 105 | 2.6 | 1.7 |
+
+These are medians of five runs, and of two for "before". So O3 is at 1.4 and 1.5 times rustc's processor time, as the
+published compiler is on the Mac. In the next table, "O3, main" is main's compiler from before these proofs.
 
 | Picture | Level | Seconds, M1 | Processor s, M1 | Seconds, M2 Max | Processor s, M2 Max | Billion cycles, M2 Max | Memory, MB |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
