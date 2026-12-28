@@ -6,8 +6,7 @@
 from A64.Base use stored
 from A64.Harness use tabulate
 from A64.Insn.Atomic use first
-use A64.Insn.Permute as Permute
-from A64.Insn.Vector use decode_floats, decode_narrow, decode_permute, decode_product, decode_shift
+from A64.Insn.Vector use decode_floats, decode_permute, decode_shift
 use A64.State as Ours
 from A64.State use faulted, misaligned_stack, unmodelled
 use A64.Step as Step
@@ -34,7 +33,7 @@ unfolding decode slice u32 cond_of_nat
 al_darwin = refl
 
 al_ours : Step.decode 0x5400004E ≡ none
-unfolding first decode_shift decode_permute decode_floats decode_narrow Permute.decode decode_product
+unfolding first decode_shift decode_permute decode_floats
 al_ours = refl
 
 -- `b.nv #8` branches always on a processor. Neither model has it.
@@ -43,7 +42,7 @@ unfolding decode slice u32 cond_of_nat
 nv_darwin = refl
 
 nv_ours : Step.decode 0x5400004F ≡ none
-unfolding first decode_shift decode_permute decode_floats decode_narrow Permute.decode decode_product
+unfolding first decode_shift decode_permute decode_floats
 nv_ours = refl
 
 -- `ldr x0, [sp]` with a stack pointer of 8: the Darwin model loads the 7 there. `A64` faults, as a processor
