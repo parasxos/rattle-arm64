@@ -6,14 +6,16 @@ symbol with one of these names, the linker gives it the runtime's calls. Apple's
 ld-27200 and LLD 21.1.8 both do so without a warning. With an own `_calloc` that
 returns 0, a program ended with 125 before it began.
 
-Both links now refuse such an image before they call the linker, and leave no
-program. They read the names from the runtime's object files, so the list can't
+Both links of a program now refuse such an image before they call the linker,
+and leave nothing behind. So does [the build of a library](../library/README.md),
+static or dynamic. They read the names from the runtime's object files, so the list can't
 get out of date. These checks need Apple Silicon, the Xcode command line tools
-and LLD, and the second one also a hosted compiler with its library sources.
+and LLD, and the last two also a kit with the hosted compiler.
 
 ```sh
 python3 -B macos/test_collisions.py -v
 python3 -B macos/checks/collisions.py "$KIT/bin/rattle-host" --library "$KIT/share/rattle/library"
+python3 -B macos/manifest/check.py "$KIT" collisions
 ```
 
 ## Handwritten images
@@ -31,11 +33,26 @@ python3 -B macos/checks/collisions.py "$KIT/bin/rattle-host" --library "$KIT/sha
 Without the check, the same `_getpid` links and the program gets its answer
 instead of its process number.
 
+## Handwritten libraries
+
+A library's exports do reach the linker by their names. The same file builds a
+static and a dynamic library in three kinds: plain, with `--contain` and with
+`--explicit-start`. A C program calls each.
+
+| The library exports | Result |
+| --- | --- |
+| Every name that its linked runtime imports | Refused, and the message lists each one |
+| `rat_gate`, `rat_adopt`, or a function that the build adds for the host | Refused. The linker would let a static library's own `rat_adopt` replace the runtime's |
+| The other names above | Both libraries work, and their export gives the right answer |
+
+Without the check, both libraries take their own `getpid` for the system's.
+
 ## Rattle programs
 
-Nothing has to be refused here. The [Mac writer](../../rattle/compiler/cli/src/macos.rt)
-puts the whole program into the image and names only `_rat_image` and
-`_rat_entry`, so an export of Rattle code can't meet the runtime's names.
+Nothing has to be refused here. For a program with a `main`, the
+[Mac writer](../../rattle/compiler/cli/src/macos.rt) puts everything into the
+image and names only `_rat_image` and `_rat_entry`, so an export of Rattle code
+can't meet the runtime's names.
 
 [collisions.py](collisions.py) checks that. It adds an `extern "C"` export for
 each imported name to [collisions.rs](collisions.rs), builds that with Baseline,
@@ -57,10 +74,18 @@ std takes from the system. The [tests](../ffi/llvm/test_llvm_ffi.py) try every
 import of the library as a Rattle export, and call an unrelated export of a
 library whose Rust file has a C name of its own.
 
+## Programs with C and Rust
+
+[The manifest build](../manifest/README.md) refuses a compiled Rattle export
+named `write` at baseline and O3, and C calls an unrelated one. It also refuses
+a C or Rust function that takes a name of the runtime's.
+
 ## Limits
 
-* The full compiler can't yet link a Rattle library or C code into a Mac
-  program. Exports that foreign code calls are only covered in the LLVM subset.
+* A host links a static library by itself. A function of the host's own that
+  has a name of the runtime's gets the library's calls, and no check sees it.
+* An export of a static library that has the name of a libSystem function which
+  the runtime leaves alone replaces it in the host, as in any static library.
 * [The hosted compiler's own link](../hosted/README.md) has a third copy of the
   link command, without this check. It takes no program from a user.
 * A name that only libSystem uses inside itself is not refused. Its calls don't

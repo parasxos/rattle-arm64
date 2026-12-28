@@ -4,12 +4,14 @@
 
 The names are read from a linked program, so they are the ones that the runtime
 takes from libSystem. Each link has to refuse them and leave no program, and an image
-with other exports has to run. No Rattle compiler is needed.
+with other exports has to run. The same goes for static and dynamic libraries for C.
+No Rattle compiler is needed.
 """
 import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,7 +23,9 @@ import macho
 from test_cross import IMAGE
 from test_reach import exit_stub
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "checks"))
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE / "checks"), str(HERE / "library")]
+import build as library
 import sections
 
 MAC = (platform.system(), platform.machine()) == ("Darwin", "arm64")
@@ -40,6 +44,19 @@ def assembly(extra=()):
     code = ["b L_start", ".globl _unrelated", "_unrelated:", "and w0, w0, #0x7f", "eor w0, w0, #0x1f", "ret",
             *extra, ".p2align 2", "L_start:", *ask[:-1], "adr x17, L_back", "str x17, [x16, #152]", ask[-1],
             "L_back:", "bl _unrelated", *exit_stub()]
+    head, tail = IMAGE.split("ldr x0, [sp]\n", 1)
+    return "\n".join([head + code[0], *code[1:], tail[tail.index(".section __RDATA,__data"):]])
+
+
+def library_assembly(extra=()):
+    """The same for a library, in what macos.rt writes for one. `process_code` is what the program above does."""
+    stub = [line.replace("#94", "#172") for line in exit_stub()]
+    code = ["ret", ".globl _unrelated", "_unrelated:", "and w0, w0, #0x7f", "eor w0, w0, #0x1f", "ret",
+            ".globl _process_code", "_process_code:", "stp x29, x30, [sp, #-16]!", *stub[:-2],
+            "cbnz x16, L_have", "stp x29, x30, [sp, #-16]!", "bl _rat_adopt", "ldp x29, x30, [sp], #16",
+            "L_have:", stub[-2], "adrp x17, L_back@PAGE", "add x17, x17, L_back@PAGEOFF", "str x17, [x16, #152]",
+            stub[-1], "L_back:", "bl _unrelated", "ldp x29, x30, [sp], #16", "ret",
+            "b _pthread_key_create", *extra]
     head, tail = IMAGE.split("ldr x0, [sp]\n", 1)
     return "\n".join([head + code[0], *code[1:], tail[tail.index(".section __RDATA,__data"):]])
 
@@ -150,6 +167,88 @@ class CollisionTests(unittest.TestCase):
         sections.quiet(["xcrun", "clang", "-arch", "arm64", macho.RUNTIME / "shim.c", macho.RUNTIME / "gate.s",
                         self.source, *flags, "-Wl,-no_compact_unwind", "-o", self.program])
         self.captured()
+
+
+@unittest.skipUnless(MAC, "requires Apple Silicon")
+class LibraryTests(unittest.TestCase):
+    """The library's runtime is another one, and `ar` links nothing. The host is written in C."""
+    KINDS = {"plain": {}, "contained": {"contain": True}, "started": {"explicit_start": True}}
+    CALLS = {"plain": "return process_code();", "started": "names_start(); return process_code();",
+             "contained": "int code; return try_process_code(&code) ? code : 125;"}
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="collisions ")
+        self.addCleanup(tmp.cleanup)
+        self.work = Path(tmp.name).resolve()
+        self.out = self.work / "out"
+        (self.work / "lib.rt").write_text("".join(
+            f'#[unsafe(no_mangle)]\npub extern "C" fn {declared} -> i32 {{\n    0\n}}\n'
+            for declared in ("process_code()", "unrelated(x: i32)")))
+        (self.work / "names.crates").write_text("names lib.rt core\n")
+        # The build chooses a target for the whole process.
+        environment = patch.dict(os.environ)
+        environment.start()
+        self.addCleanup(environment.stop)
+
+    def build(self, kind, extra=(), dylib=True):
+        shutil.rmtree(self.out, ignore_errors=True)
+        source = self.work / "image.s"
+        source.write_text(library_assembly(extra))
+        library.library(self.work / "names.crates", None, source, "names", self.out, dylib,
+                        **self.KINDS[kind])
+
+    def hosts(self, kind):
+        """A program with each form of the library."""
+        source = self.work / "host.c"
+        source.write_text(f'#include "names.h"\nint main(void) {{ {self.CALLS[kind]} }}\n')
+        for form, link in (("static", [self.out / "libnames.a", *(self.out / "link-flags").read_text().split()]),
+                           ("dynamic", [self.out / "libnames.dylib", f"-Wl,-rpath,{self.out}"])):
+            program = self.work / form
+            sections.quiet(["xcrun", "clang", "-arch", "arm64", "-Wall", "-Werror", source, f"-I{self.out}", *link,
+                            "-o", program])
+            yield program
+
+    def refused(self, kind, extra, message):
+        """The names in the message."""
+        with self.assertRaises(ValueError) as caught:
+            self.build(kind, extra)
+        self.assertFalse(self.out.exists())
+        self.assertIn(message, str(caught.exception))
+        return str(caught.exception).split(": ", 1)[1].split()
+
+    def test_every_import(self):
+        for kind in self.KINDS:
+            with self.subTest(kind=kind):
+                self.build(kind)
+                for program in self.hosts(kind):
+                    self.assertEqual(*answer(program))
+                names = sorted(macho.names("-uj", self.out / "libnames.dylib") - {"dyld_stub_binder"})
+                self.assertGreater(len(names), 100)
+                self.assertLessEqual({"___error", "_getpid", "_mmap", "_write"}, set(names))
+                every = [line for name in names for line in function(name)]
+                self.assertEqual(self.refused(kind, every, REFUSED), names)
+
+    def test_other_exports(self):
+        for kind in self.KINDS:
+            with self.subTest(kind=kind):
+                self.build(kind, [line for name in OTHERS for line in function(name)])
+                for program in self.hosts(kind):
+                    self.assertEqual(*answer(program))
+
+    def test_own_names(self):
+        for kind, name in (("plain", "_rat_gate"), ("plain", "_rat_adopt"), ("started", "_names_start"),
+                           ("contained", "_try_unrelated")):
+            with self.subTest(kind=kind, name=name):
+                self.assertEqual(self.refused(kind, function(name), "names of the library's own functions"), [name])
+
+    def test_unchecked(self):
+        with patch.object(library, "check_names"):
+            # A static library's own `_rat_adopt` replaces the runtime's.
+            self.build("plain", function("_rat_adopt"), dylib=False)
+            self.assertTrue(next(self.hosts("plain")).exists())
+            self.build("plain", function("_getpid"))
+        for program in self.hosts("plain"):
+            self.assertEqual([answer(program)[0] for _ in range(2)], [3 ^ 0x1f] * 2)
 
 
 if __name__ == "__main__":

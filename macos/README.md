@@ -161,7 +161,8 @@ python3 -B macos/test_sections.py -v
 ```
 
 [Exports with the names of runtime imports](checks/COLLISIONS.md) are refused by
-both links, since the linkers give them the runtime's calls without a warning.
+both links and by the build of a library, since the linkers give them the runtime's calls
+without a warning.
 
 ```sh
 python3 -B macos/test_collisions.py -v

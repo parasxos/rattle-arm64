@@ -31,6 +31,7 @@ from show import macho
 LIBS = bootstrap.LIBS.split(",")
 O3 = ("-O3", "--no-fallback")
 RUNTIME_EXPORTS = "the Darwin runtime imports this name, so an export would take its place"
+RUNTIME_FOREIGN = "the Darwin runtime imports this name, so the C or Rust function takes its place"
 
 
 def run(*args, **kwargs):
@@ -213,7 +214,8 @@ def link(kit, project, output, level="baseline"):
                 raise ValueError(f"{name}: an export with more than eight parameters")
 
         sdk = macho.sdk()
-        taken = sorted(set(exports) & (runtime_imports(work, sdk) | {"main", "rat_host_spawn"}))
+        runtime = runtime_imports(work, sdk)
+        taken = sorted(set(exports) & (runtime | {"main", "rat_host_spawn"}))
         if taken:
             raise ValueError(f"{', '.join(taken)}: {RUNTIME_EXPORTS}")
 
@@ -241,6 +243,12 @@ def link(kit, project, output, level="baseline"):
         library = rust_library(rust, cargo, shims, work)
         method = "apple"
         program = native.link(work, assembly, table, library, method, objects_c)
+        # C and Rust can define such a name too. The runtime's own are the ones that start with rat_.
+        defined = {name.removeprefix("_") for made in (*objects_c, program)
+                   for name in run("xcrun", "nm", "-gUj", made).split()}
+        taken = sorted(name for name in runtime & defined if not name.startswith("rat_"))
+        if taken:
+            raise ValueError(f"{', '.join(taken)}: {RUNTIME_FOREIGN}")
         os.link(program, output)
 
 
