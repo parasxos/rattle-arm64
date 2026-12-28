@@ -34,7 +34,7 @@ jobs:
           mkdir "$RUNNER_TEMP/qemu"; cd "$RUNNER_TEMP/qemu"
           apt-get source -q qemu | tail -1
           mkdir made; cd made
-          ../qemu-*/configure --target-list=aarch64-linux-user --enable-plugins --disable-docs --disable-tools > configure.log || { tail -30 configure.log; exit 1; }
+          ../qemu-*/configure --target-list=aarch64-linux-user --enable-plugins --disable-install-blobs --disable-docs --disable-tools > configure.log || { tail -30 configure.log; exit 1; }
           ninja qemu-aarch64 | tail -1
           cc -shared -fPIC -O2 -I "$(echo ../qemu-*/include/qemu)" $(pkg-config --cflags glib-2.0) \
             "$GITHUB_WORKSPACE/macos/bench/fallback/count.c" -o count.so
