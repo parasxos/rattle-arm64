@@ -47,7 +47,7 @@ def build(prefix, folder, name):
     program = folder / f"work-{name}"
     if name in RUST:
         common.run("rustc", "--edition", "2024", "-C", "opt-level=3", *RUST[name],
-                   HERE / "work.rs", "-o", program)
+                   f"--remap-path-prefix={HERE}=.", HERE / "work.rs", "-o", program)
         return program, ""
     generator, extra = BUILDS[name]
     work = folder / name
