@@ -132,6 +132,9 @@ changed byte that it says it covers. The second repeats one line of
 
 - It is a sample of single bits. It says nothing about changes that touch
   several places, such as a function and its symbol together.
+- Apple's linker made all four Mac programs. The files that `rattle-native`
+  writes, which have a launcher and can have their stubs elsewhere, are not
+  measured.
 - Both checks trust the Linux file. Whether that file is right is another
   question.
 - The runtime's C code and the program's headers are not run here, so a change
