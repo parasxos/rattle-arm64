@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import expected
 import programs
@@ -96,6 +97,15 @@ class Scripts(unittest.TestCase):
         self.assertEqual(found["first_failure"]["stdout"], "started\n")
         self.assertTrue(found["first_failure"]["stuck"].strip())
         self.assertEqual(found["first_failure"]["alone"]["passed"], 0)
+
+    def test_blocked_sample(self):
+        """A `sample` that never answers doesn't stop the check."""
+        sample = self.folder / "sample"
+        sample.write_text("#!/bin/sh\nexec sleep 100\n")
+        sample.chmod(0o755)
+        with (mock.patch.object(stress, "SAMPLE", str(sample)), mock.patch.object(stress, "SAMPLE_WAIT", 1),
+              mock.patch("platform.system", return_value="Darwin")):
+            self.assertEqual(stress.threads(1), f"{sample} gave no answer in 1 seconds")
 
     def test_failure_only_beside_others(self):
         """The first failure is the first in the order of the starts, and alone it passes."""

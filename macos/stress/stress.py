@@ -24,13 +24,18 @@ import expected
 TIMEOUT = 300   # seconds for one process. A busy machine is slow, and that is no failure.
 MAC = Path(__file__).resolve().with_name("mac.json")
 KEPT = 4000     # characters of a failed run's output
+SAMPLE = "/usr/bin/sample"
+SAMPLE_WAIT = 60
 
 
 def threads(pid):
     """What each thread of a process waits for, to tell a hang from a slow run."""
     if platform.system() == "Darwin":
-        said = subprocess.run(["/usr/bin/sample", str(pid), "1", "-mayDie", "-file", "/dev/stdout"],
-                              capture_output=True, text=True, errors="replace")
+        try:
+            said = subprocess.run([SAMPLE, str(pid), "1", "-mayDie", "-file", "/dev/stdout"], timeout=SAMPLE_WAIT,
+                                  capture_output=True, text=True, errors="replace")
+        except subprocess.TimeoutExpired:  # such as while macOS asks for a password to allow it
+            return f"{SAMPLE} gave no answer in {SAMPLE_WAIT} seconds"
         return said.stdout or said.stderr
     found = []
     for task in sorted(Path(f"/proc/{pid}/task").glob("*")):
