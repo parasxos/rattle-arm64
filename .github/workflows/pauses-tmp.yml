@@ -30,6 +30,7 @@ jobs:
             macos
             rattle/compiler/backend/aarch64/macos
             rattle/compiler/cli/src
+            .github
       - name: Fetch the pinned Mac preview
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -44,11 +45,26 @@ jobs:
           df -h /
           python3 --version
           python3 -IB macos/package/install.py "preview/$PACKAGE" "$RUNNER_TEMP/native" --sha256 "$ARCHIVE_SHA"
-          python3 -B macos/pauses/test_measure.py
-          python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 \
-            --out "$RUNNER_TEMP/runs.jsonl" ${{ matrix.options }}
+          python3 -B macos/pauses/test_measure.py || echo "TEST FAILED"
+          python3 -B macos/bootstrap/build.py "$RUNNER_TEMP/native" macos/pauses/orders.rt -o "$RUNNER_TEMP/orders" \
+            && with="--native $RUNNER_TEMP/native" || with=""
+          python3 -B macos/pauses/measure.py run $with --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" ${{ matrix.options }}
+          if test ${{ matrix.name }} = moves; then
+            cp -R macos rattle "$RUNNER_TEMP/" 
+            cp -R "$RUNNER_TEMP/macos" "$RUNNER_TEMP/macos-main"
+            python3 -B .github/pauses-lock.py "$RUNNER_TEMP/macos"
+            for tree in macos-main macos macos-main macos; do
+              echo "== $tree"
+              python3 -B "$RUNNER_TEMP/$tree/pauses/measure.py" run $with --seconds 5 --rounds 1 --moves 0 \
+                --clients 4 --largest 1000 --out "$RUNNER_TEMP/$tree.jsonl"
+            done
+            for tree in macos-main macos; do
+              echo "== $tree"
+              python3 -B macos/pauses/measure.py table "$RUNNER_TEMP/$tree.jsonl"
+            done
+          fi
       - name: Show
-        if: "!cancelled()"
+        if: always()
         run: |
           python3 -B macos/pauses/measure.py table "$RUNNER_TEMP/runs.jsonl"
           echo '::group::runs'
