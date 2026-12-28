@@ -26,7 +26,7 @@ for name, on in (("first", "false"), ("second", "true")):
     source = out / "orders.rt"
     source.write_text(pathlib.Path("macos/pauses/orders.rt").read_text().replace("SPLIT: bool = false", "SPLIT: bool = " + on))
     ((crate, path, deps),) = cross.project(source)
-    compile(crate, path, deps, out)
+    compile(crate, out / path, deps, out)
     program = out / "program"
     done = subprocess.run([str(it) for it in [compiler, "link", "--library-crates", LIBS, "--crate-name", crate, "--output", program, "--unproved", *(work / f"{c}.object" for c in cross.LIBRARY), out / f"{crate}.object"]], capture_output=True, text=True)
     print("link", done.returncode, done.stderr[:4000])
