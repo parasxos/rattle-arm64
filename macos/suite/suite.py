@@ -11,6 +11,7 @@
 `run` goes on where an earlier one stopped.
 """
 import argparse
+import atexit
 import collections
 import concurrent.futures
 import csv
@@ -63,6 +64,7 @@ class Suite:
     def __init__(self, rattle=RATTLE):
         self.files, self.tests, self.others = declared.BuildFiles(rattle), {}, collections.Counter()
         self.reading, self.made = threading.Lock(), tempfile.TemporaryDirectory(prefix="rattle-suite-made-")
+        atexit.register(self.made.cleanup)
         for path in sorted((self.files.root / "tests").rglob("BUILD.bazel")):
             package = path.parent.relative_to(self.files.root).as_posix()
             for name, rule in self.files.read(package).items():
@@ -544,7 +546,8 @@ def check(args):
                                                    if it["outcome"] == "excluded").most_common())}
         for it in ("functions", "own_from_baseline", "library_from_baseline"):
             numbers = [int(row[it]) for row in rows.values() if row[it] != "-"]
-            summary[mode][it] = {"sum": sum(numbers), "programs": sum(n > 0 for n in numbers)}
+            if numbers:
+                summary[mode][it] = {"sum": sum(numbers), "programs": sum(n > 0 for n in numbers)}
     wrong += [f"{mode} {name}: a reason, but it didn't fail" for name, mode in sorted(set(reasons) - used)]
     for mode, it in summary.items():
         print(f"{mode}: {json.dumps(it, indent=1)}")

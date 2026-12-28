@@ -15,6 +15,8 @@ generator, with Quick and with O3. All builds are **unproved**.
 This is one run on an Apple M2 Max with macOS 27.3. A test passes if all three
 runs of its program do. Every program that was tried could be built, and none
 ran out of time. The modes agree in all tests but one, `config:deeper_overflows`.
+One test is unsteady: `library/net:empty` failed in one or two of its three runs
+in each mode.
 
 `results/MODE.tsv` has a line for each test: its status, the size and digest of
 its output, what it wrote to stderr, the digest of the program, and for a test
@@ -33,14 +35,15 @@ that was left out the reason.
 | `library/net:empty` | It lets a receive into an empty buffer return before a datagram has arrived, so the result depends on timing. [Pull request 44](https://github.com/parasxos/rattle-arm64/pull/44) changes that, and isn't in this record |
 | `library/paths:attributes` | It doesn't answer `fchownat` |
 | `programs/linux/unclaimed` | It doesn't answer `clock_nanosleep` |
+| `library/pointers/heap:rebuild` | It leaves the place of a new mapping to macOS, which goes upwards. The heap counts on Linux's order, so its blocks have gaps between them. The data in them is right |
 
-`deeper_overflows` passes at baseline, but not because the limit works there:
-SEE
+`deeper_overflows` passes at baseline, but not because the limit works there. Its
+600,000 calls take 128 bytes each at baseline, which is more than 64 MiB. With
+Quick they take 16. That is still more than the 8 MiB that the test asks for.
 
-The other six ask for something that macOS does differently:
-`library/io:extensions`, `library/net:options`, `library/paths:tree`,
-`library/pointers/heap:rebuild`, and `programs/linux/options`, `others` and
-`tcp`.
+The other six ask for something that macOS lacks or does differently:
+`library/io:extensions`, `library/net:options`, `library/paths:tree`, and
+`programs/linux/options`, `others` and `tcp`.
 
 ## What is left out
 
@@ -56,9 +59,9 @@ The other six ask for something that macOS does differently:
 The first and the fourth are gaps of this port and not of macOS.
 
 **Don't build `large_data` on a Mac by hand.** The Mac writer turns each byte
-of an image into text, zeros too. Its 4.4 GB became 10.45 GB for each mode, and
-filled most of a disk. `suite.py` therefore refuses images over 256 MiB, and
-stops if less than 25 GB are free.
+of an image into text, zeros too. The 4.4 GB of `large_data` became 10.45 GB in
+each mode, 29 GiB of a disk within six minutes. `suite.py` therefore refuses
+images over 256 MiB, and starts no program if less than 25 GB are free.
 
 Upstream's suite has more kinds of tests, which build no program of their own
 for a Mac and aren't counted here: 737 for the interpreter, 374 for compile
@@ -69,10 +72,10 @@ of realigned ELF files and 23 others.
 
 | | baseline | Quick | O3 |
 |---|---:|---:|---:|
-| Functions in the programs | FUNCTIONS |
-| Written by the baseline generator | all | LEFTQ | LEFTO |
-| of those, in the tests' own crates | all | OWNQ | OWNO |
-| Programs with such a function of their own | all | PQ | PO |
+| Functions in the programs | 600,702 | 284,077 | 221,227 |
+| Written by the baseline generator | all | 15,255 | 66 |
+| of those, in the tests' own crates | all | 477 | 66 |
+| Programs with such a function of their own | all | 88 | 16 |
 | Crates that needed a second try with fewer optimizations | | | 0 |
 
 A function that is in two programs counts twice. [levels.py](../levels/levels.py)
@@ -82,10 +85,9 @@ enters, aren't counted, since only the baseline generator writes them.
 
 With O3 the compiler notes each function that it leaves, and gives one reason:
 "shared code doesn't cover this use of a generic type or of a witness". With
-Quick most have no note. Quick makes no copy of a generic function for callers
-that share one, and leaves it to the baseline generator without saying so.
-Two thirds of the functions that it does note use vector operations that it has
-no code for.
+Quick most have no note: 849 of the 1,174 different ones. Generic code that
+several callers share comes from the baseline generator without one. Two thirds of
+the notes that there are say that Quick has no code for an operation on vectors.
 
 ## Next to another port
 
@@ -93,11 +95,18 @@ no code for.
 publishes a verdict for each of 953 programs of the same suite, 902 of them
 passes with its baseline compiler. 952 of those are among the 977 here:
 
-PEER
+| Baseline | Passes there | Fails there | Left out there |
+|---|---:|---:|---:|
+| Passes here | 862 | 2 | |
+| Fails here | 8 | 6 | |
+| Left out here | 32 | 11 | 31 |
 
-So its higher total comes from the programs that call foreign code, and from
-the gaps above. The verdicts are its own, and weren't repeated here. Its O3 run
-has 900 passes of 921, for which it publishes no list of tests.
+So its higher total comes from 32 programs that libc starts, and from the gaps
+above. The eight that fail only here are those gaps, without `deeper_overflows`,
+which passes at baseline. The six that macOS causes fail in both. The verdicts
+there are its own, and weren't repeated here. It also reports 900 passes of 921
+at O3, but its `targets.tsv` has no verdicts for them. `suite.py peer targets.tsv`
+prints the comparison by test, for its `dev` variant and Quick too.
 
 * `arrays/large` passes here. It has 2 GiB of zeros that aren't in the file.
 * `library/process:variables` passes here for a poor reason: it wants `x86_64`
@@ -132,10 +141,11 @@ program's stderr is kept apart. The tests run one at a time.
 * The compiler is the one of [the comparison of two levels](../levels/README.md),
   built from the `rattle/` tree 77c423930871. The library, the tests, the Mac
   writer and the runtime are those of the tree 7ae0392ad679. The code generators
-  differ between the two only in contracts and in one function that was split.
-* Upstream declares an O3 test for 81 of these programs. For the others O3 is
-  this script's own addition. The library is built in the same mode as the
-  program, where upstream always takes it at O3.
+  differ between the two only in contracts, one added check and one function that
+  was split.
+* Upstream declares an O3 test for 72 of the 887 programs that ran with O3. For
+  the others O3 is this script's own addition. The library is built in the same
+  mode as the program, where upstream always takes it at O3.
 * Upstream's declared status and output are for x86-64 Linux, and it declares
   nothing about stderr.
 * 8 of the tests exist only in this repository: the five in `claims`,
