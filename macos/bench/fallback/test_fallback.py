@@ -72,6 +72,13 @@ class Sorting(unittest.TestCase):
         found = fallback.code_of(self.elf, "quick", [["app::own", levels.LEFT, "a reason"]])
         self.assertEqual(found["noted_but_not_framed"], ["app::own"])
 
+    def test_code_of_operations_without_a_proof(self):
+        # scvtf v0.4s, v1.4s; smull2 v2.4s, v3.8h, v4.8h; umull v5.2d, v6.2s, v7.2s; scvtf v0.2d, v1.2d; add v0.4s, v1.4s, v2.4s
+        words = {0x4E21D820: ["Cvtdq2ps (scvtf)"], 0x4E64C062: ["Pmaddwd (smull)"], 0x2EA7C0C5: ["Pmuludq (umull)"],
+                 0x4E61D820: [], 0x4EA28420: []}
+        for word, expected in words.items():
+            self.assertEqual(fallback.unproved(struct.pack("<I", word)), expected, hex(word))
+
     def count(self, lines, status=0):
         """Runs count_one with a stand-in for QEMU that writes these blocks."""
         record = {"programs": {"trees": {"quick": {"notes": NOTES}}}}
@@ -115,6 +122,12 @@ class Record(unittest.TestCase):
         for program, builds in self.code["programs"].items():
             for name in fallback.OPTIMIZED:
                 self.assertEqual(builds[name]["noted_but_not_framed"], [], (program, name))
+
+    def test_o3_leaves_the_functions_with_an_operation_that_has_no_proof(self):
+        for program, builds in self.code["programs"].items():
+            left = {name for name, *_ in builds["O3"]["fallbacks"]}
+            self.assertEqual(left, set(builds[fallback.EARLIER]["unproved_vectors"]), program)
+            self.assertEqual(builds["O3"]["unproved_vectors"], {}, program)
 
     def test_no_instruction_ran_outside_the_known_functions(self):
         for row, builds in self.count["rows"].items():

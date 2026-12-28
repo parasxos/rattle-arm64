@@ -25,6 +25,7 @@ import platform
 import re
 import shutil
 import statistics
+import struct
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,10 @@ ZLIB_SHA = json.loads((MAC / "compression/streams.json").read_text())["zlib_sha2
 # generator as in every build (a thunk is where a call through a pointer enters). The linker's routines are the rest.
 MADE = ("own", "fallback", "thunk", "linker")
 UNNOTED = "generic code that callers share: the compiler gives no note"
+# The code of three x86-64 operations that today's O3 has no proof for (`is_declined` in o3/assemble/src/walk.rt),
+# as mask and value of the ARM64 instruction that does the work.
+UNPROVED = {"Cvtdq2ps (scvtf)": (0xFFFFFC00, 0x4E21D800), "Pmaddwd (smull)": (0xBFE0FC00, 0x0E60C000),
+            "Pmuludq (umull)": (0xBFE0FC00, 0x2EA0C000)}
 
 
 def digest(data):
@@ -184,6 +189,11 @@ def reason(name, left):
     return left.get(name) or left.get(name.partition("#")[0]) or UNNOTED
 
 
+def unproved(code):
+    words = [word for word, in struct.iter_unpack("<I", code)]
+    return [name for name, (mask, value) in UNPROVED.items() if any(word & mask == value for word in words)]
+
+
 def code_of(elf, build, notes):
     left = noted_as_left(notes)
     rows = functions(elf, build, left)
@@ -198,8 +208,12 @@ def code_of(elf, build, notes):
     # A noted function in the program that doesn't look like the baseline generator's would be a mistake of ours.
     wrong = [name for name, _, _, made in rows if made == "own" and build != "baseline"
              and (name in left or name.partition("#")[0] in left)]
+    data = elf.read_bytes()
+    vectors = {name: [size, found] for name, _, size, at in levels.validate._functions(data)
+               if "::" in name and (found := unproved(data[at:at + size]))}
     return {"functions_and_bytes": sums, "fallbacks": fallbacks, "noted_in_all_crates": len(left),
-            "other_notes": dict(others), "noted_but_not_framed": wrong}
+            "other_notes": dict(others), "noted_but_not_framed": wrong,
+            "unproved_vectors": vectors}
 
 
 def rust_size(program):
@@ -378,25 +392,34 @@ def run_table(found):
     return table(["Run", "Build", "Million instructions", "Own code", "Left to the baseline", "Linker's and thunks"], rows)
 
 
+def declined_table(found):
+    """What today's O3 leaves to the baseline generator, beside the same function from the earlier O3."""
+    rows = {}
+    for program, builds in found["programs"].items():
+        for function, size, _ in builds["O3"]["fallbacks"]:
+            before, operations = builds[EARLIER]["unproved_vectors"].get(function, (0, ["none of the three"]))
+            rows.setdefault((function, f"{size:,}", f"{before:,}", ", ".join(operations)), []).append(f"`{program}`")
+    return table(["Function", "Bytes", f"Bytes, {EARLIER}", "Operation without a proof", "Programs"],
+                 [[f"`{function}`", *rest, ", ".join(where)] for (function, *rest), where in rows.items()])
+
+
 def cost_table(found):
-    """The same function from each generator, where a fallback ran at least 1 % of a run's instructions."""
+    """Each fallback that ran at least 1 % of a run's instructions, beside the same function from the earlier O3."""
     rows = []
     for row, builds in found["rows"].items():
-        cost = {name: {function.partition("#")[0]: (made, calls, count) for function, made, calls, count in it["named"]}
-                for name, it in builds.items()}
-        heavy = {function: count for name in SHOWN for function, (made, _, count) in cost[name].items()
-                 if made == "fallback" and count >= sum(builds[name]["instructions"].values()) / 100}
-        for function in sorted(heavy, key=heavy.get, reverse=True):
-            def shown(name):
-                made, _, count = cost[name].get(function, ("inlined", 0, 0))
-                text = f"{count / 1e6:,.0f}"
-                return "in its callers" if made == "inlined" else f"**{text}**" if made == "fallback" else text
-            rows.append([f"`{function}`", row, *(shown(name) for name in (*SHOWN, "baseline"))])
-    return table(["Function", "Run", *SHOWN, "baseline"], rows)
+        own = {name.partition("#")[0]: count for name, _, _, count in builds[EARLIER]["named"]}
+        for build in SHOWN:
+            total = sum(builds[build]["instructions"].values())
+            for name, made, calls, count in builds[build]["named"]:
+                name = name.partition("#")[0]
+                if made == "fallback" and count >= total / 100:
+                    rows.append([row, build, f"`{name}`", f"{calls:,}", f"{count / 1e6:,.1f}",
+                                 f"{own[name] / 1e6:,.1f}" if name in own else "in its callers"])
+    return table(["Run", "Left by", "Function", "Calls", "Million instructions", f"From the {EARLIER}"], rows)
 
 
 def cycle_table(found):
-    """Million cycles, and the ratio to Quick in the same round."""
+    """Million cycles, and the ratio of the two O3 builds in the same round."""
     names = list(found["samples"][next(iter(ROWS))])
     rows = [[row, *(f"{middle(samples, name, 1) / 1e6:,.0f}" for name in names),
              "{:.2f} ({:.2f}-{:.2f})".format(*ratio(samples, "O3", EARLIER, 1))]
@@ -415,7 +438,7 @@ def time_table(paths):
 
 def tables(args):
     found, counted = load(args.results / "code.json"), load(args.results / "count.json")
-    shown = [code_table(found), reason_table(found), run_table(counted), cost_table(counted),
+    shown = [code_table(found), reason_table(found), declined_table(found), run_table(counted), cost_table(counted),
              cycle_table(load(args.results / "cycles.json"))]
     if times := sorted(args.results.glob("times-*.json")):
         shown.append(time_table(times))
