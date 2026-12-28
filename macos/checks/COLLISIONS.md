@@ -8,9 +8,12 @@ returns 0, a program ended with 125 before it began.
 
 Both links of a program now refuse such an image before they call the linker,
 and leave nothing behind. So does [the build of a library](../library/README.md),
-static or dynamic. They read the names from the runtime's object files, so the list can't
-get out of date. These checks need Apple Silicon, the Xcode command line tools
-and LLD, and the last two also a kit with the hosted compiler.
+static or dynamic. They read the names from the runtime's object files, so the
+list can't get out of date. For a macOS older than the SDK, the linker also adds
+Clang's own test of the version, whose 11 imports count too.
+
+These checks need Apple Silicon, the Xcode command line tools and LLD, and the
+last two also a kit with the hosted compiler.
 
 ```sh
 python3 -B macos/test_collisions.py -v

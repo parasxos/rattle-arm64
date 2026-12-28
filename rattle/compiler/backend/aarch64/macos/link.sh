@@ -39,9 +39,13 @@ xcrun clang -arch arm64 -Wa,-L -c -x assembler "$1" -o "$tmp/image.o"
 xcrun clang -arch arm64 -O1 -Wall ${PLANT:+-DPLANT_WRITE} -c "$here/shim.c" -o "$tmp/shim.o"
 xcrun clang -arch arm64 -c "$here/gate.s" -o "$tmp/gate.o"
 # If the image defines a name that the runtime imports, the linker gives it the runtime's calls and says
-# nothing. Names that start with `_rat_` are the runtime's and the image's own.
-xcrun nm -uj "$tmp/shim.o" > "$tmp/undefined"
-xcrun nm -uj "$tmp/gate.o" >> "$tmp/undefined"
+# nothing. Names that start with `_rat_` are the runtime's and the image's own. For an older macOS the
+# runtime needs a part of Clang's library, which has imports of its own.
+xcrun ld -r -arch arm64 "$tmp/shim.o" "$tmp/gate.o" \
+    "$(xcrun clang --print-resource-dir)/lib/darwin/libclang_rt.osx.a" -o "$tmp/runtime.o"
+for object in shim gate runtime; do
+    xcrun nm -uj "$tmp/$object.o"
+done > "$tmp/undefined"
 xcrun nm -gUj "$tmp/image.o" > "$tmp/defined"
 export LC_ALL=C
 sort -u "$tmp/undefined" | grep -v '^_rat_' > "$tmp/imports"

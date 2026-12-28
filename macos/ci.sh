@@ -54,6 +54,7 @@ for script in \
     macos/hosted/test_generations.py \
     macos/hosted/test_resume.py \
     macos/hosted/test_mixed.py \
+    macos/manifest/test_foreign.py \
     macos/hosted/test_modes.py \
     macos/hosted/test_sessions.py \
     macos/faults/test_faults.py \

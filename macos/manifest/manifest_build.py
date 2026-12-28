@@ -169,14 +169,12 @@ def rust_library(rust, cargo, shims, work):
 
 def runtime_imports(work, sdk):
     """The names that the Darwin runtime takes from libSystem."""
-    names = set()
+    objects = []
     for source in (native.HERE / "hosted.c", native.RUNTIME / "gate.s"):
-        out = work / (source.name + ".o")
+        objects.append(work / (source.name + ".o"))
         run("xcrun", "clang", "-c", "-arch", "arm64", "-isysroot", sdk, "-I", native.RUNTIME, "-O1",
-            source, "-o", out)
-        for line in run("xcrun", "nm", "-u", out).split():
-            names.add(line.removeprefix("_"))
-    return names
+            "-mmacosx-version-min=" + macho.minimum(), source, "-o", objects[-1])
+    return {name.removeprefix("_") for name in macho.runtime_imports(objects)}
 
 
 def link(kit, project, output, level="baseline"):
