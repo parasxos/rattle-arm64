@@ -207,14 +207,17 @@ def build(arguments):
     fetch(work)
     for name, (counting, mode) in PROGRAMS.items():
         folder = stage(work, counting)
-        image = work / f"reuse-{name}.s"
-        run(arguments.compiler, "build", "--unproved", "--target", "aarch64-macos",
-            "--library-crates", ",".join(cross.LIBRARY), "--crate-name", "reuse", "--output", image, MODES[mode],
-            *(f"{crate}=" + ",".join([str(root), *deps]) for crate, root, deps in crates(folder, counting)))
         program = work / f"reuse-{name}"
         program.unlink(missing_ok=True)
-        run("/bin/sh", cross.LINK, image, program)
-        image.unlink()
+        is_mac = arguments.target == "aarch64-macos"
+        image = program.with_suffix(".s") if is_mac else program
+        run(arguments.compiler, "build", "--unproved", "--target", arguments.target,
+            "--library-crates", ",".join(cross.LIBRARY), "--crate-name", "reuse", "--output", image, MODES[mode],
+            *(f"{crate}=" + ",".join([str(root), *deps]) for crate, root, deps in crates(folder, counting)))
+        if is_mac:
+            run("/bin/sh", cross.LINK, image, program)
+            image.unlink()
+        program.chmod(0o755)
         print(f"built {program}", flush=True)
     library(arguments.compiler, work)
     (work / "build.json").write_text(json.dumps({
@@ -489,6 +492,7 @@ def main():
     it = steps.add_parser("build")
     it.add_argument("compiler", type=Path)
     it.add_argument("work", type=Path)
+    it.add_argument("--target", choices=("aarch64-macos", "aarch64-linux"), default="aarch64-macos")
     for name in ("check", "stack", "time"):
         it = steps.add_parser(name)
         it.add_argument("work", type=Path)
