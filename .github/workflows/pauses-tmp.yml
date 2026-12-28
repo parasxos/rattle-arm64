@@ -43,6 +43,17 @@ jobs:
           sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
           python3 --version
           python3 -IB macos/package/install.py "preview/$PACKAGE" "$RUNNER_TEMP/native" --sha256 "$ARCHIVE_SHA"
+      - name: Name of 127.0.0.1
+        run: |
+          cat /etc/hosts
+          python3 - <<'PY'
+          import socket, time, http.server, socketserver
+          for call in (lambda: socket.getfqdn("127.0.0.1"), lambda: socket.gethostbyaddr("127.0.0.1"), lambda: http.server.HTTPServer(("127.0.0.1", 0), None), lambda: socketserver.TCPServer(("127.0.0.1", 0), None)):
+              began = time.perf_counter()
+              try: got = call()
+              except OSError as error: got = error
+              print(round(time.perf_counter() - began, 3), got)
+          PY
       - name: Test
         continue-on-error: true
         run: python3 -B macos/pauses/test_measure.py
@@ -52,6 +63,15 @@ jobs:
       - name: More rounds
         if: matrix.name == 'a'
         run: perl -e 'alarm 6000; exec @ARGV' python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 4 --moves 0 || true
+      - name: Host tests
+        if: matrix.name == 'moves'
+        continue-on-error: true
+        run: |
+          export RATTLE_PREFIX="$RUNNER_TEMP/native"
+          for t in keyed/test_keyed keyed/test_effects stress/test_stress page/test_keep page/test_page page/test_editors page/test_scene; do
+            echo "== $t"
+            perl -e 'alarm 420; exec @ARGV' python3 -B macos/$t.py 2>&1 | tail -15
+          done
       - name: Move up to 1,000
         if: matrix.name == 'moves'
         run: python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 0 --moves 1 --largest 1000
@@ -60,14 +80,15 @@ jobs:
         run: |
           set -eu
           cp -R macos rattle "$RUNNER_TEMP/"
-          cp -R "$RUNNER_TEMP/macos" "$RUNNER_TEMP/macos-main"
           python3 -B .github/pauses-lock.py "$RUNNER_TEMP/macos"
-          for tree in macos-main macos macos-main macos; do
+          ln -s "$PWD/macos" "$RUNNER_TEMP/new"
+          ln -s "$RUNNER_TEMP/macos" "$RUNNER_TEMP/old"
+          for tree in old new new old; do
             echo "== $tree"
             python3 -B "$RUNNER_TEMP/$tree/pauses/measure.py" run --native "$RUNNER_TEMP/native" --seconds 5 --rounds 1 --moves 0 \
-              --clients 4 --largest 1000 --out "$RUNNER_TEMP/$tree.jsonl"
+              --clients 4 --out "$RUNNER_TEMP/$tree.jsonl"
           done
-          for tree in macos-main macos; do
+          for tree in old new; do
             echo "== $tree"
             python3 -B macos/pauses/measure.py table "$RUNNER_TEMP/$tree.jsonl"
           done
@@ -81,4 +102,4 @@ jobs:
           echo '::group::runs'
           cat "$RUNNER_TEMP/runs.jsonl"
           echo '::endgroup::'
-# 5
+# 6

@@ -136,6 +136,11 @@ class Host:
         while True:
             link = http.client.HTTPConnection("127.0.0.1", self.port, timeout=300)
             try:
+                link.connect()
+            except OSError:  # Refused, or on a Mac "invalid argument" if it was reset at once.
+                time.sleep(0.001)
+                continue
+            try:
                 link.request("POST", path, json.dumps(body), headers)
                 reply = link.getresponse()
                 data = json.loads(reply.read())

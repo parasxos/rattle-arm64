@@ -9,7 +9,7 @@ start. Then it answers "swap PROGRAM", "undo" and "stop", one JSON list a line.
 The page is macos/page/serve.py without its watcher, so nothing is compiled
 here. The keyed store has no server of its own and gets a small one.
 """
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 import json
 from pathlib import Path
 import sys
@@ -66,7 +66,7 @@ class Keyed:
                 self.end_headers()
                 self.wfile.write(data)
 
-        return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        return serve.Local(("127.0.0.1", port), Handler)
 
 
 def say(value):
