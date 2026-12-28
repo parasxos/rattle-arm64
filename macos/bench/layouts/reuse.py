@@ -444,6 +444,45 @@ def stack(arguments):
     return record
 
 
+# The tables of README.md
+
+
+def table(arguments):
+    """Prints them from a record that holds what `check`, `stack` and `time` wrote, under these names."""
+    record = json.loads(arguments.record.read_text())
+    checked, stacks, times = (record[name] for name in ("check", "stack", "time"))
+
+    def rows(first, *others):
+        print("| " + " | ".join(first) + " |\n|" + " --- |" * len(first))
+        for row in others:
+            print("| " + " | ".join(str(it) for it in row) + " |")
+        print()
+
+    for program in ("O3", "baseline"):
+        print(f"Milliseconds for one round, {program}\n")
+        rows(("Workload", *ENGINES), *(
+            (workload, *(f"{sum(it[name][0] for name in ('declaring_ns', 'asking_ns')) / 1e6:.3g}"
+                         for engine in ENGINES for it in [times["runs"][f"{program} {engine} {workload}"]]))
+            for workload in WORKLOADS))
+        if "instructions retired" in times["runs"][f"{program} none closed"]:
+            print(f"Millions of instructions for one round, {program}\n")
+            rows(("Workload", *ENGINES), *(
+                (workload, *(f"{times['runs'][f'{program} {engine} {workload}']['instructions retired'][0] / 1e6:.3g}"
+                             for engine in ENGINES)) for workload in WORKLOADS))
+        print(f"Bytes of stack while asking, {program}\n")
+        rows(("Workload", *ENGINES), *(
+            (workload, *(f"{stacks[f'{program} {workload} {engine}'][1]:,}" for engine in ENGINES))
+            for workload in WORKLOADS))
+    print("Counts while asking\n")
+    rows(("Workload", "Engine", "Asked", "Known", *COUNTS), *(
+        (workload, engine, it["asked"], it["known"], *(it["asking"][name] for name in COUNTS))
+        for workload in WORKLOADS for engine in ENGINES for it in [checked["runs"][f"{workload} {engine}"]]))
+    print("Edits: microseconds to update and then to ask again\n")
+    rows(("Workload", "Engine", "Edit", "Updating", "Asking"), *(
+        (*name.split(), *(f"{it[part][0] / 1e3:,.0f}" for part in ("updating_ns", "asking_ns")))
+        for name, it in times["edits"].items()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     steps = parser.add_subparsers(dest="step", required=True)
@@ -458,9 +497,10 @@ def main():
             it.add_argument("--passes", type=int, default=7)
             it.add_argument("--least", type=float, default=0.2, help="seconds of a timed run")
             it.add_argument("--edits", type=int, default=20)
+    steps.add_parser("table").add_argument("record", type=Path)
     arguments = parser.parse_args()
-    if arguments.step == "build":
-        return build(arguments)
+    if arguments.step in ("build", "table"):
+        return {"build": build, "table": table}[arguments.step](arguments)
     record = {"check": check, "stack": stack, "time": time}[arguments.step](arguments)
     arguments.output.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
 
