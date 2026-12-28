@@ -11,6 +11,7 @@ those of the system, the installed tools, OUT and the linker. A result is kept u
 and a later run with an equal key names the run that proved it instead of proving again.
 """
 import argparse
+import ctypes
 import hashlib
 import json
 import os
@@ -71,6 +72,12 @@ def tracked(repo):
     return sorted(names)
 
 
+def clone(source, target):
+    """Make an APFS clone, which takes no space until it is written to. Copy where there is none."""
+    if ctypes.CDLL(None).clonefile(os.fsencode(source), os.fsencode(target), 0) != 0:
+        shutil.copy2(source, target)
+
+
 def copy(source, target):
     """Copy one input and return its digest. A link stays a link, inside the copy."""
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -79,7 +86,7 @@ def copy(source, target):
         require(not os.path.isabs(link), f"absolute link in the inputs at {source}")
         os.symlink(link, target)
         return "link " + link
-    shutil.copy2(source, target)
+    clone(source, target)
     return sha(target)
 
 
@@ -228,6 +235,17 @@ def stored(entry):
         return None
 
 
+def origin(repo):
+    """Where the inputs came from, for `pinned.py`. It isn't part of the key."""
+    def git(*args):
+        return subprocess.check_output(["git", "-C", repo, *args], text=True).strip()
+    sys.path.insert(0, str(repo / "macos"))
+    import cross
+    return {"commit": git("rev-parse", "HEAD"),
+            "modified": bool(git("status", "--porcelain", "-uno", "--", *TREES)),
+            "graph": {name: list(deps) for name, deps in cross.LIBRARY.items()}}
+
+
 def check(repo, given, out, store, jobs=4):
     """Return the record of the run that proved these inputs, running it if there is none."""
     require(not os.path.lexists(out), "choose a new output directory")
@@ -251,7 +269,7 @@ def check(repo, given, out, store, jobs=4):
     for name, path in given.items():
         require(path.exists(), f"missing required input {name}: {path}")
     record = {"run": run, "started": started, "seconds": round(time.monotonic() - begin),
-              "key": key, "parts": parts, "image": system, **outputs}
+              "key": key, "parts": parts, "image": system, **origin(repo), **outputs}
     store.mkdir(parents=True, exist_ok=True)
     partial = entry.with_suffix(".partial")
     partial.write_text(json.dumps({"record": record, "sha256": identity(record)}, indent=2) + "\n")

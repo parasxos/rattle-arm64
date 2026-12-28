@@ -14,3 +14,14 @@ rattle-arm64.png
 scorekeeper.html
 scorekeeper.css
 scorekeeper.js
+proof.html
+proof.css
+meetup.html
+meetup.css
+which-seven.pdf
+credits.txt
+rattle-480.webp
+rattle-800.webp
+meetup.png
+scorekeeper.png
+proof.png
