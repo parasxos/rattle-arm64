@@ -100,8 +100,12 @@ def policy(folder):
     return limit, ["--sliced", *pairs("--unproved-module", omitted)]
 
 
-def verify(compiler, share, crates, work, *, fixture=False, projects=None, cache=None):
+def verify(compiler, share, crates, work, *, fixture=False, projects=None, cache=None,
+           executable=None, library=False):
+    # A library has no program: each of its crates is checked, and no verdict makes a MIR.
     # Without a cache directory every step runs. The verdict is never cached.
+    # With `executable`, a second run of the same verdict writes the compiler's
+    # own AArch64 program there, with its baseline generator.
     def command(action, name, output, *args):
         cmd = [compiler, action, "--crate-name", name, "--threads", "5",
                "--output", output, "--library-crates", ",".join(n for n, _, _ in crates if n in cross.LIBRARY)]
@@ -136,7 +140,7 @@ def verify(compiler, share, crates, work, *, fixture=False, projects=None, cache
     linked = []
     for name, source, deps in crates:
         standard = name in cross.LIBRARY and not fixture
-        shared = name != main
+        shared = library or name != main
         below = set(deps)
         for dep in deps:
             below.update(trees[dep])
@@ -180,6 +184,10 @@ def verify(compiler, share, crates, work, *, fixture=False, projects=None, cache
         else:
             run(steps)
         linked.append(name + (".typing" if shared and not standard else ".theorem"))
+    if library:
+        if cache is not None:
+            cache.publish()
+        return None
     step("verdict", main, "program.mir", *options, "--mir", *linked)
     path = work / "program.mir"
     if path.is_symlink() or not path.is_file():
@@ -187,6 +195,8 @@ def verify(compiler, share, crates, work, *, fixture=False, projects=None, cache
     mir = path.read_bytes()
     if not mir:
         raise ValueError("the proof verdict wrote no MIR")
+    if executable is not None:
+        step("verdict", main, executable, *options, "--baseline", *linked)
     if cache is not None:
         cache.publish()
     return mir
