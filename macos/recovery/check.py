@@ -237,28 +237,34 @@ class Run:
             return False
         self.compare(report, when)
         for name, status in list(self.inputs.items()):
-            if status == OPEN and not any(entry.startswith(name + ":") for entry in report["log"]):
-                self.input(name)
-            self.inputs[name] = ACKED if status == OPEN else status
+            if status == OPEN:
+                self.inputs[name] = ACKED
+                if not any(entry.startswith(name + ":") for entry in report["log"]):
+                    self.input(name)  # The host can die again here, and leave it open again.
         for name, (key, status) in list(self.pays.items()):
-            if status == OPEN and not any(e.startswith(name + ":") for e in report["keys"].get(key, [])):
-                self.pay(key, name)
-            self.pays[name][1] = ACKED if status == OPEN else status
-        self.release(report)
-        return True
+            if status == OPEN:
+                self.pays[name][1] = ACKED
+                if not any(entry.startswith(name + ":") for entry in report["keys"].get(key, [])):
+                    self.pay(key, name)
+        while self.send():
+            pass
+        return self.ask("calls")[0] == ACKED
 
-    def look(self):
+    def look(self, what="report"):
         status = REFUSED
         while status == REFUSED:  # Slow storage can refuse a look, too.
-            status, report = self.ask("report")
-        return report
+            status, answer = self.ask(what)
+        return answer
 
-    def release(self, report):
-        """The owner looks for each effect in review whether it arrived."""
-        for number, _, _, payload, status, _ in report["effects"]:
+    def send(self):
+        """Send what may be sent. For each effect in review the owner looks whether it arrived."""
+        now = self.look("sent")
+        if now is None or all(effect[4] == "done" for effect in now["effects"]):
+            return False
+        for number, _, _, payload, status, _ in now["effects"]:
             if status == "review":
-                self.store("decide", number, "done" if payload in report["receipts"] else "resend")
-        self.store("dispatch")
+                self.store("decide", number, "done" if payload in now["receipts"] else "resend")
+        return self.store("dispatch") != OPEN
 
     def fault(self, kind, when, detail):
         self.faults.append((kind, when, str(detail)))
@@ -555,7 +561,7 @@ def storm(work, options):
               ("ada", of_editor("ada")), ("bob", of_editor("bob")),
               ("p", ("payment", lambda n: run.pay("alice", n))), ("q", ("payment", lambda n: run.pay("bob", n))),
               ("r", ("payment", lambda n: run.pay("alice", n))),
-              ("sender", ("dispatch", lambda _: run.store("dispatch"))), ("admin", ("switch", change))]
+              ("sender", ("dispatch", lambda _: run.send())), ("admin", ("switch", change))]
     threads = [threading.Thread(target=person, args=entry, daemon=True) for entry in people]
     for thread in threads:
         thread.start()
@@ -583,9 +589,6 @@ def storm(work, options):
     run.kill()
     run.recover("the end, second start")
     last = run.look()
-    while any(effect[4] != "done" for effect in last["effects"]):
-        run.release(last)
-        last = run.look()
     run.compare(last, "the end, all sent")
     answers = Counter((op[0], op[1]) for op in run.ops)
     answers.update(("input", s) for s in run.inputs.values())

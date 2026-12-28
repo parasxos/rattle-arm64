@@ -108,6 +108,12 @@ class Host:
                 self.app.editors.tokens[name] = "lent-" + name
                 self.app.editors.building[name] = threading.Lock()
 
+    def sent(self):
+        """The effects, and then the receipts that have arrived."""
+        effects, receipts = self.keyed.journal(), self.root / "receipts"
+        lines = receipts.read_text().splitlines() if receipts.exists() else []
+        return {"effects": effects, "receipts": [json.loads(line)["payload"] for line in lines]}
+
     def report(self):
         app = self.app
         rows = app.database_rows
@@ -128,23 +134,20 @@ class Host:
             keys = dict(db.execute("SELECT key,state FROM keys"))
             versions = db.execute("SELECT count(*) FROM versions").fetchone()[0]
             active = db.execute("SELECT count(*) FROM active").fetchone()[0]
-        receipts = self.root / "receipts"
         return {
-            "version": version, "log": json.loads(state).split(), "replayed": replayed,
+            **self.sent(), "version": version, "log": json.loads(state).split(), "replayed": replayed,
             "steps": [a for a, in rows("SELECT action FROM journal ORDER BY id")], "sources": sources,
             "history": [json.loads(r) for r, in rows("SELECT record FROM history ORDER BY id")],
             "proposals": app.editors.proposals(), "owner": live.fingerprint(app.source),
             "files": marks(self.root / "project"),
             "copies": {name: marks(app.editors.folder / name) for name in PEOPLE[1:]},
             "keys": {key: json.loads(state).split() for key, state in keys.items()},
-            "versions": versions, "active": active, "effects": store.journal(),
-            "receipts": [json.loads(line)["payload"] for line in receipts.read_text().splitlines()]
-            if receipts.exists() else []}
+            "versions": versions, "active": active}
 
     def command(self, name, *arguments):
         store = self.keyed
         return {
-            "settle": self.settle, "report": self.report, "back": self.back, "pay":
+            "settle": self.settle, "report": self.report, "sent": self.sent, "back": self.back, "pay":
             lambda key, number: store.send(key, "pay", number)[1],
             "switch": lambda marks: store.switch(self.programs / marks), "rollback": store.rollback,
             "dispatch": lambda: store.dispatch(self.sink), "decide": store.decide,
