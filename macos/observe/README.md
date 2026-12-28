@@ -328,3 +328,84 @@ lines haven't been run on Linux.
 a signal mask for the wait gets `ENOSYS`, and `epoll_pwait2` isn't there; `EPOLLPRI`, `EPOLLEXCLUSIVE`
 and `EPOLLWAKEUP` get `EINVAL`; a set can't be duplicated or passed on; a registration goes with the
 number that is closed, not with the last copy of the file; each wait asks every registration.
+
+## statics
+
+This check builds [statics.rt](statics.rt), which has initialised data, zeroed data and statics
+that point to other statics, to the ELF image that the writer reads, and links it with
+`rattle-native` of this checkout. The Mac file has to hold the image's read-only and initialised
+bytes, its zeroed part as zero-fill of at least that size, and the same relocated slots, each
+pointing to the same object and offset. Objects are named by the image's symbols. Two running
+processes at different slides have to show every static at one slide and the same pointers by
+object and offset.
+
+```sh
+python3 -B macos/observe/run.py statics --kit PREFIX
+```
+
+It refuses a copy whose first pointer is redirected, naming it as `app::POINTERS+0x0 points to
+app::DATA+0x8, not app::DATA+0x10`, and that copy's run too, and a copy with one changed byte.
+The last run compared 64 KiB of read-only and 12 KiB of initialised bytes and 437 relocated slots.
+
+Limits: one program, built by the bootstrap compiler without optimization. Data without a symbol
+is named by its offset in its part. The running processes show the addresses that the program
+prints, five pointers, not all of memory. The relocations are applied by the program's own start,
+which this check doesn't read.
+
+## futures
+
+This check compiles [the program](../../rattle/tests/language/futures/sent) of futures, closures
+and threads, in the crates `app` and `jobs`, with the baseline generator and with `-O3`, and links
+both with `rattle-native` of this checkout. In each Mac file, every code pointer that the file
+relocates in data, where the futures' and closures' tables are, has to be the start of a function.
+No direct branch or `adr`/`adrp`+`add` of a reached function may go inside another function. Every
+application function has to have the image's words. The functions of the image are counted apart:
+application, library, and the runtime, which is trusted.
+
+```sh
+python3 -B macos/observe/run.py futures --kit PREFIX
+```
+
+| | baseline | -O3 |
+|---|---|---|
+| Code pointers in data (application) | 371 (62) | 124 (63) |
+| Application functions compared, reachable | 100, 75 | 76, 76 |
+| Library functions | 468 | 128 |
+| Trusted runtime functions, 122 of them table entries | 137 | 137 |
+
+It refuses a copy whose first pointer to an application future's `poll` goes 4 bytes into it.
+
+This is a test of one program and no proof: the program has no proofs, and no theorem covers these
+files. Reachable is from `main` and from every function that data points to, which is more than
+what runs. Addresses that are computed in another way, such as from a table of offsets, aren't
+read. The runtime in the image and the Mac runtime beside it, which calls `libSystem`, are
+trusted: threads, their waits and wakes, memory and start-up. The program polls its futures in its
+own loop with a waker that does nothing, so there is no executor or event queue to trust.
+
+## frames
+
+Whether two locals get the same place in a frame. [frames.rt](frames.rt) has three arrays of 512
+bytes in one function. The compiler has no switch for reuse, so the program with all three alive
+to the end is the frame without it. The check reads each frame's size from the function's own
+words in the Mac file and runs the program, which compares the sums through every array.
+
+```sh
+python3 -B macos/observe/run.py frames --kit PREFIX
+```
+
+| Bytes of frame, the three arrays being 1536 | baseline | Quick | O3 |
+|---|---|---|---|
+| One after another, each in a block | 768 | 528 | 544 |
+| All alive to the end | 1792 | 1536 | 1552 |
+| One after another, without blocks | 1792 | 1552 | 1568 |
+| The first kept by its address, the others in blocks | 1280 | 1040 | 1056 |
+
+All three generators share a place between arrays whose blocks don't overlap, and keep apart
+those that do, an array whose address is still held among them. None shares on the last use
+alone: without blocks the frame is as large as with all three alive. The check flags an expected
+size that is off by 16.
+
+Limits: arrays of one size whose addresses are passed to other functions, in one program. Smaller
+locals may be kept in registers or shared by other rules. The sizes are those of kit 0.3.2. x86
+was not measured.
+

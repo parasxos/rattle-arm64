@@ -51,6 +51,48 @@ every file of that length with this beginning, and `fetches` gives all
 
 [image.py](image.py) compares both modules with the files.
 
+## A file of the native writer
+
+[NativeHello](../src/NativeHello.antt) has the header, load commands
+and import tables of `hello.rt` as `rattle-native` of the kit 0.3.2 wrote it.
+[NativeCheck](../src/NativeCheck.antt) states that the loader takes it, that each section is in its
+segment at the same place in memory and file, without overlap, that the dyld tables lie in
+`__LINKEDIT` one after another, and that each imported pointer is inside a section of a writable
+segment. It reads each imported pointer with its symbol and library: they are the 6 and the 133
+that [NativeHello](../src/NativeHello.antt) lists by name, all from the one library that the image
+loads, and the entry is in `__TEXT`. Refused: a section moved by one page, an import past its
+section, a file one byte short of its last segment, a name without its ending zero and a library
+that is not loaded. The signature is
+not looked at, and that macOS loads what the header says is trusted.
+
+[NativeWriter](../src/NativeWriter.antt) states where the C writer puts the program's segments and
+that the four in this header are those. An overlapping segment and a section offset that does not
+fit its four bytes are refused. The C code itself is in no theorem.
+
+### Fields
+
+| Command | Compared | Read, not compared | Excluded |
+| --- | --- | --- | --- |
+| Header | all eight words | | |
+| `LC_SEGMENT_64` | addresses, sizes, rights, flags: alignment and order of all, and the values of the program's four | number of sections | names |
+| Its sections | address, size, offset: inside the segment, no overlap; type "zeros"; place of each imported pointer | names, alignment, other flags | relocations, the three reserved words |
+| `LC_MAIN` | entry | | stack size |
+| `LC_DYLD_INFO_ONLY` | offsets and sizes inside `__LINKEDIT`, one after another; the two binding tables' contents | | contents of the rebase, weak and export tables |
+| `LC_FUNCTION_STARTS`, `LC_DATA_IN_CODE`, `LC_CODE_SIGNATURE` | offset and size, the same way | | contents, so the signature |
+| `LC_LOAD_DYLIB` | their number | | name, versions, time |
+| `LC_UUID` | | | the identifier |
+| `LC_SYMTAB`, `LC_DYSYMTAB`, `LC_LOAD_DYLINKER`, `LC_BUILD_VERSION`, `LC_SOURCE_VERSION` | | | the whole command and what it points at |
+
+**Checked** on a Mac (Apple Silicon) with the elaborator of the installed kit 0.3.2, by
+[check-kit.sh](check-kit.sh) through [check_antt.py](check_antt.py): the five files as published,
+on the three libraries that `MachO.antt` imports, and every false claim of that script refused. The full run,
+[check.sh](check.sh) with `antt` itself, is **not yet run**.
+
+```sh
+bash arm64-evidence/wc/macho/check-kit.sh PREFIX
+python3 -I arm64-evidence/wc/macho/native.py check ./hello
+```
+
 ## Changed files
 
 [AnswerChanges](../src/AnswerChanges.antt) changes a few bytes of the small
