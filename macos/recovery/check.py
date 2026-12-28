@@ -578,9 +578,9 @@ def storm(work, options):
         go.set()
         time.sleep(rng.uniform(0.05, options.longest))
         struck.update(what for what, _ in list(flight.values()))
+        go.clear()  # Nobody starts something new while the host dies, which can take long.
         run.kill()
         with idle:
-            go.clear()
             while flight:
                 idle.wait(1)
         while rng.random() < 0.3:  # Kill it again while it starts.
