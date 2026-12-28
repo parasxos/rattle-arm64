@@ -23,6 +23,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             macos
+            .github
             arm64-evidence/sensitivity
             rattle/compiler
             rattle/library
