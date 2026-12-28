@@ -33,7 +33,7 @@ reuse. A passing implication applies under its stated premises.
 | 3. Memory | [Memory](src/Memory.antt) covers LDR, STR, LDRB, STRB, LDP and STP. It also handles halfword and word scalar transfers and both writeback modes. |
 | 4. Control | [Control](src/Control.antt) covers ADRP, B, B.cond, CBZ, CBNZ, BL, BLR, RET and NOP. |
 | 5. All finite prefixes | [Sequence.run](src/Sequence.antt) fetches at the current PC and uses the production decoder. All states on the path retain the initial X18 and an SP divisible by 16. |
-| 6. Generated sequences | [NativeFrame](src/NativeFrame.antt) and [Frame](src/Frame.antt) check two concrete prologues against [linked Mach-O words](records/frames.txt). |
+| 6. Generated sequences | [NativeFrame](src/NativeFrame.antt) and [Frame](src/Frame.antt) check two concrete prologues against [linked Mach-O words](records/frames.txt). [linked_words.py](../linked_words.py) looks for them, and for the other sequences that proofs write out, in a program built now. |
 
 Each step must complete successfully and meet the operand restrictions.
 The incoming SP is aligned. Explicit destinations and writeback bases
@@ -350,3 +350,13 @@ on the page of imports. This is a witness that the premises aren't empty,
 not a statement of where macOS puts anything. The other registers, the
 words that the shim builds on the stack and what the host's page holds are
 not modeled, and the range of a stub's `b` to the gate is not part of it.
+
+## A process through `getpid` and exit
+
+[A modeled Mac process](getpid/README.md) asks for its ID and exits, and MIR
+allows what it shows, under named rules for the system-call gate.
+
+## A foreign call with an argument on the stack
+
+[The adapter](adapter/README.md) that Rattle's link writes for a C function of
+nine arguments passes them as C takes them. The C function is trusted.
