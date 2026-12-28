@@ -6,7 +6,15 @@ all of them without Bazel, on an Apple Silicon Mac or on ARM64 Linux.
 
 ## Results
 
-RESULTS
+On 27 December 2026, on an Apple M2 Max:
+
+| Host | Compiler | Refused with the expected report | Reports that differ from the Mac's |
+| --- | --- | ---: | ---: |
+| macOS 27.3 | full | 444 of 444 | |
+| macOS 27.3 | small | 444 of 444 | 0 |
+| Linux 7.0.14 | small | 444 of 444 | 0 |
+
+No run crashed, wrote a file or printed to stdout.
 
 The 444 reports hold 1,818 errors at 2,018 places. Rattle's errors have no
 codes, so a message without the names in it counts as an error's class.
@@ -15,8 +23,10 @@ There are 350 of them.
 "Small" is `compiler/cli/bootstrap`: the front end and the baseline
 generator, with no optimizer and no prover. [compilers.py](compilers.py) links
 the Mac's and Linux's from one set of objects. "Full" is the `rattle`
-command. All are from the `rattle/` tree 77c423930871.
-[results.json](results.json) has the digests.
+command. All are from the `rattle/` tree 77c423930871. From there to c730f6c65,
+main changed the back end, the link step and the Mac runtime, but none of
+these tests, the library or the front end. [results.json](results.json) has the
+digests.
 
 ## What passes
 
@@ -47,7 +57,9 @@ Three more checks:
   object, so "no file" isn't a check that always holds.
 
 [test_check.py](test_check.py) plants 15 faults with a stand-in for the
-compiler, and check.py names each. CONTROL
+compiler, and check.py names each. A real crash is told apart too: on Linux,
+with `ulimit -s 64` for the `object` step, SIGTRAP ended the small compiler in the 443
+tests that use this step, and check.py called each a `crash`.
 
 ## Run it
 
@@ -58,8 +70,8 @@ python3 -B arm64-evidence/errors/check.py same OUT1/results.json OUT2/results.js
 ```
 
 COMPILER is a full or a small compiler for the machine that runs it. OUT is a new
-folder, which gets every report. A run took TIME on a busy
-M2 Max.
+folder, which gets every report. A run took 7 to
+13 minutes on a busy M2 Max.
 
 ## What it does not show
 
