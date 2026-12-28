@@ -2,16 +2,23 @@
 
 [work.rs](work.rs) is one Rust source with numeric loops, sorting, maps, lookup, parsing, hashing,
 trees, a two-thread queue, files, a sieve, compression, decompression, atomics, a histogram and
-floating point. rustc (`opt-level=3`) and Rattle (baseline, Quick, O3 and O3 over the whole
-program) compile it, and [run.py](run.py) runs the programs in turn and fails unless all five
-print the same line for each workload.
+floating point. rustc (`opt-level=3`, with and without overflow checks) and Rattle (baseline,
+Quick, O3 and O3 over the whole program) compile it. [blood/work.blood](blood/work.blood) is the
+same in Blood, function by function. [run.py](run.py) runs the programs in turn and fails unless
+all of them print the same line for each workload.
 
 ```sh
-python3 -B macos/bench/workloads/run.py compare --kit PREFIX
+python3 -B macos/bench/workloads/run.py compare --kit PREFIX --fetch-blood \
+    --scale 4 --runs 11 --quiet 4 --report REPORT.txt --samples RUNS.json
+python3 -B macos/bench/workloads/test_run.py    # which rounds count: needs no Mac
 ```
 
-The kit needs `rattle-host`. Time includes starting the process. Instructions and cycles are what
-`/usr/bin/time -l` counts.
+The kit needs `rattle-host`. `--fetch-blood` downloads the [pinned
+archive](../README.md#run), and without it Blood is left out. In a round each build runs every
+workload once, and ratios are taken within a round. `--quiet` is the most load over the last
+minute that a round may start and end with. The runner waits for that and leaves out the others.
+Time includes starting two processes, `/usr/bin/time` and the program, which the row `start` shows.
+Instructions, cycles and memory are what `/usr/bin/time -l` counts.
 
 ## Results
 
@@ -27,13 +34,21 @@ only as a rough guide.
 
 The baseline generator retires about 10 to 53 times Rust's instructions.
 
-Blood is not installed on this Mac, so it was not run.
+This record is older than the Blood version and the build with overflow checks, so it has neither.
 
 ## Limits
 
-One machine, three runs of each, under load. The same source doesn't mean the same checks: rustc
-checks every index at run time, and these unproved Rattle builds check none. The standard
-libraries differ too, among them the hash and tree maps and the channel.
+One machine, three runs of each, under load.
+
+- **Checks:** a `.rs` file is in Rattle's [Rust dialect](../../../rattle/tests/dialect/README.md),
+  so an index out of range and an overflow stop these unproved Rattle builds. Blood checks both
+  too. rustc at `opt-level=3` checks only the index, so the build with overflow checks is the like
+  one. Each `compare` ends by giving both faults to every build.
+- **Libraries:** the hash and tree maps, the channel, the allocator and number formatting are each
+  language's own. The sort is written out in the source, so it compares compilers.
+- **Blood:** it has no atomic maximum, so `atomics` uses a compare and exchange loop.
+  `std.sys.Fs.write` syncs twice, which Rust's `fs::write` doesn't, so `files` opens, writes and
+  closes instead. It is built with `--release --opt 3 --lto thin`.
 
 ## Fallbacks and code size
 

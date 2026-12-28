@@ -120,10 +120,16 @@ def rounds(programs, folder, sizes, wanted, limit, patience):
     """Rounds of every workload in every build, and how many had to be left out.
 
     A round counts only if the load was at most `limit` before and after it. All builds
-    have to print the same line for a workload, in rounds that don't count too."""
+    have to print the same line for a workload, in rounds that don't count too. If the
+    Mac gets busy for good, three rounds or more are kept and reported."""
     kept, dropped, lines, names = [], 0, {}, list(programs)
-    while len(kept) < wanted:
-        before, runs = wait_for_quiet(limit, patience), {}
+    while len(kept) < wanted and dropped <= 2 * wanted:
+        try:
+            before, runs = wait_for_quiet(limit, patience), {}
+        except common.Failed:
+            if len(kept) < 3:
+                raise
+            break
         turn = len(kept) + dropped
         for workload, size in sizes.items():
             for name in names[turn % len(names):] + names[:turn % len(names)]:
@@ -136,7 +142,7 @@ def rounds(programs, folder, sizes, wanted, limit, patience):
             kept.append({"load": [round(before, 2), round(after, 2)], "runs": runs})
         else:
             dropped += 1
-            common.need(dropped <= 2 * wanted, f"{dropped} rounds ended at a load above {limit}")
+    common.need(kept, f"all {dropped} rounds ended at a load above {limit}")
     return kept, dropped, lines
 
 
@@ -170,7 +176,7 @@ def compare(programs, notes, folder, out, arguments):
              "lines": lines, "left out": dropped, "rounds": kept},
             separators=(",", ":")) + "\n")
     loads = [value for it in kept for value in it["load"]]
-    say(out, f"{len(kept)} rounds at a load of {min(loads)} to {max(loads)}, {dropped} left out "
+    say(out, f"{len(kept)} of {arguments.runs} rounds at a load of {min(loads)} to {max(loads)}, {dropped} left out "
              f"for a load above {arguments.quiet}")
 
     def middle(workload, name, what):

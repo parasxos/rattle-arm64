@@ -35,8 +35,12 @@ class Rounds(unittest.TestCase):
             self.rounds([50] * 9)
 
     def test_rounds_that_never_stay_quiet_end_the_run(self):
-        with self.assertRaisesRegex(run.common.Failed, "3 rounds ended at a load above 3"):
+        with self.assertRaisesRegex(run.common.Failed, "all 3 rounds ended at a load above 3"):
             self.rounds([1, 9] * 3, wanted=1)
+
+    def test_three_rounds_outlive_a_mac_that_gets_busy(self):
+        with patch.object(run.time, "monotonic", side_effect=[0, 0, 0, 0, 61]):
+            self.assertEqual(len(self.rounds([1] * 6 + [50], wanted=9)[0]), 3)
 
     def test_a_different_line_is_refused(self):
         with self.assertRaisesRegex(run.common.Failed, "sort: O3 prints O3, not rust"):
