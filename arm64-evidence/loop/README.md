@@ -25,7 +25,7 @@ ends_with_255 : … → now.status ≡ some code
 ```
 
 [LongestPieces](theory/LongestPieces.antt) is that file, word for word:
-135,168 bytes, SHA-256 `d23f5a83…ece4e2`.
+135,168 bytes, SHA-256 `d403934b…f7d979`.
 [LongestHints](theory/LongestHints.antt) says where the generator put each
 part. The checker runs the generator again and compares every word, so
 neither is trusted.
