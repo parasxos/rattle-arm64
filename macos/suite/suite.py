@@ -45,8 +45,8 @@ FIELDS = ("test", "outcome", "status", "passed", "stdout_bytes", "stdout_sha256"
 
 # Why a test can't run as a native Mac program of this port, from its declaration alone.
 X86 = "needs an x86-64 processor"
-HOSTED = "libc starts it: its code is joined to an ELF image made from C"
-JOINED = "its code is joined to an ELF image with a foreign main"
+HOSTED = "libc starts it, and this port has no tool that joins a program to a Mach-O image made from C"
+JOINED = "its code is joined to an image with a foreign main, for which this port has no tool either"
 CRATE = "a crate's #[test] functions: upstream runs them with a shell script and a second harness for proved tests"
 HUGE = "over 2 GiB of code, which takes 6 GB of disk to build"
 LIMIT = "macOS refuses the limit that the test sets first"
@@ -345,7 +345,8 @@ def run(args):
         raise SystemExit("the sources changed")
     same_place(out, "about.json", {
         "compiler": corpus.digest(compiler.read_bytes()), "sources": commit, "host": levels.host(),
-        "clang": version("clang", "--version"), "rustc": version("rustc", "--version"),
+        "clang": version("xcrun", "clang", "--version"), "sdk": version("xcrun", "--show-sdk-version"),
+        "rustc": version("rustc", "--version"),
         "refused_limits": without, "runs": args.runs})
     builder, running = Builder(compiler, out, suite), threading.Lock()
     (out / "crates").mkdir(exist_ok=True)

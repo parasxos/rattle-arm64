@@ -83,7 +83,8 @@ class Script(unittest.TestCase):
             program = Path(folder, "program")
             program.write_text("#!/bin/sh\n" + body)
             program.chmod(0o755)
-            return suite.execute(SUITE.script(SUITE.tests[test], program))
+            with suite.levels.no_crash_reports():
+                return suite.execute(SUITE.script(SUITE.tests[test], program))
 
     def test_the_declared_status_and_output_pass(self):
         output = SUITE.files.root / "tests/programs/allowing/output"
