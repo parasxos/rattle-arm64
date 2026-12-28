@@ -60,7 +60,8 @@ on ARM64 Linux too.
 ## Results
 
 Everything passed on 2026-12-27 on an M2 Max with macOS 27.3, and on Linux 7.0
-in a container on that Mac. The compiled programs came from the kit with source
+in a container on that Mac. The three cases with a large count were added on
+2026-12-28 and passed on both. The compiled programs came from the kit with source
 7114c5508.
 
 The first run found one fault. Darwin refuses to read more than 2^31 - 1 bytes
@@ -68,7 +69,7 @@ at once with `EINVAL`, and the shim passed that on, where Linux reads up to
 0x7ffff000 bytes. The library passes all the room of a vector as the count, so
 `read_to_end` failed with room for more than 2 GiB. `rat_read` now has Linux's
 limit. Since 2026-12-28 `write`, `pread` and `pwrite` have it too, where a
-`write_all` of more than 2 GiB failed.
+`write_all` of more than 2 GiB would have failed.
 
 These differences are left:
 

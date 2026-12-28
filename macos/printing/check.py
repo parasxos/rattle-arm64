@@ -373,7 +373,7 @@ class Check:
                      f"{way}: ended with status {child.returncode} and {said!r}")
             else:
                 need(child.returncode not in (0, -signal.SIGPIPE)
-                     and b"failed printing to stdout: Broken pipe (os error 32)" in said,
+                     and b"failed printing to stdout: Broken pipe" in said,  # Rattle leaves out "(os error 32)"
                      f"{way}: ended with status {child.returncode} and {said!r}")
             refused = [it for it in recorded()[0] if it["error"] == errno.EPIPE]
             need(refused, f"{way}: no write was refused")
