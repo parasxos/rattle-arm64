@@ -142,6 +142,22 @@ last column is the ratio within a round, with the least and the most. The Mac wa
 Instructions are steadier: today's O3 retires 1.9, 3.2, 3.1 and 2.2 times those of the earlier O3 in the first four
 rows, and the same number in the others. [cycles.json](results/cycles.json) has every sample.
 
+## Time on one of GitHub's Macs
+
+| Run | rust | baseline | quick | O3 | earlier O3 | O3 over earlier O3 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| compress, level 1 | 22 | 1,067 | 53 | 38 | 25 | 1.59 |
+| compress, level 6 | 66 | 6,115 | 224 | 237 | 53 | 4.13 |
+| compress, level 9 | 98 | 12,621 | 323 | 372 | 86 | 3.94 |
+| decompress | 22 | 615 | 85 | 32 | 20 | 1.64 |
+| trees | 177 | 1,979 | 458 | 166 | 175 | 0.95 |
+| numbers | 41 | 481 | 84 | 59 | 59 | 0.99 |
+| atomics | 107 | 384 | 132 | 128 | 124 | 1.02 |
+
+Median milliseconds, with the start of the process, from 21 rounds (6 for the baseline build) on a `macos-26`
+machine, which is a virtual M1 and counts no cycles. Its load fell from 175 to 9 during the run, so here too only
+the large differences count. They are the same as in cycles. [times-1.json](results/times-1.json) has every sample.
+
 ## Next to the peer's report
 
 [Punnerud's status](https://github.com/punnerud/rattle-mpe/blob/34685c235cdf5c1be1d395e260a3e2988b57c8e2/rattle/docs/STATUS.md#L183-L237)
@@ -185,7 +201,6 @@ printed the same.
 ## Limits
 
 - One size of each input, one Mac for the cycles, and builds without proofs (`--unproved`).
-- No times from a quiet Mac. `cycles.json` has milliseconds too, but they were taken under that load.
 - The earlier compiler is of the `rattle/` tree 77c423930871 (SHA-256 7b65ce9e…), some commits before 0e862899b,
   so the cycles compare every change since then. That the three operations are the cause follows from the source and
   from the six functions, not from a build that differs in nothing else.

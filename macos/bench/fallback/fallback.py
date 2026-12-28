@@ -428,7 +428,7 @@ def cycle_table(found):
 
 
 def time_table(paths):
-    """Milliseconds on GitHub's Macs, whose processor counts nothing: the median of each run's medians."""
+    """Milliseconds on GitHub's Macs, whose processor counts nothing: the median over the runs of their medians."""
     runs = [load(path)["samples"] for path in paths]
     names = list(runs[0][next(iter(ROWS))])
     rows = [[row, *(f"{statistics.median(middle(run[row], name, 0) for run in runs):,.0f}" for name in names),
