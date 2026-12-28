@@ -92,6 +92,12 @@ That fits this fault and nothing else that we know of, but we didn't watch the
 kernel. The three rounds of 300 runs had 0, 1 and 5 hangs, and we don't know why the
 number rose.
 
+A time limit on the read ends such a sleep. With `./lost-end 120 limit` a read gives
+up after a second and starts again. Three runs with 1,051,736 rounds then had no
+stall, and 156 reads slept past the `shutdown` until their limit. A few of these may
+only have been late, since the Mac's load was above 99. Two runs without the limit
+stalled after 2,471 and 2,208 rounds.
+
 So `stress.py` can report a hang of `guest.rs` on a Mac without a fault of Rattle's.
 The Mac runtime doesn't work around it, since that would cost every read another
 system call.
@@ -113,4 +119,7 @@ python3 -B macos/repeat/test_stress.py -v
 It runs small scripts and `guest.rs` as rustc builds it. The check has to find six
 planted faults, such as a lost addition and a task that nobody wakes, a hang, a wrong
 status, and a program that fails only beside another copy and passes alone. It needs
-no Rattle compiler.
+no Rattle compiler. On a Mac this build of `guest.rs` reads its Unix sockets with the
+time limit above, so that macOS's fault doesn't fail the test. It had hung one run of
+40 on two of GitHub's macOS 15 machines. The programs that `build.py` makes have no
+such limit.
