@@ -224,6 +224,8 @@ def run(kind, way, programs, size, note, clients, seconds):
     with tempfile.TemporaryDirectory(prefix="rattle-pauses-") as folder:
         database = Path(folder) / "orders.sqlite"
         seed(kind, database, programs if way == "undo" else [first], size, note)
+        idle = subprocess.Popen([sys.executable, "-c", IDLE], stdin=subprocess.PIPE,
+                                stdout=subprocess.PIPE, text=True)
         host = Host(kind, database)
         clicks = Clicks(host, size, clients)
         try:
@@ -231,8 +233,6 @@ def run(kind, way, programs, size, note, clients, seconds):
             while time.perf_counter() < started + 0.5 or len(clicks.done) < 2 * clients:
                 clicks.check()
                 time.sleep(0.01)
-            idle = subprocess.Popen([sys.executable, "-c", IDLE], stdin=subprocess.PIPE,
-                                    stdout=subprocess.PIPE, text=True)
             before = database.stat().st_size, len(clicks.done)
             began = time.perf_counter()
             if way in ("swap", "swap and move"):
@@ -248,12 +248,14 @@ def run(kind, way, programs, size, note, clients, seconds):
                 seconds = whole
             time.sleep(max(0, began + seconds - time.perf_counter()))
             ended = time.perf_counter()
-            late = float(idle.communicate("\n")[0])
             clicks.finish()
+            late = float(idle.communicate("\n")[0])
             grown = (database.stat().st_size - before[0]) / (len(clicks.done) - before[1])
         finally:
             clicks.over.set()
             host.stop()
+            idle.kill()
+            idle.wait()
         orders = stored(kind, database)
         verify(orders, size, note, len(clicks.done))
         newest = max(clicks.done, key=lambda click: click[1])[2]
@@ -262,7 +264,8 @@ def run(kind, way, programs, size, note, clients, seconds):
         "store": kind, "way": way, "orders": size, "note": note, "clients": clients,
         "window": ended - began, "whole": None if way == "no swap" else whole, "longest": max(waits),
         "median": statistics.median(waits), "clicks": sum(began < end <= ended for _, end, _ in clicks.done),
-        "moved": sum(version == newest for version, _ in orders.values()), "idle_ms": late, "bytes_per_click": grown, "load": os.getloadavg()[0]}
+        "moved": sum(version == newest for version, _ in orders.values()),
+        "idle_ms": late, "bytes_per_click": grown, "load": os.getloadavg()[0]}
 
 
 def plan(rounds, sizes, clients):
