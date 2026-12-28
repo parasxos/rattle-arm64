@@ -1,0 +1,121 @@
+name: Remaining live tests (temporary)
+on:
+  push:
+    branches: ['paris/project-thread-i5affi']
+    paths: ['.github/workflows/remaining-tmp.yml']
+permissions:
+  contents: read
+jobs:
+  # GitHub often drops a job that got no Mac in time. The next in its row then asks again.
+  sweep1:
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: sweep}
+  sweep2:
+    needs: sweep1
+    if: always() && needs.sweep1.result != 'success' && needs.sweep1.result != 'skipped' && needs.sweep1.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: sweep}
+  sweep3:
+    needs: sweep2
+    if: always() && needs.sweep2.result != 'success' && needs.sweep2.result != 'skipped' && needs.sweep2.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: sweep}
+  sweep4:
+    needs: sweep3
+    if: always() && needs.sweep3.result != 'success' && needs.sweep3.result != 'skipped' && needs.sweep3.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: sweep}
+  sweep5:
+    needs: sweep4
+    if: always() && needs.sweep4.result != 'success' && needs.sweep4.result != 'skipped' && needs.sweep4.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: sweep}
+  sweep6:
+    needs: sweep5
+    if: always() && needs.sweep5.result != 'success' && needs.sweep5.result != 'skipped' && needs.sweep5.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: sweep}
+  storm1:
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm2:
+    needs: storm1
+    if: always() && needs.storm1.result != 'success' && needs.storm1.result != 'skipped' && needs.storm1.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm3:
+    needs: storm2
+    if: always() && needs.storm2.result != 'success' && needs.storm2.result != 'skipped' && needs.storm2.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm4:
+    needs: storm3
+    if: always() && needs.storm3.result != 'success' && needs.storm3.result != 'skipped' && needs.storm3.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm5:
+    needs: storm4
+    if: always() && needs.storm4.result != 'success' && needs.storm4.result != 'skipped' && needs.storm4.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  storm6:
+    needs: storm5
+    if: always() && needs.storm5.result != 'success' && needs.storm5.result != 'skipped' && needs.storm5.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: storm}
+  page1:
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: page}
+  page2:
+    needs: page1
+    if: always() && needs.page1.result != 'success' && needs.page1.result != 'skipped' && needs.page1.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: page}
+  page3:
+    needs: page2
+    if: always() && needs.page2.result != 'success' && needs.page2.result != 'skipped' && needs.page2.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: page}
+  page4:
+    needs: page3
+    if: always() && needs.page3.result != 'success' && needs.page3.result != 'skipped' && needs.page3.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: page}
+  page5:
+    needs: page4
+    if: always() && needs.page4.result != 'success' && needs.page4.result != 'skipped' && needs.page4.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: page}
+  page6:
+    needs: page5
+    if: always() && needs.page5.result != 'success' && needs.page5.result != 'skipped' && needs.page5.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: page}
+  compose1:
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose2:
+    needs: compose1
+    if: always() && needs.compose1.result != 'success' && needs.compose1.result != 'skipped' && needs.compose1.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose3:
+    needs: compose2
+    if: always() && needs.compose2.result != 'success' && needs.compose2.result != 'skipped' && needs.compose2.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose4:
+    needs: compose3
+    if: always() && needs.compose3.result != 'success' && needs.compose3.result != 'skipped' && needs.compose3.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose5:
+    needs: compose4
+    if: always() && needs.compose4.result != 'success' && needs.compose4.result != 'skipped' && needs.compose4.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
+  compose6:
+    needs: compose5
+    if: always() && needs.compose5.result != 'success' && needs.compose5.result != 'skipped' && needs.compose5.outputs.started != 'yes'
+    uses: ./.github/workflows/remaining-one.yml
+    with: {part: compose}
