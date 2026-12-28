@@ -10,10 +10,10 @@ permissions:
 env:
   SOURCE: 770aa00d271383e63fdb1323cd566a56c395f8bb
 jobs:
-  mac:
+  try1:
     runs-on: macos-26
     timeout-minutes: 120
-    steps:
+    steps: &steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -57,3 +57,31 @@ jobs:
           path: ${{ runner.temp }}/small
           if-no-files-found: error
           retention-days: 7
+  try2:
+    # GitHub cancels a job that got no Mac in 45 minutes.
+    needs: try1
+    if: always() && needs.try1.result == 'cancelled'
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps: *steps
+  try3:
+    # GitHub cancels a job that got no Mac in 45 minutes.
+    needs: try2
+    if: always() && needs.try2.result == 'cancelled'
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps: *steps
+  try4:
+    # GitHub cancels a job that got no Mac in 45 minutes.
+    needs: try3
+    if: always() && needs.try3.result == 'cancelled'
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps: *steps
+  try5:
+    # GitHub cancels a job that got no Mac in 45 minutes.
+    needs: try4
+    if: always() && needs.try4.result == 'cancelled'
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps: *steps
