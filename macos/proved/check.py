@@ -3,6 +3,7 @@
 """Prove, build and run upstream's test programs with an installed Rattle, on Apple Silicon.
 
   check.py run PREFIX WORK [--only ID...] [--jobs N]   go through the corpus, or go on with it
+  check.py control PREFIX WORK                         have the real tools fail at each stage in turn
   check.py replay PREFIX WORK                          build the kept MIR again and compare
   check.py judge RECORD                                check a record and count its outcomes
 
@@ -173,6 +174,15 @@ class Checker:
         kept = self.work / "rows" / f"{case['label']}.json"
         if kept.exists():
             return json.loads(kept.read_text(encoding="utf-8"))
+        row = self.go_through(entry)
+        temporary = kept.with_suffix(".new")
+        temporary.write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
+        temporary.rename(kept)
+        return row
+
+    def go_through(self, entry):
+        """The three stages, each only after the one before it has passed."""
+        case = entry["case"]
         row = {"id": case["id"], "proof": NOT_REACHED, "code": NOT_REACHED, "run": NOT_REACHED}
         with tempfile.TemporaryDirectory(dir=self.work) as top:
             folder = Path(top).resolve()
@@ -187,9 +197,6 @@ class Checker:
                 program = self.build(mir, folder, row)
                 if program is not None:
                     row["run"] = self.start(program, case)
-        temporary = kept.with_suffix(".new")
-        temporary.write_text(json.dumps(row, ensure_ascii=False), encoding="utf-8")
-        temporary.rename(kept)
         return row
 
     def prove(self, entry, folder, row):
@@ -351,6 +358,39 @@ def go(args):
     print("\n".join(summary(record)))
 
 
+def control(args):
+    """The example that promises the larger of two numbers, right, with its results swapped, with less MIR for the
+    emitter, and with another number expected of it."""
+    checker = Checker(args.prefix.resolve(strict=True), args.work.resolve())
+    checker.refused_limits, checker.rattle = [], args.work.resolve() / "control"
+    shutil.rmtree(checker.rattle, ignore_errors=True)
+    text = (ROOT / "macos/package/dev/host/counterexample/larger.rt").read_text(encoding="utf-8")
+    right, wrong = "{ b } else { a }", "{ a } else { b }"
+    require(text.count(right) == 1, "the example has another body")
+    empty, build = {"sha256": corpus.digest(b""), "size": 0}, checker.build
+    expected = {"right": ("accepted", "built", "same"), "swapped": ("refused", "not reached", "not reached"),
+                "cut": ("accepted", "refused", "not reached"), "unexpected": ("accepted", "built", "differs")}
+    with mock.patch.object(subprocess, "run", checker.step):
+        checker.prove_library()
+        for name, outcomes in expected.items():
+            root = checker.rattle / name / "main.rt"
+            root.parent.mkdir(parents=True)
+            root.write_text(text.replace(right, wrong) if name == "swapped" else text, encoding="utf-8")
+            output = root.with_name("stdout")
+            output.write_bytes(b"9\n" if name == "unexpected" else b"7\n")
+            wanted = {"sha256": digest(output), "size": 2, "file": str(output)}
+            case = {"id": f"control/{name}", "label": f"control_{name}",
+                    "sources": [{"path": f"{name}/main.rt", "sha256": digest(root)}],
+                    "protocols": {PROTOCOL: {"arguments": ["3", "7"], "ulimits": []}},
+                    "expect": {PROTOCOL: {"ending": "exit 0", "stdout": wanted, "stderr": empty}}}
+            checker.build = (lambda mir, *rest: build(mir[:-1], *rest)) if name == "cut" else build
+            row = checker.go_through({"case": case, "package": name, "root": f"{name}/main.rt", "deps": ["core", "std"]})
+            found = tuple(row[stage]["outcome"] for stage in STAGES)
+            print(name, *found, json.dumps(row, ensure_ascii=False), flush=True)
+            require(found == outcomes, f"{name}: expected {outcomes}")
+    print("PASS each stage failed alone")
+
+
 def replay(args):
     """The kept MIR alone gives the same assembly again."""
     checker = Checker(args.prefix.resolve(strict=True), args.work.resolve())
@@ -371,7 +411,7 @@ def replay(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(required=True)
-    for name, function in (("run", go), ("replay", replay)):
+    for name, function in (("run", go), ("control", control), ("replay", replay)):
         made = commands.add_parser(name)
         made.set_defaults(function=function)
         made.add_argument("prefix", type=Path)
