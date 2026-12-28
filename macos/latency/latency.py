@@ -180,8 +180,9 @@ class Tools:
             sessions.mir_replay.translator(work / "translator")
 
     def step(self, step, name, output, *args):
-        run([self.compiler, step, "--library-crates", LIBS, "--crate-name", name, "--output", output, *args],
-            self.work)
+        # `rattle build` uses every processor by default, and the other steps only one.
+        run([self.compiler, step, "--threads", os.cpu_count(), "--library-crates", LIBS, "--crate-name", name,
+             "--output", output, *args], self.work)
 
     def compile(self, level, name, root, deps, folder, below):
         """A crate's interfaces and object code. `below` has the folder of every crate that comes before it."""
@@ -534,13 +535,14 @@ def main():
         tools = Tools(compiler, library, work)
         print(f"the prebuilt library took {tools.seconds:.1f} s", flush=True)
         router, notes = Project("router", work), Project("notes", work)
-        report["library_seconds"], report["ways"], report["failed"] = tools.seconds, {}, {}
+        report |= {"library_seconds": tools.seconds, "ways": {}, "loads": {}, "failed": {}}
         report["refused"] = refusal(tools, notes)
         print(f"a session refuses the notes program: {report['refused']}", flush=True)
         print(f"{'ms':28} {'edits in':10} {'n':>3} {'median':>9} {'least':>9} {'most':>9} {'cpu':>9} {'build':>9} "
               f"{'link':>9} {'run':>7} {'bytes':>9}", flush=True)
         for name, way, project, places, rounds in ways(tools, router, notes):
             if args.only in name:
+                report["loads"][name] = os.getloadavg()[0]
                 try:
                     rows = series(tools, way, project, places, answers[project.workload], rounds or args.rounds)
                 except (OSError, ValueError, subprocess.SubprocessError) as error:
