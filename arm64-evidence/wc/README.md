@@ -350,3 +350,13 @@ on the page of imports. This is a witness that the premises aren't empty,
 not a statement of where macOS puts anything. The other registers, the
 words that the shim builds on the stack and what the host's page holds are
 not modeled, and the range of a stub's `b` to the gate is not part of it.
+
+## A process through `getpid` and exit
+
+[A modeled Mac process](getpid/README.md) asks for its ID and exits, and MIR
+allows what it shows, under named rules for the system-call gate.
+
+## A foreign call with an argument on the stack
+
+[The adapter](adapter/README.md) that Rattle's link writes for a C function of
+nine arguments passes them as C takes them. The C function is trusted.

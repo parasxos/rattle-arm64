@@ -5,6 +5,12 @@
 Every `#[unsafe(no_mangle)] pub extern "C" fn` of the crates is exported. The output directory gets
 `lib<name>.a`, `<name>.h` and `link-flags`, which the host's link needs, and with `--dylib` a
 `lib<name>.dylib` that exports those functions alone.
+
+With `--contain` the host gets `bool try_<function>(..., result *)` in place of each function, and
+`const char *<name>_panic(void)`. A panic makes that call false and retires the library.
+
+With `--explicit-start` the library starts when the host calls `void <name>_start(void)`, and not as
+it loads. An earlier call of a function ends the host.
 """
 import argparse
 import os
@@ -12,6 +18,7 @@ from pathlib import Path
 import platform
 import re
 import shlex
+import shutil
 import struct
 import subprocess
 import sys
@@ -20,6 +27,10 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent / "bootstrap"), str(HERE.parent)]
 import cross
+
+sys.path.append(str(HERE.parent / "package/dev/host"))
+import proof
+from proof_cache import directory
 
 RUNTIME = HERE.parents[1] / "rattle/compiler/backend/aarch64/macos"
 SCALARS = {"u8": "uint8_t", "u16": "uint16_t", "u32": "uint32_t", "u64": "uint64_t",
@@ -127,6 +138,46 @@ def declarations(sources):
     return header, "\n".join(rust) + "\n", names
 
 
+def contained(header, names, name):
+    """The header's lines and the C source of a library whose panics end its own calls."""
+    kept, tries, calls = [], [], []
+    for line in header:
+        found = re.fullmatch(r"(.*?)(\w+)\((.*)\);", line)
+        if not found or found[2] not in names:
+            kept.append(line)
+            continue
+        result, function, listed = found[1].strip(), found[2], found[3]
+        parameters = [] if listed == "void" else listed.split(", ")
+        labels = [re.search(r"\w+$", parameter)[0] for parameter in parameters]
+        gives = result != "void"
+        fields = parameters + [c_named(result, "rattle_result")] * gives
+        call = f"{function}({', '.join('call->' + label for label in labels)})"
+        tried = ", ".join(parameters + [c_named(c_named(result, "*").strip(), "rattle_result")] * gives)
+        tries.append(f"bool try_{function}({tried or 'void'});")
+        calls += [line, f"struct {function}_call {{ {' '.join(f + ';' for f in fields) or 'char none;'} }};",
+                  f"static void {function}_run(void *box) {{",
+                  f"    struct {function}_call *call = box;", "    (void)call;",
+                  f"    {'call->rattle_result = ' * gives}{call};", "}",
+                  f"bool try_{function}({tried or 'void'}) {{",
+                  f"    struct {function}_call call = {{{', '.join(labels) or '0'}}};",
+                  f"    if (!rat_contained({function}_run, &call)) return false;",
+                  *["    *rattle_result = call.rattle_result;"] * gives, "    return true;", "}"]
+    kept += [f"/* False if the library panicked, in this call or before. {name}_panic then has the message,",
+             "   and is NULL until then. */", *tries, f"const char *{name}_panic(void);"]
+    source = ["bool rat_contained(void (*call)(void *), void *box);", "const char *rat_last_words(void);",
+              *calls, f"const char *{name}_panic(void) {{ return rat_last_words(); }}"]
+    return kept, source, [f"try_{n}" for n in names] + [f"{name}_panic"]
+
+
+def redirect(assembly, function, ours, output):
+    """Have the runtime call `ours` in place of a libc function."""
+    text, call = assembly.read_text(), f"\nb _{function}\n"
+    if text.count(call) != 1:
+        raise ValueError(f"the runtime doesn't call {function} as expected")
+    output.write_text(text.replace(call, f"\nb _{ours}\n"))
+    return output
+
+
 def plain_text_section(path):
     """Clear the attributes of the Rattle code's section, so that the host's linker makes no unwind
     records for it: they can't reach code that is this far from the host's."""
@@ -154,7 +205,22 @@ def shared(archive, flags, names, output):
                     *(f"-Wl,-exported_symbol,_{name}" for name in names), "-o", output], check=True)
 
 
-def library(manifest, compile_command, assembly, name, output, dylib=False):
+def check(manifest, prefix, work):
+    """Check the contracts, theorems and typing of the manifest's crates with an installed kit."""
+    share = prefix / "share/rattle"
+    units = cross.project(manifest)
+    need = {d for _, _, deps in units for d in deps}
+    for one in reversed(cross.LIBRARY):
+        if one in need:
+            need.update(cross.LIBRARY[one])
+    crates = [(n, share / "library" / n / "src/lib.rt", deps)
+              for n, deps in cross.LIBRARY.items() if n in need]
+    crates += [(n, manifest.parent / root, deps) for n, root, deps in units]
+    proof.verify(prefix / "bin/rattle-host", share, crates, work, cache=directory(), library=True)
+
+
+def library(manifest, compile_command, assembly, name, output, dylib=False, contain=False,
+            explicit_start=False, checker=None):
     if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
         raise ValueError("the library's name takes lower case letters, digits and _")
     if output.exists():
@@ -165,6 +231,12 @@ def library(manifest, compile_command, assembly, name, output, dylib=False):
         sorted({path for root in roots for path in root.parent.rglob("*.rt")}))
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
+        if checker is not None:
+            # What is checked is what is compiled, whatever is edited meanwhile.
+            shutil.copytree(manifest.parent, work / "sources")
+            manifest = work / "sources" / manifest.name
+            (work / "check").mkdir()
+            check(manifest, checker, work / "check")
         if assembly is None:
             assembly = work / "image.s"
             subprocess.run([*compile_command, manifest, "-o", assembly], check=True)
@@ -177,8 +249,30 @@ def library(manifest, compile_command, assembly, name, output, dylib=False):
         if int(platform.mac_ver()[0].split(".")[0]) >= 26:
             os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "26.0")
         clang = ["/usr/bin/xcrun", "clang", "-arch", "arm64", "-O1", "-Wall", "-c"]
-        sources = ((assembly, ["-Wa,-L", "-x", "assembler"]), (RUNTIME / "shim.c", ["-DRAT_LIBRARY"]),
-                   (RUNTIME / "gate.s", []), (RUNTIME / "library.s", []))
+        shim, more, ours = ["-DRAT_LIBRARY"], [], []
+        if contain:
+            header, ours, names = contained(header, names, name)
+            assembly = redirect(assembly, "pthread_key_create", "rat_contain_key", work / "contained.s")
+            shim.append("-DRAT_CONTAIN")
+            more.append((RUNTIME / "contain.s", []))
+        if explicit_start:
+            header = [*header, "/* Call this before any other. Only the first call does anything. */",
+                      f"void {name}_start(void);"]
+            ours += ["void rat_start(void);", f"void {name}_start(void) {{ rat_start(); }}"]
+            names = [*names, f"{name}_start"]
+            bindings += (f'pub fn {name}_start() {{\n    extern "C" {{ fn {name}_start(); }}\n'
+                         f"    unsafe {{ {name}_start() }}\n}}\n")
+            shim.append("-DRAT_EXPLICIT_START")
+        if ours:
+            (work / "host.c").write_text("\n".join([f'#include "{name}.h"', *ours, ""]))
+            more.append((work / "host.c", ["-I", work]))
+        guard = f"RATTLE_{name.upper()}_H"
+        declared = "\n".join(
+            [f"#ifndef {guard}", f"#define {guard}", "#include <stdbool.h>", "#include <stddef.h>",
+             "#include <stdint.h>", *header, "#endif", ""])
+        (work / f"{name}.h").write_text(declared)
+        sources = ((assembly, ["-Wa,-L", "-x", "assembler"]), (RUNTIME / "shim.c", shim),
+                   (RUNTIME / "gate.s", []), (RUNTIME / "library.s", []), *more)
         objects = []
         for source, extra in sources:
             objects.append(work / f"{source.stem if objects else 'rattle'}.o")
@@ -186,11 +280,9 @@ def library(manifest, compile_command, assembly, name, output, dylib=False):
         plain_text_section(objects[0])
         output.mkdir()
         subprocess.run(["/usr/bin/xcrun", "ar", "rcs", output / f"lib{name}.a", *objects], check=True)
-        guard = f"RATTLE_{name.upper()}_H"
-        (output / f"{name}.h").write_text("\n".join(
-            [f"#ifndef {guard}", f"#define {guard}", "#include <stdbool.h>", "#include <stddef.h>",
-             "#include <stdint.h>", *header, "#endif", ""]))
-        (output / f"{name}.rs").write_text(bindings)
+        (output / f"{name}.h").write_text(declared)
+        if not contain:
+            (output / f"{name}.rs").write_text(bindings)
         flags = link.removeprefix("// link:").split()
         (output / "link-flags").write_text("\n".join(flags) + "\n")
         if dylib:
@@ -233,8 +325,16 @@ def run(parser, args, make):
 def main():
     parser = options(__doc__)
     parser.add_argument("--dylib", action="store_true", help="write a dynamic library too")
+    parser.add_argument("--contain", action="store_true",
+                        help="let a panic fail the call and retire the library, and not end the host")
+    parser.add_argument("--explicit-start", action="store_true",
+                        help="start the library when the host asks, and not as it loads")
+    parser.add_argument("--check-with", type=Path, metavar="PREFIX",
+                        help="an installed kit, which checks the crates' proofs before they are compiled")
     args = parser.parse_args()
-    run(parser, args, lambda *made: library(*made, dylib=args.dylib))
+    checker = args.check_with and args.check_with.resolve()
+    run(parser, args, lambda *made: library(*made, dylib=args.dylib, contain=args.contain,
+                                            explicit_start=args.explicit_start, checker=checker))
 
 
 if __name__ == "__main__":
