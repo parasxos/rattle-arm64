@@ -108,7 +108,7 @@ there are its own, and weren't repeated here. It also reports 900 passes of 921
 at O3, but its `targets.tsv` has no verdicts for them. `suite.py peer targets.tsv`
 prints the comparison by test, for its `dev` variant and Quick too.
 
-* `arrays/large` passes here. It has 2 GiB of zeros that aren't in the file.
+* `arrays/large` passes here. It has 3 GiB of zeros that aren't in the file.
 * `library/process:variables` passes here for a poor reason: it wants `x86_64`
   and `.so`, and our `std::env::consts` says so on a Mac too.
 
