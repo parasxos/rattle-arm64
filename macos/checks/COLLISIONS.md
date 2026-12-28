@@ -81,10 +81,13 @@ library whose Rust file has a C name of its own.
 
 [The manifest build](../manifest/README.md) refuses a compiled Rattle export
 named `write` at baseline and O3, and C calls an unrelated one. It also refuses
-a C or Rust function that takes a name of the runtime's.
+a C or Rust function that takes a name of the runtime's. These and the
+handwritten cases passed on 2026-12-28 on an M2 Max with macOS 27.3.
 
 ## Limits
 
+* The libraries above are handwritten in the form that the Mac writer gives
+  them. None compiled from Rattle was tried with a colliding name.
 * A host links a static library by itself. A function of the host's own that
   has a name of the runtime's gets the library's calls, and no check sees it.
 * An export of a static library that has the name of a libSystem function which
