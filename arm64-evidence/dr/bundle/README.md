@@ -132,7 +132,7 @@ proof and report through, and `refuse.py` failed each time.
 ## Run it
 
 [check.sh](check.sh) needs Linux, a built `antt` and Python 3, and starts no
-ARM64 program. A run in a fresh folder took 11 minutes on four x86 cores, about
+ARM64 program. A run in a fresh folder took 14 minutes on four x86 cores, about
 five of them for the refusals. In the folder that DR06's check filled for the
 same commit, only the refusals take long.
 
