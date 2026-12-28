@@ -56,10 +56,10 @@ def spend(command, fields, out=subprocess.DEVNULL, silent=False, wait=3600):
             for name, it in found.items() if it and (name in TIMES or int(it[1]))}
 
 
-def build(compiler, folder, threads, times):
+def build(compiler, folder, threads, times, levels=tuple(demo.LEVELS)):
     """Each level's program, and what its builds took."""
     programs, made = {}, {}
-    for level in demo.LEVELS:
+    for level in levels:
         runs, reports = [], []
         for turn in range(times):
             steps = [os.getloadavg()[0]]
@@ -144,6 +144,7 @@ def main():
     runs.add_argument("compiler", type=Path, help="trusted native hosted rattle executable")
     runs.add_argument("output", type=Path, help="new file for the record")
     runs.add_argument("--rustc", type=Path, help="also render with the demo of reference.py")
+    runs.add_argument("--levels", nargs="+", choices=demo.LEVELS, default=list(demo.LEVELS), help="(default: all)")
     runs.add_argument("--builds", type=int, default=3, help="of each level (default: 3)")
     runs.add_argument("--rounds", type=int, default=3, help="of every picture at every level (default: 3)")
     runs.add_argument("--threads", type=int, default=4, help="of the compiler (default: 4)")
@@ -160,7 +161,8 @@ def main():
         record = {"date": time.strftime("%Y-%m-%d", time.gmtime()), "host": host(), "proved": False}
         with tempfile.TemporaryDirectory() as tmp:
             folder = Path(tmp).resolve()
-            programs, record["builds"] = build(args.compiler.resolve(strict=True), folder, args.threads, args.builds)
+            programs, record["builds"] = build(args.compiler.resolve(strict=True), folder, args.threads, args.builds,
+                                               args.levels)
             if args.rustc:
                 programs[RUSTC] = args.rustc.resolve(strict=True)
 
