@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! wcygan's `layout.rt`, from just before and just after the change that added its caches.
+
+macro_rules! peer {
+    ($name:ident, $source:ident) => {
+        pub mod $name {
+            use crate::Answer;
+            use crate::work::Asked;
+            use mir::{Term, Ty};
+            use mir_library::Declared;
+            use $source::layout::{TypeRegistry, ty_layout};
+
+            pub fn register(types: &[Declared]) -> TypeRegistry {
+                let mut registry = TypeRegistry::new();
+                registry.register_declarations(types);
+                registry
+            }
+
+            /// Numbers the terms as that compiler's `lower.rt` does.
+            pub fn ask(registry: &TypeRegistry, asked: &[Asked]) -> Answer {
+                let mut answer = Answer::new();
+                for function in asked {
+                    let mut terms: Vec<Term<'_>> = Vec::new();
+                    for _ in 0..function.parameter_count {
+                        terms.push(Term::Const(0));
+                    }
+                    for term in function.terms.as_list() {
+                        terms.push(term);
+                    }
+                    for index in &function.wanted {
+                        let layout = ty_layout(Ty::Term(*index), &terms, registry);
+                        answer.add(Some(layout.size as u64));
+                    }
+                }
+                answer
+            }
+        }
+    };
+}
+
+peer!(before, peer_before);
+
+peer!(after, peer_after);

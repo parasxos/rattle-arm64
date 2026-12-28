@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Asks for the layouts of a fixed set of types, and times it.
+//!
+//!     reuse ENGINE WORKLOAD ROUNDS
+//!
+//! `README.md` lists the engines and the workloads. `library` reads its crates from standard input.
+
+#![targets("x86_64-linux", "aarch64-linux")]
+#![dialect(Rust)]
+
+mod edits;
+mod ours;
+mod peer;
+mod work;
+
+use mir_library::Declared;
+use std::io::Read;
+use std::process::ExitCode;
+use std::time::Instant;
+use work::Workload;
+
+/// What a run was told. Two runs with the same types and the same layouts have equal digests.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct Answer {
+    pub asked: u64,
+    /// How many of those have a size that is known before the program runs.
+    pub known: u64,
+    /// The functions that need a type which isn't declared.
+    pub failed: u64,
+    pub digest: u64,
+}
+
+impl Answer {
+    pub fn new() -> Self {
+        Answer { asked: 0, known: 0, failed: 0, digest: 0 }
+    }
+
+    pub fn add(&mut self, size: Option<u64>) {
+        self.asked += 1;
+        let mut value = 0;
+        if let Some(size) = size {
+            self.known += 1;
+            value = size.wrapping_add(1);
+        }
+        self.digest = self.digest.wrapping_mul(1_000_003) ^ value;
+    }
+}
+
+/// One way to answer. The first four are this compiler's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Engine {
+    /// Reuses nothing from one function to the next.
+    None,
+    /// Each type keeps a layout that is the same for all arguments.
+    Items,
+    /// A function starts with what the last ones laid out.
+    Table,
+    Both,
+    Before,
+    After,
+}
+
+fn engine_of(name: &str) -> Option<Engine> {
+    Some(match name {
+        "none" => Engine::None,
+        "items" => Engine::Items,
+        "table" => Engine::Table,
+        "both" => Engine::Both,
+        "before" => Engine::Before,
+        "after" => Engine::After,
+        _ => return None,
+    })
+}
+
+fn workload_of(name: &str) -> Option<Workload> {
+    if let Some((kind, depth)) = name.split_once('-') {
+        let depth: u32 = depth.parse().ok()?;
+        return match kind {
+            "deep" => Some(work::deep(depth, false)),
+            "nested" => Some(work::deep(depth, true)),
+            _ => None,
+        };
+    }
+    match name {
+        "closed" => Some(work::closed()),
+        "unused" => Some(work::unused()),
+        "generic" => Some(work::generic()),
+        "library" => {
+            let mut input = Vec::new();
+            std::io::stdin().read_to_end(&mut input).ok()?;
+            work::library(&input)
+        }
+        _ => None,
+    }
+}
+
+/// The nanoseconds that declaring the types and asking took over all rounds, and the counts of the last.
+struct Spent {
+    declaring: u64,
+    asking: u64,
+    declared: [u64; 6],
+    asked: [u64; 6],
+}
+
+fn run(engine: Engine, workload: &Workload, rounds: u64, spent: &mut Spent) -> Answer {
+    let (types, asked) = (&workload.types, &workload.asked);
+    let mut last = Answer::new();
+    for round in 0..rounds {
+        counts::take();
+        let start = Instant::now();
+        let answer = match engine {
+            Engine::None | Engine::Items | Engine::Table | Engine::Both => {
+                let keeps = matches!(engine, Engine::Items | Engine::Both);
+                let shares = matches!(engine, Engine::Table | Engine::Both);
+                let program = ours::Program::new(types, keeps);
+                let declared = Instant::now();
+                spent.declared = counts::take();
+                let answer = ours::ask(&program, asked, shares);
+                add(spent, start, declared);
+                answer
+            }
+            Engine::Before => {
+                let registry = peer::before::register(types);
+                let declared = Instant::now();
+                spent.declared = counts::take();
+                let answer = peer::before::ask(&registry, asked);
+                add(spent, start, declared);
+                answer
+            }
+            Engine::After => {
+                let registry = peer::after::register(types);
+                let declared = Instant::now();
+                spent.declared = counts::take();
+                let answer = peer::after::ask(&registry, asked);
+                add(spent, start, declared);
+                answer
+            }
+        };
+        spent.asked = counts::take();
+        assert!(round == 0 || answer == last);
+        last = answer;
+    }
+    last
+}
+
+fn add(spent: &mut Spent, start: Instant, declared: Instant) {
+    let asked = declared.elapsed().as_nanos() as u64;
+    spent.declaring += declared.duration_since(start).as_nanos() as u64;
+    spent.asking += asked;
+}
+
+/// The edits: the name, the type as it was, and as it becomes.
+fn edits() -> Vec<(&'static str, Declared, Declared)> {
+    vec![
+        ("leaf", work::closed_leaf(5, false), work::closed_leaf(5, true)),
+        ("top", work::closed_top(5, 3, false), work::closed_top(5, 3, true)),
+        ("vec", work::vec_of(false), work::vec_of(true))
+    ]
+}
+
+/// Makes each edit and takes it back, `rounds` times. After each, all functions ask again, and a clean
+/// start has to give the same answer.
+fn edit(engine: Engine, workload: &Workload, rounds: u64) -> bool {
+    for (name, old, new) in &edits() {
+        let mut changed: Vec<Declared> = Vec::new();
+        for declared in &workload.types {
+            changed.push(if declared.id == new.id { new.clone() } else { declared.clone() });
+        }
+        let (mut updating, mut asking, mut ran) = (0u64, 0u64, 0u64);
+        let (mut answers, mut clean) = (Vec::new(), Vec::new());
+        let mut counted = [0; 6];
+        match engine {
+            Engine::Both => {
+                let mut session = edits::Session::new(&workload.types);
+                counts::take();
+                for _ in 0..rounds {
+                    for next in [new, old] {
+                        let start = Instant::now();
+                        ran += session.edit(next);
+                        let updated = Instant::now();
+                        answers.push(ours::ask(session.items(), &workload.asked, true));
+                        asking += updated.elapsed().as_nanos() as u64;
+                        updating += updated.duration_since(start).as_nanos() as u64;
+                    }
+                }
+                counted = counts::take();
+                clean.push(ours::ask(&ours::Program::new(&changed, false), &workload.asked, false));
+                clean.push(ours::ask(&ours::Program::new(&workload.types, false), &workload.asked, false));
+            }
+            Engine::After => {
+                let mut registry = peer::after::register(&workload.types);
+                peer::after::ask(&registry, &workload.asked);
+                counts::take();
+                for _ in 0..rounds {
+                    for next in [new, old] {
+                        let one = [next.clone()];
+                        let start = Instant::now();
+                        registry.register_declarations(&one);
+                        let updated = Instant::now();
+                        answers.push(peer::after::ask(&registry, &workload.asked));
+                        asking += updated.elapsed().as_nanos() as u64;
+                        updating += updated.duration_since(start).as_nanos() as u64;
+                    }
+                }
+                counted = counts::take();
+                clean.push(peer::after::ask(&peer::after::register(&changed), &workload.asked));
+                clean.push(peer::after::ask(&peer::after::register(&workload.types), &workload.asked));
+            }
+            _ => return false,
+        }
+        let mut stale = 0u64;
+        for (position, answer) in answers.iter().enumerate() {
+            stale += (*answer != clean[position % 2]) as u64;
+        }
+        println!(
+            "edit={} edits={} types={} ran={} stale={} differs={} updating_ns={} asking_ns={} counted={}",
+            name,
+            answers.len(),
+            workload.types.len(),
+            ran,
+            stale,
+            clean[0] != clean[1],
+            updating,
+            asking,
+            listed(&counted)
+        );
+    }
+    true
+}
+
+/// Reused, shared, worked out, stopped, too deep and guessed, as `counts` names them.
+fn listed(counts: &[u64; 6]) -> String {
+    let words: Vec<String> = counts.iter().map(|count| count.to_string()).collect();
+    words.join(",")
+}
+
+fn main() -> ExitCode {
+    let words: Vec<String> = std::env::args().collect();
+    let [_, engine, name, rounds] = words.as_slice() else {
+        eprintln!("usage: reuse ENGINE WORKLOAD ROUNDS");
+        return ExitCode::FAILURE;
+    };
+    let (Some(engine), Ok(rounds)) = (engine_of(engine.as_str()), rounds.parse::<u64>()) else {
+        eprintln!("error: no such engine, or a bad number of rounds");
+        return ExitCode::FAILURE;
+    };
+
+    let (is_edited, base) = match name.as_str().strip_prefix("edit:") {
+        Some(base) => (true, base),
+        None => (false, name.as_str()),
+    };
+    let Some(workload) = workload_of(base) else {
+        eprintln!("error: no such workload, or damaged input");
+        return ExitCode::FAILURE;
+    };
+    if is_edited {
+        return if edit(engine, &workload, rounds) { ExitCode::SUCCESS } else { ExitCode::FAILURE };
+    }
+
+    let mut spent = Spent { declaring: 0, asking: 0, declared: [0; 6], asked: [0; 6] };
+    let answer = run(engine, &workload, rounds, &mut spent);
+    println!(
+        "types={} functions={} asked={} known={} failed={} digest={:016x} declaring_ns={} asking_ns={} declaring={} asking={}",
+        workload.types.len(),
+        workload.asked.len(),
+        answer.asked,
+        answer.known,
+        answer.failed,
+        answer.digest,
+        spent.declaring,
+        spent.asking,
+        listed(&spent.declared),
+        listed(&spent.asked)
+    );
+    ExitCode::SUCCESS
+}

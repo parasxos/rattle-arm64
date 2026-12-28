@@ -1,0 +1,112 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! This compiler's `layout` crate, called as its code generators call it.
+//!
+//! It can reuse a layout in two ways. A type whose layout is the same for all arguments keeps it in its
+//! `Item`, and a thread that compiles many functions keeps what it has laid out for the last ones.
+
+use crate::Answer;
+use crate::work::Asked;
+use base::ItemId;
+use layout::{Item, Items, Layouts, Missing};
+use limits::CompilationConfig;
+use mir::{Generics, Ty};
+use mir_library::Declared;
+use std::collections::HashMap;
+
+pub struct Program {
+    limits: CompilationConfig,
+    items: Vec<Item>,
+    places: HashMap<u64, usize>,
+}
+
+impl<'a> Items<'a> for &'a Program {
+    fn get(&mut self, id: ItemId) -> Option<&'a Item> {
+        let program: &'a Program = *self;
+        program.items.get(*program.places.get(&id.to_bits())?)
+    }
+
+    fn limits(&self) -> CompilationConfig {
+        self.limits
+    }
+}
+
+impl Program {
+    /// With `keeps`, each type keeps its layout if that is the same for all arguments.
+    pub fn new(types: &[Declared], keeps: bool) -> Program {
+        let mut program = Program {
+            limits: CompilationConfig::default(),
+            items: Vec::with_capacity(types.len()),
+            places: HashMap::with_capacity(types.len()),
+        };
+        if !keeps {
+            for declared in types {
+                program.add(declared.id, Item::from_packed(declared.id, declared.declaration.clone()));
+            }
+            return program;
+        }
+
+        let mut positions = HashMap::with_capacity(types.len());
+        for (position, declared) in types.iter().enumerate() {
+            positions.insert(declared.id.to_bits(), position);
+        }
+        let mut pending: Vec<usize> = Vec::new();
+        for position in 0..types.len() {
+            pending.push(position);
+            while let Some(&next) = pending.last() {
+                let declared = &types[next];
+                if program.places.contains_key(&declared.id.to_bits()) {
+                    pending.pop();
+                    continue;
+                }
+                let mut item = Item::from_packed(declared.id, declared.declaration.clone());
+                let mut earlier: &Program = &program;
+                if let Err(Missing(id)) = item.lay_out(&mut earlier)
+                    && let Some(&needed) = positions.get(&id.to_bits())
+                    && !pending.contains(&needed)
+                {
+                    pending.push(needed);
+                    continue;
+                }
+                program.add(declared.id, item);
+                pending.pop();
+            }
+        }
+        program
+    }
+
+    fn add(&mut self, id: ItemId, item: Item) {
+        self.places.insert(id.to_bits(), self.items.len());
+        self.items.push(item);
+    }
+}
+
+/// With `shares`, what was laid out for one function serves the next, as in `backend/build/objects`.
+pub fn ask<'a, S: Items<'a>>(mut items: S, asked: &[Asked], shares: bool) -> Answer {
+    let limits = items.limits();
+    let mut answer = Answer::new();
+    let mut layouts: Layouts<'a> = Layouts::with_capacity(64);
+    for function in asked {
+        let generics = Generics {
+            parameter_count: function.parameter_count,
+            terms: function.terms.as_list(),
+        };
+        let keeps = shares && layouts.is_within_budget(limits);
+        if !keeps {
+            layouts.clear();
+        }
+        let mut outcome = layouts.load(&generics, &mut items);
+        if keeps && !layouts.is_within_budget(limits) {
+            layouts.clear();
+            outcome = layouts.load(&generics, &mut items);
+        }
+        if outcome.is_err() {
+            answer.failed += 1;
+            continue;
+        }
+        for index in &function.wanted {
+            answer.add(layouts.size(Ty::Term(*index)));
+        }
+    }
+    answer
+}

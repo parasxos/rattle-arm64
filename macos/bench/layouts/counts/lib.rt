@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! How often each compiler reused a layout or fell back. Only the counting build calls these, from lines
+//! that `reuse.py` adds to copies of the sources.
+
+#![targets("x86_64-linux", "aarch64-linux")]
+#![total]
+#![never_panics]
+
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering::Relaxed;
+
+static REUSED: AtomicU64 = AtomicU64::new(0);
+
+static SHARED: AtomicU64 = AtomicU64::new(0);
+
+static WORKED: AtomicU64 = AtomicU64::new(0);
+
+static STOPPED: AtomicU64 = AtomicU64::new(0);
+
+static TOO_DEEP: AtomicU64 = AtomicU64::new(0);
+
+static GUESSED: AtomicU64 = AtomicU64::new(0);
+
+/// A type's kept layout served.
+pub fn reused() {
+    REUSED.fetch_add(1, Relaxed);
+}
+
+/// The thread's table had the type from an earlier term or function.
+pub fn shared() {
+    SHARED.fetch_add(1, Relaxed);
+}
+
+/// A type was laid out from its declaration.
+pub fn worked() {
+    WORKED.fetch_add(1, Relaxed);
+}
+
+/// A type was left to the running program without looking at its fields again.
+pub fn stopped() {
+    STOPPED.fetch_add(1, Relaxed);
+}
+
+/// The nesting reached the compiler's limit.
+pub fn too_deep() {
+    TOO_DEEP.fetch_add(1, Relaxed);
+}
+
+/// The size was made up, since the type isn't known here.
+pub fn guessed() {
+    GUESSED.fetch_add(1, Relaxed);
+}
+
+/// The six counts in the order above, which then start again from 0.
+pub fn take() -> [u64; 6] {
+    [
+        REUSED.swap(0, Relaxed),
+        SHARED.swap(0, Relaxed),
+        WORKED.swap(0, Relaxed),
+        STOPPED.swap(0, Relaxed),
+        TOO_DEEP.swap(0, Relaxed),
+        GUESSED.swap(0, Relaxed)
+    ]
+}

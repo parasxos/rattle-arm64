@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The part of the compiler's `mir_library` that the benchmark needs, under the same name.
+//!
+//! `reuse.py` puts the compiler's own `bodies`, `left_alone`, `mentions`, `reader` and `summary` beside
+//! this file. The whole crate would bring in the code generator.
+
+#![targets("x86_64-linux", "aarch64-linux")]
+#![total(derives)]
+#![never_panics]
+
+mod bodies;
+mod left_alone;
+mod mentions;
+mod reader;
+mod stored_unit;
+mod summary;
+
+pub use bodies::{Bodies, Declared, Defined, Source, Visible};
+pub use left_alone::LeftAlone;
+pub use reader::{Reader, as_reader};
+pub use stored_unit::{Shelf, StoredUnit};
+pub use summary::{Hint, Summary};

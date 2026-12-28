@@ -1,0 +1,337 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The types that are declared and the terms that functions name. Nothing here depends on the machine,
+//! the time or a seed.
+
+use base::{ItemId, Name};
+use mir::{Declaration, Generics, IntTy, List, PackedDeclaration, Repr, Term, TermBuf, Ty, TypeDefinition, VariantBuf};
+use mir_library::{Bodies, Declared};
+
+pub const U8: Ty = Ty::Int(IntTy::U8);
+
+pub const U32: Ty = Ty::Int(IntTy::U32);
+
+pub const U64: Ty = Ty::Int(IntTy::U64);
+
+/// How many functions ask in each made-up workload.
+const FUNCTIONS: u32 = 2000;
+
+/// How many closed structs the made-up workloads take their arguments from.
+const FAMILIES: u32 = 16;
+
+/// How deeply those nest. wcygan's code from before the change gives up a little deeper.
+const LEVELS: u32 = 3;
+
+/// The generic parameters and the terms of one function.
+pub struct Asked {
+    pub parameter_count: u32,
+    pub terms: TermBuf,
+    /// The terms that may name a type, by their indices. The others are numbers and witnesses.
+    pub wanted: Vec<u32>,
+}
+
+impl Asked {
+    fn new(parameter_count: u32, terms: TermBuf) -> Self {
+        let mut wanted = Vec::new();
+        let mut index = parameter_count;
+        for term in terms.as_list() {
+            if !matches!(term, Term::Const(_) | Term::Impl(..) | Term::Apply(..)) {
+                wanted.push(index);
+            }
+            index += 1;
+        }
+        Asked { parameter_count, terms, wanted }
+    }
+}
+
+pub struct Workload {
+    /// Each comes after those that it holds, except in the library.
+    pub types: Vec<Declared>,
+    pub asked: Vec<Asked>,
+}
+
+/// A type that is being written, or a function's terms.
+pub struct Draft {
+    parameter_count: u32,
+    terms: TermBuf,
+    variants: VariantBuf,
+}
+
+impl Draft {
+    pub fn new(parameter_count: u32) -> Self {
+        Draft {
+            parameter_count,
+            terms: TermBuf::new(),
+            variants: VariantBuf::new(),
+        }
+    }
+
+    pub fn term(&mut self, term: &Term<'_>) -> u32 {
+        self.terms.push(term) + self.parameter_count
+    }
+
+    pub fn named(&mut self, id: u64, arguments: &[u32]) -> u32 {
+        self.term(&Term::Named(ItemId::from_bits(id), List::new(arguments)))
+    }
+
+    pub fn variant(&mut self, fields: &[Ty]) {
+        self.variants.push(&List::new(fields));
+    }
+
+    pub fn declare(&self, id: u64) -> Declared {
+        let declaration = Declaration::Type(TypeDefinition {
+            generics: Generics {
+                parameter_count: self.parameter_count,
+                terms: self.terms.as_list(),
+            },
+            variants: self.variants.as_list(),
+            repr: Repr::default(),
+            hides_niche: false,
+        });
+        Declared {
+            id: ItemId::from_bits(id),
+            name: Name::new("made_up"),
+            declaration: PackedDeclaration::new(&declaration),
+        }
+    }
+
+    pub fn ask(self) -> Asked {
+        let Draft { parameter_count, terms, variants: _ } = self;
+        Asked::new(parameter_count, terms)
+    }
+}
+
+const PHANTOM: u64 = 1;
+
+const RAW: u64 = 2;
+
+const VEC: u64 = 3;
+
+const BOXED: u64 = 4;
+
+const PAIR: u64 = 5;
+
+const MAP: u64 = 6;
+
+const OPTION: u64 = 7;
+
+const EITHER: u64 = 8;
+
+const TREE: u64 = 9;
+
+const FIRST_CLOSED: u64 = 100;
+
+/// The closed struct of this family that nests this deeply.
+pub fn closed_id(family: u32, level: u32) -> u64 {
+    FIRST_CLOSED + (family * (LEVELS + 1) + level) as u64
+}
+
+pub fn closed_leaf(family: u32, is_changed: bool) -> Declared {
+    let mut leaf = Draft::new(0);
+    let mut fields = vec![U32, U8];
+    for _ in 0..family {
+        fields.push(U64);
+    }
+    if is_changed {
+        fields.push(U64);
+    }
+    leaf.variant(&fields);
+    leaf.declare(closed_id(family, 0))
+}
+
+pub fn closed_top(family: u32, level: u32, is_changed: bool) -> Declared {
+    let mut upper = Draft::new(0);
+    let below = Ty::Term(upper.named(closed_id(family, level - 1), &[]));
+    let mut fields = vec![below, U8, below, U32, below];
+    if is_changed {
+        fields.push(U64);
+    }
+    upper.variant(&fields);
+    upper.declare(closed_id(family, level))
+}
+
+/// `Vec<T>`, whose size does not depend on `T`.
+pub fn vec_of(is_changed: bool) -> Declared {
+    let mut vec = Draft::new(1);
+    let raw = Ty::Term(vec.named(RAW, &[0]));
+    let mut fields = vec![raw, Ty::Usize];
+    if is_changed {
+        fields.push(U64);
+    }
+    vec.variant(&fields);
+    vec.declare(VEC)
+}
+
+fn containers() -> Vec<Declared> {
+    let mut phantom = Draft::new(1);
+    phantom.variant(&[]);
+
+    let mut raw = Draft::new(1);
+    let marker = Ty::Term(raw.named(PHANTOM, &[0]));
+    raw.variant(&[Ty::NonNull, Ty::Usize, marker]);
+
+    let mut boxed = Draft::new(1);
+    let marker = Ty::Term(boxed.named(PHANTOM, &[0]));
+    boxed.variant(&[Ty::NonNull, marker]);
+
+    let mut pair = Draft::new(2);
+    pair.variant(&[Ty::Term(0), Ty::Term(1)]);
+
+    let mut map = Draft::new(2);
+    let entry = map.named(PAIR, &[0, 1]);
+    let table = Ty::Term(map.named(RAW, &[entry]));
+    map.variant(&[table, Ty::Usize, Ty::Usize]);
+
+    let mut option = Draft::new(1);
+    option.variant(&[]);
+    option.variant(&[Ty::Term(0)]);
+
+    let mut either = Draft::new(2);
+    either.variant(&[Ty::Term(0)]);
+    either.variant(&[Ty::Term(1)]);
+
+    // struct Tree { value: u64, left: Option<Boxed<Tree>>, right: Option<Boxed<Tree>> }
+    let mut tree = Draft::new(0);
+    let own = tree.named(TREE, &[]);
+    let child = tree.named(BOXED, &[own]);
+    let side = Ty::Term(tree.named(OPTION, &[child]));
+    tree.variant(&[U64, side, side]);
+
+    vec![
+        phantom.declare(PHANTOM),
+        raw.declare(RAW),
+        vec_of(false),
+        boxed.declare(BOXED),
+        pair.declare(PAIR),
+        map.declare(MAP),
+        option.declare(OPTION),
+        either.declare(EITHER),
+        tree.declare(TREE)
+    ]
+}
+
+fn made_up_types() -> Vec<Declared> {
+    let mut types = containers();
+    for family in 0..FAMILIES {
+        types.push(closed_leaf(family, false));
+        for level in 1..=LEVELS {
+            types.push(closed_top(family, level, false));
+        }
+    }
+    types
+}
+
+/// Each function names eight closed structs, the same 64 over and over.
+pub fn closed() -> Workload {
+    let mut asked = Vec::new();
+    for function in 0..FUNCTIONS {
+        let mut terms = Draft::new(0);
+        for at in 0..8u32 {
+            terms.named(closed_id((function + at) % FAMILIES, (function / 3 + at) % (LEVELS + 1)), &[]);
+        }
+        asked.push(terms.ask());
+    }
+    Workload { types: made_up_types(), asked }
+}
+
+/// Each function names containers that hold their arguments behind a pointer, around an argument that few
+/// other functions have.
+pub fn unused() -> Workload {
+    let mut asked = Vec::new();
+    for function in 0..FUNCTIONS {
+        let mut terms = Draft::new(1);
+        let closed = terms.named(closed_id(function % FAMILIES, LEVELS), &[]);
+        let bytes = terms.term(&Term::FixedArray(U8, function as u64 + 1));
+        let mut inner = terms.named(PAIR, &[closed, bytes]);
+        for _ in 0..3u32 {
+            inner = terms.named(VEC, &[inner]);
+        }
+        let boxed = terms.named(BOXED, &[inner]);
+        terms.named(MAP, &[inner, boxed]);
+        // The parameter's own layout is unknown until the program runs. That of a `Vec` of it isn't.
+        terms.named(VEC, &[0]);
+        terms.named(TREE, &[]);
+        asked.push(terms.ask());
+    }
+    Workload { types: made_up_types(), asked }
+}
+
+/// Each function names types that hold their arguments by value, so no declaration has one layout.
+pub fn generic() -> Workload {
+    let mut asked = Vec::new();
+    for function in 0..FUNCTIONS {
+        let mut terms = Draft::new(1);
+        let closed = terms.named(closed_id(function % FAMILIES, 1), &[]);
+        let bytes = terms.term(&Term::FixedArray(U8, function as u64 % 64 + 1));
+        let some = terms.named(OPTION, &[closed]);
+        let pair = terms.named(PAIR, &[some, bytes]);
+        let either = terms.named(EITHER, &[pair, closed]);
+        terms.named(OPTION, &[either]);
+        // These hold the function's own parameter, so only the running program knows their layouts.
+        let open = terms.named(PAIR, &[0, bytes]);
+        terms.named(OPTION, &[open]);
+        asked.push(terms.ask());
+    }
+    Workload { types: made_up_types(), asked }
+}
+
+/// One struct that nests `depth` times by value, each level adding 8 bytes, and the same as a chain of
+/// arguments.
+pub fn deep(depth: u32, by_argument: bool) -> Workload {
+    let mut types = Vec::new();
+    let mut terms = Draft::new(0);
+    if by_argument {
+        let mut around = Draft::new(1);
+        around.variant(&[Ty::Term(0), U64]);
+        types.push(around.declare(PAIR));
+        let mut inner = terms.term(&Term::Type(U64));
+        for _ in 0..depth {
+            inner = terms.named(PAIR, &[inner]);
+        }
+        return Workload { types, asked: vec![terms.ask()] };
+    }
+
+    let mut lowest = Draft::new(0);
+    lowest.variant(&[U64, U64]);
+    types.push(lowest.declare(FIRST_CLOSED + 1));
+    for level in 2..=depth as u64 {
+        let mut upper = Draft::new(0);
+        let below = Ty::Term(upper.named(FIRST_CLOSED + level - 1, &[]));
+        upper.variant(&[below, U64]);
+        types.push(upper.declare(FIRST_CLOSED + level));
+    }
+    terms.named(FIRST_CLOSED + depth as u64, &[]);
+    Workload { types, asked: vec![terms.ask()] }
+}
+
+/// The types of compiled crates, and the terms of each of their functions. The input has the length of
+/// each crate's encoded bodies in 8 bytes, and then those.
+pub fn library(input: &[u8]) -> Option<Workload> {
+    let (mut types, mut asked, mut rest) = (Vec::new(), Vec::new(), input);
+    while !rest.is_empty() {
+        let (length, after) = rest.split_at_checked(8)?;
+        let mut size = 0usize;
+        for index in 0..8usize {
+            size |= (length[index] as usize) << (8 * index);
+        }
+        let (own, others) = after.split_at_checked(size)?;
+        rest = others;
+
+        let bodies: Bodies = encoding::from_bytes(own).ok()?;
+        for function in bodies.functions() {
+            let Some(source) = &function.source else {
+                continue;
+            };
+            let generics = source.function.get().generics;
+            let mut terms = TermBuf::new();
+            for term in generics.terms.clone() {
+                terms.push(&term);
+            }
+            asked.push(Asked::new(generics.parameter_count, terms));
+        }
+        for declared in bodies.declarations() {
+            types.push(declared.clone());
+        }
+    }
+    Some(Workload { types, asked })
+}

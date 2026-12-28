@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! wcygan's `layout.rt` can also register types from a file of this kind. The benchmark never does, so
+//! this has only what that code needs in order to compile.
+
+use crate::bodies::Declared;
+use base::ItemId;
+use mir::PackedDeclaration;
+
+#[derive(Drop)]
+pub struct StoredUnit {
+    declarations: Shelf,
+}
+
+#[derive(Drop)]
+pub struct Shelf {
+    items: Vec<Declared>,
+}
+
+impl StoredUnit {
+    pub fn declarations(&self) -> &Shelf {
+        &self.declarations
+    }
+
+    pub fn load<'a>(&self, item: &'a Declared) -> Option<&'a Declared> {
+        Some(item)
+    }
+}
+
+impl Shelf {
+    pub fn len(&self) -> usize {
+        self.items.len()
+    }
+
+    #[partial]
+    pub fn at(&self, index: usize) -> &Declared
+        requires { index < length self.now.items }
+    {
+        &self.items[index]
+    }
+}
+
+impl Declared {
+    pub fn id(&self) -> ItemId {
+        self.id
+    }
+
+    pub fn item(&self) -> &PackedDeclaration {
+        &self.declaration
+    }
+}

@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Lays types out as queries of the compiler's own `engine`, so that after an edit only what read the
+//! edited type runs again. The query is that of `driver/src/back.rt`, without its crates and batches.
+
+#![dialect(Rattle)]
+
+use base::ItemId;
+use engine::{Engine, Mode, Pending, Queries, QueryKey, Reader, Rules};
+use layout::{Item, Items};
+use limits::CompilationConfig;
+use mir::PackedDeclaration;
+use mir_library::Declared;
+use pool::Pool;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Key {
+    /// An input: the type as it is written.
+    Declared(ItemId),
+    Layout(ItemId),
+}
+
+impl QueryKey for Key {
+    ghost eq_is_exact = { λ _ _ _. refl };
+}
+
+#[derive(Drop)]
+pub enum Value {
+    Declared(PackedDeclaration),
+    Layout(Box<Item>),
+}
+
+#[derive(Drop)]
+pub struct Sheet {}
+
+impl Rules for Sheet {
+    type Key = Key;
+
+    type Value = Value;
+
+    ghost can_set = { λ _ _. ⊤ };
+
+    ghost computes = { λ _ _ _. ⊤ };
+
+    ghost needs = { λ _ _ _. ⊤ };
+
+    ghost presumes = { λ _ _. ⊥ };
+
+    ghost names = { λ _ _ _. ⊥ };
+
+    fn is_unchanged(_key: Key, old: &Value, new: &Value) -> bool {
+        match (old, new) {
+            (Value::Declared(old), Value::Declared(new)) => old.is_same(new),
+            (Value::Layout(old), Value::Layout(new)) => old.is_same(new),
+            _ => false,
+        }
+    }
+}
+
+/// The reads are recorded once the item is laid out.
+#[derive(Drop)]
+struct Lookup<'r, 'a> {
+    reader: &'r Reader<'a, Sheet>,
+    keys: Vec<Key>,
+}
+
+impl<'a> Items<'a> for Lookup<'_, 'a> {
+    #[total]
+    fn get(&mut self, id: ItemId) -> Option<&'a Item> {
+        let key = Key::Layout(id);
+        self.keys.push(key);
+        match self.reader.peek(key)? {
+            Value::Layout(item) => Some(&**item),
+            Value::Declared(_) => None,
+        }
+    }
+
+    #[total]
+    fn limits(&self) -> CompilationConfig {
+        CompilationConfig::default()
+    }
+}
+
+impl Queries<()> for Sheet {
+    ghost uses = { λ _ _. ⊥ };
+
+    #[partial]
+    fn run(_queries: &(), key: Key, reader: &mut Reader<'_, Sheet>) -> Result<Value, Pending<Key>> {
+        let (Key::Layout(id) | Key::Declared(id)) = key;
+        let Value::Declared(declaration) = reader.get(Key::Declared(id))? else {
+            unreachable!()
+        };
+        let mut item = Item::from_packed(id, declaration.clone());
+        let mut lookup = Lookup {
+            reader: &*reader,
+            keys: Vec::new(),
+        };
+        let _ = item.lay_out(&mut lookup);
+        let Lookup { reader: _, keys } = lookup;
+        for read in keys {
+            reader.get(read)?;
+        }
+        Ok(Value::Layout(Box::new(item)))
+    }
+}
+
+/// The items as the engine has them now.
+#[derive(Clone, Copy, Drop)]
+pub struct Built<'a> {
+    engine: &'a Engine<Sheet>,
+}
+
+impl<'a> Items<'a> for Built<'a> {
+    #[total]
+    fn get(&mut self, id: ItemId) -> Option<&'a Item> {
+        let engine: &'a Engine<Sheet> = self.engine;
+        match engine.get(Key::Layout(id))? {
+            Value::Layout(item) => Some(&**item),
+            Value::Declared(_) => None,
+        }
+    }
+
+    #[total]
+    fn limits(&self) -> CompilationConfig {
+        CompilationConfig::default()
+    }
+}
+
+/// Every type of a program, laid out and kept up to date.
+#[derive(Drop)]
+pub struct Session {
+    engine: Engine<Sheet>,
+    goals: Vec<Key>,
+    pool: Pool,
+}
+
+impl Session {
+    #[partial]
+    pub fn new(types: &[Declared]) -> Session {
+        let mut engine = Engine::<Sheet>::new(Mode::Incremental);
+        let mut goals = Vec::new();
+        for declared in types {
+            engine.set(Key::Declared(declared.id), Value::Declared(declared.declaration.clone()));
+            goals.push(Key::Layout(declared.id));
+        }
+        let mut session = Session {
+            engine,
+            goals,
+            pool: Pool::new(1),
+        };
+        session.build();
+        session
+    }
+
+    #[partial]
+    fn build(&mut self) {
+        let built = engine::build(&mut self.engine, &(), &self.goals, &self.pool);
+        assert!(built.is_ok());
+    }
+
+    /// Changes one type, and returns how many layouts that made it work out.
+    #[partial]
+    pub fn edit(&mut self, declared: &Declared) -> u64 {
+        self.engine.set(Key::Declared(declared.id), Value::Declared(declared.declaration.clone()));
+        self.build();
+        self.engine.executed().len() as u64
+    }
+
+    pub fn items(&self) -> Built<'_> {
+        Built { engine: &self.engine }
+    }
+}
