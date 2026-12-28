@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Controls for the edit latency measurement. They need rustc and SQLite, and no Rattle compiler."""
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -27,6 +28,16 @@ class Latency(unittest.TestCase):
             for workload in latency.WORKLOADS:
                 # This refuses an edit that changes no output.
                 self.assertEqual(len(latency.reference(workload, Path(work))), 11)
+
+    def test_readme(self):
+        """The README has the numbers of the saved reports."""
+        text = (latency.HERE / "README.md").read_text()
+        reports = sorted((latency.HERE / "results").glob("*.json"))
+        self.assertTrue(reports)
+        for path in reports:
+            report = json.loads(path.read_text())
+            self.assertEqual(report["failed"], {})
+            self.assertIn("\n".join(latency.table(report)), text, path.name)
 
     def test_refusals(self):
         with tempfile.NamedTemporaryFile() as file:

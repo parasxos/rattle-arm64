@@ -485,17 +485,22 @@ def summary(name, rows):
     return lines
 
 
+def number(milliseconds):
+    return f"{milliseconds:,.{0 if milliseconds >= 100 else 1}f}"
+
+
 def table(report):
-    """A Markdown row for each configuration, in milliseconds until the program can start."""
-    rows = []
+    """The README's table, in milliseconds until the program can start."""
+    rows = ["| Configuration | First | Edit in the app | Edit in its dependency | Processor | Run | Bytes |",
+            "|---|---:|---:|---:|---:|---:|---:|"]
     for name, found in report["ways"].items():
         cells = []
         for place in ("first", *PLACES):
             ready = [(row["wall"] - row["run"]) * 1000 for row in found if row["place"] == place]
-            spread = f" ({min(ready):,.0f}–{max(ready):,.0f})" if len(ready) > 1 else ""
-            cells.append(f"{statistics.median(ready):,.0f}{spread}" if ready else "")
+            spread = f" ({number(min(ready))}–{number(max(ready))})" if len(ready) > 1 else ""
+            cells.append(f"{number(statistics.median(ready))}{spread}" if ready else "")
         chosen = [row for row in found if row["place"] == "app"]
-        cells += [f"{statistics.median(row[key] for row in chosen) * 1000:,.0f}" for key in ("cpu", "run")]
+        cells += [number(statistics.median(row[key] for row in chosen) * 1000) for key in ("cpu", "run")]
         rows.append(f"| {name} | " + " | ".join([*cells, f"{found[0]['bytes']:,}"]) + " |")
     return rows
 
