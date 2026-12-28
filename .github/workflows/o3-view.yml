@@ -18,9 +18,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: assemble
+          - name: virtual
             flags: --define=a64_logic=on
-            targets: //compiler/backend/aarch64/proofs/o3_assemble:x64_assemble_test
+            targets: //compiler/backend/aarch64/virtual:assembler_test
+          - name: tests
+            flags: ''
+            targets: >-
+              //compiler/backend/codegen/optimizing/tests/fused:o3_fused_test
+              //compiler/backend/codegen/optimizing/tests/vectors:o3_vectors_test
     name: view ${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
