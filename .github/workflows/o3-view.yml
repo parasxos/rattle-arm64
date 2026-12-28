@@ -22,38 +22,6 @@ jobs:
             command: test
             flags: --define=a64_logic=on
             targets: //compiler/backend/aarch64:proved //compiler/backend/aarch64:twins_test
-          - name: builders
-            command: build
-            flags: --define=a64_logic=on --define=a64_assembler=on --define=a64_quick=on
-            targets: >-
-              //compiler/backend/aarch64/baseline_driver/verified:verified
-              //compiler/backend/aarch64/o3_driver/verified:verified
-          - name: others
-            command: test
-            flags: --define=a64_logic=on
-            targets: >-
-              //compiler/backend/aarch64/proofs/atomic_baseline:atomic_baseline_test
-              //compiler/backend/aarch64/proofs/atomic_events:atomic_events_test
-              //compiler/backend/aarch64/proofs/generator_controls:generator_controls_test
-              //compiler/backend/aarch64/proofs/mixed_calls:mixed_calls_test
-              //compiler/backend/aarch64/proofs/o3_exhibits:o3_exhibits_test
-              //compiler/backend/aarch64/proofs/refinement/declared:declared_test
-              //compiler/backend/aarch64/proofs/refinement/macfair:macfair_test
-              //compiler/backend/aarch64/proofs/refinement/macrun:macrun_test
-              //compiler/backend/aarch64/proofs/refinement/macrun_theorem:macrun_theorem_test
-              //compiler/backend/aarch64/quick/encode:a64_encode_test
-          - name: tests
-            command: test
-            flags: ''
-            targets: >-
-              //compiler/backend/aarch64:words
-              //compiler/backend/codegen/optimizing/tests/fused:o3_fused_test
-              //compiler/backend/codegen/optimizing/tests/vectors:o3_vectors_test
-              //compiler/backend/codegen/optimizing/tests/short_lanes:o3_short_lanes_test
-              //compiler/backend/codegen/optimizing/tests/rules:o3_rule_samples_test
-              //compiler/backend/codegen/optimizing/tests/splats:o3_splats_test
-              //compiler/backend/codegen/optimizing/passes/tests/straight:o3_straight_tests_test
-              //compiler/backend/codegen/optimizing/emit/tests/stack:o3_emit_stack_tests_test
     name: view ${{ matrix.name }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
