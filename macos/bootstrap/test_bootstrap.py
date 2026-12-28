@@ -69,6 +69,37 @@ class Bootstrap(unittest.TestCase):
         self.assertEqual(link[-2:], (self.root / "helper.object", self.root / "app.object"))
         self.assertEqual(sum(str(arg).endswith(".object") for arg in link), 9)
 
+    def test_c_functions_are_linked_by_apple(self):
+        source = self.root / "hello.rt"
+        shutil.copyfile(handoff.HELLO, source)
+        elf, assembly = self.root / "image.elf", self.root / "image.s"
+        refusal = b"error: the program calls foreign code through `getpgid`, so it needs an `--image`\n"
+
+        def links(said):
+            """The kit's link says `said`, and fails if it is an error."""
+            def step(*args, **kwargs):
+                if args[1] == "link" and "--target" not in args and said.startswith(b"error"):
+                    self.calls.append(args)
+                    raise subprocess.CalledProcessError(1, args, stderr=said)
+                self.step(*args, **kwargs)
+                return subprocess.CompletedProcess(args, 0, stderr=said)
+
+            self.calls.clear()
+            heard = io.TextIOWrapper(io.BytesIO())
+            with patch.object(build, "run", step), contextlib.redirect_stderr(heard):
+                try:
+                    written = build.compile_project(self.stage / "bootstrap", self.stage, source,
+                                                    self.root, elf, linux=True, assembly=assembly)
+                except subprocess.CalledProcessError:
+                    written = None
+            outputs = [args[args.index("--output") + 1] for args in self.calls if args[1] == "link"]
+            return written, outputs, heard.buffer.getvalue()
+
+        self.assertEqual(links(b"note: linked\n"), (elf, [elf], b"note: linked\n"))
+        self.assertEqual(links(refusal), (assembly, [elf, assembly], b""))
+        self.assertIn("aarch64-macos", self.calls[-1])
+        self.assertEqual(links(b"error: another\n"), (None, [elf], b"error: another\n"))
+
     def test_payload_and_install(self):
         self.produce()
         self.assertNotIn("--target", self.calls[3])

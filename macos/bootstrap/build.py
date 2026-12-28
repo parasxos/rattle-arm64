@@ -111,19 +111,27 @@ def compile_project(compiler, library, source, work, image, *, linux=False, cach
             compile_unit(*unit)
     else:
         schedule(units, compile_unit, jobs)
-    def link_to(output, target):
-        command = (compiler, "link", *common, "--crate-name", units[-1][0], "--output", output,
-                   "--unproved", *target, *(p.with_suffix(".object") for p in files.values()))
-        return subprocess.run(command, stdin=subprocess.DEVNULL, timeout=1800, cwd=source.parent,
-                              stderr=subprocess.PIPE)
+
+    def link_to(output, target, **kwargs):
+        return run(compiler, "link", *common, "--crate-name", units[-1][0], "--output", output,
+                   "--unproved", *target, *(p.with_suffix(".object") for p in files.values()),
+                   cwd=source.parent, **kwargs)
 
     mac = ["--target", "aarch64-macos"]
-    linked = link_to(image, [] if linux else mac)
-    if linked.returncode and assembly and FOREIGN.search(linked.stderr):
-        image, linked = assembly, link_to(assembly, mac)
-    sys.stderr.buffer.write(linked.stderr)
+    if not assembly:
+        link_to(image, [] if linux else mac)
+        return image
+    try:
+        said = link_to(image, [] if linux else mac, stderr=subprocess.PIPE).stderr
+    except subprocess.CalledProcessError as error:
+        if FOREIGN.search(error.stderr):
+            link_to(assembly, mac)
+            return assembly
+        sys.stderr.buffer.write(error.stderr)
+        sys.stderr.flush()
+        raise
+    sys.stderr.buffer.write(said)
     sys.stderr.flush()
-    linked.check_returncode()
     return image
 
 
