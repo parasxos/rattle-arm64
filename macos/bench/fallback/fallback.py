@@ -298,21 +298,26 @@ def once(out, row, build):
 
 
 def measure(args):
-    """Every round runs each row in each build once, in an order that turns."""
+    """Every round runs each row in each build once, in an order that turns.
+
+    The baseline build takes about ten times as long as the others together, so it runs in every fourth round.
+    `whole` runs nearly the same instructions as O3, and is left out."""
     names = ["rust", *load(args.out / "build.json")["programs"][PROGRAMS[0]]]
+    names.remove("whole")
     samples = {row: {name: [] for name in names} for row in ROWS}
     printed, loads = {}, []
     for turn in range(args.rounds):
         loads.append(round(os.getloadavg()[0], 1))
         for row in ROWS:
             for name in names[turn % len(names):] + names[:turn % len(names)]:
+                if name == "baseline" and turn % 4:
+                    continue
                 output, sample = once(args.out, row, name)
                 common.need(printed.setdefault(row, output) == output, f"{row}: {name} gives something else")
                 samples[row][name].append(sample)
-    loads.append(round(os.getloadavg()[0], 1))
-    save(args.results / f"{args.name}.json", {
-        "host": common.host(), "each": ["milliseconds", "cycles", "instructions"], "load": loads,
-        "outputs": printed, "samples": samples})
+        save(args.results / f"{args.name}.json", {
+            "host": common.host(), "each": ["milliseconds", "cycles", "instructions"],
+            "load": [*loads, round(os.getloadavg()[0], 1)], "outputs": printed, "samples": samples})
 
 
 def ratio(samples, name, over, what):
@@ -393,7 +398,6 @@ def cost_table(found):
 def cycle_table(found):
     """Million cycles, and the ratio to Quick in the same round."""
     names = list(found["samples"][next(iter(ROWS))])
-    names.remove("whole")
     rows = [[row, *(f"{middle(samples, name, 1) / 1e6:,.0f}" for name in names),
              "{:.2f} ({:.2f}-{:.2f})".format(*ratio(samples, "O3", EARLIER, 1))]
             for row, samples in found["samples"].items()]
@@ -403,7 +407,7 @@ def cycle_table(found):
 def time_table(paths):
     """Milliseconds on GitHub's Macs, whose processor counts nothing: the median of each run's medians."""
     runs = [load(path)["samples"] for path in paths]
-    names = [name for name in runs[0][next(iter(ROWS))] if name != "whole"]
+    names = list(runs[0][next(iter(ROWS))])
     rows = [[row, *(f"{statistics.median(middle(run[row], name, 0) for run in runs):,.0f}" for name in names),
              f"{statistics.median(ratio(run[row], 'O3', EARLIER, 0)[0] for run in runs):.2f}"] for row in ROWS]
     return table(["Run", *names, f"O3 over {EARLIER}"], rows)
