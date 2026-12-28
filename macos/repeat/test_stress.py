@@ -4,6 +4,7 @@
 from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
+import platform
 import random
 import shutil
 import subprocess
@@ -17,6 +18,18 @@ import programs
 import stress
 
 SOURCE = programs.SEEDED["guest"].read_text(encoding="utf-8")
+# On macOS a read from a Unix stream can sleep on after the other end's shutdown (README.md). Here the check is
+# tested and not macOS, so on a Mac the read gives up after a second and starts again, which sees the end.
+READ = "        (&*stream).read_to_end(&mut found)?;\n"
+READ_AGAIN = """        stream.set_read_timeout(Some(std::time::Duration::from_secs(1)))?;
+        while let Err(error) = (&*stream).read_to_end(&mut found) {
+            if error.kind() != io::ErrorKind::WouldBlock {
+                return Err(error);
+            }
+        }
+"""
+if platform.system() == "Darwin":
+    SOURCE = SOURCE.replace(READ, READ_AGAIN)
 # Fails if another copy runs in the same place at the same time.
 SHY = 'mkdir "{shared}/busy" || exit 3\nsleep 0.05\nrmdir "{shared}/busy"\necho fine\n'
 # signals.rt's part, played by Python. It overlooks every signal number {lost}.
@@ -183,7 +196,16 @@ class Guest(unittest.TestCase):
 
     def test_right(self):
         found = self.results("right", SOURCE, 40, 60, 1, "deny")
-        self.assertEqual((found["passed"], found["failed"], len(set(found["seeds"]))), (40, 0, 40))
+        self.assertEqual((found["passed"], found["failed"], len(set(found["seeds"]))), (40, 0, 40),
+                         json.dumps(found.get("first_failure"), indent=1))
+
+    def test_read_again(self):
+        """The reader that macOS needs is right on every host, and is the one that a Mac uses."""
+        source = programs.SEEDED["guest"].read_text(encoding="utf-8")
+        self.assertEqual(source.count(READ), 1)
+        self.assertEqual(SOURCE != source, platform.system() == "Darwin")
+        found = self.results("again", source.replace(READ, READ_AGAIN), 8, 60, 1, "deny")
+        self.assertEqual((found["passed"], found["failed"]), (8, 0), json.dumps(found.get("first_failure"), indent=1))
 
     def test_faults(self):
         def said(name, line, wrong):
