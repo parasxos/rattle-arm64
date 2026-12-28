@@ -1,0 +1,311 @@
+{
+ "compiler_sha256": "7f8bf663d0611d9866956ba29410a95bd34b20e8dd074de0a0f3ba59cc66fa51",
+ "commit": "a7e9c831e2584ba51b913fdd16626e4d391c50c2",
+ "host": "macOS 27.3 (26C62), Apple M2 Max",
+ "rustc": "rustc 1.100.1 (20ddd0171 2026-11-25) (Homebrew)",
+ "programs": {
+  "compress": {
+   "baseline": {
+    "elf_sha256": "f01595bb2168170890a0c12384ed28f639db0deac11be3a2741d99ac12989e51",
+    "sha256": "23956650d43d59b1bc7c5d003fd78628b69021b442464f71e47cf9844c5cb387",
+    "notes": []
+   },
+   "quick": {
+    "elf_sha256": "1abc5d5e986492ad111f038f8bcee695a4eda53a6201da141fd44cad0c4212f0",
+    "sha256": "8e7352033d315c3c1826470c44cd32c873ef32dc3c8b3a2a2041aa6b09b0c31a",
+    "notes": [
+     [
+      "deflate::passes::impl-Passes::finish",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "deflate::planned::hurry",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "deflate::wide_plan::add_up",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "deflate::wide_plan::impl-WidePlan::lengthen",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ]
+    ]
+   },
+   "O3": {
+    "elf_sha256": "cb2c60db03eb1a300ff7922b815547b98f346c1bedf99e857d5a16bf76a2efb0",
+    "sha256": "f596861bc650e29ef6d82735938335ea30d78615af49efc427adc3dcd7efe0b6",
+    "notes": [
+     [
+      "blocks::block::write_block",
+      "grew too much, and is optimized again with less",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "blocks::block::write_block",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "blocks::cuts::impl-Marks::price",
+      "grew too much, and is optimized again with less",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "blocks::cuts::impl-Marks::price",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "checksum::block",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "deflate::lazy::search",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "deflate::planned::lay_out",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "deflate::planned::search",
+      "grew too much, and is optimized again with less",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "deflate::planned::search",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ]
+    ]
+   },
+   "whole": {
+    "elf_sha256": "2849dc47ee70f90e3c4a77f5e1ade4bae39f5eab6d8e7742fac49b6acdcd7e74",
+    "sha256": "56a4fef21a55707df601242565e5644c8ae1d1c2f5aca8ebe0d90f0343f2b3cc",
+    "notes": [
+     [
+      "blocks::block::write_block",
+      "grew too much, and is optimized again with less",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "blocks::block::write_block",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "blocks::cuts::impl-Marks::price",
+      "grew too much, and is optimized again with less",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "blocks::cuts::impl-Marks::price",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "checksum::block",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "deflate::lazy::search",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "deflate::planned::lay_out",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "deflate::planned::search",
+      "grew too much, and is optimized again with less",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ],
+     [
+      "deflate::planned::search",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ]
+    ]
+   }
+  },
+  "decompress": {
+   "baseline": {
+    "elf_sha256": "68ffd4919fa9ca68fdc185f25b99d83d2d903537412baeb2f209c4d68c6d717f",
+    "sha256": "ab40b4bb18a6dc4dbae00d7c6111560f9f2025ccd60670a6e949a67e8894b240",
+    "notes": []
+   },
+   "quick": {
+    "elf_sha256": "0ee1e962af3b0f0abf7286e1551baf25b8ef14cf7c10873e502a01057fa54d67",
+    "sha256": "e604c0f352fba8e7387741ba7e53b7b114db53be5d2e4cb39fb2c11a17e261e1",
+    "notes": []
+   },
+   "O3": {
+    "elf_sha256": "20747a4844bf65a1bd91acf1f75dd96557afd7e19457269a2087ce32205ceac9",
+    "sha256": "024bc5642faa2849a37463de59d3316415a19287bcfc1492f42dc0808810f26c",
+    "notes": [
+     [
+      "checksum::block",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ]
+    ]
+   },
+   "whole": {
+    "elf_sha256": "46a453f8af280b414922031ff83415e0203af7b566d41e70b8cfd0ed94e9c196",
+    "sha256": "6165f36814a4988700590e1920bce341661d762ea5ec6d0a4713c302162c55e1",
+    "notes": [
+     [
+      "checksum::block",
+      "is left to the baseline generator",
+      "assembly: a table has no room, or an instruction has no encoding"
+     ]
+    ]
+   }
+  },
+  "trees": {
+   "baseline": {
+    "elf_sha256": "592f47a629f4cd50d154286c1d7d18e5998b22dea7a4c87dcbc309f95d65b1a3",
+    "sha256": "8cfdf0f44b6d9efc293c47642a583df2a60749ebd4fa63001e0350296a2663ee",
+    "notes": []
+   },
+   "quick": {
+    "elf_sha256": "6487fc8c8e013cddb8acdbb5599f9cc670b719d9a71ef684c8568fbea1e8882d",
+    "sha256": "c7bae46e6e6b3a19624c7e791e22f8bbde8b787afe9ed7d471af794c81401aab",
+    "notes": [
+     [
+      "core::cmp::blocks::has_in_lanes",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::chars::impl-Chars::count",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::chars::start_after",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::utf8::automaton::ascii_start",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ]
+    ]
+   },
+   "O3": {
+    "elf_sha256": "82b2d68379b4ae4a7d5d786db85ac7c832b5a05734671f1ec9c64204fcc58ec2",
+    "sha256": "840ddae2e3c0fd8a71f2b150aa20280f93ee24d716513038c68ebbae8927893c",
+    "notes": []
+   },
+   "whole": {
+    "elf_sha256": "70503a95f6258795a7d3ea2c5abb69b7b0115b820ffc408f0f53c6834edc3462",
+    "sha256": "b740a6eb9415398be8975fe0e84ffce8ee47666efca9d72c997ee130b8b423c6",
+    "notes": []
+   }
+  },
+  "numbers": {
+   "baseline": {
+    "elf_sha256": "6c7a67966d369c2215e5126029040d2b5acfce16e4d23523bb0438b39b293740",
+    "sha256": "0e06ad63ab59ce994e1d99727cbe6eccf03c49761442412df5826b68297f5e6d",
+    "notes": []
+   },
+   "quick": {
+    "elf_sha256": "7a9e14ce94a8d05702183dd0bce3162516ec1171b665f849a463561a6b569d80",
+    "sha256": "06dcdbcd7b77efe62f4bb1bdeaa4d98ee06829e43d0333aa85c3b3250c4ff61e",
+    "notes": [
+     [
+      "core::cmp::blocks::has_in_lanes",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::slice::words::first_place",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::chars::impl-Chars::count",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::chars::start_after",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::utf8::automaton::ascii_start",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ]
+    ]
+   },
+   "O3": {
+    "elf_sha256": "7ea87dfc53fe8d1f41990e1111708fdf3e504456fc13a8b2a4d7a7f016a00880",
+    "sha256": "f011c5adc4c82fc0e653ae8f9134d3e3a787dac18669dacfd353f01d36379c60",
+    "notes": []
+   },
+   "whole": {
+    "elf_sha256": "2343782e8095ed5d548d818c6fded78298c6f3bf389e7bd71657f8a72886f5fa",
+    "sha256": "79ba67db19e1043b905274912f605e9670e56082fe5cbb0c04a9845f6e4398b2",
+    "notes": []
+   }
+  },
+  "atomics": {
+   "baseline": {
+    "elf_sha256": "770bbf038a4e892ac7161aae6f9f0761f5dc51a64bdeb3402e3e1ebe75697798",
+    "sha256": "f112774b6a474fa8c91aaf5e3744be815b569fb2f8a55c3e09b86460b1155af5",
+    "notes": []
+   },
+   "quick": {
+    "elf_sha256": "e8d593a5de0559d0efdf1e049cb001ff7f04515919ac3b398628e5d5d350285c",
+    "sha256": "9336f02cfeb5002e8275c8ab15c5def74ac46454d7af30eca6e31d17934c40a8",
+    "notes": [
+     [
+      "core::cmp::blocks::has_in_lanes",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::chars::impl-Chars::count",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::chars::start_after",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ],
+     [
+      "core::str::utf8::automaton::ascii_start",
+      "is left to the baseline generator",
+      "the flat backend: it has no code for one of its operations on vectors"
+     ]
+    ]
+   },
+   "O3": {
+    "elf_sha256": "ade5ee99ee18a0ead9d7270c745e86f2b0af4f43b29ad420bc88a6d133e6364d",
+    "sha256": "72ba7e69f911b49d28a0fec4c5292cbded74d292337d04db5077d96dda0db833",
+    "notes": []
+   },
+   "whole": {
+    "elf_sha256": "c212dcf90e16398737944c30cd3c13bf5777d98e1c7955978033182106ab190a",
+    "sha256": "3e5f2d51bfba927c611d78f51938c3e9424e5954b5cd49fedb8cf99b174c0b47",
+    "notes": []
+   }
+  }
+ }
+}
