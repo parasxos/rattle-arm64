@@ -117,7 +117,8 @@ class Host:
         except live.ERRORS as error:
             replayed = str(error)
         sources = {}
-        for number, digest, program in rows("SELECT id,digest,program FROM versions"):
+        for number, digest, program in rows("SELECT id,digest,program FROM versions") + rows(
+                "SELECT ticket,digest,program FROM proposals"):
             texts = dict(rows("SELECT path,text FROM sources WHERE digest=?", (digest,)))
             found = re.findall(r"// (?:owner|ada|bob) (\d+)\n", texts.get("part/lib.rt", ""))
             sources[number] = len(found) == 3 and program == (

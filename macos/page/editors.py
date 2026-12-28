@@ -187,6 +187,7 @@ class Editors:
                 if here == text:
                     return
                 if here != mine:
+                    spare.unlink(missing_ok=True)
                     mine, text = here, merge(here or "", mine or "", text, path)
                     self.app.database_rows("UPDATE keeping SET mine=?, text=? WHERE path=?",
                                            (mine, text, path))

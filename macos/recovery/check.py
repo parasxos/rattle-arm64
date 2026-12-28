@@ -5,7 +5,8 @@
   RATTLE_PREFIX=/path/to/rattle python3 -B macos/recovery/check.py sweep
   RATTLE_PREFIX=/path/to/rattle python3 -B macos/recovery/check.py storm --kills 40
 
-"sweep" kills one phase at a time, at every call that it makes to its storage.
+"sweep" kills one phase at a time, at every call that it makes to its storage. In
+phases that read sources, someone also saves a file at each of these calls.
 "storm" kills at random moments while clients, an owner and two editors go on.
 After each kill the hosts start again, and what they hold is compared with what
 they had acknowledged. Any loss or duplicate is printed, and the exit status is 1.
@@ -119,6 +120,20 @@ class Run:
         self.process.wait()
         with suppress(OSError):  # A command may still be in the buffer.
             self.process.stdin.close()
+
+    def stopped(self, phase, meanwhile):
+        """Run a phase, and something else once the process has stopped in it. Did it stop?"""
+        running, stop = threading.Thread(target=phase), False
+        running.start()
+        while running.is_alive() and not stop:
+            _, status = os.waitpid(self.process.pid, os.WUNTRACED | os.WNOHANG)
+            stop = status != 0 and os.WIFSTOPPED(status)
+            time.sleep(0.005)
+        if stop:
+            meanwhile()
+            self.process.send_signal(signal.SIGCONT)
+        running.join()
+        return stop
 
     def ask(self, *command):
         """One command to the keyed store or to the process itself."""
@@ -395,15 +410,20 @@ def killed_keeping(run):
     run.keep("ada")
 
 
-# name -> (what comes before, the phase itself)
+def all_save(run):
+    run.save()
+    run.edit("ada")
+
+
+# name -> (what comes before, the phase itself, what others do at each of its calls)
 PHASES = {
     "input": (lambda run: run.input("i1"), lambda run: run.input("i2")),
-    "save": (lambda run: run.input("i1"), save_and_settle),
-    "add editor": (lambda run: run.input("i1"), lambda run: run.add("ada")),
-    "editor's build": (lambda run: (with_editor(run), run.edit("ada")), lambda run: run.build("ada")),
+    "save": (lambda run: run.input("i1"), save_and_settle, Run.save),
+    "add editor": (lambda run: run.input("i1"), lambda run: run.add("ada"), Run.save),
+    "editor's build": (lambda run: (with_editor(run), run.edit("ada")), lambda run: run.build("ada"), all_save),
     "swap": (with_editor, lambda run: run.owner("swap", ticket=run.ops[-1][2])),
     "undo": (swapped, lambda run: run.owner("undo")),
-    "keep": (owner_saves, lambda run: run.keep("ada")),
+    "keep": (owner_saves, lambda run: run.keep("ada"), all_save),
     "payment": (lambda run: run.pay("alice", "p1"), lambda run: run.pay("alice", "p2")),
     "dispatch": (two_payments, lambda run: run.store("dispatch")),
     "decide": (doubtful, lambda run: run.store("decide", 1, "resend")),
@@ -426,8 +446,11 @@ def begin(work, before, **storage):
 
 
 def point(work, name, kill):
-    """Run one phase and kill it before its call number `kill`, or after its answer."""
-    before, phase = PHASES[name]
+    """Run one phase and kill it before its call number `kill`, or after its answer.
+
+    With a negative number it is only stopped there, and others go on meanwhile.
+    """
+    before, phase, *others = PHASES[name]
     if name == "start after a keep":
         Run.keep_calls = Run.keep_calls or point(work, "keep", 0)[1]
     run = begin(work, before)
@@ -438,11 +461,15 @@ def point(work, name, kill):
     else:
         run.log.write_text("")
         run.ask("arm", kill)
-        phase(run)
-        died = run.ask("calls")[0] == OPEN
+        if kill < 0:
+            died = run.stopped(lambda: phase(run), lambda: others[0](run))
+        else:
+            phase(run)
+            died = run.ask("calls")[0] == OPEN
     calls = [line.split(" ", 1)[1] for line in run.log.read_text().splitlines()]
     run.kill()
-    where = f"{name}, " + (f"before call {kill} ({calls[-1]})" if died else "after its answer")
+    at = f"{'others save' if kill < 0 else 'killed'} at call {abs(kill)} ({calls[abs(kill) - 1]})" if died else ""
+    where = f"{name}, {at or 'after its answer'}"
     run.recover(where)
     run.kill()
     run.recover(where + ", second start")
@@ -461,18 +488,21 @@ def chosen(calls):
 
 
 def sweep(work, options):
-    faults, table = [], []
+    faults = []
     with ThreadPoolExecutor(options.jobs) as pool:
         for name in options.phases or PHASES:
             _, calls, found = point(work, name, 0)
-            results = list(pool.map(lambda kill: point(work, name, kill), chosen(calls)))
-            killed = sum(died for died, _, _ in results)
-            bad = sum(bool(r[2]) for r in results) + bool(found)
-            faults += found + [f for _, _, more in results for f in more]
-            table.append((name, len(calls), killed, bad))
-            print(f"{name}: {len(calls)} calls, killed at {killed} of them and after the answer, "
-                  f"{bad} with faults", flush=True)
-    return faults, table
+            points = chosen(calls)
+            if len(PHASES[name]) > 2:
+                points += [-point for point in points]
+            results = list(pool.map(lambda kill: point(work, name, kill), points))
+            reached = [kill for kill, (died, _, _) in zip(points, results) if died]
+            faults += found + [fault for _, _, more in results for fault in more]
+            saves = sum(kill < 0 for kill in reached)
+            print(f"{name}: {len(calls)} calls, killed at {len(reached) - saves} and after the answer, "
+                  + (f"others saved at {saves}, " if saves else "")
+                  + f"{sum(bool(more) for _, _, more in results) + bool(found)} runs with faults", flush=True)
+    return faults
 
 
 # Everything at once.
@@ -565,7 +595,7 @@ def storm(work, options):
     print("in flight when killed:", dict(struck), "and while starting:", early)
     print("answers:", {f"{a} {b}": n for (a, b), n in sorted(answers.items())})
     run.finish()
-    return run.faults, struck
+    return run.faults
 
 
 def main():
@@ -589,7 +619,7 @@ def main():
     work = Path(tempfile.mkdtemp(prefix="rattle-recovery-")).resolve()
     try:
         compile_all(prefix, work)
-        faults, _ = (sweep if options.mode == "sweep" else storm)(work, options)
+        faults = (sweep if options.mode == "sweep" else storm)(work, options)
     finally:
         shutil.rmtree(work, ignore_errors=True)
     kinds = Counter(kind for kind, _, _ in faults)

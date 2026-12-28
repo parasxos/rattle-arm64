@@ -29,7 +29,8 @@ static atomic_long calls, fatal;
 static long slow, stall, every;
 static int record = -1;
 
-// Below `folder`, die before call number `kill` (0 for never). Each sync takes
+// Below `folder`, die before call number `kill` (0 for never), or stop there until
+// someone continues the process if the number is negative. Each sync takes
 // up to `slow` microseconds, another call a tenth. One sync in `one_in` takes
 // `stalled`. Every call is noted in the file `log`, unless that is negative.
 void storage_start(const char *folder, long kill, long slowest, long stalled, long one_in, int log) {
@@ -46,9 +47,10 @@ static void step(const char *name, const char *path, int sync) {
     if (!length || strncmp(path, root, length)) return;
     long mine = atomic_fetch_add(&calls, 1) + 1;
     if (record >= 0) dprintf(record, "%ld %s %s\n", mine, name, path + length);
-    if (mine == atomic_load(&fatal)) {
-        kill(getpid(), SIGKILL);
-        for (;;) pause();
+    if (mine == labs(atomic_load(&fatal))) {
+        kill(getpid(), fatal > 0 ? SIGKILL : SIGSTOP);
+        while (fatal > 0) pause();
+        usleep(10000);  // The other threads stop first, then this one, here at the latest.
     }
     if (sync && every && arc4random_uniform((unsigned)every) == 0) usleep((unsigned)stall);
     if (slow) usleep(arc4random_uniform((unsigned)(sync ? slow : slow / 10) + 1));

@@ -272,9 +272,10 @@ class Handler(BaseHTTPRequestHandler):
     def done(self, session, **more):
         """Answer with the page after a change. That it was made stands, also if this fails."""
         try:
-            self.reply(200, dict(self.server.app.shown(session), **more))
+            page = self.server.app.shown(session)
         except live.ERRORS as error:
-            self.reply(202, dict(more, done=True, problem=f"done, but not shown: {error}"))
+            return self.reply(202, dict(more, problem=f"done, but not shown: {error}"))
+        self.reply(200, dict(page, **more))
 
     def refusal(self):
         """Why this request is not the owner's own page, or None."""
