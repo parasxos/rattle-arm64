@@ -201,6 +201,9 @@ containing an intentional system call rewrite is rejected as incomparable.
 This checks selected instruction bytes only. It proves neither compiler
 correctness nor equality of program behavior. The test links two ARM64
 assembly fixtures and checks rejection of a single changed instruction.
+It takes each function's place and size from the ELF symbols, so a wrong
+symbol can shorten the comparison. [Flipping bits](../arm64-evidence/sensitivity/README.md)
+shows what it notices and what it leaves out.
 
 ## Further checks
 
@@ -223,13 +226,15 @@ assembly fixtures and checks rejection of a single changed instruction.
 * [Exchange zlib streams with zlib 1.4](compression/README.md) at every level
   with the native programs of the zlib example.
 * [Force four system calls to fail](replies/README.md) and compare each answer
-  and every byte written with Linux's.
+  and every byte written with Linux's, also for counts above 2^31.
 * [Compare the Mac layer's declarations](declarations/README.md) with the SDK:
   each supported call, its functions, layouts and constants.
 * [Contend for a locked file](locking/README.md) with two compiled processes,
   on the Mac and on ARM64 Linux.
 * [Use files, threads and memory](workload/README.md) in one process, once or
   for a longer time.
+* [Print numbers with and without buffers](printing/README.md) and compare the
+  bytes, the time of each write and the number of system calls with Rust's.
 * [Render small pictures](raytracer/README.md) with the native ray tracer
   example, and compare them with an independent build's.
 * [Prove, build and run upstream's proved programs](proved/README.md), 384 of
@@ -244,6 +249,8 @@ assembly fixtures and checks rejection of a single changed instruction.
   Rattle function associations need a source name supplied by the user.
 * [Run restricted trials and queue proof checks](trials/README.md). Live
   update commands outside this separate tool still require trusted programs.
+* [Kill the live hosts](recovery/README.md) in every phase, on slow storage and
+  with concurrent edits, and compare what is left with what they acknowledged.
 * [Use the C and Rust callback bridge](ffi/README.md) with a static library
   or dylib. The worker runs in a separate process. The host can catch a Rust
   callback panic. No Rattle stack is unwound through a C function.
