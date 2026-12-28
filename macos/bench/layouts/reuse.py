@@ -6,7 +6,7 @@
   python3 -B macos/bench/layouts/reuse.py check WORK -o checked.json
   python3 -B macos/bench/layouts/reuse.py stack WORK -o stack.json
   python3 -B macos/bench/layouts/reuse.py time WORK -o times.json
-  python3 -B macos/bench/layouts/reuse.py table results-m2.json
+  python3 -B macos/bench/layouts/reuse.py table macos/bench/layouts/results.json
 
 README.md says what is compared and what the numbers mean. `stack` emulates the
 programs of `build --target aarch64-linux` on any machine, with the Python
@@ -380,7 +380,8 @@ def time(arguments):
 
 def machine_name():
     if platform.system() != "Darwin":
-        return f"{platform.system()} {platform.machine()}"
+        chip = re.search(r"Model name: *(.*)", run("/usr/bin/lscpu", "--all").stdout.decode())
+        return f"{chip[1]}, {platform.system()}"
     chip = run("/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string").stdout.decode().strip()
     return f"{chip}, macOS {platform.mac_ver()[0]}"
 
@@ -420,40 +421,45 @@ def stack(arguments):
 # The tables of README.md
 
 
-def table(arguments):
-    """Prints them from a record that holds what `check`, `stack` and `time` wrote, under these names."""
-    record = json.loads(arguments.record.read_text())
-    checked, stacks, times = (record[name] for name in ("check", "stack", "time"))
+def tables(record):
+    """Each table as lines of Markdown. The record holds what `check`, `stack` and `time` wrote."""
+    checked, stacks = record["check"], record["stack"]
+    quiet, mac = (next(it for it in record["time"] if ("Apple" in it["machine"]) == is_mac) for is_mac in (False, True))
 
-    def rows(first, *others):
-        print("| " + " | ".join(first) + " |\n|" + " --- |" * len(first))
-        for row in others:
-            print("| " + " | ".join(str(it) for it in row) + " |")
-        print()
+    def made(first, others):
+        rows = [first, ["---"] + ["---:"] * (len(first) - 1), *others]
+        return "".join("| " + " | ".join(str(it) for it in row) + " |\n" for row in rows)
 
+    def both_phases(run):
+        return (run["declaring_ns"][0] + run["asking_ns"][0]) / 1e6
+
+    def by_workload(cell):
+        return made(["Workload", *ENGINES], [[workload, *(cell(engine, workload) for engine in ENGINES)]
+                                             for workload in WORKLOADS])
+
+    yield by_workload(lambda engine, workload: f"{both_phases(quiet['runs'][f'O3 {engine} {workload}']):.2f}")
+    yield by_workload(lambda engine, workload:
+                      f"{mac['runs'][f'O3 {engine} {workload}']['instructions retired'][0] / 1e6:.1f}")
+    yield made(["Workload and engine", "asked", *(name.replace("_", " ") for name in COUNTS), "left unknown"], [
+        [f"{workload} {engine}", it["asked"], *(it["asking"][name] for name in COUNTS), it["asked"] - it["known"]]
+        for workload in WORKLOADS for engine in ("none", "both", "before", "after")
+        for it in [checked["runs"][f"{workload} {engine}"]]])
+
+    def deepest(program, engine, names):
+        return max(stacks[f"{program} {engine} {name}"]["asking"] for name in names)
+
+    shapes = [(name, [name]) for name in (*WORKLOADS, "deep-8", "deep-43", "deep-128", "nested-8", "nested-126",
+                                          "nested-128")]
     for program in ("O3", "baseline"):
-        print(f"Milliseconds for one round, {program}\n")
-        rows(("Workload", *ENGINES), *(
-            (workload, *(f"{sum(it[name][0] for name in ('declaring_ns', 'asking_ns')) / 1e6:.3g}"
-                         for engine in ENGINES for it in [times["runs"][f"{program} {engine} {workload}"]]))
-            for workload in WORKLOADS))
-        if "instructions retired" in times["runs"][f"{program} none closed"]:
-            print(f"Millions of instructions for one round, {program}\n")
-            rows(("Workload", *ENGINES), *(
-                (workload, *(f"{times['runs'][f'{program} {engine} {workload}']['instructions retired'][0] / 1e6:.3g}"
-                             for engine in ENGINES)) for workload in WORKLOADS))
-        print(f"Bytes of stack while asking, {program}\n")
-        rows(("Workload", *ENGINES), *(
-            (workload, *(f"{stacks[f'{program} {engine} {workload}']['asking']:,}" for engine in ENGINES))
-            for workload in WORKLOADS))
-    print("Counts while asking\n")
-    rows(("Workload", "Engine", "Asked", "Known", *COUNTS), *(
-        (workload, engine, it["asked"], it["known"], *(it["asking"][name] for name in COUNTS))
-        for workload in WORKLOADS for engine in ENGINES for it in [checked["runs"][f"{workload} {engine}"]]))
-    print("Edits: microseconds to update and then to ask again\n")
-    rows(("Workload", "Engine", "Edit", "Updating", "Asking"), *(
-        (*name.split(), *(f"{it[part][0] / 1e3:,.0f}" for part in ("updating_ns", "asking_ns")))
-        for name, it in times["edits"].items()))
+        yield made(["Workload", *ENGINES], [
+            [name, *(f"{deepest(program, engine, names):,}" for engine in ENGINES)] for name, names in shapes])
+    rows = []
+    for workload in EDITED:
+        for edit in checked["edits"][f"{workload} both"]:
+            costs = [quiet["edits"][f"{workload} {engine} {edit['edit']}"] for engine in ("both", "after")]
+            rows.append([f"{workload}, {edit['edit']}", edit["ran"] // edit["edits"],
+                         *(f"{it[part][0] / 1e3:,.1f}" for it in costs for part in ("updating_ns", "asking_ns"))])
+    yield made(["Edit", "both: laid out again", "update", "ask all", "after: update", "ask all"], rows)
 
 
 def main():
@@ -473,8 +479,10 @@ def main():
             it.add_argument("--edits", type=int, default=20)
     steps.add_parser("table").add_argument("record", type=Path)
     arguments = parser.parse_args()
-    if arguments.step in ("build", "table"):
-        return {"build": build, "table": table}[arguments.step](arguments)
+    if arguments.step == "build":
+        return build(arguments)
+    if arguments.step == "table":
+        return print(*tables(json.loads(arguments.record.read_text())), sep="\n")
     record = {"check": check, "stack": stack, "time": time}[arguments.step](arguments)
     arguments.output.write_text(json.dumps(record, indent=1, sort_keys=True) + "\n")
 

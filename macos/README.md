@@ -316,6 +316,8 @@ general compiler bootstrap.
   cannot establish a working optimizer or verifier.
 * [Measure a shared workload](bench/README.md) with Rust and optionally Blood.
   Results are comparable only within one run using the same machine.
+* [Compare how two compilers reuse layouts](bench/layouts/README.md) of generic
+  types, with their time, peak stack and fallbacks on fixed lists of types.
 
 ## Apple Silicon CI
 
