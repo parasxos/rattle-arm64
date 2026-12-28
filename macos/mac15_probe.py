@@ -29,6 +29,11 @@ def segments(p):
             if w[0] == "initprot":
                 out.append(" ".join(seg.get(k, "?") for k in ("segname", "vmaddr", "vmsize", "fileoff", "filesize", "maxprot", "initprot"))); seg = None
     return out
+def answer(program):
+    process = subprocess.Popen([program], stdin=subprocess.DEVNULL)
+    try: code = process.wait(20)
+    except subprocess.TimeoutExpired: process.kill(); process.wait(); code = "no end"
+    return code, process.pid & 0x7f ^ 0x1f
 def attempt(name, *args, after=(), show=True):
     program = work / name.replace(" ", "_").replace("/", "_")
     r = sh("xcrun", "clang", "-arch", "arm64", source, f"-I{case.out}", *args, "-o", program)
@@ -37,7 +42,7 @@ def attempt(name, *args, after=(), show=True):
     for step in after: print("  after:", *step, sh(*step, program))
     print("  verify:", sh("codesign", "--verify", "--strict", program))
     if show: print("  " + "\n  ".join(segments(program)))
-    got = [tc.answer(program) for _ in range(2)]
+    got = [answer(program) for _ in range(2)]
     print("  RESULT", name, got, "RIGHT" if all(a == b for a, b in got) else "WRONG")
 attempt("as it is", lib, *flags)
 attempt("classic", lib, *flags, "-Wl,-ld_classic")
