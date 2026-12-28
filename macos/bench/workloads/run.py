@@ -7,14 +7,17 @@
 compare  fifteen workloads, two Rust builds, four Rattle builds and, given --fetch-blood or
          --blood-archive, one of blood/work.blood: time, instructions, cycles, memory.
          It waits for a quiet Mac and leaves out a round that something else disturbed.
+         --busy takes any load and reports only the counts, which depend far less on it.
 seeds    sort, histogram and floating point over three sizes and three seeds, generation apart
 profile  compression, trees, numbers and atomics: fallbacks, code size and time per generator
 """
 
 import argparse
 import json
+import math
 import os
 import re
+import shutil
 import statistics
 import subprocess
 import sys
@@ -62,9 +65,9 @@ def once(program, folder, workload, size, seed):
     seconds = time.perf_counter() - began
     common.need(done.returncode == 0,
                 f"{program.name} {workload} ended with {done.returncode}: {done.stderr[-1000:]}")
-    counted = {what: int(re.search(rf"(\d+)\s+{what}", done.stderr)[1])
-               for what in ("instructions retired", "cycles elapsed", "peak memory footprint")}
-    return done.stdout.strip(), seconds, *counted.values()
+    counted = [re.search(rf"(\d+)\s+{what}", done.stderr)
+               for what in ("instructions retired", "cycles elapsed", "peak memory footprint")]
+    return done.stdout.strip(), seconds, *(int(it[1]) if it else 0 for it in counted)
 
 
 def measure(programs, folder, workload, size, seed, runs):
@@ -168,7 +171,8 @@ def compare(programs, notes, folder, out, arguments):
             common.need(once(program, folder, workload, size, 2)[0] == second,
                         f"{workload}: {name} prints something else for the second seed")
     sizes["start"] = 0  # no such workload, so the program only starts and prints 0
-    kept, dropped, lines = rounds(programs, folder, sizes, arguments.runs, arguments.quiet,
+    limit = math.inf if arguments.busy else arguments.quiet
+    kept, dropped, lines = rounds(programs, folder, sizes, arguments.runs, limit,
                                   arguments.patience)
     if arguments.samples:
         arguments.samples.write_text(json.dumps(
@@ -176,43 +180,56 @@ def compare(programs, notes, folder, out, arguments):
              "lines": lines, "left out": dropped, "rounds": kept},
             separators=(",", ":")) + "\n")
     loads = [value for it in kept for value in it["load"]]
-    say(out, f"{len(kept)} of {arguments.runs} rounds at a load of {min(loads)} to {max(loads)}, {dropped} left out "
-             f"for a load above {arguments.quiet}")
-
-    def middle(workload, name, what):
-        return statistics.median(it["runs"][workload][name][what] for it in kept)
-
-    def table(title, cell, width=10):
+    say(out, f"{len(kept)} of {arguments.runs} rounds at a load of {min(loads)} to {max(loads)}")
+    say(out, "at any load, so no times" if arguments.busy else
+        f"{dropped} left out for a load above {limit}")
+    if not arguments.busy:
+        tables(kept, sizes, list(programs), out, "milliseconds", 0, 1e-3, ".1f")
+    if kept[0]["runs"]["sort"]["rust"][1]:
+        tables(kept, sizes, list(programs), out, "million cycles", 2, 1e6, ".0f")
+        tables(kept, sizes, list(programs), out, "million instructions", 1, 1e6, ".0f")
+    else:
         say(out)
-        say(out, title)
-        say(out, f"{'workload':11}{'size':>10}" + "".join(f"{n:>{width}}" for n in programs))
-        for workload, size in sizes.items():
-            say(out, f"{workload:11}{size:>10}" + "".join(
-                f"{cell(workload, name):>{width}}" for name in programs))
-
-    table("milliseconds, median", lambda w, n: f"{middle(w, n, 0) * 1000:.1f}")
-    ratios = {(w, n): [it["runs"][w][n][0] / it["runs"][w]["rust"][0] for it in kept]
-              for w in SIZES for n in programs}
-
-    def ratio(workload, name):
-        if workload == "start":
-            return "-"
-        found = ratios[workload, name]
-        return f"{statistics.median(found):.2f} ({min(found):.2f}-{max(found):.2f})"
-
-    table("time over Rust's in the same round: median (least-most)", ratio, 21)
-    for title, of in (("ten named", NAMED), ("all fifteen", SIZES)):
-        say(out, f"{title:21}" + "".join(
-            f"{statistics.geometric_mean(statistics.median(ratios[w, n]) for w in of):>21.2f}"
-            for n in programs))
-    table("million instructions, median", lambda w, n: f"{middle(w, n, 1) / 1e6:.0f}")
-    table("million cycles, median", lambda w, n: f"{middle(w, n, 2) / 1e6:.0f}")
-    table("most memory, MiB, median", lambda w, n: f"{middle(w, n, 3) / 2**20:.1f}")
+        say(out, "this Mac counts neither instructions nor cycles")
+    tables(kept, sizes, list(programs), out, "most memory in MiB", 3, 2**20, ".1f", ratios=False)
     say(out)
     say(out, "size of the file, KiB " + "  ".join(
         f"{n} {p.stat().st_size / 1024:.0f}" for n, p in programs.items()))
     say(out)
     stops(programs, folder, out)
+
+
+def tables(kept, sizes, names, out, title, what, unit, form, ratios=True):
+    """The median of each build, and its ratio to Rust's in the same round."""
+    def table(title, cell, width):
+        say(out)
+        say(out, title)
+        say(out, f"{'workload':11}{'size':>10}" + "".join(f"{n:>{width}}" for n in names))
+        for workload, size in sizes.items():
+            say(out, f"{workload:11}{size:>10}" + "".join(
+                f"{cell(workload, name):>{width}}" for name in names))
+
+    def middle(workload, name):
+        found = statistics.median(it["runs"][workload][name][what] for it in kept)
+        return format(found / unit, form)
+
+    table(f"{title}, median", middle, 10)
+    if not ratios:
+        return
+    over = {(w, n): [it["runs"][w][n][what] / it["runs"][w]["rust"][what] for it in kept]
+            for w in SIZES for n in names}
+
+    def ratio(workload, name):
+        if workload not in SIZES:
+            return "-"
+        found = over[workload, name]
+        return f"{statistics.median(found):.2f} ({min(found):.2f}-{max(found):.2f})"
+
+    table(f"{title} over Rust's in the same round: median (least-most)", ratio, 21)
+    for line, of in (("ten named", NAMED), ("all fifteen", SIZES)):
+        say(out, f"{line:21}" + "".join(
+            f"{statistics.geometric_mean(statistics.median(over[w, n]) for w in of):>21.2f}"
+            for n in names))
 
 
 def seeds(programs, notes, folder, out, arguments):
@@ -271,6 +288,10 @@ def main():
     parser.add_argument("--scale", type=int, default=1, help="compare: times every size")
     parser.add_argument("--quiet", type=float, default=3.0, help="compare: the most load allowed")
     parser.add_argument("--patience", type=float, default=10, help="compare: minutes to wait")
+    parser.add_argument("--busy", action="store_true", help="compare: any load, and no times")
+    parser.add_argument("--keep", type=Path, help="compare: put the programs in this new folder")
+    parser.add_argument("--programs", type=Path,
+                        help="compare: take the Rust and Rattle programs that --keep put there")
     parser.add_argument("--samples", type=Path, help="compare: write every run to this JSON file")
     blood = parser.add_mutually_exclusive_group()
     blood.add_argument("--blood-archive", type=Path, help="compare: the pinned Mac archive")
@@ -278,18 +299,32 @@ def main():
                        help=f"compare: download verified Blood {bench.BLOOD}")
     parser.add_argument("--report", type=Path, help="also write the lines to this file")
     arguments = parser.parse_args()
-    prefix, out = common.kit(arguments.kit), []
+    out = []
     try:
         say(out, common.host())
         say(out, "load before: " + common.run("sysctl", "-n", "vm.loadavg").strip())
         say(out, " ".join(common.run("pmset", "-g", "batt").split()))
-        say(out, common.run("rustc", "-V").strip() + " at opt-level=3; Rattle builds unproved; "
-            + compiler_of(prefix))
         with common.scratch() as folder:
             wanted = list(BUILDS)
             if arguments.what == "compare":
                 wanted.insert(1, "checked")
-            built = {name: build(prefix, folder, name) for name in wanted}
+            if arguments.programs:
+                tools = (arguments.programs / "tools.txt").read_text().strip()
+                built = {name: (arguments.programs.resolve() / f"work-{name}", "")
+                         for name in wanted}
+            else:
+                prefix = common.kit(arguments.kit)
+                tools = (common.run("rustc", "-V").strip() + " at opt-level=3; Rattle builds "
+                         "unproved; " + compiler_of(prefix))
+                built = {name: build(prefix, folder, name) for name in wanted}
+            say(out, tools)
+            if arguments.keep:
+                arguments.keep.mkdir(parents=True)
+                (arguments.keep / "tools.txt").write_text(tools + "\n")
+                for program, _ in built.values():
+                    shutil.copy(program, arguments.keep)
+            for name, (program, _) in built.items():
+                say(out, f"  work-{name} SHA-256 {bench.digest(program)}")
             if arguments.fetch_blood or arguments.blood_archive:
                 common.need(arguments.what == "compare", "only compare has Blood")
                 work = folder / "blood"

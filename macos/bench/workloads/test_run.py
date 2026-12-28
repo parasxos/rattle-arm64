@@ -47,6 +47,21 @@ class Rounds(unittest.TestCase):
             self.rounds([1, 1], line=lambda program: program.name)
 
 
+class Tables(unittest.TestCase):
+    def test_ratios_are_taken_within_a_round(self):
+        # The second round is ten times as slow for both, as on a Mac that something disturbs.
+        times = [{"rust": [1.0], "O3": [2.0]}, {"rust": [10.0], "O3": [30.0]},
+                 {"rust": [1.0], "O3": [1.5]}]
+        kept = [{"runs": {name: it for name in run.SIZES}} for it in times]
+        out = []
+        with patch("builtins.print"):
+            run.tables(kept, {"sort": 10}, ["rust", "O3"], out, "seconds", 0, 1, ".1f")
+        self.assertEqual(out[3].split(), ["sort", "10", "1.0", "2.0"])
+        self.assertEqual(out[7].split(), ["sort", "10", "1.00", "(1.00-1.00)", "2.00",
+                                          "(1.50-3.00)"])
+        self.assertEqual(out[9].split(), ["all", "fifteen", "1.00", "2.00"])
+
+
 class Stops(unittest.TestCase):
     def test_a_build_that_accepts_the_fault_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
