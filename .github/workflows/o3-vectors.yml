@@ -1,6 +1,6 @@
 name: O3 vector proofs
 
-# Temporary, for the branch alone: checks the crates that the new vector instructions change.
+# Temporary, for the branch alone: records the new vector instructions on a processor, and checks the model with them.
 on:
   push:
     branches: [paris/project-thread-nxoyzi]
@@ -9,61 +9,11 @@ on:
 permissions:
   contents: read
 
-env:
-  SOURCE: 0b86aec306f9afbbecdde4b348ce4509d58788e7
-
 concurrency:
   group: o3-vectors-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
-  proofs:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 350
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: instructions
-            targets: >-
-              //compiler/backend/aarch64/assembler:a64_assembler_test
-              //compiler/backend/aarch64/virtual:assembler_test
-          - name: assemble
-            targets: >-
-              //compiler/backend/aarch64/proofs/o3_bytes:o3_bytes_test
-              //compiler/backend/aarch64/proofs/o3_assemble:x64_assemble_test
-              //compiler/backend/aarch64/proofs/o3_emit:o3_emit_test
-          - name: model
-            targets: >-
-              //compiler/backend/aarch64/proofs/a64_model:a64_model_test
-              //compiler/backend/aarch64/proofs/a64_processor:a64_processor_test
-              //compiler/backend/aarch64/proofs/virtual_theory:virtual_theory_test
-              //compiler/backend/aarch64/proofs/a64_runtime_theory:runtime_theory_test
-              //compiler/backend/aarch64/proofs/x64_refinement:x64_refinement_test
-              //compiler/backend/aarch64/model/tests/vectors:encoding_sample_test
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
-        with:
-          path: ${{ runner.temp }}/compiler
-          key: assuming-x86-${{ env.SOURCE }}-${{ hashFiles('arm64-evidence/assuming-x86/build.sh') }}
-          fail-on-cache-miss: true
-      - name: Check
-        run: |
-          set -u
-          command -v gawk || sudo apt-get install -y gawk
-          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t x86_64-unknown-linux-musl
-          cd rattle
-          install -D "$RUNNER_TEMP/compiler/rattle" build/rattle
-          nproc; free -h; df -h .
-          status=0
-          bazel test -k --define=a64_logic=on --define=a64_assembler=on --define=a64_quick=on --test_output=errors --verbose_failures --curses=no --show_progress_rate_limit=60 ${{ matrix.targets }} > "$RUNNER_TEMP/log" 2>&1 || status=$?
-          grep -v "^\[[0-9,]* / \|^INFO: \|^Loading\|^Analyzing" "$RUNNER_TEMP/log" | cut -c1-1500 | tail -400
-          tail -5 "$RUNNER_TEMP/log"
-          exit $status
-
   hardware:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 120

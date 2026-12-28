@@ -1,11 +1,12 @@
-name: O3 vector speed
+name: O3 vector compiler
 
 # Temporary, for the branch alone: builds the ARM64 compiler to run on x86-64, before and after the change,
-# and counts and times what its O3 makes of zlib and the ray tracer.
+# and counts and times what its O3 makes of zlib and the ray tracer. That compiler then makes the one that
+# runs on ARM64, for the proofs and tests of the changed crates there.
 on:
   push:
     branches: [paris/project-thread-nxoyzi]
-    paths: ['.github/workflows/o3-speed.yml']
+    paths: ['.github/workflows/o3-speed.yml', 'rattle/**']
 
 permissions:
   contents: read
@@ -13,6 +14,8 @@ permissions:
 env:
   SOURCE: 0b86aec306f9afbbecdde4b348ce4509d58788e7
   BEFORE: 89cbb1e1b
+  TOOLCHAIN: nightly-2026-08-15
+  RATTLE_BACKEND: aarch64
 
 jobs:
   programs:
@@ -27,23 +30,30 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - id: made
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/cross
+          key: o3-cross-${{ matrix.side }}-${{ matrix.side == 'before' && env.BEFORE || hashFiles('rattle/compiler/**/*.rt', 'rattle/library/**/*.rt') }}
       - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.made.outputs.cache-hit != 'true'
         with:
           path: ${{ runner.temp }}/compiler
           key: assuming-x86-${{ env.SOURCE }}-${{ hashFiles('arm64-evidence/assuming-x86/build.sh') }}
           fail-on-cache-miss: true
       - name: Build the ARM64 compiler for x86-64
+        if: steps.made.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           command -v gawk || sudo apt-get install -y gawk
-          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t x86_64-unknown-linux-musl
+          rustup toolchain install $TOOLCHAIN --profile minimal -c clippy -c rustfmt -t x86_64-unknown-linux-musl
           if [ ${{ matrix.side }} = before ]; then git worktree add --detach "$RUNNER_TEMP/source" "$BEFORE"
-          else git worktree add --detach "$RUNNER_TEMP/source" HEAD; fi
+          else git worktree add --detach "$RUNNER_TEMP/source" HEAD; fi 2>&1 | tail -1
           cd "$RUNNER_TEMP/source/rattle"
           git log -1 --format='%H %s'
           first=$RUNNER_TEMP/compiler/rattle
           chmod +x "$first"
-          export RATTLE_BACKEND=aarch64 RATTLE_MUSL=x86_64-unknown-linux-musl
+          export RATTLE_MUSL=x86_64-unknown-linux-musl
           # The compiler runs here and writes code for ARM64, which steps.sh has no name for.
           uname() { echo aarch64; }
           source bootstrap/steps.sh
@@ -51,15 +61,19 @@ jobs:
           mkdir -p build/stage2
           date; build_antt 2>&1 | tail -3
           date; generate_sources
-          bootstrap/mounts/generate.sh > /dev/null
           date; optimize "$first" build/stage2 > "$RUNNER_TEMP/optimize.log" 2>&1 || { tail -50 "$RUNNER_TEMP/optimize.log"; exit 1; }
           date; source_step "$first" build/stage2 compiler/antt shims
           step "$first" build/stage2 rattle imports build/stage2/*.object
           build_image 2>&1 | tail -3
           link "$first" build/stage2 rattle --image "$image"
           date; ls -l build/stage2/rattle; sha256sum build/stage2/rattle
-          mkdir "$RUNNER_TEMP/out"
-          cp build/stage2/rattle "$RUNNER_TEMP/out/rattle-${{ matrix.side }}"
+          mkdir "$RUNNER_TEMP/cross"
+          cp build/stage2/rattle "$RUNNER_TEMP/cross/rattle-${{ matrix.side }}"
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.made.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/cross
+          key: ${{ steps.made.outputs.cache-primary-key }}
       - name: Compile zlib and the ray tracer
         run: |
           cat > "$RUNNER_TEMP/programs.py" <<'END'
@@ -67,7 +81,8 @@ jobs:
           sys.path[:0] = ["macos/bench/fallback", "macos/raytracer"]
           import demo, fallback, levels
           out, side = pathlib.Path(sys.argv[1]), sys.argv[2]
-          host = out / f"rattle-{side}"
+          host = out.parent / "cross" / f"rattle-{side}"
+          out.mkdir()
           jobs = {}
           for program in ("compress", "decompress"):
               for level in ("quick", "O3"):
@@ -224,3 +239,196 @@ jobs:
           print({row: len(it) == 1 for row, it in outputs.items()})
           END
           python3 -u -B "$RUNNER_TEMP/time.py" "$RUNNER_TEMP"
+
+  objects:
+    needs: programs
+    if: "!cancelled()"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      hit: ${{ steps.built.outputs.cache-hit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - id: key
+        run: echo "key=o3-native-${{ hashFiles('rattle/compiler/**/*.rt', 'rattle/library/**/*.rt', 'rattle/bootstrap/image/**') }}" >> "$GITHUB_OUTPUT"
+      - id: built
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/native
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/cross
+          key: o3-cross-after-${{ hashFiles('rattle/compiler/**/*.rt', 'rattle/library/**/*.rt') }}
+          fail-on-cache-miss: true
+      - name: Compile the compiler for ARM64
+        if: steps.built.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          command -v gawk || sudo apt-get install -y gawk
+          rustup toolchain install $TOOLCHAIN --profile minimal -c clippy -c rustfmt -t x86_64-unknown-linux-musl
+          cross=$RUNNER_TEMP/cross/rattle-after
+          chmod +x "$cross"
+          cd rattle
+          export RATTLE_MUSL=x86_64-unknown-linux-musl
+          uname() { echo aarch64; }
+          source bootstrap/steps.sh
+          unset -f uname
+          mkdir -p build/stage2
+          build_antt 2>&1 | tail -3
+          generate_sources
+          date; optimize "$cross" build/stage2 > "$RUNNER_TEMP/optimize.log" 2>&1 || { tail -50 "$RUNNER_TEMP/optimize.log"; exit 1; }
+          date; source_step "$cross" build/stage2 compiler/antt shims
+          step "$cross" build/stage2 rattle imports build/stage2/*.object
+          mkdir "$RUNNER_TEMP/objects"
+          cp build/stage2/*.object build/stage2/antt.shims build/stage2/rattle.imports "$RUNNER_TEMP/objects"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          name: objects
+          path: ${{ runner.temp }}/objects
+          retention-days: 2
+
+  image:
+    needs: objects
+    if: needs.objects.outputs.hit != 'true'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: objects
+          path: ${{ runner.temp }}/objects
+      - name: Build the image
+        run: |
+          set -euo pipefail
+          command -v gawk || sudo apt-get install -y gawk
+          rustup toolchain install $TOOLCHAIN --profile minimal -c clippy -c rustfmt -t aarch64-unknown-linux-musl
+          cd rattle
+          source bootstrap/steps.sh
+          mkdir -p build/stage2
+          cp "$RUNNER_TEMP"/objects/{antt.shims,rattle.imports} build/stage2
+          build_antt 2>&1 | tail -3
+          build_image 2>&1 | tail -3
+          mkdir "$RUNNER_TEMP/image"
+          cp "$image" "$RUNNER_TEMP/image/image"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: image
+          path: ${{ runner.temp }}/image
+          retention-days: 2
+
+  link:
+    needs: [objects, image]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/cross
+          key: o3-cross-after-${{ hashFiles('rattle/compiler/**/*.rt', 'rattle/library/**/*.rt') }}
+          fail-on-cache-miss: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: objects
+          path: ${{ runner.temp }}/objects
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: image
+          path: ${{ runner.temp }}/image
+      - run: |
+          set -euo pipefail
+          cross=$RUNNER_TEMP/cross/rattle-after
+          chmod +x "$cross" "$RUNNER_TEMP/image/image"
+          mkdir "$RUNNER_TEMP/native"
+          "$cross" link --library-crates core,os,access,heap,global,alloc,std --crate-name rattle \
+            --output "$RUNNER_TEMP/native/rattle" --unproved --image "$RUNNER_TEMP/image/image" "$RUNNER_TEMP"/objects/*.object
+          chmod +x "$RUNNER_TEMP/native/rattle"
+          file "$RUNNER_TEMP/native/rattle"; sha256sum "$RUNNER_TEMP/native/rattle"
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/native
+          key: ${{ needs.objects.outputs.key }}
+
+  view:
+    needs: [objects, link]
+    if: "!cancelled() && needs.objects.result == 'success' && (needs.link.result == 'success' || needs.link.result == 'skipped')"
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: assembler
+            flags: --define=a64_logic=on
+            targets: //compiler/backend/aarch64/assembler:a64_assembler_test //compiler/backend/aarch64/proofs/a64_model:a64_model_test
+          - name: virtual
+            flags: --define=a64_logic=on
+            targets: //compiler/backend/aarch64/virtual:assembler_test //compiler/backend/aarch64/proofs/virtual_theory:virtual_theory_test
+          - name: bytes
+            flags: --define=a64_logic=on
+            targets: //compiler/backend/aarch64/proofs/o3_bytes:o3_bytes_test
+          - name: assemble
+            flags: --define=a64_logic=on
+            targets: //compiler/backend/aarch64/proofs/o3_assemble:x64_assemble_test //compiler/backend/aarch64/proofs/o3_emit:o3_emit_test
+          - name: refinement
+            flags: --define=a64_logic=on
+            targets: >-
+              //compiler/backend/aarch64/proofs/a64_processor:a64_processor_test
+              //compiler/backend/aarch64/proofs/a64_runtime_theory:runtime_theory_test
+              //compiler/backend/aarch64/proofs/x64_refinement:x64_refinement_test
+              //compiler/backend/aarch64:twins_test
+          - name: tests
+            flags: ''
+            targets: >-
+              //compiler/backend/aarch64:words
+              //compiler/backend/codegen/optimizing/tests/fused:o3_fused_test
+              //compiler/backend/codegen/optimizing/tests/vectors:o3_vectors_test
+              //compiler/backend/codegen/optimizing/tests/short_lanes:o3_short_lanes_test
+              //compiler/backend/codegen/optimizing/tests/rules:o3_rule_samples_test
+              //compiler/backend/codegen/optimizing/tests/splats:o3_splats_test
+              //compiler/backend/codegen/optimizing/passes/tests/straight:o3_straight_tests_test
+              //compiler/backend/codegen/optimizing/emit/tests/stack:o3_emit_stack_tests_test
+    name: view ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/native
+          key: ${{ needs.objects.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Check
+        run: |
+          set -u
+          command -v gawk || sudo apt-get install -y gawk
+          command -v bazel || {
+            curl -fsSLo "$RUNNER_TEMP/bazel" https://github.com/bazelbuild/bazelisk/releases/latest/download/bazelisk-linux-arm64
+            chmod +x "$RUNNER_TEMP/bazel"; sudo mv "$RUNNER_TEMP/bazel" /usr/local/bin/bazel; }
+          cd rattle
+          install -D "$RUNNER_TEMP/native/rattle" build/rattle
+          build/rattle --version || true
+          nproc; free -h; df -h .
+          status=0
+          timeout 20000 bazel test -k ${{ matrix.flags }} --test_output=errors --curses=no --show_progress_rate_limit=60 ${{ matrix.targets }} > "$RUNNER_TEMP/log" 2>&1 || status=$?
+          grep -v "^\[[0-9,]* / \|^INFO: \|^Loading\|^Analyzing" "$RUNNER_TEMP/log" | cut -c1-1500 > "$RUNNER_TEMP/short"
+          grep -c . "$RUNNER_TEMP/short"
+          head -400 "$RUNNER_TEMP/short"
+          echo "=== the first lines of each error"
+          grep -n -A14 "^error" "$RUNNER_TEMP/short" | cut -c1-600 | head -1500
+          echo "=== the end"
+          tail -300 "$RUNNER_TEMP/short"
+          tail -5 "$RUNNER_TEMP/log"
+          exit $status
