@@ -58,7 +58,8 @@ Any thread may call, also at the same time and on a small stack: the library's c
 
 Limits:
 
-- A host has room for one static library: its parts are at fixed distances, which `link-flags` states. The parts of a dynamic one are at such distances within it.
+- A host has room for one static library, since each has a runtime of the same names.
+- The code counts on the distances between the library's three parts. The build makes each part as long as the distance to the next, and Apple's linker places them one after the other. If a linker does not, the library says so as it starts and ends the host.
 - A Rattle panic ends the host, unless the library was built with `--contain`.
 - The exports can't call foreign functions.
 - An export can't have the name of a function that the library's runtime calls, such as `write`. The build refuses it ([checks](../checks/COLLISIONS.md)).
@@ -66,4 +67,4 @@ Limits:
 - `--compile-with "CMD"` runs any command that takes `MANIFEST -o FILE` as the compiler.
 - A static constructor of the host's may run before the library starts, so it must not call it.
 
-Test: `python3 macos/library/test_instances.py --image MY_IMAGE` uses one static and two dynamic copies of [`counter.rt`](instances/counter.rt) at once. `python3 macos/library/test_panics.py --image MY_IMAGE` panics in one of two copies of [`fragile.rt`](panics/fragile.rt) and goes on with the other. `python3 macos/library/test_python.py --image MY_IMAGE` calls [`shapes.rt`](python/shapes.rt) from Python in place, and checks that what doesn't fit is refused before the library is called. `python3 macos/library/test_library.py --image MY_IMAGE` calls a dependency's and an application's exports from C and from Rust in a sandbox that refuses a second process. `test_cargo.py --image=MY_IMAGE` builds the Cargo application offline, then edits its Rust and its Rattle. Measured on macOS 27.3.
+Test: `python3 macos/library/test_parts.py` links handwritten libraries and needs no Rattle compiler. `python3 macos/library/test_instances.py --image MY_IMAGE` uses one static and two dynamic copies of [`counter.rt`](instances/counter.rt) at once. `python3 macos/library/test_panics.py --image MY_IMAGE` panics in one of two copies of [`fragile.rt`](panics/fragile.rt) and goes on with the other. `python3 macos/library/test_python.py --image MY_IMAGE` calls [`shapes.rt`](python/shapes.rt) from Python in place, and checks that what doesn't fit is refused before the library is called. `python3 macos/library/test_library.py --image MY_IMAGE` calls a dependency's and an application's exports from C and from Rust in a sandbox that refuses a second process. `test_cargo.py --image=MY_IMAGE` builds the Cargo application offline, then edits its Rust and its Rattle. Measured on macOS 27.3.
