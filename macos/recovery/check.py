@@ -144,7 +144,7 @@ class Run:
             try:
                 self.process.stdin.write(json.dumps([number, *command]) + "\n")
                 self.process.stdin.flush()
-            except OSError:
+            except (OSError, ValueError):  # Killed, or already closed after a kill.
                 return OPEN, None
         while True:
             try:
