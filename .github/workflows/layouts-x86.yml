@@ -3,7 +3,7 @@ name: Compile the layout benchmark on x86-64
 on:
   push:
     branches: ['paris/project-thread-g6ksnn']
-    paths: ['macos/bench/layouts/**', '.github/workflows/layouts-x86.yml']
+    paths: ['macos/bench/layouts/**', '.github/layouts-x86.py', '.github/workflows/layouts-x86.yml']
 
 permissions:
   actions: read
