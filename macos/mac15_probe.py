@@ -85,9 +85,9 @@ image = work / "only.s"
 image.write_text('.section __RRO,__const\n.byte 0\n.section __RTEXT,__text,regular,pure_instructions\nnop\n.section __RDATA,__data\n.byte 0\n')
 for name, extra in (("bare with addresses", flags), ("bare without", only)):
     program = work / name.replace(" ", "_")
-    print("\n===", name, sh("xcrun", "clang", "-arch", "arm64", plain, image, *extra, "-o", program))
+    print("\n===", name, sh("xcrun", "clang", "-arch", "arm64", plain, image, *extra, "-Wl,-no_compact_unwind", "-o", program))
     print("  " + "\n  ".join(segments(program)))
-    print("  RESULT", name, subprocess.run([program]).returncode)
+    if program.exists(): print("  RESULT", name, subprocess.run([program]).returncode)
 if not os.environ.get('GITHUB_ACTIONS'):
     case.doCleanups()
     sys.exit()

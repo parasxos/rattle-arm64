@@ -17,7 +17,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe2:
     needs: [probe1]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -32,7 +47,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe3:
     needs: [probe1, probe2]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -47,7 +77,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe4:
     needs: [probe1, probe2, probe3]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -62,7 +107,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe5:
     needs: [probe1, probe2, probe3, probe4]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -77,7 +137,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe6:
     needs: [probe1, probe2, probe3, probe4, probe5]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -92,7 +167,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe7:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -107,7 +197,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe8:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -122,7 +227,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe9:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -137,7 +257,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe10:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -152,7 +287,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe11:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -167,7 +317,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe12:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -182,7 +347,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe13:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -197,7 +377,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe14:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -212,7 +407,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe15:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -227,7 +437,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe16:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -242,7 +467,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe17:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -257,7 +497,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe18:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -272,7 +527,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe19:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -287,7 +557,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe20:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -302,7 +587,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe21:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -317,7 +617,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe22:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -332,7 +647,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe23:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -347,7 +677,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe24:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -362,7 +707,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe25:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -377,7 +737,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe26:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -392,7 +767,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe27:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25, probe26]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -407,7 +797,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe28:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25, probe26, probe27]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -422,7 +827,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe29:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25, probe26, probe27, probe28]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -437,7 +857,22 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
   probe30:
     needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25, probe26, probe27, probe28, probe29]
     if: ${{ always() && !contains(needs.*.result, 'success') }}
@@ -452,4 +887,19 @@ jobs:
             rattle/compiler/cli/src
             rattle/library
             macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: claude/mac15-library-1798470500
+          path: fixed
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
       - run: python3 -B macos/mac15_probe.py
+        continue-on-error: true
+      - run: cd fixed && git log -1 --format=%H && python3 -B macos/library/test_parts.py -v
+        continue-on-error: true
+      - run: cd fixed && python3 -B macos/test_collisions.py -v
+        continue-on-error: true
