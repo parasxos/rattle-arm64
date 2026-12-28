@@ -1,0 +1,34 @@
+# Temporary, not for main. It runs what the branch has when a Mac is free.
+name: Edit latency on a Mac (temporary)
+on:
+  push:
+    branches: ['paris/project-thread-uenmcr']
+    paths: ['.github/workflows/edit-latency-dev.yml']
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: paris/project-thread-uenmcr
+          sparse-checkout: |
+            macos
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 394e513e02d7b049615cc5d08c476687fab1ae51
+          path: archive
+      - run: |
+          set -eu
+          cat archive/rattle-host-0.3.0.tar.xz.? > "$RUNNER_TEMP/kit.tar.xz"
+          cd "$RUNNER_TEMP"
+          echo 'e863ed2e134082201cedd34afbf2f37982ce35cc2dc483ae134a1ad412c6fcfe  kit.tar.xz' | shasum -a 256 -c -
+          mkdir kit
+          tar -xJf kit.tar.xz -C kit
+      - run: bash macos/latency/dev.sh "$RUNNER_TEMP/kit/rattle"
