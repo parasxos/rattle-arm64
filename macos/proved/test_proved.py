@@ -107,7 +107,8 @@ class Stages(unittest.TestCase):
         case = {"id": name, "label": name, "sources": [source],
                 "protocols": {"declared": {"arguments": ["$SCRATCH"], "ulimits": []}},
                 "expect": {"declared": {"ending": ending, "stdout": wanted if stdout else empty, "stderr": empty}}}
-        return {"case": case, "package": f"tests/{name}", "root": path, "deps": ["core", "std"]}
+        return {"case": case, "package": f"tests/{name}", "root": path, "crate": "upstreams",
+                "deps": ["core", "std"]}
 
     def outcomes(self, *words, **options):
         row = self.checker.one(self.entry(*words, **options))
@@ -157,6 +158,14 @@ class Stages(unittest.TestCase):
             self.outcomes(name, "true")
         self.assertEqual(self.calls.read_text().splitlines()[len(before):],
                          ["theorem one", "verdict one", "theorem two", "verdict two"])
+
+    def test_own_proofs_keep_the_crates_name(self):
+        entry = self.entry("own", "true")
+        script(self.top / "rattle/tests/own/proofs/Lib.antt", "import Rattle.upstreams")
+        row = self.checker.one(entry)
+        self.assertEqual((row["proof"]["outcome"], row["proof"]["crate"], list(row["proof"]["own"])),
+                         ("accepted", "upstreams", ["proofs/Lib.antt"]))
+        self.assertEqual(self.calls.read_text().splitlines()[-2:], ["theorem upstreams", "verdict upstreams"])
 
     def test_other_inputs_are_refused(self):
         entry = self.entry("edited", "true")

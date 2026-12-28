@@ -70,7 +70,7 @@ def reason(text):
 
 
 def inventory(rattle=RATTLE):
-    """The frozen programs that upstream proves, each with its package, root and direct dependencies, and the others."""
+    """The frozen programs that upstream proves, each with its package, root, crate and direct dependencies, and the others."""
     frozen = {case["id"]: case for case in corpus.load(corpus.MANIFEST)["cases"]}
     eligible, others = [], []
     for path, package, _, programs, _ in declared.candidates(rattle):
@@ -81,7 +81,10 @@ def inventory(rattle=RATTLE):
             others.append(case["id"])
             continue
         deps = {dep.removeprefix("//library/") for rule in programs.values() for dep in rule.get("deps") or []}
-        eligible.append({"case": case, "package": package, "root": path, "deps": ["core", *sorted(deps - {"core"})]})
+        names = {name.partition(".")[0] for name in programs}
+        require(len(names) == 1, f"{path}: two crates")
+        eligible.append({"case": case, "package": package, "root": path, "crate": names.pop(),
+                         "deps": ["core", *sorted(deps - {"core"})]})
     return eligible, others
 
 
@@ -203,14 +206,17 @@ class Checker:
         """The driver's verdict on a program, which is the MIR that it accepted, with what that rests on."""
         case = entry["case"]
         specs, proofs = self.proof.proof_files(self.rattle / entry["package"])
-        projects = {case["label"]: (specs, proofs)} if specs or proofs else {}
+        # A program's own proofs name its crate as upstream does. The others are named as for the frozen results.
+        name = entry["crate"] if specs or proofs else case["label"]
+        projects = {name: (specs, proofs)} if specs or proofs else {}
         row["proof"] = {"outcome": "accepted"}
         if projects:
-            row["proof"]["own"] = {name: digest(path) for name, path in {
+            row["proof"]["crate"] = name
+            row["proof"]["own"] = {file: digest(path) for file, path in {
                 **{f"specs/{it}": path for it, path in specs.items()},
                 **{f"proofs/{it}": path for it, path in proofs.items()}}.items()}
         try:
-            mir = self.verify(self.crates(Path(Path(entry["root"]).name), case["label"], entry["deps"]), folder, projects)
+            mir = self.verify(self.crates(Path(Path(entry["root"]).name), name, entry["deps"]), folder, projects)
         except Stopped as stopped:
             row["proof"] |= stopped.found
             require(not (folder / "program.mir").exists(), f"{case['id']} was refused and has MIR")
@@ -368,6 +374,12 @@ def control(args):
     right, wrong = "{ b } else { a }", "{ a } else { b }"
     require(text.count(right) == 1, "the example has another body")
     empty, build = {"sha256": corpus.digest(b""), "size": 0}, checker.build
+
+    def cut(mir, folder, row):
+        # The driver compares the file with the bytes, so both have to be shorter for the emitter to see them.
+        (folder / "program.mir").write_bytes(mir[:-1])
+        return build(mir[:-1], folder, row)
+
     expected = {"right": ("accepted", "built", "same"), "swapped": ("refused", "not reached", "not reached"),
                 "cut": ("accepted", "refused", "not reached"), "unexpected": ("accepted", "built", "differs")}
     with mock.patch.object(subprocess, "run", checker.step):
@@ -383,11 +395,12 @@ def control(args):
                     "sources": [{"path": f"{name}/main.rt", "sha256": digest(root)}],
                     "protocols": {PROTOCOL: {"arguments": ["3", "7"], "ulimits": []}},
                     "expect": {PROTOCOL: {"ending": "exit 0", "stdout": wanted, "stderr": empty}}}
-            checker.build = (lambda mir, *rest: build(mir[:-1], *rest)) if name == "cut" else build
-            row = checker.go_through({"case": case, "package": name, "root": f"{name}/main.rt", "deps": ["core", "std"]})
+            checker.build = cut if name == "cut" else build
+            row = checker.go_through({"case": case, "package": name, "root": f"{name}/main.rt", "crate": name, "deps": ["core", "std"]})
             found = tuple(row[stage]["outcome"] for stage in STAGES)
             print(name, *found, json.dumps(row, ensure_ascii=False), flush=True)
             require(found == outcomes, f"{name}: expected {outcomes}")
+            require(name != "cut" or row["code"]["at"] == "emit", "the emitter took less MIR")
     print("PASS each stage failed alone")
 
 
