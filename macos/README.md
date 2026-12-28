@@ -37,6 +37,10 @@ The [mixed object check](hosted/MIXED.md) links one O3 dependency under
 baseline and O3 callers and tests which old objects are refused.
 The [mode check](hosted/MODES.md) runs every approved combination of steps
 and optimization options and refuses all others.
+The [edit session check](hosted/SESSIONS.md) compares every build of a watched
+project with a clean one, on a Mac and on ARM64 Linux.
+The [fault check](faults/README.md) shows whether the compiler, the proof or a
+check at run time catches 14 toy faults, in Rattle and in Rust.
 The [smoke probes](smoke/README.md) are another port's 35 test sources, compiled
 and run at three levels, with a search for the reserved register X18.
 The [feature checks](features/README.md) compare dispatch, generics, arithmetic and
@@ -209,8 +213,9 @@ assembly fixtures and checks rejection of a single changed instruction.
   not build the full CLI or its proof engine.
 * [Compare full hosted generations](hosted/GENERATIONS.md) with a trusted
   native seed, generated inputs and a Rust host library. The comparison
-  covers 214 crates, the signed CLI and a program built by each CLI.
-  [See the measured results](hosted/generation-results.json).
+  covers every crate of the full CLI, the signed CLI and a program built by each CLI.
+  [See the measured results](hosted/generation-results.json), from 27 December 2026
+  when the CLI had 214 crates.
 
 * [Registers and stack of each call](frames/README.md) for 86 calls of the Mac
   runtime, with the depth of the host stack.
@@ -226,6 +231,8 @@ assembly fixtures and checks rejection of a single changed instruction.
   for a longer time.
 * [Render small pictures](raytracer/README.md) with the native ray tracer
   example, and compare them with an independent build's.
+* [Prove, build and run upstream's proved programs](proved/README.md), 384 of
+  them, with a separate outcome for each step.
 * [Try the WebAssembly example](web/README.md) using a small pure integer
   subset of Rust-dialect source.
 * [Check native builds](checks/README.md) against clean, cached and watched
