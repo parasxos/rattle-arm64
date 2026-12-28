@@ -1,0 +1,37 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! x86-64's operations of two vector registers that are one virtual instruction each: the products of
+//! lanes, and singles from integers.
+
+use assembler::{Instruction as V, Xmm};
+use x64::{Op, PackedOp, Whole};
+
+use crate::virt_float::{in_register, vector};
+
+ghost { from RattleLemmas.Options use IfSome };
+ghost { from Rattle.o3_bytes.specs.Rows.Vectors use PackedAs };
+ghost { from Rattle.x64_assemble.specs.VirtGives use Single };
+
+fn packed(op: PackedOp, to: Xmm, first: Xmm, second: Xmm) -> Option<V>
+    ensures named { IfSome result λ it. PackedAs op to first second it }
+{
+    Some(match op {
+        PackedOp::Pmuldq => V::VectorWideProducts(true, to, first, second),
+        PackedOp::Pmuludq => V::VectorWideProducts(false, to, first, second),
+        PackedOp::Pmaddwd => V::VectorProductSums(to, first, second),
+        PackedOp::Cvtdq2ps => V::VectorIntsToFloats(to, second),
+        _ => return None,
+    })
+}
+
+pub(crate) fn packed_instruction(op: &Op) -> Option<V>
+    ensures rows { IfSome result λ x. Single op.now x }
+{
+    match *op {
+        Op::Vector { by: Whole::Packed { op }, dst, first, src } => {
+            Some(packed(op, vector(dst)?, vector(first)?, in_register(src)?)?)
+        }
+        _ => None,
+    }
+}

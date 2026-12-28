@@ -1,0 +1,672 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The round trip of the products of lanes, the sums of neighboring lanes and the floats from integers,
+-- of `Insn/Vector`, as in `LanesGroup`.
+
+use A64.Insn.Permute as Permute
+use A64.Insn.Vector as Grp
+use A64.Step as Step
+from A64.Base use field, word_of
+from A64.Insn.IntOps use or_else
+from A64.Proofs.RoundTrip.Basics use fp
+from A64.Proofs.RoundTrip.Classes use atomic_none_float, branch_none_float, float_none_vector_0e, float_none_vector_2e, float_none_vector_4e, float_none_vector_6e, int_none_float, mem_none_float
+from A64.Proofs.RoundTrip.Dispatch use steps_vector
+from A64.Proofs.RoundTrip.Range use canon
+from A64.Registers use fp_of
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Rattle.a64_assembler.specs.Encoding use encode, encode_word, fields, float_type, fp_number, has_narrow, product_opcode, size_of, word
+from Rattle.a64_assembler.specs.Instructions use Bits16, Bits32, Bits64, Bits8, Double, Fp, Precision, ProductOp, ProductSigned, ProductSignedHigh, ProductUnsigned, ProductUnsignedHigh, Single, VectorAddPairs, VectorFromInts, VectorProduct, Width
+from std.Bool use false≢true, true
+from std.Option use some
+from std.Path use refl, ◌≡◌
+
+pub product_signed_bits8_core : (d n m : Fp) → Grp.decode (product_opcode ProductSigned + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductSigned Bits8 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_signed_bits8_core d n m =
+    let wn : ℕ = product_opcode ProductSigned + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 113 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 231472 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 113 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 231472 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 113 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 231472 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 28 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_signed_bits8_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductSigned Bits8 d n m))) ≡ some (canon (VectorProduct ProductSigned Bits8 d n m))
+unfolding encode encode_word
+product_signed_bits8_steps d n m =
+    let wn : ℕ = product_opcode ProductSigned + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductSigned Bits8 d n m)} {j = canon (VectorProduct ProductSigned Bits8 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_signed_bits8_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_0e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_signed_bits8_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductSigned Bits8 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_signed_bits8_word d n m = (product_opcode ProductSigned + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_signed_bits16_core : (d n m : Fp) → Grp.decode (product_opcode ProductSigned + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductSigned Bits16 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_signed_bits16_core d n m =
+    let wn : ℕ = product_opcode ProductSigned + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 115 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 235568 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 113 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 231472 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 113 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 231472 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 28 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_signed_bits16_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductSigned Bits16 d n m))) ≡ some (canon (VectorProduct ProductSigned Bits16 d n m))
+unfolding encode encode_word
+product_signed_bits16_steps d n m =
+    let wn : ℕ = product_opcode ProductSigned + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductSigned Bits16 d n m)} {j = canon (VectorProduct ProductSigned Bits16 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_signed_bits16_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_0e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_signed_bits16_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductSigned Bits16 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_signed_bits16_word d n m = (product_opcode ProductSigned + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_signed_bits32_core : (d n m : Fp) → Grp.decode (product_opcode ProductSigned + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductSigned Bits32 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_signed_bits32_core d n m =
+    let wn : ℕ = product_opcode ProductSigned + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 117 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 2 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 239664 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 113 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 231472 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 117 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 239664 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 29 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_signed_bits32_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductSigned Bits32 d n m))) ≡ some (canon (VectorProduct ProductSigned Bits32 d n m))
+unfolding encode encode_word
+product_signed_bits32_steps d n m =
+    let wn : ℕ = product_opcode ProductSigned + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductSigned Bits32 d n m)} {j = canon (VectorProduct ProductSigned Bits32 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_signed_bits32_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_0e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_signed_bits32_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductSigned Bits32 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_signed_bits32_word d n m = (product_opcode ProductSigned + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_signed_high_bits8_core : (d n m : Fp) → Grp.decode (product_opcode ProductSignedHigh + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductSignedHigh Bits8 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_signed_high_bits8_core d n m =
+    let wn : ℕ = product_opcode ProductSignedHigh + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1280048 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1280048 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1280048 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 156 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_signed_high_bits8_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductSignedHigh Bits8 d n m))) ≡ some (canon (VectorProduct ProductSignedHigh Bits8 d n m))
+unfolding encode encode_word
+product_signed_high_bits8_steps d n m =
+    let wn : ℕ = product_opcode ProductSignedHigh + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductSignedHigh Bits8 d n m)} {j = canon (VectorProduct ProductSignedHigh Bits8 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_signed_high_bits8_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_4e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_signed_high_bits8_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductSignedHigh Bits8 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_signed_high_bits8_word d n m = (product_opcode ProductSignedHigh + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_signed_high_bits16_core : (d n m : Fp) → Grp.decode (product_opcode ProductSignedHigh + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductSignedHigh Bits16 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_signed_high_bits16_core d n m =
+    let wn : ℕ = product_opcode ProductSignedHigh + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 627 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1284144 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1280048 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1280048 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 156 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_signed_high_bits16_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductSignedHigh Bits16 d n m))) ≡ some (canon (VectorProduct ProductSignedHigh Bits16 d n m))
+unfolding encode encode_word
+product_signed_high_bits16_steps d n m =
+    let wn : ℕ = product_opcode ProductSignedHigh + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductSignedHigh Bits16 d n m)} {j = canon (VectorProduct ProductSignedHigh Bits16 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_signed_high_bits16_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_4e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_signed_high_bits16_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductSignedHigh Bits16 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_signed_high_bits16_word d n m = (product_opcode ProductSignedHigh + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_signed_high_bits32_core : (d n m : Fp) → Grp.decode (product_opcode ProductSignedHigh + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductSignedHigh Bits32 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_signed_high_bits32_core d n m =
+    let wn : ℕ = product_opcode ProductSignedHigh + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 629 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 2 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1288240 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1280048 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 629 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1288240 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 157 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_signed_high_bits32_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductSignedHigh Bits32 d n m))) ≡ some (canon (VectorProduct ProductSignedHigh Bits32 d n m))
+unfolding encode encode_word
+product_signed_high_bits32_steps d n m =
+    let wn : ℕ = product_opcode ProductSignedHigh + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductSignedHigh Bits32 d n m)} {j = canon (VectorProduct ProductSignedHigh Bits32 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_signed_high_bits32_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_4e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_signed_high_bits32_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductSignedHigh Bits32 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_signed_high_bits32_word d n m = (product_opcode ProductSignedHigh + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_unsigned_bits8_core : (d n m : Fp) → Grp.decode (product_opcode ProductUnsigned + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductUnsigned Bits8 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_unsigned_bits8_core d n m =
+    let wn : ℕ = product_opcode ProductUnsigned + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 369 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 755760 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 369 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 755760 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 369 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 755760 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 92 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_unsigned_bits8_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductUnsigned Bits8 d n m))) ≡ some (canon (VectorProduct ProductUnsigned Bits8 d n m))
+unfolding encode encode_word
+product_unsigned_bits8_steps d n m =
+    let wn : ℕ = product_opcode ProductUnsigned + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductUnsigned Bits8 d n m)} {j = canon (VectorProduct ProductUnsigned Bits8 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_unsigned_bits8_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_2e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_unsigned_bits8_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductUnsigned Bits8 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_unsigned_bits8_word d n m = (product_opcode ProductUnsigned + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_unsigned_bits16_core : (d n m : Fp) → Grp.decode (product_opcode ProductUnsigned + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductUnsigned Bits16 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_unsigned_bits16_core d n m =
+    let wn : ℕ = product_opcode ProductUnsigned + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 371 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 759856 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 369 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 755760 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 369 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 755760 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 92 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_unsigned_bits16_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductUnsigned Bits16 d n m))) ≡ some (canon (VectorProduct ProductUnsigned Bits16 d n m))
+unfolding encode encode_word
+product_unsigned_bits16_steps d n m =
+    let wn : ℕ = product_opcode ProductUnsigned + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductUnsigned Bits16 d n m)} {j = canon (VectorProduct ProductUnsigned Bits16 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_unsigned_bits16_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_2e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_unsigned_bits16_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductUnsigned Bits16 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_unsigned_bits16_word d n m = (product_opcode ProductUnsigned + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_unsigned_bits32_core : (d n m : Fp) → Grp.decode (product_opcode ProductUnsigned + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductUnsigned Bits32 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_unsigned_bits32_core d n m =
+    let wn : ℕ = product_opcode ProductUnsigned + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 373 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 2 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 763952 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 369 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 755760 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 373 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 763952 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 93 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_unsigned_bits32_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductUnsigned Bits32 d n m))) ≡ some (canon (VectorProduct ProductUnsigned Bits32 d n m))
+unfolding encode encode_word
+product_unsigned_bits32_steps d n m =
+    let wn : ℕ = product_opcode ProductUnsigned + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductUnsigned Bits32 d n m)} {j = canon (VectorProduct ProductUnsigned Bits32 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_unsigned_bits32_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_2e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_unsigned_bits32_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductUnsigned Bits32 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_unsigned_bits32_word d n m = (product_opcode ProductUnsigned + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_unsigned_high_bits8_core : (d n m : Fp) → Grp.decode (product_opcode ProductUnsignedHigh + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductUnsignedHigh Bits8 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_unsigned_high_bits8_core d n m =
+    let wn : ℕ = product_opcode ProductUnsignedHigh + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 881 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1804336 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 881 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1804336 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 881 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1804336 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 220 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_unsigned_high_bits8_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductUnsignedHigh Bits8 d n m))) ≡ some (canon (VectorProduct ProductUnsignedHigh Bits8 d n m))
+unfolding encode encode_word
+product_unsigned_high_bits8_steps d n m =
+    let wn : ℕ = product_opcode ProductUnsignedHigh + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductUnsignedHigh Bits8 d n m)} {j = canon (VectorProduct ProductUnsignedHigh Bits8 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_unsigned_high_bits8_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_6e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_unsigned_high_bits8_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductUnsignedHigh Bits8 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_unsigned_high_bits8_word d n m = (product_opcode ProductUnsignedHigh + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_unsigned_high_bits16_core : (d n m : Fp) → Grp.decode (product_opcode ProductUnsignedHigh + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductUnsignedHigh Bits16 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_unsigned_high_bits16_core d n m =
+    let wn : ℕ = product_opcode ProductUnsignedHigh + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 883 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1808432 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 881 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1804336 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 881 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1804336 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 220 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_unsigned_high_bits16_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductUnsignedHigh Bits16 d n m))) ≡ some (canon (VectorProduct ProductUnsignedHigh Bits16 d n m))
+unfolding encode encode_word
+product_unsigned_high_bits16_steps d n m =
+    let wn : ℕ = product_opcode ProductUnsignedHigh + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductUnsignedHigh Bits16 d n m)} {j = canon (VectorProduct ProductUnsignedHigh Bits16 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_unsigned_high_bits16_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_6e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_unsigned_high_bits16_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductUnsignedHigh Bits16 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_unsigned_high_bits16_word d n m = (product_opcode ProductUnsignedHigh + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub product_unsigned_high_bits32_core : (d n m : Fp) → Grp.decode (product_opcode ProductUnsignedHigh + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorProduct ProductUnsignedHigh Bits32 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+product_unsigned_high_bits32_core d n m =
+    let wn : ℕ = product_opcode ProductUnsignedHigh + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 885 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 2 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1812528 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 881 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1804336 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 48 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 885 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1812528 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 221 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub product_unsigned_high_bits32_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorProduct ProductUnsignedHigh Bits32 d n m))) ≡ some (canon (VectorProduct ProductUnsignedHigh Bits32 d n m))
+unfolding encode encode_word
+product_unsigned_high_bits32_steps d n m =
+    let wn : ℕ = product_opcode ProductUnsignedHigh + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorProduct ProductUnsignedHigh Bits32 d n m)} {j = canon (VectorProduct ProductUnsignedHigh Bits32 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (product_unsigned_high_bits32_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_6e wn (grind_qf (fp d, fp n, fp m)))
+
+pub product_unsigned_high_bits32_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorProduct ProductUnsignedHigh Bits32 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+product_unsigned_high_bits32_word d n m = (product_opcode ProductUnsignedHigh + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub pairs_bits8_core : (d n m : Fp) → Grp.decode (0x4E20BC00 + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorAddPairs Bits8 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+pairs_bits8_core d n m =
+    let wn : ℕ = 0x4E20BC00 + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1280047 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1280047 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1280047 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 156 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub pairs_bits8_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorAddPairs Bits8 d n m))) ≡ some (canon (VectorAddPairs Bits8 d n m))
+unfolding encode encode_word
+pairs_bits8_steps d n m =
+    let wn : ℕ = 0x4E20BC00 + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorAddPairs Bits8 d n m)} {j = canon (VectorAddPairs Bits8 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (pairs_bits8_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_4e wn (grind_qf (fp d, fp n, fp m)))
+
+pub pairs_bits8_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorAddPairs Bits8 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+pairs_bits8_word d n m = (0x4E20BC00 + size_of Bits8 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub pairs_bits16_core : (d n m : Fp) → Grp.decode (0x4E20BC00 + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorAddPairs Bits16 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+pairs_bits16_core d n m =
+    let wn : ℕ = 0x4E20BC00 + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 627 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1284143 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1280047 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1280047 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 156 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub pairs_bits16_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorAddPairs Bits16 d n m))) ≡ some (canon (VectorAddPairs Bits16 d n m))
+unfolding encode encode_word
+pairs_bits16_steps d n m =
+    let wn : ℕ = 0x4E20BC00 + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorAddPairs Bits16 d n m)} {j = canon (VectorAddPairs Bits16 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (pairs_bits16_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_4e wn (grind_qf (fp d, fp n, fp m)))
+
+pub pairs_bits16_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorAddPairs Bits16 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+pairs_bits16_word d n m = (0x4E20BC00 + size_of Bits16 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub pairs_bits32_core : (d n m : Fp) → Grp.decode (0x4E20BC00 + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorAddPairs Bits32 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+pairs_bits32_core d n m =
+    let wn : ℕ = 0x4E20BC00 + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 629 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 2 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1288239 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1280047 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 629 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1288239 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 157 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub pairs_bits32_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorAddPairs Bits32 d n m))) ≡ some (canon (VectorAddPairs Bits32 d n m))
+unfolding encode encode_word
+pairs_bits32_steps d n m =
+    let wn : ℕ = 0x4E20BC00 + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorAddPairs Bits32 d n m)} {j = canon (VectorAddPairs Bits32 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (pairs_bits32_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_4e wn (grind_qf (fp d, fp n, fp m)))
+
+pub pairs_bits32_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorAddPairs Bits32 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+pairs_bits32_word d n m = (0x4E20BC00 + size_of Bits32 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub pairs_bits64_core : (d n m : Fp) → Grp.decode (0x4E20BC00 + size_of Bits64 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m)) ≡ some (canon (VectorAddPairs Bits64 d n m))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+pairs_bits64_core d n m =
+    let wn : ℕ = 0x4E20BC00 + size_of Bits64 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n, fp m) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n, fp m) in
+    let g3 : fp_of (field wn 16 5) ≡ some m = grind_qf only (fp d, fp n, fp m) in
+    let g4 : field wn 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g5 : field wn 21 11 ≡ 631 = grind_qf only (fp d, fp n, fp m) in
+    let g6 : field wn 22 2 ≡ 3 = grind_qf only (fp d, fp n, fp m) in
+    let g7 : field wn 22 1 ≡ 1 = grind_qf only (fp d, fp n, fp m) in
+    let g8 : field wn 10 22 ≡ 1292335 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g9 : field base 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g10 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n, fp m) in
+    let g11 : field base 10 22 ≡ 1280047 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g12 : field single 10 6 ≡ 47 = grind_qf only (fp d, fp n, fp m) in
+    let g13 : field single 21 11 ≡ 629 = grind_qf only (fp d, fp n, fp m) in
+    let g14 : field single 10 22 ≡ 1288239 + 64 * fp_number m = grind_qf only (fp d, fp n, fp m) in
+    let g15 : field wn 23 9 ≡ 157 = grind_qf only (fp d, fp n, fp m) in
+    grind_qf (fp d, fp n, fp m, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15) steps 12800000
+
+pub pairs_bits64_steps : (d n m : Fp) → Step.decode (word_of (encode (VectorAddPairs Bits64 d n m))) ≡ some (canon (VectorAddPairs Bits64 d n m))
+unfolding encode encode_word
+pairs_bits64_steps d n m =
+    let wn : ℕ = 0x4E20BC00 + size_of Bits64 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m) in
+    steps_vector {i = (VectorAddPairs Bits64 d n m)} {j = canon (VectorAddPairs Bits64 d n m)} {n = wn} refl (grind_qf (fp d, fp n, fp m)) (pairs_bits64_core d n m) (int_none_float wn (grind_qf (fp d, fp n, fp m))) (mem_none_float wn (grind_qf (fp d, fp n, fp m))) (atomic_none_float wn (grind_qf (fp d, fp n, fp m))) (branch_none_float wn (grind_qf (fp d, fp n, fp m))) (float_none_vector_4e wn (grind_qf (fp d, fp n, fp m)))
+
+pub pairs_bits64_word : (d n m : Fp) → (wn : ℕ) × (encode (VectorAddPairs Bits64 d n m) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+pairs_bits64_word d n m = (0x4E20BC00 + size_of Bits64 * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m), refl, grind_qf (fp d, fp n, fp m))
+
+pub from_ints_single_core : (d n : Fp) → Grp.decode (0x4E21D800 + float_type Single + fields (fp_number d) (fp_number n) 0) ≡ some (canon (VectorFromInts Single d n))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+from_ints_single_core d n =
+    let wn : ℕ = 0x4E21D800 + float_type Single + fields (fp_number d) (fp_number n) 0 in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n) in
+    let g3 : field wn 10 6 ≡ 54 = grind_qf only (fp d, fp n) in
+    let g4 : field wn 21 11 ≡ 625 = grind_qf only (fp d, fp n) in
+    let g5 : field wn 22 2 ≡ 0 = grind_qf only (fp d, fp n) in
+    let g6 : field wn 22 1 ≡ 0 = grind_qf only (fp d, fp n) in
+    let g7 : field wn 10 22 ≡ 1280118 = grind_qf only (fp d, fp n) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g8 : field base 10 6 ≡ 54 = grind_qf only (fp d, fp n) in
+    let g9 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n) in
+    let g10 : field base 10 22 ≡ 1280118 = grind_qf only (fp d, fp n) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g11 : field single 10 6 ≡ 54 = grind_qf only (fp d, fp n) in
+    let g12 : field single 21 11 ≡ 625 = grind_qf only (fp d, fp n) in
+    let g13 : field single 10 22 ≡ 1280118 = grind_qf only (fp d, fp n) in
+    let g14 : field wn 23 9 ≡ 156 = grind_qf only (fp d, fp n) in
+    grind_qf (fp d, fp n, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14) steps 12800000
+
+pub from_ints_single_steps : (d n : Fp) → Step.decode (word_of (encode (VectorFromInts Single d n))) ≡ some (canon (VectorFromInts Single d n))
+unfolding encode encode_word
+from_ints_single_steps d n =
+    let wn : ℕ = 0x4E21D800 + float_type Single + fields (fp_number d) (fp_number n) 0 in
+    steps_vector {i = (VectorFromInts Single d n)} {j = canon (VectorFromInts Single d n)} {n = wn} refl (grind_qf (fp d, fp n)) (from_ints_single_core d n) (int_none_float wn (grind_qf (fp d, fp n))) (mem_none_float wn (grind_qf (fp d, fp n))) (atomic_none_float wn (grind_qf (fp d, fp n))) (branch_none_float wn (grind_qf (fp d, fp n))) (float_none_vector_4e wn (grind_qf (fp d, fp n)))
+
+pub from_ints_single_word : (d n : Fp) → (wn : ℕ) × (encode (VectorFromInts Single d n) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+from_ints_single_word d n = (0x4E21D800 + float_type Single + fields (fp_number d) (fp_number n) 0, refl, grind_qf (fp d, fp n))
+
+pub from_ints_double_core : (d n : Fp) → Grp.decode (0x4E21D800 + float_type Double + fields (fp_number d) (fp_number n) 0) ≡ some (canon (VectorFromInts Double d n))
+unfolding Grp.decode_shift Grp.decode_permute Grp.decode_floats Grp.decode_narrow Grp.decode_product Permute.decode
+from_ints_double_core d n =
+    let wn : ℕ = 0x4E21D800 + float_type Double + fields (fp_number d) (fp_number n) 0 in
+    let g1 : fp_of (field wn 0 5) ≡ some d = grind_qf only (fp d, fp n) in
+    let g2 : fp_of (field wn 5 5) ≡ some n = grind_qf only (fp d, fp n) in
+    let g3 : field wn 10 6 ≡ 54 = grind_qf only (fp d, fp n) in
+    let g4 : field wn 21 11 ≡ 627 = grind_qf only (fp d, fp n) in
+    let g5 : field wn 22 2 ≡ 1 = grind_qf only (fp d, fp n) in
+    let g6 : field wn 22 1 ≡ 1 = grind_qf only (fp d, fp n) in
+    let g7 : field wn 10 22 ≡ 1284214 = grind_qf only (fp d, fp n) in
+    let base : ℕ = wn - field wn 22 2 * 2 ^ 22 in
+    let g8 : field base 10 6 ≡ 54 = grind_qf only (fp d, fp n) in
+    let g9 : field base 21 11 ≡ 625 = grind_qf only (fp d, fp n) in
+    let g10 : field base 10 22 ≡ 1280118 = grind_qf only (fp d, fp n) in
+    let single : ℕ = wn - field wn 22 1 * 2 ^ 22 in
+    let g11 : field single 10 6 ≡ 54 = grind_qf only (fp d, fp n) in
+    let g12 : field single 21 11 ≡ 625 = grind_qf only (fp d, fp n) in
+    let g13 : field single 10 22 ≡ 1280118 = grind_qf only (fp d, fp n) in
+    let g14 : field wn 23 9 ≡ 156 = grind_qf only (fp d, fp n) in
+    grind_qf (fp d, fp n, g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14) steps 12800000
+
+pub from_ints_double_steps : (d n : Fp) → Step.decode (word_of (encode (VectorFromInts Double d n))) ≡ some (canon (VectorFromInts Double d n))
+unfolding encode encode_word
+from_ints_double_steps d n =
+    let wn : ℕ = 0x4E21D800 + float_type Double + fields (fp_number d) (fp_number n) 0 in
+    steps_vector {i = (VectorFromInts Double d n)} {j = canon (VectorFromInts Double d n)} {n = wn} refl (grind_qf (fp d, fp n)) (from_ints_double_core d n) (int_none_float wn (grind_qf (fp d, fp n))) (mem_none_float wn (grind_qf (fp d, fp n))) (atomic_none_float wn (grind_qf (fp d, fp n))) (branch_none_float wn (grind_qf (fp d, fp n))) (float_none_vector_4e wn (grind_qf (fp d, fp n)))
+
+pub from_ints_double_word : (d n : Fp) → (wn : ℕ) × (encode (VectorFromInts Double d n) ≡ word wn) × (wn < 2 ^ 32)
+unfolding encode encode_word
+from_ints_double_word d n = (0x4E21D800 + float_type Double + fields (fp_number d) (fp_number n) 0, refl, grind_qf (fp d, fp n))
+
+pub product_steps : (op : ProductOp) (w : Width) (d n m : Fp) → has_narrow w ≡ true
+    → Step.decode (word_of (encode (VectorProduct op w d n m))) ≡ some (canon (VectorProduct op w d n m))
+product_steps ProductSigned Bits8 d n m h = product_signed_bits8_steps d n m
+product_steps ProductSigned Bits16 d n m h = product_signed_bits16_steps d n m
+product_steps ProductSigned Bits32 d n m h = product_signed_bits32_steps d n m
+product_steps ProductSigned Bits64 d n m h = absurd (false≢true h)
+product_steps ProductSignedHigh Bits8 d n m h = product_signed_high_bits8_steps d n m
+product_steps ProductSignedHigh Bits16 d n m h = product_signed_high_bits16_steps d n m
+product_steps ProductSignedHigh Bits32 d n m h = product_signed_high_bits32_steps d n m
+product_steps ProductSignedHigh Bits64 d n m h = absurd (false≢true h)
+product_steps ProductUnsigned Bits8 d n m h = product_unsigned_bits8_steps d n m
+product_steps ProductUnsigned Bits16 d n m h = product_unsigned_bits16_steps d n m
+product_steps ProductUnsigned Bits32 d n m h = product_unsigned_bits32_steps d n m
+product_steps ProductUnsigned Bits64 d n m h = absurd (false≢true h)
+product_steps ProductUnsignedHigh Bits8 d n m h = product_unsigned_high_bits8_steps d n m
+product_steps ProductUnsignedHigh Bits16 d n m h = product_unsigned_high_bits16_steps d n m
+product_steps ProductUnsignedHigh Bits32 d n m h = product_unsigned_high_bits32_steps d n m
+product_steps ProductUnsignedHigh Bits64 d n m h = absurd (false≢true h)
+
+pub pairs_steps : (w : Width) (d n m : Fp) → Step.decode (word_of (encode (VectorAddPairs w d n m))) ≡ some (canon (VectorAddPairs w d n m))
+pairs_steps Bits8 d n m = pairs_bits8_steps d n m
+pairs_steps Bits16 d n m = pairs_bits16_steps d n m
+pairs_steps Bits32 d n m = pairs_bits32_steps d n m
+pairs_steps Bits64 d n m = pairs_bits64_steps d n m
+
+pub from_ints_steps : (p : Precision) (d n : Fp) → Step.decode (word_of (encode (VectorFromInts p d n))) ≡ some (canon (VectorFromInts p d n))
+from_ints_steps Single d n = from_ints_single_steps d n
+from_ints_steps Double d n = from_ints_double_steps d n
+
+pub product_word : (op : ProductOp) (w : Width) (d n m : Fp) → has_narrow w ≡ true
+    → (wn : ℕ) × (encode (VectorProduct op w d n m) ≡ word wn) × (wn < 2 ^ 32)
+product_word ProductSigned Bits8 d n m h = product_signed_bits8_word d n m
+product_word ProductSigned Bits16 d n m h = product_signed_bits16_word d n m
+product_word ProductSigned Bits32 d n m h = product_signed_bits32_word d n m
+product_word ProductSigned Bits64 d n m h = absurd (false≢true h)
+product_word ProductSignedHigh Bits8 d n m h = product_signed_high_bits8_word d n m
+product_word ProductSignedHigh Bits16 d n m h = product_signed_high_bits16_word d n m
+product_word ProductSignedHigh Bits32 d n m h = product_signed_high_bits32_word d n m
+product_word ProductSignedHigh Bits64 d n m h = absurd (false≢true h)
+product_word ProductUnsigned Bits8 d n m h = product_unsigned_bits8_word d n m
+product_word ProductUnsigned Bits16 d n m h = product_unsigned_bits16_word d n m
+product_word ProductUnsigned Bits32 d n m h = product_unsigned_bits32_word d n m
+product_word ProductUnsigned Bits64 d n m h = absurd (false≢true h)
+product_word ProductUnsignedHigh Bits8 d n m h = product_unsigned_high_bits8_word d n m
+product_word ProductUnsignedHigh Bits16 d n m h = product_unsigned_high_bits16_word d n m
+product_word ProductUnsignedHigh Bits32 d n m h = product_unsigned_high_bits32_word d n m
+product_word ProductUnsignedHigh Bits64 d n m h = absurd (false≢true h)
+
+pub pairs_word : (w : Width) (d n m : Fp) → (wn : ℕ) × (encode (VectorAddPairs w d n m) ≡ word wn) × (wn < 2 ^ 32)
+pairs_word Bits8 d n m = pairs_bits8_word d n m
+pairs_word Bits16 d n m = pairs_bits16_word d n m
+pairs_word Bits32 d n m = pairs_bits32_word d n m
+pairs_word Bits64 d n m = pairs_bits64_word d n m
+
+pub from_ints_word : (p : Precision) (d n : Fp) → (wn : ℕ) × (encode (VectorFromInts p d n) ≡ word wn) × (wn < 2 ^ 32)
+from_ints_word Single d n = from_ints_single_word d n
+from_ints_word Double d n = from_ints_double_word d n

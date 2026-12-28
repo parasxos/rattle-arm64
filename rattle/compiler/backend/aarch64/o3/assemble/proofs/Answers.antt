@@ -59,7 +59,7 @@ from Rattle.x64_assemble.crate.needs use
   virt_float-float_instruction-returns-clause-rows-goal, virt_float-lane_shift-returns-clause-named-goal
 from Rattle.x64_assemble.crate.needs use virt_lanes-lanewise-returns-clause-named-goal
 from Rattle.x64_assemble.crate.needs use virt_float-float_lanes-returns-2-clause-named-goal, virt_float-picks-returns-clause-named-goal
-from Rattle.o3_bytes.specs.Rows.Vectors use FloatLaned, Packs, Picks, lane_precision
+from Rattle.o3_bytes.specs.Rows.Vectors use FloatLaned, PackedAs, Packs, Picks, lane_precision
 from Rattle.assembler.specs.Instructions use VectorFloatwise, VectorPick, VectorShiftAll, VectorShiftBy
 from Rattle.x64_assemble.crate.needs use virt_lanes-lane_instruction-returns-clause-rows-goal
 from Rattle.o3_bytes.specs.Rows.Vectors use Laned, lane_width
@@ -73,6 +73,9 @@ from Rattle.assembler.specs.Instructions use VectorDistance, VectorExtend, Vecto
 from Rattle.x64_assemble.crate.needs use
   virt_shuffles-packs-returns-clause-named-goal, virt_shuffles-repeated_width-returns-clause-named-goal,
   virt_shuffles-shuffle_instruction-returns-clause-rows-goal
+
+from Rattle.x64_assemble.crate.needs use
+  virt_packed-packed-returns-clause-named-goal, virt_packed-packed_instruction-returns-clause-rows-goal
 
 -- What a contract says of a result that holds something.
 got : {A : Type 0} {F : A → Type 0} {value : Option A} {a : A}
@@ -587,6 +590,37 @@ virt_shuffles-packs-returns-clause-named known =
       | inr (inr (inl w)) ↦ rw (w.in-Packuswb.is, w.value-is) Packs.unsigned_bytes
       | inr (inr (inr (inl w))) ↦ rw (w.in-Packusdw.is, w.value-is) Packs.unsigned_words
       | inr (inr (inr (inr w))) ↦ empty w.value-is
+      ]
+
+pub virt_packed-packed-returns-clause-named {𝓁} : virt_packed-packed-returns-clause-named-goal {𝓁}
+virt_packed-packed-returns-clause-named known =
+    elim known.match-op.branch
+      [ inl w ↦ rw (w.in-Pmuldq.is, w.value-is) PackedAs.signed_products
+      | inr (inl w) ↦ rw (w.in-Pmuludq.is, w.value-is) PackedAs.unsigned_products
+      | inr (inr (inl w)) ↦ rw (w.in-Pmaddwd.is, w.value-is) PackedAs.sums_of_products
+      | inr (inr (inr (inl w))) ↦ rw (w.in-Cvtdq2ps.is, w.value-is) PackedAs.floats_from_ints
+      | inr (inr (inr (inr w))) ↦ empty w.value-is
+      ]
+
+pub virt_packed-packed_instruction-returns-clause-rows {𝓁} : virt_packed-packed_instruction-returns-clause-rows-goal {𝓁}
+virt_packed-packed_instruction-returns-clause-rows known =
+    elim known.after-match-op.branch
+      [ inl w ↦
+          let src = got w.in_ok-in_register.is w.in_register.ensures.named in
+          let is_op : known.args.op.now ≡ X.Op-Type.Vector (X.vector-Whole.Packed w.in-Packed.op)
+                w.in-Vector.dst w.in-Vector.first (X.Xm.Xmm src.0) =
+            w.in-Vector.is
+            ∙ ap₂ (λ by from. X.Op-Type.Vector by w.in-Vector.dst w.in-Vector.first from)
+                w.in-Packed.is src.1 in
+          holds w.value-is
+            (subst (λ it. Single it w.in_ok-packed.field-0) (sym is_op)
+              (kept refl (λ _ _. refl) refl (λ before. Row.vectors (VectorLines.packed_row Coding.Plain w.in-Vector.dst
+                w.in-Vector.first src.0 w.in-Packed.op _ _ _ _
+                (got w.in_ok-packed.is w.packed.ensures.named)
+                (got w.in_ok-vector.is w.vector.ensures.named)
+                (got w.in_ok-vector-2.is w.vector-in-Packed.ensures.named)
+                src.2))))
+      | inr w ↦ empty w.value-is
       ]
 
 pub virt_shuffles-shuffle_instruction-returns-clause-rows {𝓁} : virt_shuffles-shuffle_instruction-returns-clause-rows-goal {𝓁}

@@ -36,6 +36,7 @@ use x64_lower::{Flags, Lower, Test as Lowered};
 use crate::control::as_one;
 use crate::virt_float::float_instruction;
 use crate::virt_lanes::lane_instruction;
+use crate::virt_packed::packed_instruction;
 use crate::virt_shuffles::{broadcast_instruction, shuffle_instruction};
 
 ghost { from RattleLemmas.Options use IfSome };
@@ -406,7 +407,10 @@ fn instruction(op: &Op) -> Option<V>
                 Some(line) => Some(line),
                 None => match shuffle_instruction(op) {
                     Some(line) => Some(line),
-                    None => lane_instruction(op),
+                    None => match packed_instruction(op) {
+                        Some(line) => Some(line),
+                        None => lane_instruction(op),
+                    },
                 },
             },
         },

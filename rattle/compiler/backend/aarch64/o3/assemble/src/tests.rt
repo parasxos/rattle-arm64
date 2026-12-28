@@ -1772,6 +1772,16 @@ fn the_walk_writes_the_words_of_each_row() {
         let pack = Op::Vector { by: x64::Whole::Packed { op }, dst: x1, first: x2, src: x64::Xm::Xmm { xmm: Vreg { n: 3 } } };
         row!("pack", pack, true, V::VectorPack(signed, words, Xmm::Xmm1, Xmm::Xmm2, Xmm::Xmm3));
     }
+    let packed = [
+        (x64::PackedOp::Pmuldq, V::VectorWideProducts(true, Xmm::Xmm1, Xmm::Xmm2, Xmm::Xmm3)),
+        (x64::PackedOp::Pmuludq, V::VectorWideProducts(false, Xmm::Xmm1, Xmm::Xmm2, Xmm::Xmm3)),
+        (x64::PackedOp::Pmaddwd, V::VectorProductSums(Xmm::Xmm1, Xmm::Xmm2, Xmm::Xmm3)),
+        (x64::PackedOp::Cvtdq2ps, V::VectorIntsToFloats(Xmm::Xmm1, Xmm::Xmm3)),
+    ];
+    for (op, line) in packed {
+        let it = Op::Vector { by: x64::Whole::Packed { op }, dst: x1, first: x2, src: x64::Xm::Xmm { xmm: Vreg { n: 3 } } };
+        row!("packed", it, true, line);
+    }
     row!("toxmm", Op::ToXmm { s: s64, dst: x1, src: RCX }, true, V::ToXmm(Xmm::Xmm1, G::Rcx));
     row!("ucomis32", Op::Ucomis { f: Float::F32, a: x1, b: x64::Xm::Xmm { xmm: x2 } }, true, V::Ucomis(Precision::Single, Xmm::Xmm1, Xmm::Xmm2));
     row!("ucomis64", Op::Ucomis { f: Float::F64, a: x1, b: x64::Xm::Xmm { xmm: x2 } }, true, V::Ucomis(Precision::Double, Xmm::Xmm1, Xmm::Xmm2));

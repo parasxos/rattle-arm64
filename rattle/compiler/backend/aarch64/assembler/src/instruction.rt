@@ -265,6 +265,16 @@ pub enum NarrowOp {
     NarrowUnsignedHigh,
 }
 
+/// Multiplies the lanes in one half of two vector registers. Each product has twice the width, so
+/// they fill the destination. The ones that end in `High` take the high halves.
+#[derive(Clone, Copy)]
+pub enum ProductOp {
+    ProductSigned,
+    ProductSignedHigh,
+    ProductUnsigned,
+    ProductUnsignedHigh,
+}
+
 /// Atomic read-modify-writes, which acquire and release.
 #[derive(Clone, Copy)]
 pub enum AtomicOp {
@@ -452,6 +462,13 @@ pub enum Instruction {
     VectorElement(Width, u8, Register, Fp),
     /// The width is that of the result's lanes, below `Bits64`.
     VectorNarrow(NarrowOp, Width, Fp, Fp),
+    /// The width is that of the lanes it multiplies, below `Bits64`.
+    VectorProduct(ProductOp, Width, Fp, Fp, Fp),
+    /// The sums of each two neighboring lanes: those of the first source, and above them those of the
+    /// second.
+    VectorAddPairs(Width, Fp, Fp, Fp),
+    /// Each lane, a signed integer, as a float of the same width.
+    VectorFromInts(Precision, Fp, Fp),
     VectorLanes(LanesOp, Width, Fp, Fp, Fp),
     VectorShift(LaneShift, Width, u8, Fp, Fp),
     /// Converts a signed 32-bit integer.

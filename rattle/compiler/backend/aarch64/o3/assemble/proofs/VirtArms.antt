@@ -466,7 +466,12 @@ virt-instruction-returns-clause-rows known =
                   inl mixed ↦ subst⁻¹ P mixed.value-is
                     (subst (λ v. IfSome v (λ x. Single op x)) mixed.in-Some-shuffle_instruction.is
                       wide.shuffle_instruction.ensures.rows)
-                | inr mixed ↦ subst⁻¹ P mixed.value-is mixed.lane_instruction.ensures.rows ]) ])
+                | inr mixed ↦ subst⁻¹ P mixed.value-is
+                    (elim (mixed.match-packed_instruction.branch) [
+                      inl packed ↦ subst⁻¹ P packed.value-is
+                        (subst (λ v. IfSome v (λ x. Single op x)) packed.in-Some-packed_instruction.is
+                          mixed.packed_instruction.ensures.rows)
+                    | inr packed ↦ subst⁻¹ P packed.value-is packed.lane_instruction.ensures.rows ]) ]) ])
         ])
     ]
 

@@ -1,0 +1,326 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The lowerings of the products of lanes, `VectorWideProducts` and `VectorProductSums`, and of
+-- `VectorIntsToFloats`.
+
+use A64Small.Machine64 as M
+use A64.Insn.FloatLib as FL
+use Rattle.a64_assembler.specs.Instructions as A
+use Rattle.a64_assembler.specs.Assembler as N
+use Rattle.assembler.specs.Lowering as L
+use Rattle.assembler.specs.Machine as V
+use Rattle.assembler.specs.Follows as F
+from A64.Insn.Vector use built, floats_from_ints, lane_at, lane_product, pair_sums, permuted, products
+from A64Chip.FloatSpells use from_integer_word
+from A64Small.Core64 use Core64, set_halves, vector128
+from Prim.Native.Nat use ℕ, ◌≤◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.assembler.specs.Instructions use Precision, VectorIntsToFloats, VectorProductSums, VectorWideProducts, Xmm
+from Rattle.assembler.specs.Lanes use from_lanes, lane_of, on_lanes, product_sum, wide_product, widened
+use Rattle.assembler.specs.Lanes as Lanes
+from Rattle.assembler.specs.Lowering use float
+from RattleFunction.Processor use plain
+from RattleLemmas.Floats use from_int
+from RattleLemmas.Widths use to_ℤ, w32
+from VirtualTheory.FloatRuns use represents_halves, suits_any
+from VirtualTheory.Lanes use apart, gives_halves, joined, represents_scratch
+from native.Nat use mul-le-mul
+from std.Bool use Bool, cond, false, true
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ## The product of the low 32 bits of each half
+
+-- The halves of a word, joined again.
+halves_of : ℕ → ℕ
+halves_of w = joined (w % 2 ^ 64) (w / 2 ^ 64 % 2 ^ 64)
+
+evens : (a a' : ℕ) → a < 2 ^ 64 → a' < 2 ^ 64
+    → let w = halves_of (permuted A.UnzipEven A.Bits32 (joined a a') (joined a a')) in
+      (lane_at 32 w 0 ≡ a % 2 ^ 32) × (lane_at 32 w 1 ≡ a' % 2 ^ 32)
+unfolding built halves_of
+evens a a' small small' = (omega, omega)
+
+product_fits : (x y : ℕ) → x < 2 ^ 32 → y < 2 ^ 32 → x * y % 2 ^ 64 ≡ x * y
+product_fits x y small other =
+    let most : x * y ≤ (2 ^ 32 - 1) * (2 ^ 32 - 1) =
+      mul-le-mul {n₁ = x} {m₁ = y} {n₂ = 2 ^ 32 - 1} {m₂ = 2 ^ 32 - 1} (omega only small) (omega only other) in
+    omega only most
+
+wide_op : Bool → A.ProductOp
+wide_op signed = cond signed A.ProductSigned A.ProductUnsigned
+
+one_wide : (signed : Bool) (a b : ℕ)
+    → lane_product (wide_op signed) 32 (a % 2 ^ 32) (b % 2 ^ 32) % 2 ^ 64 ≡ wide_product signed a b
+unfolding wide_op
+one_wide true a b = refl
+one_wide false a b = product_fits (a % 2 ^ 32) (b % 2 ^ 32) omega omega
+
+two_products : (signed : Bool) (u v : ℕ)
+    → products (wide_op signed) A.Bits32 u v
+      ≡ lane_product (wide_op signed) 32 (lane_at 32 u 0) (lane_at 32 v 0) % 2 ^ 64
+        + 2 ^ 64 * (lane_product (wide_op signed) 32 (lane_at 32 u 1) (lane_at 32 v 1) % 2 ^ 64 + 2 ^ 64 * 0)
+unfolding built wide_op
+two_products true u v = refl
+two_products false u v = refl
+
+wide_halves : (signed : Bool) (a a' b b' : ℕ) → a < 2 ^ 64 → a' < 2 ^ 64 → b < 2 ^ 64 → b' < 2 ^ 64
+    → let u = halves_of (permuted A.UnzipEven A.Bits32 (joined a a') (joined a a')) in
+      let v = halves_of (permuted A.UnzipEven A.Bits32 (joined b b') (joined b b')) in
+      let w = products (wide_op signed) A.Bits32 u v in
+      (w % 2 ^ 64 ≡ wide_product signed a b) × (w / 2 ^ 64 % 2 ^ 64 ≡ wide_product signed a' b')
+wide_halves signed a a' b b' ha ha' hb hb' =
+    let u = halves_of (permuted A.UnzipEven A.Bits32 (joined a a') (joined a a')) in
+    let v = halves_of (permuted A.UnzipEven A.Bits32 (joined b b') (joined b b')) in
+    let us = evens a a' ha ha' in
+    let vs = evens b b' hb hb' in
+    let times : (x y : ℕ) → ℕ = λ x y. lane_product (wide_op signed) 32 x y % 2 ^ 64 in
+    let low : times (lane_at 32 u 0) (lane_at 32 v 0) ≡ wide_product signed a b =
+      ap₂ times us.0 vs.0 ∙ one_wide signed a b in
+    let high : times (lane_at 32 u 1) (lane_at 32 v 1) ≡ wide_product signed a' b' =
+      ap₂ times us.1 vs.1 ∙ one_wide signed a' b' in
+    let whole = two_products signed u v in
+    (omega only (whole, low), omega only (whole, high))
+
+pub vector_wide_products_runs : (signed : Bool) (to first second : Xmm) (at : N.Placement)
+    (start end : ℕ) (readable writable : (address : ℕ) → Bool) (s : V.Core) (n : Core64)
+    → F.Placed at (L.lower_spec (VectorWideProducts signed to first second)) start end → F.Starts s n
+    → F.Runs at (plain readable writable) (F.After (VectorWideProducts signed to first second) end s) true
+        start n
+unfolding L.lower_spec F.Placed wide_op halves_of
+vector_wide_products_runs signed to first second at start end readable writable s n placed starts =
+    let rep = starts.represents in
+    let d = float to in
+    let x = float first in
+    let y = float second in
+    let a = n.vector x in
+    let a' = n.upper x in
+    let b = n.vector y in
+    let b' = n.upper y in
+    let j1 = A.VectorPermute A.UnzipEven A.Bits32 A.V16 x x in
+    let j2 = A.VectorPermute A.UnzipEven A.Bits32 A.V17 y y in
+    let j3 = A.VectorProduct (wide_op signed) A.Bits32 d A.V16 A.V17 in
+    let u = permuted A.UnzipEven A.Bits32 (joined a a') (joined a a') in
+    let v = permuted A.UnzipEven A.Bits32 (joined b b') (joined b b') in
+    let n1 = set_halves A.V16 (u % 2 ^ 64) (u / 2 ^ 64 % 2 ^ 64) n in
+    let other : vector128 y n1 ≡ joined b b' = rw (apart second).0 refl in
+    let n2 = set_halves A.V17 (v % 2 ^ 64) (v / 2 ^ 64 % 2 ^ 64) n1 in
+    let same2 : set_halves A.V17
+            (permuted A.UnzipEven A.Bits32 (vector128 y n1) (vector128 y n1) % 2 ^ 64)
+            (permuted A.UnzipEven A.Bits32 (vector128 y n1) (vector128 y n1) / 2 ^ 64 % 2 ^ 64) n1 ≡ n2 =
+      ap (λ (it : ℕ). set_halves A.V17 (permuted A.UnzipEven A.Bits32 it it % 2 ^ 64)
+            (permuted A.UnzipEven A.Bits32 it it / 2 ^ 64 % 2 ^ 64) n1) other in
+    let halves =
+      wide_halves signed a a' b b' (starts.vector x) (starts.upper x) (starts.vector y) (starts.upper y) in
+    let kept : F.Represents s n2 =
+      represents_scratch A.V17 _ _ (λ r. (apart r).1) (represents_scratch A.V16 _ _ (λ r. (apart r).0) rep) in
+    F.step j1 placed.0 tt tt (suits_any readable writable j1) (λ r1 g1.
+      F.step j2 placed.1.0 tt tt (suits_any readable writable j2) (λ r2 g2.
+        subst (λ (it : Core64). F.Runs at (plain readable writable)
+              (F.After (VectorWideProducts signed to first second) end s) false (start + 4 + 4) it)
+          (sym same2)
+          (F.step j3 placed.1.1.0 tt tt (suits_any readable writable j3) (λ r3 g3.
+            F.arrived
+              (0, tt, sym placed.1.1.1,
+               gives_halves to _ kept
+                 (halves.0 ∙ ap₂ (wide_product signed) (rep.xmm first) (rep.xmm second))
+                 (halves.1 ∙ ap₂ (wide_product signed) (rep.uppers first) (rep.uppers second)))))))
+
+pub vector_wide_products_lowers : (signed : Bool) (to first second : Xmm)
+    → F.Lowers (VectorWideProducts signed to first second)
+vector_wide_products_lowers signed to first second = record {
+  runs = λ at start end readable writable s n in_range placed user starts can allows.
+      vector_wide_products_runs signed to first second at start end readable writable s n placed starts;
+}
+
+-- ## The products of signed 16-bit lanes, added up in twos
+
+-- The product of lane `i`.
+times_at : (a b i : ℕ) → ℕ
+times_at a b i = widened 16 (lane_at 16 a i) * widened 16 (lane_at 16 b i)
+
+same_times : (x y a b i j : ℕ) → lane_at 16 x i ≡ lane_at 16 a j → lane_at 16 y i ≡ lane_at 16 b j
+    → times_at x y i ≡ times_at a b j
+unfolding times_at
+same_times x y a b i j is_a is_b = ap₂ (λ (u v : ℕ). widened 16 u * widened 16 v) is_a is_b
+
+low_lanes : (a a' b b' : ℕ) → a < 2 ^ 64 → b < 2 ^ 64
+    → let x = joined a a' in
+      let y = joined b b' in
+      (times_at x y 0 ≡ times_at a b 0) × (times_at x y 1 ≡ times_at a b 1)
+      × (times_at x y 2 ≡ times_at a b 2) × (times_at x y 3 ≡ times_at a b 3)
+low_lanes a a' b b' ha hb =
+    let x = joined a a' in
+    let y = joined b b' in
+    (same_times x y a b 0 0 omega omega,
+     same_times x y a b 1 1 omega omega,
+     same_times x y a b 2 2 omega omega,
+     same_times x y a b 3 3 omega omega)
+
+high_lanes : (a a' b b' : ℕ) → a < 2 ^ 64 → b < 2 ^ 64
+    → let x = joined a a' in
+      let y = joined b b' in
+      (times_at x y 4 ≡ times_at a' b' 0) × (times_at x y 5 ≡ times_at a' b' 1)
+      × (times_at x y 6 ≡ times_at a' b' 2) × (times_at x y 7 ≡ times_at a' b' 3)
+high_lanes a a' b b' ha hb =
+    let x = joined a a' in
+    let y = joined b b' in
+    (same_times x y a' b' 4 0 omega omega,
+     same_times x y a' b' 5 1 omega omega,
+     same_times x y a' b' 6 2 omega omega,
+     same_times x y a' b' 7 3 omega omega)
+
+four : (p0 p1 p2 p3 : ℕ) → ℕ
+four p0 p1 p2 p3 =
+    p0 % 2 ^ 32 + 2 ^ 32 * (p1 % 2 ^ 32 + 2 ^ 32 * (p2 % 2 ^ 32 + 2 ^ 32 * (p3 % 2 ^ 32 + 2 ^ 32 * 0)))
+
+low_products : (x y : ℕ) → products A.ProductSigned A.Bits16 x y
+    ≡ four (times_at x y 0) (times_at x y 1) (times_at x y 2) (times_at x y 3)
+unfolding built four times_at
+low_products x y = refl
+
+high_products : (x y : ℕ) → products A.ProductSignedHigh A.Bits16 x y
+    ≡ four (times_at x y 4) (times_at x y 5) (times_at x y 6) (times_at x y 7)
+unfolding built four times_at
+high_products x y = refl
+
+-- `addp` of two such words, whatever the products are.
+added : (p0 p1 p2 p3 q0 q1 q2 q3 : ℕ)
+    → let w = pair_sums A.Bits32 (halves_of (four p0 p1 p2 p3)) (halves_of (four q0 q1 q2 q3)) in
+      (w % 2 ^ 64 ≡ (p0 + p1) % 2 ^ 32 + 2 ^ 32 * ((p2 + p3) % 2 ^ 32 + 2 ^ 32 * 0))
+      × (w / 2 ^ 64 % 2 ^ 64 ≡ (q0 + q1) % 2 ^ 32 + 2 ^ 32 * ((q2 + q3) % 2 ^ 32 + 2 ^ 32 * 0))
+unfolding built four halves_of
+added p0 p1 p2 p3 q0 q1 q2 q3 = (omega, omega)
+
+sums_are : (a b : ℕ)
+    → Lanes.product_sums a b
+      ≡ (times_at a b 0 + times_at a b 1) % 2 ^ 32
+        + 2 ^ 32 * ((times_at a b 2 + times_at a b 3) % 2 ^ 32 + 2 ^ 32 * 0)
+unfolding from_lanes times_at
+sums_are a b = refl
+
+sum_halves : (a a' b b' : ℕ) → a < 2 ^ 64 → b < 2 ^ 64
+    → let x = joined a a' in
+      let y = joined b b' in
+      let w =
+        pair_sums A.Bits32 (halves_of (products A.ProductSigned A.Bits16 x y))
+          (halves_of (products A.ProductSignedHigh A.Bits16 x y)) in
+      (w % 2 ^ 64 ≡ Lanes.product_sums a b) × (w / 2 ^ 64 % 2 ^ 64 ≡ Lanes.product_sums a' b')
+sum_halves a a' b b' ha hb =
+    let x = joined a a' in
+    let y = joined b b' in
+    let p = low_lanes a a' b b' ha hb in
+    let q = high_lanes a a' b b' ha hb in
+    let sum =
+      added (times_at x y 0) (times_at x y 1) (times_at x y 2) (times_at x y 3) (times_at x y 4)
+        (times_at x y 5) (times_at x y 6) (times_at x y 7) in
+    let word : ℕ → ℕ → ℕ = λ u v. pair_sums A.Bits32 (halves_of u) (halves_of v) in
+    let whole = ap₂ word (low_products x y) (high_products x y) in
+    let add : (s t : ℕ) → ℕ = λ s t. s % 2 ^ 32 + 2 ^ 32 * (t % 2 ^ 32 + 2 ^ 32 * 0) in
+    let plus : (s t : ℕ) → ℕ = λ s t. s + t in
+    (ap (λ (w : ℕ). w % 2 ^ 64) whole ∙ sum.0
+     ∙ ap₂ add (ap₂ plus p.0 p.1) (ap₂ plus p.2 p.3) ∙ sym (sums_are a b),
+     ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) whole ∙ sum.1
+     ∙ ap₂ add (ap₂ plus q.0 q.1) (ap₂ plus q.2 q.3) ∙ sym (sums_are a' b'))
+
+pub vector_product_sums_runs : (to first second : Xmm) (at : N.Placement) (start end : ℕ)
+    (readable writable : (address : ℕ) → Bool) (s : V.Core) (n : Core64)
+    → F.Placed at (L.lower_spec (VectorProductSums to first second)) start end → F.Starts s n
+    → F.Runs at (plain readable writable) (F.After (VectorProductSums to first second) end s) true start n
+unfolding L.lower_spec F.Placed halves_of
+vector_product_sums_runs to first second at start end readable writable s n placed starts =
+    let rep = starts.represents in
+    let d = float to in
+    let x = float first in
+    let y = float second in
+    let a = n.vector x in
+    let a' = n.upper x in
+    let b = n.vector y in
+    let b' = n.upper y in
+    let j1 = A.VectorProduct A.ProductSigned A.Bits16 A.V16 x y in
+    let j2 = A.VectorProduct A.ProductSignedHigh A.Bits16 A.V17 x y in
+    let j3 = A.VectorAddPairs A.Bits32 d A.V16 A.V17 in
+    let u = products A.ProductSigned A.Bits16 (joined a a') (joined b b') in
+    let v = products A.ProductSignedHigh A.Bits16 (joined a a') (joined b b') in
+    let n1 = set_halves A.V16 (u % 2 ^ 64) (u / 2 ^ 64 % 2 ^ 64) n in
+    let n2 = set_halves A.V17 (v % 2 ^ 64) (v / 2 ^ 64 % 2 ^ 64) n1 in
+    let is_first : vector128 x n1 ≡ joined a a' = rw (apart first).0 refl in
+    let is_second : vector128 y n1 ≡ joined b b' = rw (apart second).0 refl in
+    let same2 : set_halves A.V17
+            (products A.ProductSignedHigh A.Bits16 (vector128 x n1) (vector128 y n1) % 2 ^ 64)
+            (products A.ProductSignedHigh A.Bits16 (vector128 x n1) (vector128 y n1) / 2 ^ 64 % 2 ^ 64) n1 ≡ n2 =
+      ap₂ (λ (p q : ℕ). set_halves A.V17 (products A.ProductSignedHigh A.Bits16 p q % 2 ^ 64)
+            (products A.ProductSignedHigh A.Bits16 p q / 2 ^ 64 % 2 ^ 64) n1) is_first is_second in
+    let halves = sum_halves a a' b b' (starts.vector x) (starts.vector y) in
+    let kept : F.Represents s n2 =
+      represents_scratch A.V17 _ _ (λ r. (apart r).1) (represents_scratch A.V16 _ _ (λ r. (apart r).0) rep) in
+    F.step j1 placed.0 tt tt (suits_any readable writable j1) (λ r1 g1.
+      F.step j2 placed.1.0 tt tt (suits_any readable writable j2) (λ r2 g2.
+        subst (λ (it : Core64). F.Runs at (plain readable writable)
+              (F.After (VectorProductSums to first second) end s) false (start + 4 + 4) it)
+          (sym same2)
+          (F.step j3 placed.1.1.0 tt tt (suits_any readable writable j3) (λ r3 g3.
+            F.arrived
+              (0, tt, sym placed.1.1.1,
+               gives_halves to _ kept
+                 (halves.0 ∙ ap₂ Lanes.product_sums (rep.xmm first) (rep.xmm second))
+                 (halves.1 ∙ ap₂ Lanes.product_sums (rep.uppers first) (rep.uppers second)))))))
+
+pub vector_product_sums_lowers : (to first second : Xmm) → F.Lowers (VectorProductSums to first second)
+vector_product_sums_lowers to first second = record {
+  runs = λ at start end readable writable s n in_range placed user starts can allows.
+      vector_product_sums_runs to first second at start end readable writable s n placed starts;
+}
+
+-- ## Singles from signed integers
+
+one_float : (x : ℕ) → x < 2 ^ 32
+    → (FL.from_integer A.Single (FL.signed_of 32 x)).bits ≡ from_int (V.format_of Precision.Single) w32 x
+one_float x small =
+    let same : FL.signed_of 32 x ≡ to_ℤ w32 x = grind_qf in
+    from_integer_word A.Single w32 _ _ same
+
+float_halves : (a a' : ℕ) → a < 2 ^ 64 → a' < 2 ^ 64
+    → let w = (floats_from_ints A.Single (joined a a')).bits in
+      (w % 2 ^ 64 ≡ V.ints_to_floats_word a) × (w / 2 ^ 64 % 2 ^ 64 ≡ V.ints_to_floats_word a')
+unfolding built on_lanes
+float_halves a a' ha ha' =
+    let x = joined a a' in
+    let f : ℕ → ℕ = λ i. (FL.from_integer A.Single (FL.signed_of 32 (lane_at 32 x i))).bits in
+    let h : ℕ → ℕ = λ u. from_int (V.format_of Precision.Single) w32 u in
+    let at : (i u : ℕ) → lane_at 32 x i ≡ u → u < 2 ^ 32 → f i ≡ h u =
+      λ i u is_u us. ap (λ (v : ℕ). (FL.from_integer A.Single (FL.signed_of 32 v)).bits) is_u ∙ one_float u us in
+    let f0 = at 0 (a % 2 ^ 32) omega omega in
+    let f1 = at 1 (a / 2 ^ 32 % 2 ^ 32) omega omega in
+    let f2 = at 2 (a' % 2 ^ 32) omega omega in
+    let f3 = at 3 (a' / 2 ^ 32 % 2 ^ 32) omega omega in
+    let low : ℕ → ℕ → ℕ = λ u v. u % 2 ^ 32 + 2 ^ 32 * (v % 2 ^ 32 + 2 ^ 32 * 0) in
+    let split : (p q r s : ℕ)
+          → let w = p % 2 ^ 32 + 2 ^ 32 * (q % 2 ^ 32 + 2 ^ 32 * (r % 2 ^ 32 + 2 ^ 32 * (s % 2 ^ 32 + 2 ^ 32 * 0))) in
+            (w % 2 ^ 64 ≡ low p q) × (w / 2 ^ 64 % 2 ^ 64 ≡ low r s) =
+      λ p q r s. (omega, omega) in
+    let parts = split (f 0) (f 1) (f 2) (f 3) in
+    (parts.0 ∙ ap₂ low f0 f1, parts.1 ∙ ap₂ low f2 f3)
+
+pub vector_ints_to_floats_runs : (to from : Xmm) (at : N.Placement) (start end : ℕ)
+    (readable writable : (address : ℕ) → Bool) (s : V.Core) (n : Core64)
+    → F.Placed at (L.lower_spec (VectorIntsToFloats to from)) start end → F.Starts s n
+    → F.Runs at (plain readable writable) (F.After (VectorIntsToFloats to from) end s) true start n
+unfolding L.lower_spec F.Placed
+vector_ints_to_floats_runs to from at start end readable writable s n placed starts =
+    let rep = starts.represents in
+    let x = float from in
+    let j = A.VectorFromInts A.Single (float to) x in
+    let halves = float_halves (n.vector x) (n.upper x) (starts.vector x) (starts.upper x) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        F.arrived
+          (0, tt, sym placed.1,
+           gives_halves to _ rep
+             (halves.0 ∙ ap V.ints_to_floats_word (rep.xmm from))
+             (halves.1 ∙ ap V.ints_to_floats_word (rep.uppers from))))
+
+pub vector_ints_to_floats_lowers : (to from : Xmm) → F.Lowers (VectorIntsToFloats to from)
+vector_ints_to_floats_lowers to from = record {
+  runs = λ at start end readable writable s n in_range placed user starts can allows.
+      vector_ints_to_floats_runs to from at start end readable writable s n placed starts;
+}

@@ -12,7 +12,7 @@ from Rattle.assembler.specs.Instructions use LoadVectorIndexed, StoreVectorIndex
 from Rattle.assembler.types use instruction-Indexed as IndexedAddress
 from Rattle.o3_bytes.specs.Lemmas.Addressing use indexed_is
 from Rattle.assembler.specs.Machine use register_number, xmm_number
-from Rattle.assembler.specs.Instructions use Register, VectorDistance, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorJoin, VectorOrder, VectorPick, VectorSigns
+from Rattle.assembler.specs.Instructions use Register, VectorDistance, VectorIntsToFloats, VectorProductSums, VectorWideProducts, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorJoin, VectorOrder, VectorPick, VectorSigns
 from Rattle.assembler.specs.Lowering use is_rsp
 from Rattle.assembler.specs.Instructions use Interleave, VectorShuffle, VectorRepeat
 from Rattle.o3_bytes.specs.Rows.Shuffles use Mixed, Reordered, Repeated
@@ -54,6 +54,16 @@ pub data Packs : X.vector-PackedOp → (signed words : Bool) → Type 0 where
   signed_words : Packs X.vector-PackedOp.Packssdw true true
   unsigned_bytes : Packs X.vector-PackedOp.Packuswb false false
   unsigned_words : Packs X.vector-PackedOp.Packusdw false true
+
+-- An operation of two registers that is one virtual instruction of its own, and that instruction. `cvtdq2ps`
+-- reads the second register alone.
+pub data PackedAs : X.vector-PackedOp → (to a b : Xmm) → Instruction → Type 0 where
+  signed_products : {to a b : Xmm}
+      → PackedAs X.vector-PackedOp.Pmuldq to a b (VectorWideProducts true to a b)
+  unsigned_products : {to a b : Xmm}
+      → PackedAs X.vector-PackedOp.Pmuludq to a b (VectorWideProducts false to a b)
+  sums_of_products : {to a b : Xmm} → PackedAs X.vector-PackedOp.Pmaddwd to a b (VectorProductSums to a b)
+  floats_from_ints : {to a b : Xmm} → PackedAs X.vector-PackedOp.Cvtdq2ps to a b (VectorIntsToFloats to b)
 
 abbrev pub logic_into : X.Coding → X.vector-PackedOp → (d first src : Vreg) → X.Inst
 logic_into coding kind d first src =
@@ -216,6 +226,13 @@ pub data VectorLines : Setter → X.Inst → List Instruction → Setter → Typ
       → src.n ≡ xmm_number b
       → VectorLines before (logic_into coding X.vector-PackedOp.Psadbw d first src)
           (VectorDistance to a b ∷ []) before
+  packed_row : {before : Setter} → (coding : X.Coding) (d first src : Vreg)
+      (kind : X.vector-PackedOp) (to a b : Xmm) (it : Instruction)
+      → PackedAs kind to a b it
+      → d.n ≡ xmm_number to
+      → first.n ≡ xmm_number a
+      → src.n ≡ xmm_number b
+      → VectorLines before (logic_into coding kind d first src) (it ∷ []) before
   magnitude_row : {before : Setter} → (coding : X.Coding) (d first src : Vreg) (size : Width) (to from : Xmm)
       → d.n ≡ xmm_number to
       → src.n ≡ xmm_number from

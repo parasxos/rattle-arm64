@@ -17,7 +17,7 @@ from Rattle.assembler.specs.Instructions use VectorShuffle, Interleave, Interlea
     CarryClear, CarryFrom, CarryOn, CmovMemory, CmovMemoryEither, Factor, ImulFrom, Modify, ModifyUnary,
     MulWide, MulxFrom, RorxTo, RotatedLeft, ShiftByMemory, ShiftClMemory, ShiftKind, ShiftMemory,
     ShiftedAs, StoreImmIndexed,
-    Logic, VectorLogic, VectorLanewise, VectorJoin, VectorPick, VectorDistance, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorOrder, VectorSigns, VectorLaneShift, VectorFloatwise, LaneFloatOp, LaneFloatAdd, LaneFloatSub, LaneFloatMul, LaneFloatDiv, LaneFloatRoot, LaneFloatEqual, LaneFloatLess, LaneFloatAtMost, LaneShiftOp, LaneShl, LaneShr, LaneSar, LaneOp, LaneWidth, LaneAdd, LaneEqual, LaneGreater, LaneMul, VectorShiftAll, VectorShiftBy, VectorBlend,
+    Logic, VectorLogic, VectorLanewise, VectorJoin, VectorPick, VectorDistance, VectorWideProducts, VectorProductSums, VectorIntsToFloats, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorOrder, VectorSigns, VectorLaneShift, VectorFloatwise, LaneFloatOp, LaneFloatAdd, LaneFloatSub, LaneFloatMul, LaneFloatDiv, LaneFloatRoot, LaneFloatEqual, LaneFloatLess, LaneFloatAtMost, LaneShiftOp, LaneShl, LaneShr, LaneSar, LaneOp, LaneWidth, LaneAdd, LaneEqual, LaneGreater, LaneMul, VectorShiftAll, VectorShiftBy, VectorBlend,
     LaneSignedAdd, LaneSignedMax, LaneSignedMin, LaneSignedSub, LaneSub, LaneUnsignedAdd, LaneUnsignedMax,
     LaneUnsignedMin, LaneUnsignedSub, Lanes16, Lanes32, Lanes64, Lanes8,
     Above, AboveOrEqual, Adc, Add, Address, Alu, Alu32, Test, Combine, CompareMemory, CompareAt, TestAt, CompareImm, Unary, StoreImm, StoreLink, LoadLink, AluNarrow, ShiftBy, ToXmm32, Exchange, Cdq, Div32, Idiv32, MulSigned, RolBy, UnaryOp, Neg, Not, Swap, Inc, Dec, AluOp, And, Below, BelowOrEqual, Bits,
@@ -2064,6 +2064,22 @@ vector_distance_code d n m = [
   A.VectorShift A.LaneRight A.Bits64 48 d A.V16,
 ]
 
+-- The low 32 bits of each half, gathered in the low half, and their products.
+abbrev pub vector_wide_products_code : (signed : Bool) → (d n m : A.Fp) → List A.Instruction
+vector_wide_products_code signed d n m = [
+  A.VectorPermute A.UnzipEven A.Bits32 A.V16 n n,
+  A.VectorPermute A.UnzipEven A.Bits32 A.V17 m m,
+  A.VectorProduct (cond signed A.ProductSigned A.ProductUnsigned) A.Bits32 d A.V16 A.V17,
+]
+
+-- The products of the low halves and those of the high ones, and the sums of neighbors.
+abbrev pub vector_product_sums_code : (d n m : A.Fp) → List A.Instruction
+vector_product_sums_code d n m = [
+  A.VectorProduct A.ProductSigned A.Bits16 A.V16 n m,
+  A.VectorProduct A.ProductSignedHigh A.Bits16 A.V17 n m,
+  A.VectorAddPairs A.Bits32 d A.V16 A.V17,
+]
+
 abbrev pub interleave_op : Interleave → A.PermuteOp
 interleave_op InterleaveLow = A.ZipLow
 interleave_op InterleaveHigh = A.ZipHigh
@@ -2402,6 +2418,11 @@ lower_spec (VectorPack signed words to first second) =
     vector_pack_code signed words (float to) (float first) (float second)
 lower_spec (VectorDistance to first second) =
     vector_distance_code (float to) (float first) (float second)
+lower_spec (VectorWideProducts signed to first second) =
+    vector_wide_products_code signed (float to) (float first) (float second)
+lower_spec (VectorProductSums to first second) =
+    vector_product_sums_code (float to) (float first) (float second)
+lower_spec (VectorIntsToFloats to from) = [ A.VectorFromInts A.Single (float to) (float from) ]
 lower_spec (VectorPick larger p to first second) =
     vector_pick_code larger p (float to) (float first) (float second)
 lower_spec (MoveFloat to from) = [ A.FloatMove A.Double (float to) (float from) ]

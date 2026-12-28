@@ -408,3 +408,21 @@ VectorElement Bits16 0 X0 V1	umov w0, v1.h[0]
 VectorElement Bits16 7 X9 V16	umov w9, v16.h[7]
 VectorElement Bits32 3 X10 V17	mov w10, v17.s[3]
 VectorElement Bits64 1 X11 V18	mov x11, v18.d[1]
+VectorProduct ProductSigned Bits8 V0 V1 V2	smull v0.8h, v1.8b, v2.8b
+VectorProduct ProductSigned Bits16 V31 V30 V29	smull v31.4s, v30.4h, v29.4h
+VectorProduct ProductSigned Bits32 V5 V6 V7	smull v5.2d, v6.2s, v7.2s
+VectorProduct ProductSignedHigh Bits8 V16 V17 V18	smull2 v16.8h, v17.16b, v18.16b
+VectorProduct ProductSignedHigh Bits16 V20 V0 V31	smull2 v20.4s, v0.8h, v31.8h
+VectorProduct ProductSignedHigh Bits32 V3 V3 V3	smull2 v3.2d, v3.4s, v3.4s
+VectorProduct ProductUnsigned Bits8 V0 V1 V2	umull v0.8h, v1.8b, v2.8b
+VectorProduct ProductUnsigned Bits16 V31 V30 V29	umull v31.4s, v30.4h, v29.4h
+VectorProduct ProductUnsigned Bits32 V5 V6 V7	umull v5.2d, v6.2s, v7.2s
+VectorProduct ProductUnsignedHigh Bits8 V16 V17 V18	umull2 v16.8h, v17.16b, v18.16b
+VectorProduct ProductUnsignedHigh Bits16 V20 V0 V31	umull2 v20.4s, v0.8h, v31.8h
+VectorProduct ProductUnsignedHigh Bits32 V3 V3 V3	umull2 v3.2d, v3.4s, v3.4s
+VectorAddPairs Bits8 V0 V1 V2	addp v0.16b, v1.16b, v2.16b
+VectorAddPairs Bits16 V31 V30 V29	addp v31.8h, v30.8h, v29.8h
+VectorAddPairs Bits32 V5 V6 V7	addp v5.4s, v6.4s, v7.4s
+VectorAddPairs Bits64 V16 V17 V18	addp v16.2d, v17.2d, v18.2d
+VectorFromInts Single V0 V31	scvtf v0.4s, v31.4s
+VectorFromInts Double V17 V2	scvtf v17.2d, v2.2d

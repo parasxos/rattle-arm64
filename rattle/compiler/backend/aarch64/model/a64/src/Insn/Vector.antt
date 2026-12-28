@@ -18,13 +18,14 @@ from A64.Base use field
 from A64.Insn.Float use raise
 from A64.Registers use fp_of, read_scalar, read_vec, write_scalar
 from A64.Insn.Float use guarded
-from A64.Insn.FloatLib use Done, compare, done, invalid, operate, width_of
+from A64.Insn.FloatLib use Done, compare, done, from_integer, invalid, operate, signed_of, width_of
+from A64.Insn.IntOps use or_else
 from A64.State use Access, Outcome, State, advance, set_vec, stepped
 from Prim use Unit, tt
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from Rattle.a64_assembler.specs.Encoding use fp_number, has_lanes
 from Rattle.a64_assembler.specs.Instructions use
-    AddBytes, CountBytes, Fp, Instruction, MoveVector, VectorAnd, VectorAndNot, LanesOp, LaneShift, VectorShift, LaneLeft, LaneRight, LaneRightSigned, VectorLanes, FloatLanesOp, VectorFloats, VectorRoot, VectorRound, VectorSelect, FloatsAdd, FloatsSub, FloatsMul, FloatsDiv, FloatsEqual, FloatsAtLeast, FloatsAbove, Double, FSqrt, Precision, Single, TiesEven, TowardNegative, TowardPositive, TowardZero, TiesAway, Rounding, FRound, FAdd, FSub, FMul, FDiv, LanesAdd, LanesSub, LanesMul, LanesEqual, LanesGreater, LanesSignedMin, LanesSignedMax, LanesUnsignedMin, LanesUnsignedMax, LanesUnsignedAdd, LanesUnsignedSub, LanesSignedAdd, LanesSignedSub, Bits16, Bits32, Bits64, Bits8, Width, PermuteOp, VectorPermute, ZipLow, ZipHigh, UnzipEven, UnzipOdd, TransposeEven, TransposeOdd, VectorBits, VectorOp, LanesUnsignedGreater, LanesShift, LanesSignedShift, VectorNarrow, NarrowOp, NarrowLow, NarrowHigh, NarrowSigned, NarrowSignedHigh, NarrowUnsigned, NarrowUnsignedHigh,
+    AddBytes, CountBytes, Fp, Instruction, MoveVector, VectorAnd, VectorAndNot, LanesOp, LaneShift, VectorShift, LaneLeft, LaneRight, LaneRightSigned, VectorLanes, FloatLanesOp, VectorFloats, VectorRoot, VectorRound, VectorSelect, FloatsAdd, FloatsSub, FloatsMul, FloatsDiv, FloatsEqual, FloatsAtLeast, FloatsAbove, Double, FSqrt, Precision, Single, TiesEven, TowardNegative, TowardPositive, TowardZero, TiesAway, Rounding, FRound, FAdd, FSub, FMul, FDiv, LanesAdd, LanesSub, LanesMul, LanesEqual, LanesGreater, LanesSignedMin, LanesSignedMax, LanesUnsignedMin, LanesUnsignedMax, LanesUnsignedAdd, LanesUnsignedSub, LanesSignedAdd, LanesSignedSub, Bits16, Bits32, Bits64, Bits8, Width, PermuteOp, VectorPermute, ZipLow, ZipHigh, UnzipEven, UnzipOdd, TransposeEven, TransposeOdd, VectorBits, VectorOp, LanesUnsignedGreater, LanesShift, LanesSignedShift, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts, ProductSigned, ProductSignedHigh, ProductUnsigned, ProductUnsignedHigh, ProductOp, NarrowOp, NarrowLow, NarrowHigh, NarrowSigned, NarrowSignedHigh, NarrowUnsigned, NarrowUnsignedHigh,
     VectorOr, VectorXor
 from native.Bool use eqb, leb, ltb
 from std.Bool use Bool, cond, false, ◌&&◌, ◌||◌, true
@@ -278,6 +279,48 @@ narrow_saturated op w a =
         0)
       0 0x08000000
 
+-- ## Products, sums of neighbors and floats from integers
+
+-- A signed number of `k` bits, in `2 * k` bits.
+abbrev pub stretched : (k x : ℕ) → ℕ
+stretched k x = cond (ltb x (2 ^ (k - 1))) x (x + 2 ^ (2 * k) - 2 ^ k)
+
+-- The product of two lanes of `k` bits. Only its low `2 * k` bits are in the result.
+abbrev pub lane_product : ProductOp → (k x y : ℕ) → ℕ
+lane_product ProductSigned k x y = stretched k x * stretched k y
+lane_product ProductSignedHigh k x y = stretched k x * stretched k y
+lane_product ProductUnsigned k x y = x * y
+lane_product ProductUnsignedHigh k x y = x * y
+
+-- The lane of the sources that lane `i` of the result is from, where a half has `count`.
+abbrev pub product_place : ProductOp → (count i : ℕ) → ℕ
+product_place ProductSigned count i = i
+product_place ProductSignedHigh count i = count + i
+product_place ProductUnsigned count i = i
+product_place ProductUnsignedHigh count i = count + i
+
+abbrev pub products : ProductOp → Width → (a b : ℕ) → ℕ
+products op w a b =
+    built (2 * lane_bits w) (64 / lane_bits w)
+      (λ i. lane_product op (lane_bits w)
+          (lane_at (lane_bits w) a (product_place op (64 / lane_bits w) i))
+          (lane_at (lane_bits w) b (product_place op (64 / lane_bits w) i)))
+
+-- Lane `i` of `addp`, of `count` lanes.
+abbrev pub pair_sum : (k count a b i : ℕ) → ℕ
+pair_sum k count a b i =
+    cond (ltb i (count / 2)) (lane_at k a (2 * i) + lane_at k a (2 * i + 1))
+      (lane_at k b (2 * i - count) + lane_at k b (2 * i + 1 - count))
+
+abbrev pub pair_sums : Width → (a b : ℕ) → ℕ
+pair_sums w a b =
+    built (lane_bits w) (128 / lane_bits w) (pair_sum (lane_bits w) (128 / lane_bits w) a b)
+
+-- `scvtf` of each lane.
+abbrev pub floats_from_ints : Precision → (a : ℕ) → Done
+floats_from_ints p a =
+    each_lane p (λ i. from_integer p (signed_of (width_of p) (lane_at (width_of p) a i)))
+
 -- ## What one instruction does
 
 -- The state after the instruction, or `none` if this group doesn't describe it. `cnt` gives bytes that
@@ -301,6 +344,12 @@ exec (VectorNarrow op w d n) s =
       (stepped (advance
           (set_vec (fp_number d) (narrowed op w (read_vec d s) (read_vec n s))
             (raise (narrow_saturated op w (read_vec n s)) s))))
+exec (VectorProduct op w d n m) s =
+    some (stepped (advance (set_vec (fp_number d) (products op w (read_vec n s) (read_vec m s)) s)))
+exec (VectorAddPairs w d n m) s =
+    some (stepped (advance (set_vec (fp_number d) (pair_sums w (read_vec n s) (read_vec m s)) s)))
+exec (VectorFromInts p d n) s =
+    some (guarded s (write_lanes d (floats_from_ints p (read_vec n s)) s))
 exec (VectorShift op w a d n) s =
     some (stepped (advance (set_vec (fp_number d) (shiftwise op w a (read_vec n s)) s)))
 exec (VectorPermute op w d n m) s =
@@ -419,6 +468,36 @@ with_narrow op w =
       (with_registers (λ d n. VectorNarrow op (width_of_lanes (field w 22 2)) d n) w)
       none
 
+abbrev pub with_product : ProductOp → ℕ → Option Instruction
+with_product op w =
+    cond (ltb (field w 22 2) 3)
+      (elim (fp_of (field w 16 5)) [
+          | some m ↦ with_registers (λ d n. VectorProduct op (width_of_lanes (field w 22 2)) d n m) w
+          | none ↦ none
+        ])
+      none
+
+abbrev pub with_pairs : ℕ → Option Instruction
+with_pairs w =
+    elim (fp_of (field w 16 5)) [
+      | some m ↦ with_registers (λ d n. VectorAddPairs (width_of_lanes (field w 22 2)) d n m) w
+      | none ↦ none
+    ]
+
+-- The product, the sum of neighbors or the conversion that has this word.
+unfoldable pub decode_product : (w : ℕ) → Option Instruction
+decode_product w =
+    let base = w - field w 22 2 * 2 ^ 22 in
+    let single = w - field w 22 1 * 2 ^ 22 in
+    (cond (has_opcode3 base 0x0E20C000) (with_product ProductSigned w)
+    (cond (has_opcode3 base 0x4E20C000) (with_product ProductSignedHigh w)
+    (cond (has_opcode3 base 0x2E20C000) (with_product ProductUnsigned w)
+    (cond (has_opcode3 base 0x6E20C000) (with_product ProductUnsignedHigh w)
+    (cond (has_opcode3 base 0x4E20BC00) (with_pairs w)
+    (cond (has_opcode single 0x4E21D800)
+      (with_registers (VectorFromInts (precision_of_lanes (field w 22 1))) w)
+    none))))))
+
 -- The narrowing that has this word. `base` is the word without its size.
 unfoldable pub decode_narrow : (w : ℕ) → Option Instruction
 decode_narrow w =
@@ -429,7 +508,7 @@ decode_narrow w =
     (cond (has_opcode base 0x4E214800) (with_narrow NarrowSignedHigh w)
     (cond (has_opcode base 0x2E212800) (with_narrow NarrowUnsigned w)
     (cond (has_opcode base 0x6E212800) (with_narrow NarrowUnsignedHigh w)
-    (Permute.decode w)))))))
+    (or_else (Permute.decode w) (decode_product w))))))))
 
 -- The instruction on float lanes that has this word, or the select. `single` is the word of the form
 -- on singles: bit 22 says that the lanes are doubles.

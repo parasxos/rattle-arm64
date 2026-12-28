@@ -19,14 +19,14 @@ from A64Chip.Basics use
 from A64Chip.Shows use Runs, Shows, Wf
 from A64Small.Core64 use Core64
 use A64Small.Machine64 as Small
-from A64Chip.FloatSpells use compare_flags_lt, operate_flags_lt
+from A64Chip.FloatSpells use compare_flags_lt, from_integer_flags_lt, operate_flags_lt
 use A64.Insn.Permute as P
 use A64.Registers as R
 from Rattle.a64_assembler.specs.Instructions use Bits16, Bits32, Bits64, Bits8, Register
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.a64_assembler.specs.Encoding use fp_number
 from Rattle.a64_assembler.specs.Instructions use
-    AddBytes, CountBytes, Fp, MoveVector, LanesOp, LaneShift, VectorShift, VectorLanes, Width, PermuteOp, VectorPermute, VectorBits, VectorOp, FloatLanesOp, VectorFloats, VectorRoot, VectorRound, VectorSelect, FAdd, FSub, FMul, FDiv, FSqrt, FloatsAdd, FloatsSub, FloatsMul, FloatsDiv, FloatsEqual, FloatsAtLeast, FloatsAbove, Precision, Rounding, FRound, TiesEven, TowardNegative, TowardPositive, TowardZero, TiesAway, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow, NarrowOp
+    AddBytes, CountBytes, Fp, MoveVector, LanesOp, LaneShift, VectorShift, VectorLanes, Width, PermuteOp, VectorPermute, VectorBits, VectorOp, FloatLanesOp, VectorFloats, VectorRoot, VectorRound, VectorSelect, FAdd, FSub, FMul, FDiv, FSqrt, FloatsAdd, FloatsSub, FloatsMul, FloatsDiv, FloatsEqual, FloatsAtLeast, FloatsAbove, Precision, Rounding, FRound, TiesEven, TowardNegative, TowardPositive, TowardZero, TiesAway, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts, ProductOp, NarrowOp
 from RattleLemmas.Bits use count_low_ones
 from native.Nat use pow-suc
 from std.Bool use true
@@ -432,5 +432,58 @@ vector_narrow_runs op w d n to st core wf sh pc room = record {
   shows = shows_advance (
       shows_set_vec128 d _ _ (rw (vector128_eq d sh, vector128_eq n sh) refl)
       (shows_raise (G.narrow_saturated op w (st.vec (fp_number n))) sh));
+  access = tt;
+}
+
+pub vector_product_runs : (op : ProductOp) (w : Width) (d n m : Fp) (to : ℕ) (st : State)
+    (core : Core64) → Wf st → Shows st core → to ≡ st.pc + 4 → to < 2 ^ 64
+    → Runs (VectorProduct op w d n m) to st core
+vector_product_runs op w d n m to st core wf sh pc room = record {
+  after =
+      M.advance
+        (M.set_vec (fp_number d) (G.products op w (st.vec (fp_number n)) (st.vec (fp_number m))) st);
+  exec_is = refl;
+  wf = wf_advance (wf_set_vec _ _ wf);
+  pc_is = omega;
+  result = 0;
+  may_give = tt;
+  shows = shows_advance (
+      shows_set_vec128 d _ _ (rw (vector128_eq n sh, vector128_eq m sh) refl) sh);
+  access = tt;
+}
+
+pub vector_add_pairs_runs : (w : Width) (d n m : Fp) (to : ℕ) (st : State) (core : Core64) → Wf st
+    → Shows st core → to ≡ st.pc + 4 → to < 2 ^ 64 → Runs (VectorAddPairs w d n m) to st core
+vector_add_pairs_runs w d n m to st core wf sh pc room = record {
+  after =
+      M.advance
+        (M.set_vec (fp_number d) (G.pair_sums w (st.vec (fp_number n)) (st.vec (fp_number m))) st);
+  exec_is = refl;
+  wf = wf_advance (wf_set_vec _ _ wf);
+  pc_is = omega;
+  result = 0;
+  may_give = tt;
+  shows = shows_advance (
+      shows_set_vec128 d _ _ (rw (vector128_eq n sh, vector128_eq m sh) refl) sh);
+  access = tt;
+}
+
+pub floats_from_ints_flags_lt : (p : Precision) (a : ℕ) → (G.floats_from_ints p a).flags < 32
+floats_from_ints_flags_lt p a =
+    gathered_lt _ _ (λ i. from_integer_flags_lt p
+        (FL.signed_of (FL.width_of p) (G.lane_at (FL.width_of p) a i)))
+
+pub vector_from_ints_runs : (p : Precision) (d n : Fp) (to : ℕ) (st : State) (core : Core64) → Wf st
+    → Shows st core → FL.default_fpcr st ≡ true → to ≡ st.pc + 4 → to < 2 ^ 64
+    → Runs (VectorFromInts p d n) to st core
+vector_from_ints_runs p d n to st core wf sh fpcr pc room = record {
+  after = G.write_lanes d (G.floats_from_ints p (st.vec (fp_number n))) st;
+  exec_is = rw fpcr refl;
+  wf = wf_advance (wf_set_vec _ _ (wf_raise _ (floats_from_ints_flags_lt p _) wf));
+  pc_is = omega;
+  result = 0;
+  may_give = tt;
+  shows = shows_advance (
+      shows_set_vec128 d _ _ (rw (vector128_eq n sh) refl) (shows_raise _ sh));
   access = tt;
 }

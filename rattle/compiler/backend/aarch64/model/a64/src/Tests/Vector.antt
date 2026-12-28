@@ -10,7 +10,9 @@
 
 from A64.Harness use state_of, summary
 from A64.Insn.Vector use
-    access_of, count_each, decode, decode_floats, decode_permute, decode_shift, exec, ones, sum_each
+    access_of, count_each, decode, decode_floats, decode_narrow, decode_permute, decode_product, decode_shift,
+    exec, ones, sum_each
+use A64.Insn.Permute as Permute
 from A64.State use Outcome, State, faulted, unmodelled, stepped
 from Prim.Native.Nat use ℕ
 from Rattle.a64_assembler.specs.Instructions use AddBytes, CountBytes, V0, V1, V16, V2
@@ -132,9 +134,9 @@ not_v8 = refl
 
 -- The 16-byte forms (`cnt v1.16b, v0.16b` and `addv b0, v0.16b`) are not emitted.
 not_count_16b : decode 0x4E205801 ≡ none
-unfolding decode_shift decode_permute decode_floats
+unfolding decode_shift decode_permute decode_floats decode_narrow Permute.decode decode_product
 not_count_16b = refl
 
 not_add_16b : decode 0x4E31B800 ≡ none
-unfolding decode_shift decode_permute decode_floats
+unfolding decode_shift decode_permute decode_floats decode_narrow Permute.decode decode_product
 not_add_16b = refl

@@ -7,7 +7,7 @@ pub from Rattle.o3_bytes.specs.Rows.Vectors use Copies, LaneShifts, Laned, Logic
 
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌-◌, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Assembler use Is, Placement
-from Rattle.assembler.specs.Follows use AllPass, Chip, Follows, HasCode, Shows
+from Rattle.assembler.specs.Follows use AllPass, Allows, Chip, Follows, HasCode, Shows
 from Rattle.assembler.specs.Instructions use
     Address, Instruction, LaneOp, LaneShiftOp, VectorLaneShift, VectorShiftAll, VectorShiftBy, VectorLanewise, LoadVector, Logic, MoveVector, StoreVector, VectorLogic, Xmm, VectorBlend, ClearFloat
 from Rattle.assembler.specs.Lanes use lanes_word, logic_word, on_lanes, shift_by_word, shift_word, shifted_lane, blend_word
@@ -39,7 +39,7 @@ from X86.Base.Bits use msb, toNat
 from native.Nat use
     add-mul-div_left, add-mul-mod_self_left, add_comm, div-add-mod, div-div-eq-div-mul, div-eq_of_lt,
     div-lt_iff_lt-mul, mod-eq_of_lt, mod-lt, mul-mod_right, mul-suc, mul_assoc, mul_comm, pow-add,
-    pow-le-pow_right, suc-add
+    pow-le-pow_right, suc-add, mul-le-mul
 from native.Bits use two-pow-pos
 from native.Bool use ltb
 from std.List use map
@@ -54,7 +54,7 @@ from Rattle.o3_bytes.specs.Lemmas.Laning use lanes_halves, lanes_mod, any_halves
 from Rattle.x64_theory.specs.Lemmas.Packed use shift_by_val
 from Rattle.machine.specs.Sizes use width
 from Rattle.machine.types use Width
-from Rattle.x64_theory.specs.Lemmas.Packed use and_law, and_not_law, extend_law, magnitude_law, or_law, packssdw_law, packsswb_law, packusdw_law, packuswb_law, psadbw_law, unpack_low_law, xor_law
+from Rattle.x64_theory.specs.Lemmas.Packed use and_law, and_not_law, cvtdq2ps_law, extend_law, magnitude_law, or_law, packssdw_law, packsswb_law, packusdw_law, packuswb_law, pmaddwd_law, pmuldq_law, pmuludq_law, psadbw_law, unpack_low_law, xor_law
 from Rattle.x64.specs.Exec use exec, meaning
 from Rattle.x64.specs.Shuffles use shuffle_val
 from Rattle.x64_theory.specs.Lemmas.Shuffles use pshufd_law, shuffled
@@ -68,7 +68,7 @@ from Rattle.a64_assembler.specs.Instructions use
     Double as A64Double, FAdd, FDiv, FMul, FSqrt, FSub, FloatOp as A64FloatOp,
     Single as A64Single
 use Rattle.a64_model.specs.Insn.FloatLib as FL
-from Rattle.o3_bytes.specs.Rows.Vectors use FloatLaned, Picks, Packs, floats_into, lane_precision
+from Rattle.o3_bytes.specs.Rows.Vectors use FloatLaned, PackedAs, Picks, Packs, floats_into, lane_precision
 from Rattle.o3_bytes.specs.Lemmas.FloatArith use
     add_core, chip_precision, div_core, mul_core, sqrt_core, sub_core
 from Rattle.o3_bytes.specs.Lemmas.Laning use halves_32, halves_64, joined_32, joined_64, same_on
@@ -82,15 +82,18 @@ from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use eq, le, lt
 use RattleIeee.Float as Ieee
 from RattleLemmas.Lanes use distance_sums, high_word, interleave, lanewise, low_word, pack, saturate_signed, saturate_unsigned
-from RattleLemmas.Proofs.Lanes.Halves use Halves-distance_sums, Halves-pack
+from RattleLemmas.Proofs.Lanes.Halves use Halves-distance_sums, Halves-pack, Halves-product_sums
+use RattleLemmas.Lanes as X86Lanes
 from RattleLemmas.Digits use of_digits, to_digits
-from Rattle.assembler.specs.Lanes use distances, extended_word, from_lanes, in_half, lane_of, magnitude_lane, magnitude_word, nearest, packed_half, width_bits
+from Rattle.assembler.specs.Lanes use distances, extended_word, from_lanes, in_half, lane_of, magnitude_lane, magnitude_word, nearest, packed_half, product_sums, wide_product, widened as lane_widened, width_bits
 from RattleLemmas.Lanes use Halves
 from RattleLemmas.Widths use w16, w8, width_of
 from VirtualTheory.FloatNumbers use eq_sym, facts, order_facts
 from native.Bool use eqb
 from std.Bool use ◌&&◌, ◌||◌
-from RattleFunction.Processor use Image
+from RattleFunction.Processor use Image, plain
+from RattleIeee.Float use binary32
+from RattleLemmas.Floats use from_int
 from RattleLanguage.Bytes use range
 from RattleLemmas.Lanes use join_lanes, lanes, lanewise, map_lanes
 from RattleLemmas.Widths use bits, sign_place, w32, w64
@@ -109,7 +112,7 @@ from RattleX86Words.Proofs.Words use toNat-and, toNat-not, toNat-or, toNat-xor
 from X86.Base.Bits use ofNat
 from std.Path use ap, ap₂, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 from A64Chip.Float use operate_lt
-from Rattle.assembler.specs.Machine use lane_bits_of, lanes_in_half
+from Rattle.assembler.specs.Machine use CanExecute, Core, access_of, destination, ints_to_floats_word, lane_bits_of, lanes_in_half, set_halves
 from Rattle.machine.types use FloatUn
 from std.Bool use false≢true
 
@@ -646,6 +649,125 @@ distance_halves a b =
     (ap (λ (w : ℕ). w % 2 ^ 64) same ∙ halves.low ∙ half_distances (a % 2 ^ 64) (b % 2 ^ 64),
       ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) same ∙ halves.high
       ∙ half_distances (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64))
+
+-- ## The products of lanes, and floats from integers
+
+-- What `PackedAs` gives in a half, from the same half of the two registers.
+whole_word : X.vector-PackedOp → (a b : ℕ) → ℕ
+whole_word X.vector-PackedOp.Pmuldq a b = wide_product true a b
+whole_word X.vector-PackedOp.Pmuludq a b = wide_product false a b
+whole_word X.vector-PackedOp.Pmaddwd a b = product_sums a b
+whole_word X.vector-PackedOp.Cvtdq2ps _ b = ints_to_floats_word b
+whole_word _ _ _ = 0
+
+one_wide_lane : (g : ℕ → ℕ → ℕ) (a b : ℕ) → a < 2 ^ 64 → b < 2 ^ 64 → on_lanes g 64 1 a b ≡ g a b % 2 ^ 64
+unfolding on_lanes
+one_wide_lane g a b small other =
+    let is_a : a % 2 ^ 64 ≡ a = omega in
+    let is_b : b % 2 ^ 64 ≡ b = omega in
+    let one : on_lanes g 64 1 a b ≡ g (a % 2 ^ 64) (b % 2 ^ 64) % 2 ^ 64 = omega in
+    one ∙ ap₂ (λ (x y : ℕ). g x y % 2 ^ 64) is_a is_b
+
+signed_wide : (x : ℕ) → x < 2 ^ 32 → sign_extend w32 w64 x ≡ lane_widened 32 x
+signed_wide x small = grind
+
+signed_word : (x : ℕ) → x < 2 ^ 16 → sign_extend w16 w32 x ≡ lane_widened 16 x
+signed_word x small = grind
+
+both_products : (g : ℕ → ℕ → ℕ) (signed : Bool)
+    → ((x y : ℕ) → x < 2 ^ 64 → y < 2 ^ 64 → g x y % 2 ^ 64 ≡ wide_product signed x y)
+    → (a b : ℕ)
+    → (lanewise 16 w64 g a b % 2 ^ 64 ≡ wide_product signed (a % 2 ^ 64) (b % 2 ^ 64))
+      × (lanewise 16 w64 g a b / 2 ^ 64 % 2 ^ 64
+          ≡ wide_product signed (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64))
+both_products g signed agrees a b =
+    let halves = halves_64 g a b in
+    let same = joined_64 g a b in
+    let one : (x y : ℕ) → x < 2 ^ 64 → y < 2 ^ 64 → on_lanes g 64 1 x y ≡ wide_product signed x y =
+      λ x y small other. one_wide_lane g x y small other ∙ agrees x y small other in
+    (ap (λ (w : ℕ). w % 2 ^ 64) same ∙ halves.0 ∙ one (a % 2 ^ 64) (b % 2 ^ 64) omega omega,
+      ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) same ∙ halves.1
+      ∙ one (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64) omega omega)
+
+unsigned_fits : (x y : ℕ) → x < 2 ^ 32 → y < 2 ^ 32 → x * y % 2 ^ 64 ≡ x * y
+unsigned_fits x y small other =
+    let most : x * y ≤ (2 ^ 32 - 1) * (2 ^ 32 - 1) =
+      mul-le-mul {n₁ = x} {m₁ = y} {n₂ = 2 ^ 32 - 1} {m₂ = 2 ^ 32 - 1} (omega only small) (omega only other) in
+    omega only most
+
+-- `pmaddwd` on one half.
+half_product_sums : (a b : ℕ) → a < 2 ^ 64 → b < 2 ^ 64 → X86Lanes.product_sums 8 a b ≡ product_sums a b
+unfolding lanes join_lanes from_lanes
+half_product_sums a b small other =
+    let times : (x y u v : ℕ) → x % 2 ^ 16 ≡ u % 2 ^ 16 → y % 2 ^ 16 ≡ v % 2 ^ 16
+        → sign_extend w16 w32 (x % 2 ^ 16) * sign_extend w16 w32 (y % 2 ^ 16)
+          ≡ lane_widened 16 (u % 2 ^ 16) * lane_widened 16 (v % 2 ^ 16) =
+      λ x y u v is_u is_v.
+        ap₂ (λ (p q : ℕ). p * q) (signed_word (x % 2 ^ 16) omega ∙ ap (lane_widened 16) is_u)
+          (signed_word (y % 2 ^ 16) omega ∙ ap (lane_widened 16) is_v) in
+    let plus : (p q : ℕ) → ℕ = λ p q. p + q in
+    let p0 = times a b (a / 2 ^ (16 * 0)) (b / 2 ^ (16 * 0)) omega omega in
+    let p1 = times (a / 2 ^ 16) (b / 2 ^ 16) (a / 2 ^ (16 * 1)) (b / 2 ^ (16 * 1)) omega omega in
+    let p2 =
+      times (a / 2 ^ 16 / 2 ^ 16) (b / 2 ^ 16 / 2 ^ 16) (a / 2 ^ (16 * 2)) (b / 2 ^ (16 * 2)) omega omega in
+    let p3 =
+      times (a / 2 ^ 16 / 2 ^ 16 / 2 ^ 16) (b / 2 ^ 16 / 2 ^ 16 / 2 ^ 16) (a / 2 ^ (16 * 3)) (b / 2 ^ (16 * 3))
+        omega omega in
+    ap₂ (λ (s t : ℕ). s % 2 ^ 32 + 2 ^ 32 * (t % 2 ^ 32 + 2 ^ 32 * 0)) (ap₂ plus p0 p1) (ap₂ plus p2 p3)
+
+ints_joined : (b : ℕ)
+    → map_lanes 16 w32 (from_int binary32 w32) b ≡ on_lanes (λ x _. from_int binary32 w32 x) 32 4 b b
+unfolding lanes join_lanes on_lanes
+ints_joined b = refl
+
+whole_halves : {kind : X.vector-PackedOp} {to x y : Xmm} {it : Instruction} → PackedAs kind to x y it
+    → (a b : ℕ)
+    → (packed_val kind a b % 2 ^ 64 ≡ whole_word kind (a % 2 ^ 64) (b % 2 ^ 64))
+      × (packed_val kind a b / 2 ^ 64 % 2 ^ 64
+          ≡ whole_word kind (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64))
+unfolding whole_word
+whole_halves PackedAs.signed_products a b =
+    let g : ℕ → ℕ → ℕ = λ x y. sign_extend w32 w64 (truncate w32 x) * sign_extend w32 w64 (truncate w32 y) in
+    let halves =
+      both_products g true
+        (λ x y _ _.
+          ap₂ (λ (p q : ℕ). p * q % 2 ^ 64) (signed_wide (x % 2 ^ 32) omega) (signed_wide (y % 2 ^ 32) omega))
+        a b in
+    let same = pmuldq_law a b in
+    (ap (λ (w : ℕ). w % 2 ^ 64) same ∙ halves.0, ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) same ∙ halves.1)
+whole_halves PackedAs.unsigned_products a b =
+    let g : ℕ → ℕ → ℕ = λ x y. truncate w32 x * truncate w32 y in
+    let halves =
+      both_products g false (λ x y _ _. unsigned_fits (x % 2 ^ 32) (y % 2 ^ 32) omega omega) a b in
+    let same = pmuludq_law a b in
+    (ap (λ (w : ℕ). w % 2 ^ 64) same ∙ halves.0, ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) same ∙ halves.1)
+whole_halves PackedAs.sums_of_products a b =
+    let halves = Halves-product_sums a b in
+    let same = pmaddwd_law a b in
+    (ap (λ (w : ℕ). w % 2 ^ 64) same ∙ halves.low
+      ∙ half_product_sums (a % 2 ^ 64) (b % 2 ^ 64) omega omega,
+      ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) same ∙ halves.high
+      ∙ half_product_sums (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64) omega omega)
+whole_halves PackedAs.floats_from_ints a b =
+    let g : ℕ → ℕ → ℕ = λ x _. from_int binary32 w32 x in
+    let halves = halves_32 g b b in
+    let same = cvtdq2ps_law a b ∙ ints_joined b in
+    (ap (λ (w : ℕ). w % 2 ^ 64) same ∙ halves.0, ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) same ∙ halves.1)
+
+-- What the virtual instruction does, whichever it is.
+whole_executes : {kind : X.vector-PackedOp} {into a b : Xmm} {it : Instruction} → PackedAs kind into a b it
+    → (to : ℕ) (v : Core)
+    → CanExecute it to v
+      × ((readable writable : ℕ → Bool) → Allows (plain readable writable) (access_of it v))
+      × (destination it to v ≡ to)
+      × ((result : ℕ)
+          → execute it to result v
+            ≡ set_halves into (whole_word kind (v.xmm a) (v.xmm b)) (whole_word kind (v.uppers a) (v.uppers b)) v)
+unfolding whole_word
+whole_executes PackedAs.signed_products to v = (tt, λ _ _. tt, refl, λ _. refl)
+whole_executes PackedAs.unsigned_products to v = (tt, λ _ _. tt, refl, λ _. refl)
+whole_executes PackedAs.sums_of_products to v = (tt, λ _ _. tt, refl, λ _. refl)
+whole_executes PackedAs.floats_from_ints to v = (tt, λ _ _. tt, refl, λ _. refl)
 
 -- ## Packs
 
@@ -2197,6 +2319,43 @@ vectors_behave chip follows image text has_code image_bytes _ _ _ _
           shows = subst (λ pc. Shows chip later.registers pc (execute (VectorDistance into a b) to result v))
               (sym did.0) shows;
           same_bytes = bytes;
+          matches = record {
+            registers = λ r. rw did.1 (shown.matches.registers r);
+            flags = subst (λ (it : _). Owed _ it v.flags) (sym did.2) shown.matches.flags;
+            bytes = did.3 ∙ shown.matches.bytes;
+            vectors = λ r.
+                (grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_into),
+                  grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_into));
+          };
+          fits = shown.fits;
+        }, refl)
+vectors_behave chip follows image text has_code image_bytes _ _ _ _
+    (VectorLines.packed_row coding d first src kind into a b it how is_into is_a is_b) from to
+    (Are.more here (Are.done _)) readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let did = did_packed coding kind d first src core to next ran in
+    let value = packed_val kind (core.vec first.n) (core.vec src.n) in
+    let halves = whole_halves how (core.vec first.n) (core.vec src.n) in
+    let low : value % 2 ^ 64 ≡ whole_word kind (v.xmm a) (v.xmm b) =
+      halves.0
+      ∙ ap₂ (whole_word kind) (grind_qf only ((shown.matches.vectors a).0, is_a))
+          (grind_qf only ((shown.matches.vectors b).0, is_b)) in
+    let high : value / 2 ^ 64 % 2 ^ 64 ≡ whole_word kind (v.uppers a) (v.uppers b) =
+      halves.1
+      ∙ ap₂ (whole_word kind) (grind_qf only ((shown.matches.vectors a).1, is_a))
+          (grind_qf only ((shown.matches.vectors b).1, is_b)) in
+    let after = set_halves into (whole_word kind (v.xmm a) (v.xmm b)) (whole_word kind (v.uppers a) (v.uppers b)) v in
+    let known = whole_executes how to v in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small known.0 (known.1 readable writable)
+      λ result may_give later shows bytes.
+        (record {
+          virtual = after;
+          shows = subst (λ pc. Shows chip later.registers pc after) (known.2 ∙ sym did.0)
+              (subst (Shows chip later.registers (destination it to v)) (known.3 result) shows);
+          same_bytes = bytes ∙ ap (λ (it : Core). it.bytes) (known.3 result);
           matches = record {
             registers = λ r. rw did.1 (shown.matches.registers r);
             flags = subst (λ (it : _). Owed _ it v.flags) (sym did.2) shown.matches.flags;

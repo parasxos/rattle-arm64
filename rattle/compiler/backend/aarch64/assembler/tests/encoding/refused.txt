@@ -31,3 +31,4 @@ Relative (BranchIfZero Sp) 0
 VectorShift LaneLeft Bits8 8 V0 V1
 VectorShift LaneRight Bits16 0 V0 V1
 VectorShift LaneRightSigned Bits64 65 V0 V1
+VectorProduct ProductSigned Bits64 V0 V1 V2

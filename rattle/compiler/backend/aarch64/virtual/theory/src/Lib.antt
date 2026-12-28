@@ -29,6 +29,7 @@ pub mod InPlace
 pub mod ModifyRuns
 pub mod Lanes
 pub mod Shuffle
+pub mod Products
 pub mod Repeat
 pub mod ShiftRows
 pub mod FromLanes

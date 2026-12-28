@@ -261,6 +261,24 @@ pub lower-vector_distance-returns-clause-writes : goal.lower-vector_distance-ret
 lower-vector_distance-returns-clause-writes known =
     writes_append known.emit.ensures.writes (writes_append known.emit-2.ensures.writes (writes_append known.emit-3.ensures.writes (writes_append known.emit-4.ensures.writes (writes_append known.emit-5.ensures.writes (writes_append known.emit-6.ensures.writes (writes_append known.emit-7.ensures.writes (writes_append known.emit-8.ensures.writes (writes_append known.emit-9.ensures.writes (writes_append known.emit-10.ensures.writes (writes_append known.emit-11.ensures.writes (writes_append known.emit-12.ensures.writes known.emit-13.ensures.writes)))))))))))
 
+pub lower-vector_wide_products-returns-clause-writes : goal.lower-vector_wide_products-returns-clause-writes-goal
+lower-vector_wide_products-returns-clause-writes known =
+    let signed = known.args.signed in
+    let is_op : known.if-signed.op ≡ cond signed A.ProductSigned A.ProductUnsigned =
+      elim known.if-signed.branch [
+        | inl way ↦ way.op-is ∙ ap (λ (b : Bool). cond b A.ProductSigned A.ProductUnsigned) (sym way.if-signed.is)
+        | inr way ↦ way.op-is ∙ ap (λ (b : Bool). cond b A.ProductSigned A.ProductUnsigned) (sym way.if-signed.is)
+      ] in
+    writes_append known.emit.ensures.writes
+      (writes_append known.emit-2.ensures.writes
+        (to_spec known.emit-3.ensures.writes
+          (λ i. [ A.VectorProduct (is_op i) A.Bits32 known.args.d A.V16 A.V17 ])))
+
+pub lower-vector_product_sums-returns-clause-writes : goal.lower-vector_product_sums-returns-clause-writes-goal
+lower-vector_product_sums-returns-clause-writes known =
+    writes_append known.emit.ensures.writes
+      (writes_append known.emit-2.ensures.writes known.emit-3.ensures.writes)
+
 pub lower-vector_pick-returns-clause-writes : goal.lower-vector_pick-returns-clause-writes-goal
 lower-vector_pick-returns-clause-writes known =
     let larger = known.args.larger in
@@ -2755,6 +2773,27 @@ lower-lower_checked-returns-clause-writes known =
           w.in-VectorDistance.is
           (to_spec (w.vector_distance.ensures.writes)
              (λ i. L.vector_distance_code (w.float-in-VectorDistance.ensures.value i) (w.float-in-VectorDistance-2.ensures.value i) (w.float-in-VectorDistance-3.ensures.value i)))
+    | inr rest ↦
+    elim rest [
+    | inl w ↦
+        at (Instruction.VectorWideProducts w.in-VectorWideProducts.field-0 w.in-VectorWideProducts.field-1 w.in-VectorWideProducts.field-2 w.in-VectorWideProducts.field-3)
+          w.in-VectorWideProducts.is
+          (to_spec (w.vector_wide_products.ensures.writes)
+             (λ i. L.vector_wide_products_code w.in-VectorWideProducts.field-0 (w.float-in-VectorWideProducts.ensures.value i) (w.float-in-VectorWideProducts-2.ensures.value i) (w.float-in-VectorWideProducts-3.ensures.value i)))
+    | inr rest ↦
+    elim rest [
+    | inl w ↦
+        at (Instruction.VectorProductSums w.in-VectorProductSums.field-0 w.in-VectorProductSums.field-1 w.in-VectorProductSums.field-2)
+          w.in-VectorProductSums.is
+          (to_spec (w.vector_product_sums.ensures.writes)
+             (λ i. L.vector_product_sums_code (w.float-in-VectorProductSums.ensures.value i) (w.float-in-VectorProductSums-2.ensures.value i) (w.float-in-VectorProductSums-3.ensures.value i)))
+    | inr rest ↦
+    elim rest [
+    | inl w ↦
+        at (Instruction.VectorIntsToFloats w.in-VectorIntsToFloats.field-0 w.in-VectorIntsToFloats.field-1)
+          w.in-VectorIntsToFloats.is
+          (to_spec (w.emit-in-VectorIntsToFloats.ensures.writes)
+             (λ i. [ A.VectorFromInts A.Single (w.float-in-VectorIntsToFloats.ensures.value i) (w.float-in-VectorIntsToFloats-2.ensures.value i) ]))
     | inr rest ↦
     elim rest [
     | inl w ↦

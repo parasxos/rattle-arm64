@@ -16,7 +16,7 @@ from A64Small.Core64 use
     float_bytes, index_address, is_negative, load, negate, read_sp, read_zr, rotate_right,
     set_bytes, set_flags, set_halves, set_register, set_tpidr, set_vector, set_vector128,
     shift_right_signed, sign_extend, vector128, wrap, write_sp, write_zr
-from A64.Insn.Vector use combined, shiftwise, lanewise, permuted, float_lanes, float_roots, float_rounded, selected, narrowed
+from A64.Insn.Vector use combined, shiftwise, lanewise, permuted, float_lanes, float_roots, float_rounded, selected, narrowed, products, pair_sums, floats_from_ints
 from Rattle.a64_assembler.specs.Instructions use Bits64
 from A64.Insn.Permute use bits_of, element, everywhere, negative_bytes, replaced, reversed, sum_halves
 from A64Small.Flags64 use
@@ -24,7 +24,7 @@ from A64Small.Flags64 use
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
 from Rattle.a64_assembler.specs.Encoding use number as register_number
 from Rattle.a64_assembler.specs.Instructions use
-    LoadVector, MoveVector, StoreVector, VectorShift, VectorLanes, VectorPermute, VectorFloats, VectorRoot, VectorRound, VectorSelect, VectorBits, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow,
+    LoadVector, MoveVector, StoreVector, VectorShift, VectorLanes, VectorPermute, VectorFloats, VectorRoot, VectorRound, VectorSelect, VectorBits, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts,
     AboveOrEqual, Add, AddBytes, AddCarry, AddCarryFlags, AddFlags, Address, Alu, Alu32, AluImm,
     AluImm32, AluOp, AluShifted, And, AndFlags, Atomic, AtomicOp, Barrier, Prefetch, BitfieldExtract,
     BitfieldInsert, Bits, BitsOn32, Branch, BranchIf, BranchIfNonzero, BranchIfZero, BranchLink,
@@ -347,6 +347,12 @@ execute64 (VectorLanes op w d n m) _ _ s =
     set_vector128 d (lanewise op w (vector128 n s) (vector128 m s)) s
 execute64 (VectorNarrow op w d n) _ _ s =
     set_vector128 d (narrowed op w (vector128 d s) (vector128 n s)) s
+execute64 (VectorProduct op w d n m) _ _ s =
+    set_vector128 d (products op w (vector128 n s) (vector128 m s)) s
+execute64 (VectorAddPairs w d n m) _ _ s =
+    set_vector128 d (pair_sums w (vector128 n s) (vector128 m s)) s
+execute64 (VectorFromInts p d n) _ _ s =
+    set_vector128 d (floats_from_ints p (vector128 n s)).bits s
 execute64 (VectorShift op w a d n) _ _ s = set_vector128 d (shiftwise op w a (vector128 n s)) s
 execute64 (VectorPermute op w d n m) _ _ s =
     set_vector128 d (permuted op w (vector128 n s) (vector128 m s)) s
@@ -596,6 +602,9 @@ CanExecute64 (VectorRound _ _ _ _) _ _ = Unit
 CanExecute64 (VectorSelect _ _ _) _ _ = Unit
 CanExecute64 (VectorLanes _ _ _ _ _) _ _ = Unit
 CanExecute64 (VectorNarrow _ _ _ _) _ _ = Unit
+CanExecute64 (VectorProduct _ _ _ _ _) _ _ = Unit
+CanExecute64 (VectorAddPairs _ _ _ _) _ _ = Unit
+CanExecute64 (VectorFromInts _ _ _) _ _ = Unit
 CanExecute64 (VectorShift _ _ _ _ _) _ _ = Unit
 CanExecute64 (Relative (LoadAddress _) _) _ _ = Unit
 CanExecute64 (Relative (LoadPage _) _) _ _ = Unit

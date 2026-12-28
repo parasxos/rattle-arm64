@@ -13,7 +13,7 @@ from Rattle.a64_assembler.specs.Instructions use
     Branch, BranchIf, BranchIfNonzero, BranchIfZero, BranchLink, Breakpoint, CallIndirect,
     CompareSwap, Condition, Divide, DivideSigned, Double, Equal, FAbs, FAdd, FDiv, FMax, FMin, FMul,
     FNegate, FRound, FSqrt, FSub, FetchAdd, FetchClear, FetchSet, FetchXor, Float, FloatCompare,
-    FloatMove, LoadVector, MoveVector, StoreVector, TiesAway, VectorAnd, VectorAndNot, LanesOp, LaneShift, VectorShift, LaneLeft, LaneRight, LaneRightSigned, VectorLanes, LanesAdd, LanesSub, LanesMul, LanesEqual, LanesGreater, LanesSignedMin, LanesSignedMax, LanesUnsignedMin, LanesUnsignedMax, LanesUnsignedAdd, LanesUnsignedSub, LanesSignedAdd, LanesSignedSub, PermuteOp, VectorPermute, FloatLanesOp, VectorFloats, VectorRoot, VectorRound, VectorSelect, Rounding, FloatsAdd, FloatsSub, FloatsMul, FloatsDiv, FloatsEqual, FloatsAtLeast, FloatsAbove, ZipLow, ZipHigh, UnzipEven, UnzipOdd, TransposeEven, TransposeOdd, VectorBits, VectorOp, LanesUnsignedGreater, LanesShift, LanesSignedShift, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow, NarrowOp, NarrowLow, NarrowHigh, NarrowSigned, NarrowSignedHigh, NarrowUnsigned, NarrowUnsignedHigh,
+    FloatMove, LoadVector, MoveVector, StoreVector, TiesAway, VectorAnd, VectorAndNot, LanesOp, LaneShift, VectorShift, LaneLeft, LaneRight, LaneRightSigned, VectorLanes, LanesAdd, LanesSub, LanesMul, LanesEqual, LanesGreater, LanesSignedMin, LanesSignedMax, LanesUnsignedMin, LanesUnsignedMax, LanesUnsignedAdd, LanesUnsignedSub, LanesSignedAdd, LanesSignedSub, PermuteOp, VectorPermute, FloatLanesOp, VectorFloats, VectorRoot, VectorRound, VectorSelect, Rounding, FloatsAdd, FloatsSub, FloatsMul, FloatsDiv, FloatsEqual, FloatsAtLeast, FloatsAbove, ZipLow, ZipHigh, UnzipEven, UnzipOdd, TransposeEven, TransposeOdd, VectorBits, VectorOp, LanesUnsignedGreater, LanesShift, LanesSignedShift, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts, ProductSigned, ProductSignedHigh, ProductUnsigned, ProductUnsignedHigh, ProductOp, NarrowOp, NarrowLow, NarrowHigh, NarrowSigned, NarrowSignedHigh, NarrowUnsigned, NarrowUnsignedHigh,
     VectorOr, VectorXor, FloatMulAdd, FloatOp, FloatToFloat, FloatToInt, Fp, FromFp, Greater, GreaterOrEqual, Instruction,
     IntToFloat, JumpIndirect, LeadingZeros, Left, Less, LessOrEqual, Load, LoadAddress, LoadFp, Mov,
     MovKeep, MovNot, MovZero, Mul, MulAdd, MulOp, MulSub, Multiply, MultiplyHigh,
@@ -361,6 +361,12 @@ narrow_opcode NarrowUnsigned = 0x2E212800
 narrow_opcode NarrowUnsignedHigh = 0x6E212800
 
 -- The lanes of a result are at most 32 bits.
+abbrev pub product_opcode : ProductOp → ℕ
+product_opcode ProductSigned = 0x0E20C000
+product_opcode ProductSignedHigh = 0x4E20C000
+product_opcode ProductUnsigned = 0x2E20C000
+product_opcode ProductUnsignedHigh = 0x6E20C000
+
 abbrev pub has_narrow : Width → Bool
 has_narrow Bits64 = false
 has_narrow _ = true
@@ -687,6 +693,13 @@ encode_word (VectorBits op d n m) = word (vector_opcode op + fields (fp_number d
 encode_word (VectorNarrow op w d n) =
     only_if (has_narrow w)
       (narrow_opcode op + size_of w * 2 ^ 22 + fields (fp_number d) (fp_number n) 0)
+encode_word (VectorProduct op w d n m) =
+    only_if (has_narrow w)
+      (product_opcode op + size_of w * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m))
+encode_word (VectorAddPairs w d n m) =
+    word (0x4E20BC00 + size_of w * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m))
+encode_word (VectorFromInts p d n) =
+    word (0x4E21D800 + float_type p + fields (fp_number d) (fp_number n) 0)
 encode_word (VectorLanes op w d n m) =
     only_if (has_lanes op w)
       (lanes_opcode op + size_of w * 2 ^ 22 + fields (fp_number d) (fp_number n) (fp_number m))

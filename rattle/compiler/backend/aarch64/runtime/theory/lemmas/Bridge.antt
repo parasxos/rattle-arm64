@@ -25,7 +25,7 @@ from Rattle.a64_assembler.specs.Instructions use
     Mul32, MulAdd, MulAdd32, MulSub, MulSub32, Nop, PairMode, Pause, ReadThreadPointer, Register,
     Relative, Ret, Select, Set, Shift, Shift32, ShiftImm, ShiftImm32, SignExtend, Store, StoreFp,
     StoreFpIndexed, StoreIndexed, StorePair, StoreRelease, StoreVector, Syscall, SyscallNamed, ToFp, Undefined,
-    VectorShift, VectorLanes, VectorPermute, VectorFloats, VectorRoot, VectorRound, VectorSelect, VectorBits, WriteThreadPointer, ZeroExtend, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow
+    VectorShift, VectorLanes, VectorPermute, VectorFloats, VectorRoot, VectorRound, VectorSelect, VectorBits, WriteThreadPointer, ZeroExtend, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts
 from Rattle.runtime_theory.specs.Lemmas.Runs use
     Runs, goes_far, goes_on, loads_page, stops
 from RattleFunction.Processor use Access, Cpu, Image, plain
@@ -187,6 +187,9 @@ execute_changes _ _ (VectorNegative _ _ _) _ _ _ _ = unchanged grind
 execute_changes _ _ (VectorSum _ _ _) _ _ _ _ = unchanged grind
 execute_changes _ _ (VectorElement _ _ _ _) _ _ _ _ = unchanged grind
 execute_changes _ _ (VectorNarrow _ _ _ _) _ _ _ _ = unchanged grind
+execute_changes _ _ (VectorProduct _ _ _ _ _) _ _ _ _ = unchanged grind
+execute_changes _ _ (VectorAddPairs _ _ _ _) _ _ _ _ = unchanged grind
+execute_changes _ _ (VectorFromInts _ _ _) _ _ _ _ = unchanged grind
 execute_changes _ _ (VectorShift _ _ _ _ _) _ _ _ _ = unchanged grind
 execute_changes _ _ (IntToFloat32 _ _ _) _ _ _ _ = unchanged grind
 execute_changes _ _ (FloatToInt32 _ _ _) _ _ _ _ = unchanged grind

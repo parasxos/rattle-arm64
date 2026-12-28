@@ -145,6 +145,25 @@ distances zero a b = 0
 distances (suc count) a b =
     (a % 2 ^ 8 - b % 2 ^ 8) + (b % 2 ^ 8 - a % 2 ^ 8) + distances count (a / 2 ^ 8) (b / 2 ^ 8)
 
+-- A signed number of `k` bits, in `2 * k` bits.
+abbrev pub widened : (k x : ℕ) → ℕ
+widened k x = cond (ltb x (2 ^ (k - 1))) x (x + 2 ^ (2 * k) - 2 ^ k)
+
+-- x86-64's `pmuldq`, if the numbers are signed, and else `pmuludq` in one half: the product of the low
+-- 32 bits.
+abbrev pub wide_product : (signed : Bool) → (a b : ℕ) → ℕ
+wide_product true a b = widened 32 (a % 2 ^ 32) * widened 32 (b % 2 ^ 32) % 2 ^ 64
+wide_product false a b = a % 2 ^ 32 * (b % 2 ^ 32)
+
+-- x86-64's `pmaddwd` in one half: the products of the signed lanes of 16 bits, each two added up.
+abbrev pub product_sum : (a b i : ℕ) → ℕ
+product_sum a b i =
+    widened 16 (lane_of 16 a (2 * i)) * widened 16 (lane_of 16 b (2 * i))
+      + widened 16 (lane_of 16 a (2 * i + 1)) * widened 16 (lane_of 16 b (2 * i + 1))
+
+abbrev pub product_sums : (a b : ℕ) → ℕ
+product_sums a b = from_lanes 32 2 (product_sum a b)
+
 -- x86-64's `pblendvb`: the byte of `src` where that of `mask` has its top bit set, and else of `first`.
 -- The mask is widened to its whole byte, and picks the bits in which the two differ.
 abbrev pub blend_word : (mask first src : ℕ) → ℕ

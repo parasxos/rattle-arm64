@@ -1862,6 +1862,64 @@ def narrow_form(op, width):
     return gen
 
 
+PRODUCT_ASM = {'ProductSigned': 'smull', 'ProductSignedHigh': 'smull2', 'ProductUnsigned': 'umull',
+               'ProductUnsignedHigh': 'umull2'}
+
+
+def edge_lanes(r, k, case):
+    """Lanes of `k` bits around the ends of the signed and the unsigned numbers."""
+    edges = [0, 1, (1 << (k - 1)) - 1, 1 << (k - 1), (1 << (k - 1)) + 1, (1 << k) - 1]
+    lanes = 0
+    for i in range(128 // k):
+        lane = edges[(case + i) % len(edges)] if case < len(edges) else r.pick(edges) if r.chance(1, 2) else r.next()
+        lanes |= (lane & ((1 << k) - 1)) << (i * k)
+    return lanes
+
+
+def product_form(op, width):
+    """`smull` and the like of lanes of `width`, or `addp` if `op` is none."""
+    arr, k = ARRANGEMENTS[width]
+    if op is None:
+        kind, name, result, source = 'VectorAddPairs', 'addp', arr, arr
+    else:
+        kind, name = 'VectorProduct ' + op, PRODUCT_ASM[op]
+        result = {8: '8h', 16: '4s', 32: '2d'}[k]
+        source = arr if op.endswith('High') else {8: '8b', 16: '4h', 32: '2s'}[k]
+
+    def gen(r, case):
+        d, n, m = r.pick(FP), r.pick(FP), r.pick(FP)
+        if r.chance(1, 5):
+            d = n
+        if r.chance(1, 8):
+            m = n
+        s = State(r)
+        s.vsrc(d, r.bits128(), 128)
+        s.vsrc(n, edge_lanes(r, k, case), 128)
+        s.vsrc(m, edge_lanes(r, k, case // 6 if case < 36 else case), 128)
+        s.vdst(d)
+        return Case('%s %s %s %s %s' % (kind, width, V(d), V(n), V(m)),
+                    '%s v%d.%s, v%d.%s, v%d.%s' % (name, d, result, n, source, m, source),
+                    v=s.v, nzcv=r.below(16), fpsr=fpsr_in(r))
+    return gen
+
+
+def from_ints_form(prec):
+    """`scvtf` of each lane, a signed integer as wide as the float."""
+    arr, k = FLOAT_ARRANGEMENTS[prec]
+
+    def gen(r, case):
+        d, n = r.pick(FP), r.pick(FP)
+        if r.chance(1, 5):
+            d = n
+        s = State(r)
+        s.vsrc(d, r.bits128(), 128)
+        s.vsrc(n, edge_lanes(r, k, case), 128)
+        s.vdst(d)
+        return Case('VectorFromInts %s %s %s' % (prec, V(d), V(n)), 'scvtf v%d.%s, v%d.%s' % (d, arr, n, arr),
+                    v=s.v, nzcv=r.below(16), fpsr=fpsr_in(r))
+    return gen
+
+
 def vector_forms():
     f = [('CountBytes', vector_form('CountBytes'), 2), ('AddBytes', vector_form('AddBytes'), 2),
          ('MoveVector', vector_form('MoveVector'), 1)]
@@ -1892,6 +1950,13 @@ def vector_forms():
     for op in NARROW_ASM:
         for width in ('Bits8', 'Bits16', 'Bits32'):
             f.append(('VectorNarrow %s %s' % (op, width), narrow_form(op, width), 1))
+    for op in PRODUCT_ASM:
+        for width in ('Bits8', 'Bits16', 'Bits32'):
+            f.append(('VectorProduct %s %s' % (op, width), product_form(op, width), 1))
+    for width in ARRANGEMENTS:
+        f.append(('VectorAddPairs ' + width, product_form(None, width), 1))
+    for prec in FLOAT_ARRANGEMENTS:
+        f.append(('VectorFromInts ' + prec, from_ints_form(prec), 1))
     return f
 
 

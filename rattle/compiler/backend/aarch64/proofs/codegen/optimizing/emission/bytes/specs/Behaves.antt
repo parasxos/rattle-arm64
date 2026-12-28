@@ -470,6 +470,10 @@ is_declined_vector (Inst.Op _ (Op.Vector (Whole.Packed PackedOp.Packsswb) _ _ (X
 is_declined_vector (Inst.Op _ (Op.Vector (Whole.Packed PackedOp.Packssdw) _ _ (Xm.Xmm _))) = false
 is_declined_vector (Inst.Op _ (Op.Vector (Whole.Packed PackedOp.Packuswb) _ _ (Xm.Xmm _))) = false
 is_declined_vector (Inst.Op _ (Op.Vector (Whole.Packed PackedOp.Packusdw) _ _ (Xm.Xmm _))) = false
+is_declined_vector (Inst.Op _ (Op.Vector (Whole.Packed PackedOp.Pmuludq) _ _ (Xm.Xmm _))) = false
+is_declined_vector (Inst.Op _ (Op.Vector (Whole.Packed PackedOp.Pmuldq) _ _ (Xm.Xmm _))) = false
+is_declined_vector (Inst.Op _ (Op.Vector (Whole.Packed PackedOp.Pmaddwd) _ _ (Xm.Xmm _))) = false
+is_declined_vector (Inst.Op _ (Op.Vector (Whole.Packed PackedOp.Cvtdq2ps) _ _ (Xm.Xmm _))) = false
 -- So has arithmetic on lanes, with its second operand in a register.
 is_declined_vector (Inst.Op _ (Op.Vector (Whole.Lanes LaneOp.Add _) _ _ (Xm.Xmm _))) = false
 is_declined_vector (Inst.Op _ (Op.Vector (Whole.Lanes LaneOp.Magnitude _) _ _ (Xm.Xmm _))) = false

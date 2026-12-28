@@ -12,7 +12,7 @@ ghost { from RattleLemmas.Options use IfSome };
 use crate::instruction::Instruction::*;
 use crate::instruction::{
     Address, AluOp, AtomicOp, BitsOp, Condition, FloatOp, Fp, Indexed, Instruction, MulOp, PairMode,
-    Precision, Register, RelativeOp, Rounding, ShiftOp, VectorOp, LanesOp, PermuteOp, FloatLanesOp, LaneShift, NarrowOp, Width,
+    Precision, Register, RelativeOp, Rounding, ShiftOp, VectorOp, LanesOp, PermuteOp, FloatLanesOp, LaneShift, NarrowOp, ProductOp, Width,
 };
 
 /// The number that a field of a word holds: 31 for the stack pointer and for the zero register.
@@ -282,6 +282,18 @@ fn narrow_opcode(op: NarrowOp) -> u32
         NarrowOp::NarrowSignedHigh => 0x4E21_4800,
         NarrowOp::NarrowUnsigned => 0x2E21_2800,
         NarrowOp::NarrowUnsignedHigh => 0x6E21_2800,
+    }
+}
+
+fn product_opcode(op: ProductOp) -> u32
+    ensures { result ≡ spec.product_opcode op }
+    ensures range { result ≤ 0x6E20C000 }
+{
+    match op {
+        ProductOp::ProductSigned => 0x0E20_C000,
+        ProductOp::ProductSignedHigh => 0x4E20_C000,
+        ProductOp::ProductUnsigned => 0x2E20_C000,
+        ProductOp::ProductUnsignedHigh => 0x6E20_C000,
     }
 }
 
@@ -881,6 +893,14 @@ fn encode_word(instruction: Instruction) -> Option<u32>
             has_narrow(w),
             narrow_opcode(op) + size_of(w) * (1 << 22) + fields(fp_number(d), fp_number(n), 0),
         ),
+        VectorProduct(op, w, d, n, m) => if_fits(
+            has_narrow(w),
+            product_opcode(op) + size_of(w) * (1 << 22) + fields(fp_number(d), fp_number(n), fp_number(m)),
+        ),
+        VectorAddPairs(w, d, n, m) => Some(
+            0x4E20_BC00 + size_of(w) * (1 << 22) + fields(fp_number(d), fp_number(n), fp_number(m)),
+        ),
+        VectorFromInts(p, d, n) => Some(0x4E21_D800 + float_type(p) + fields(fp_number(d), fp_number(n), 0)),
         VectorLanes(op, w, d, n, m) => if_fits(
             has_lanes(op, w),
             lanes_opcode(op) + size_of(w) * (1 << 22) + fields(fp_number(d), fp_number(n), fp_number(m)),

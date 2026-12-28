@@ -595,6 +595,13 @@ pub enum Instruction {
     VectorPick(bool, Precision, Xmm, Xmm, Xmm),
     /// x86-64's `psadbw`: in each half, the sum of the distances between the bytes of the two registers.
     VectorDistance(Xmm, Xmm, Xmm),
+    /// x86-64's `pmuldq` if the flag is set, and else `pmuludq`: in each half, the product of the low 32
+    /// bits of the two registers, as signed numbers or not.
+    VectorWideProducts(bool, Xmm, Xmm, Xmm),
+    /// x86-64's `pmaddwd`: the products of the signed lanes of 16 bits, each two neighbors added up.
+    VectorProductSums(Xmm, Xmm, Xmm),
+    /// x86-64's `cvtdq2ps`: each lane of 32 bits, a signed integer, as the nearest single.
+    VectorIntsToFloats(Xmm, Xmm),
     /// x86-64's `packss` and `packus`: the lanes of two registers, taken as signed numbers, each at the
     /// nearest number of half the width, signed or not. The results are words of 16 bits, or bytes.
     VectorPack(bool, bool, Xmm, Xmm, Xmm),

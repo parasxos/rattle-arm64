@@ -419,6 +419,10 @@ fn is_declined(inst: Inst) -> bool
                         | PackedOp::Packssdw
                         | PackedOp::Packuswb
                         | PackedOp::Packusdw
+                        | PackedOp::Pmuludq
+                        | PackedOp::Pmuldq
+                        | PackedOp::Pmaddwd
+                        | PackedOp::Cvtdq2ps
                 ),
                 Whole::Lanes { .. } => true,
                 Whole::Floats { op, .. } => matches!(
