@@ -6,8 +6,8 @@ failure then runs again alone. It is a finite test. **No proof covers these
 executables.**
 
 ```sh
-python3 -B macos/stress/build.py /path/to/rattle-host "$PWD/stress-programs"
-python3 -B macos/stress/stress.py stress-programs/macos --seed 25 --output stress.json
+python3 -B macos/repeat/build.py /path/to/rattle-host "$PWD/stress-programs"
+python3 -B macos/repeat/stress.py stress-programs/macos --seed 25 --output stress.json
 ```
 
 `build.py` needs Apple Silicon, the Xcode command line tools, rustc and a
@@ -80,7 +80,7 @@ every byte arrived and another `recv` sees the end at once.
 [lost-end.c](lost-end.c) shows it without Rattle:
 
 ```sh
-cc macos/stress/lost-end.c -o lost-end && ./lost-end 45
+cc macos/repeat/lost-end.c -o lost-end && ./lost-end 45
 ```
 
 In C it came about once in 2,800 to 24,000 rounds. It needs only one reader and one
@@ -107,7 +107,7 @@ system call.
 ## Test the check
 
 ```sh
-python3 -B macos/stress/test_stress.py -v
+python3 -B macos/repeat/test_stress.py -v
 ```
 
 It runs small scripts and `guest.rs` as rustc builds it. The check has to find six

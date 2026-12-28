@@ -220,7 +220,7 @@ assembly fixtures and checks rejection of a single changed instruction.
   on the Mac and on ARM64 Linux.
 * [Use files, threads and memory](workload/README.md) in one process, once or
   for a longer time.
-* [Repeat the library's concurrent programs](stress/README.md) 100 times each, a
+* [Repeat the library's concurrent programs](repeat/README.md) 100 times each, a
   few at once, and any failure again alone.
 * [Render small pictures](raytracer/README.md) with the native ray tracer
   example, and compare them with an independent build's.
