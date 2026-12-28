@@ -28,11 +28,13 @@ for script in \
     macos/locking/test_check.py \
     macos/workload/test_check.py \
     macos/repeat/test_stress.py \
+    macos/printing/test_check.py \
     macos/replies/test_replies.py \
     macos/declarations/test_audit.py \
     macos/raytracer/test_check.py \
     macos/live/test_mcp.py \
     macos/live/test_step.py \
+    macos/page/test_keep.py \
     macos/package/test_package.py \
     macos/test_validate.py \
     macos/rebuild/test_rebuild.py \
@@ -49,8 +51,10 @@ for script in \
     macos/package/test_bottle.py \
     macos/hosted/test_hosted.py \
     macos/hosted/test_generations.py \
+    macos/hosted/test_resume.py \
     macos/hosted/test_mixed.py \
     macos/hosted/test_modes.py \
+    macos/hosted/test_sessions.py \
     macos/faults/test_faults.py \
     macos/smoke/test_smoke.py \
     macos/features/test_features.py \
