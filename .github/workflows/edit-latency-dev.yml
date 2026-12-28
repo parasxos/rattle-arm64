@@ -13,7 +13,11 @@ jobs:
   try1:
     runs-on: macos-26
     timeout-minutes: 120
+    outputs:
+      started: ${{ steps.got.outputs.started }}
     steps: &steps
+      - id: got
+        run: echo started=yes >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
@@ -58,30 +62,47 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   try2:
-    # GitHub cancels a job that got no Mac in 45 minutes.
-    needs: try1
-    if: always() && needs.try1.result == 'cancelled'
+    # GitHub gives a job up that got no Mac in 45 minutes. Its result is then a failure.
+    needs: [try1]
+    if: always() && !contains(join(needs.*.outputs.started), 'yes')
     runs-on: macos-26
     timeout-minutes: 120
+    outputs:
+      started: ${{ steps.got.outputs.started }}
     steps: *steps
   try3:
-    # GitHub cancels a job that got no Mac in 45 minutes.
-    needs: try2
-    if: always() && needs.try2.result == 'cancelled'
+    # GitHub gives a job up that got no Mac in 45 minutes. Its result is then a failure.
+    needs: [try1, try2]
+    if: always() && !contains(join(needs.*.outputs.started), 'yes')
     runs-on: macos-26
     timeout-minutes: 120
+    outputs:
+      started: ${{ steps.got.outputs.started }}
     steps: *steps
   try4:
-    # GitHub cancels a job that got no Mac in 45 minutes.
-    needs: try3
-    if: always() && needs.try3.result == 'cancelled'
+    # GitHub gives a job up that got no Mac in 45 minutes. Its result is then a failure.
+    needs: [try1, try2, try3]
+    if: always() && !contains(join(needs.*.outputs.started), 'yes')
     runs-on: macos-26
     timeout-minutes: 120
+    outputs:
+      started: ${{ steps.got.outputs.started }}
     steps: *steps
   try5:
-    # GitHub cancels a job that got no Mac in 45 minutes.
-    needs: try4
-    if: always() && needs.try4.result == 'cancelled'
+    # GitHub gives a job up that got no Mac in 45 minutes. Its result is then a failure.
+    needs: [try1, try2, try3, try4]
+    if: always() && !contains(join(needs.*.outputs.started), 'yes')
     runs-on: macos-26
     timeout-minutes: 120
+    outputs:
+      started: ${{ steps.got.outputs.started }}
+    steps: *steps
+  try6:
+    # GitHub gives a job up that got no Mac in 45 minutes. Its result is then a failure.
+    needs: [try1, try2, try3, try4, try5]
+    if: always() && !contains(join(needs.*.outputs.started), 'yes')
+    runs-on: macos-26
+    timeout-minutes: 120
+    outputs:
+      started: ${{ steps.got.outputs.started }}
     steps: *steps
