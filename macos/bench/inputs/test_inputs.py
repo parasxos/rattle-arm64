@@ -6,6 +6,7 @@ With rustc on PATH it also runs inputs.rs, and checks the sums against Python's 
 
 import copy
 import itertools
+import math
 import shutil
 import struct
 import subprocess
@@ -56,6 +57,24 @@ class Changes(unittest.TestCase):
     def test_noise_shows_in_the_control(self):
         found = self.factors(lambda at, kind, size, seed: 1 + (at % 3) / 10)
         self.assertEqual(found, {"nothing": 1.2, "seed": 1, "size": 1, "kind": 1})
+
+    def test_two_machines_agree_only_on_what_the_input_causes(self):
+        def agreement(what, *ratios):
+            return inputs.agreement(*(inputs.Record(record(it)) for it in ratios), "O3", what)
+
+        def slow(some):
+            return lambda at, kind, size, seed: 1 + (seed == some)
+
+        self.assertAlmostEqual(agreement("seed", slow(3), slow(3)), 1)
+        self.assertAlmostEqual(agreement("seed", slow(3), slow(1)), -0.5)
+        self.assertTrue(math.isnan(agreement("size", slow(3), slow(3))), "nothing changes with it")
+
+    def test_a_small_input_is_made_once_and_used_often(self):
+        data = record(lambda *_: 2)
+        self.assertEqual(inputs.Record(data).together("O3", ("heap", "few", 10, 1))[0], 250_000,
+                         "each sort has a copy of its own")
+        data["cells"] = [["sum", kind, size, 100] for _, kind, size, _ in CELLS]
+        self.assertEqual(inputs.Record(data).together("O3", ("sum", "few", 10, 1))[0], 52_000)
 
     def test_a_ratio_is_taken_within_a_round(self):
         data = record(lambda at, kind, size, seed: 2)

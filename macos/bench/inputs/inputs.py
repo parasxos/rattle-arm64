@@ -44,7 +44,7 @@ CASES = {
 WHAT = {"heap": "heap sort, keys", "library": "library's sort, keys",
         "small": "histogram of 256, keys", "large": "histogram of 2^20, keys",
         "sum": "sum and squares, floats", "matrix": "matrix product, rows",
-        "bodies": "a million pairs, bodies"}
+        "bodies": "step of n bodies, bodies"}
 # A process repeats all of it, and its median counts. The baseline takes 5 to 40 times as long.
 REPEATS = {"baseline": 1}
 USUAL = 3
@@ -197,6 +197,7 @@ class Record:
 
     def __init__(self, data, letter="a"):
         self.data, self.letter, self.names = data, letter, data["names"]
+        self.times = {tuple(it[:3]): it[3] for it in data["cells"]}
         self.inputs = [(work, kind, size, seed) for work, kind, size, _ in data["cells"]
                        for seed in data["seeds"]]
         self.made, self.worked, self.slowest = {}, {}, {}
@@ -208,8 +209,11 @@ class Record:
                         table.setdefault((name, *case), []).append(value)
 
     def together(self, name, case):
-        """Making and working, as if the input were not timed apart."""
-        return [a + b for a, b in zip(self.made[(name, *case)], self.worked[(name, *case)])]
+        """Making an input and using it once, as if the two were not timed apart.
+
+        A sort's inputs are made as often as they are used. The others are made once."""
+        uses = 1 if case[0] in ("heap", "library") else self.times[tuple(case[:3])]
+        return [a + b / uses for a, b in zip(self.made[(name, *case)], self.worked[(name, *case)])]
 
     def over(self, name, case, rounds=slice(None)):
         """The median ratio of the work to Rust's in the same round."""
@@ -238,24 +242,44 @@ def far(values):
     return [at for at, it in enumerate(values) if abs(it - middle) > max(5 * usual, 0.05 * middle)]
 
 
-def changes(record, name):
-    """By what factor the ratio to Rust changes with one thing, everything else being the same.
-
-    "nothing" is a control: the same input, with the rounds in three parts. It shows what three
-    measurements of one thing differ by, so three seeds have to differ by more to mean anything."""
-    parts = [slice(at, None, 3) for at in range(3)]
-    found = {"nothing": {case: factor([record.over(name, case, it) for it in parts])
-                         for case in record.inputs}}
+def grouped(record, name):
+    """The ratios to Rust that differ in one thing only: {thing: {the rest: {value: ratio}}}."""
     groups = {"seed": {}, "size": {}, "kind": {}}
     for case in record.inputs:
         work, kind, size, seed = case
         for what, same, value in (("seed", (work, kind, size), seed), ("size", (work, kind), size),
                                   ("kind", (work, size), kind)):
             groups[what].setdefault(same, {}).setdefault(value, []).append(record.over(name, case))
-    for what, group in groups.items():
-        found[what] = {same: factor([statistics.median(it) for it in by.values()])
-                       for same, by in group.items() if len(by) > 1}
+    return {what: {same: {value: statistics.median(it) for value, it in by.items()}
+                   for same, by in group.items() if len(by) > 1} for what, group in groups.items()}
+
+
+def changes(record, name):
+    """By what factor the ratio to Rust changes with one thing, everything else being the same.
+
+    "nothing" is a control: the same input, with the rounds in three parts. It shows what three
+    measurements of one thing differ by."""
+    parts = [slice(at, None, 3) for at in range(3)]
+    found = {"nothing": {case: factor([record.over(name, case, it) for it in parts])
+                         for case in record.inputs}}
+    for what, group in grouped(record, name).items():
+        found[what] = {same: factor(by.values()) for same, by in group.items()}
     return found
+
+
+def agreement(one, other, name, what):
+    """The correlation between two machines of how each value moves the ratio (its logarithm).
+
+    About 1 if the inputs cause what is seen, and about 0 if chance does."""
+    moves = []
+    for record in (one, other):
+        moves.append([])
+        for by in grouped(record, name)[what].values():
+            logs = [math.log(it) for it in by.values()]
+            moves[-1] += [it - statistics.mean(logs) for it in logs]
+    if any(max(it) == min(it) for it in moves):
+        return math.nan
+    return statistics.correlation(*moves)
 
 
 def ratio_tables(records, names, say):
@@ -277,23 +301,31 @@ def ratio_tables(records, names, say):
     def table(title, head, first, series):
         say()
         say(title)
-        say(f"{'':24}{'kind':8}{'size':>9}{head:>10}" + "".join(f"{it:>20}" for it in names))
+        say(f"{'':24}{'kind':8}{'size':>9}{head:>10}" + "".join(f"{it:>22}" for it in names))
         for cell in shown:
             if (start := first(cell)) is not None:
                 say(f"{WHAT[cell[0]]:24}{cell[1]:8}{cell[2]:>9}{start:>10}"
-                    + "".join(f"{it:>20}" for it in row(cell, series)))
+                    + "".join(f"{it:>22}" for it in row(cell, series)))
 
-    times = {tuple(it[:3]): it[3] for it in records[0].data["cells"]}
+    def made(cell):
+        """Rust's time for making the input. A clock of whole microseconds says nothing of less."""
+        return found if (found := rust(cell, "made")) >= 20_000 else None
+
+    def share(cell):
+        if made(cell) is None:
+            return None
+        both = statistics.median(value for it in records for seed in seeds
+                                 for value in it.together("rust", (*cell, seed)))
+        return f"{rust(cell, 'made') / both:.0%}"
+
     table("The work alone, over Rust's in the same round: median (least-most by seed and machine)",
-          "Rust, us", lambda cell: f"{rust(cell, 'worked') / times[cell] / 1000:.1f}",
+          "Rust, us", lambda cell: f"{rust(cell, 'worked') / records[0].times[cell] / 1000:.1f}",
           lambda it, name, case: it.worked[(name, *case)])
-    # A clock of whole microseconds says nothing of a shorter time.
     table("Making the input alone, over Rust's, where that takes 20 us or more",
-          "Rust, us", lambda cell: f"{rust(cell, 'made') / 1000:.0f}"
-          if rust(cell, "made") >= 20_000 else None, lambda it, name, case: it.made[(name, *case)])
-    table("Making and working together, over Rust's, and the share of making in Rust's time",
-          "share", lambda cell: f"{rust(cell, 'made') / (rust(cell, 'made') + rust(cell, 'worked')):.0%}",
-          lambda it, name, case: it.together(name, case))
+          "Rust, us", lambda cell: made(cell) and f"{made(cell) / 1000:.0f}",
+          lambda it, name, case: it.made[(name, *case)])
+    table("Making an input and using it once, over Rust's, and the share of making in Rust's time",
+          "share", share, lambda it, name, case: it.together(name, case))
 
 
 def change_tables(records, names, say):
@@ -309,6 +341,12 @@ def change_tables(records, names, say):
         say(f"{'':3}{'machine':9}" + "".join(
             f"{three([factor([it.over(name, case) for it in records]) for case in it.inputs]):>20}"
             for name in names))
+        say()
+        say("How far machines a and b agree on what each seed, size or kind does to a ratio: 1 if the")
+        say("input causes it, about 0 if chance does (correlation of the logarithms)")
+        for what in ("seed", "size", "kind"):
+            say(f"{'':3}{what:9}" + "".join(
+                f"{agreement(*records[:2], name, what):>20.2f}" for name in names))
     for what in ("seed", "size", "kind"):
         say()
         say(f"Where the {what} matters most (the least of the machines' factors)")
