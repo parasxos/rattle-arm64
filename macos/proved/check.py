@@ -400,7 +400,7 @@ def control(args):
             found = tuple(row[stage]["outcome"] for stage in STAGES)
             print(name, *found, json.dumps(row, ensure_ascii=False), flush=True)
             require(found == outcomes, f"{name}: expected {outcomes}")
-            require(name != "cut" or row["code"]["at"] == "emit", "the emitter took less MIR")
+            require(name != "cut" or row["code"]["reason"] == ["error: invalid verdict MIR"], "not the emitter's refusal")
     print("PASS each stage failed alone")
 
 
