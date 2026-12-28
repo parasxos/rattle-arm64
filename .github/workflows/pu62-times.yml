@@ -1,0 +1,40 @@
+name: PU62 times (temporary)
+on:
+  push:
+    branches: [paris/project-thread-6ml0ws]
+    paths: ['.github/workflows/pu62-times.yml']
+permissions:
+  contents: read
+jobs:
+  times:
+    strategy:
+      fail-fast: false
+      matrix:
+        run: [1, 2, 3]
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            macos
+            arm64-evidence/common
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/examples/zlib
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: d5111cbe989ddee1a6cd55a24efd906164b39070
+          path: programs
+          sparse-checkout: pu62
+      - name: Time the programs
+        run: |
+          sysctl -n hw.ncpu hw.memsize machdep.cpu.brand_string
+          python3 -B macos/bench/fallback/fallback.py measure programs/pu62 --rounds 21 --results out --name times-${{ matrix.run }}
+      - name: Print the results
+        if: "!cancelled()"
+        run: |
+          shasum -a 256 out/times-*.json
+          python3 -c "import base64,glob,lzma,textwrap; print('\n'.join(textwrap.wrap(base64.b64encode(lzma.compress(open(glob.glob('out/*.json')[0],'rb').read(), preset=9)).decode(), 120)))"
