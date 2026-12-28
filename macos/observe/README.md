@@ -352,3 +352,78 @@ is named by its offset in its part. The running processes show the addresses tha
 prints, five pointers, not all of memory. The relocations are applied by the program's own start,
 which this check doesn't read.
 
+## futures
+
+This check compiles [the program](../../rattle/tests/language/futures/sent) of futures, closures
+and threads, in the crates `app` and `jobs`, with the baseline generator and with `-O3`, and links
+both with `rattle-native` of this checkout. In each Mac file, every code pointer that the file
+relocates in data, where the futures' and closures' tables are, has to be the start of a function.
+No direct branch or `adr`/`adrp`+`add` of a reached function may go inside another function. Every
+application function has to have the image's words. The functions of the image are counted apart:
+application, library, and the runtime, which is trusted.
+
+```sh
+python3 -B macos/observe/run.py futures --kit PREFIX
+```
+
+| | baseline | -O3 |
+|---|---|---|
+| Code pointers in data (application) | 371 (62) | 124 (63) |
+| Application functions compared, reachable | 100, 75 | 76, 76 |
+| Library functions | 468 | 128 |
+| Trusted runtime functions, 122 of them table entries | 137 | 137 |
+
+It refuses a copy whose first pointer to an application future's `poll` goes 4 bytes into it.
+
+This is a test of one program and no proof: the program has no proofs, and no theorem covers these
+files. Reachable is from `main` and from every function that data points to, which is more than
+what runs. Addresses that are computed in another way, such as from a table of offsets, aren't
+read. The runtime in the image and the Mac runtime beside it, which calls `libSystem`, are
+trusted: threads, their waits and wakes, memory and start-up. The program polls its futures in its
+own loop with a waker that does nothing, so there is no executor or event queue to trust.
+
+## frames
+
+Whether two locals get the same place in a frame. [frames.rt](frames.rt) has three arrays of 512
+bytes in one function. The compiler has no switch for reuse, so the program with all three alive
+to the end is the frame without it. The check reads each frame's size from the function's own
+words in the Mac file and runs the program, which compares the sums through every array.
+
+```sh
+python3 -B macos/observe/run.py frames --kit PREFIX
+```
+
+| Bytes of frame, the three arrays being 1536 | baseline | Quick | O3 |
+|---|---|---|---|
+| One after another, each in a block | 768 | 528 | 544 |
+| All alive to the end | 1792 | 1536 | 1552 |
+| One after another, without blocks | 1792 | 1552 | 1568 |
+| The first kept by its address, the others in blocks | 1280 | 1040 | 1056 |
+
+All three generators share a place between arrays whose blocks don't overlap, and keep apart
+those that do, an array whose address is still held among them. None shares on the last use
+alone: without blocks the frame is as large as with all three alive. The check flags an expected
+size that is off by 16.
+
+Limits: arrays of one size whose addresses are passed to other functions, in one program. Smaller
+locals may be kept in registers or shared by other rules. The sizes are those of kit 0.3.2. x86
+was not measured.
+
+## File and socket calls against stand-ins
+
+```sh
+python3 -B macos/observe/doubles.py
+```
+
+A small program makes `openat`, `read`, `write`, `lseek`, `fstat`, `close`, `socket`, `bind`, `listen`, `accept`,
+`connect`, `sendto`, `recvfrom` and `shutdown` through the gate with the stub that the compiler writes. It is
+linked with `shim.c` and `gate.s` as `link.sh` builds them, and with a stand-in for each libSystem function.
+A stand-in records its arguments and whether the stack is aligned to 16 bytes, then overwrites x1 to x17, the
+vector registers that C may change and the flags. Each call succeeds once and fails once. The check compares
+the arguments, the result or the Linux error number, the memory written and every register that Linux keeps.
+It has to refuse a runtime that drops a call, one that goes around libSystem, one that calls another function
+and a gate that leaves a register unrestored. It passed on macOS 27.3, M2 Max, with Apple clang 21.
+
+Not covered: what the real functions do, other calls and other arguments of these, x18, threads, signals, and
+the runtime that `rattle-native` carries, which is built from the same two files with a startup of its own. It
+is a test of one build, not a proof.
