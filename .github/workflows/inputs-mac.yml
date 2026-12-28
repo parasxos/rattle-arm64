@@ -10,89 +10,88 @@ concurrency:
   group: pu60-times
   cancel-in-progress: true
 jobs:
-  times:
-    strategy:
-      fail-fast: false
-      matrix:
-        machine: [a, b, c]
-    runs-on: macos-26
-    timeout-minutes: 240
-    env:
-      GH_TOKEN: ${{ github.token }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Look for programs that another machine has built
-        id: ready
-        run: |
-          set -eu
-          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; rustc -vV; df -h /
-          id=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired == false and (.name | startswith("programs-main-")))][0].id // empty')
-          if [ -n "$id" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/$id/zip" > "$RUNNER_TEMP/programs.zip"
-            unzip -q "$RUNNER_TEMP/programs.zip" -d "$RUNNER_TEMP/programs"
-            chmod +x "$RUNNER_TEMP"/programs/*
-            echo "found=yes" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Fetch the published compiler
-        if: steps.ready.outputs.found != 'yes'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          ref: 394e513e02d7b049615cc5d08c476687fab1ae51
-          path: archive
-      - name: Unpack it and build the programs with it
-        if: steps.ready.outputs.found != 'yes'
-        run: |
-          set -eu
-          (cd archive && shasum -a 256 -c SHA256SUMS && cat rattle-host-0.3.0.tar.xz.? > "$RUNNER_TEMP/kit.tar.xz")
-          rm -rf archive
-          cd "$RUNNER_TEMP"
-          echo 'e863ed2e134082201cedd34afbf2f37982ce35cc2dc483ae134a1ad412c6fcfe  kit.tar.xz' | shasum -a 256 -c -
-          mkdir kit && tar -xJf kit.tar.xz -C kit
-          host=$(find "$RUNNER_TEMP/kit" -type f -name rattle-host)
-          echo "KIT=${host%/bin/rattle-host}" >> "$GITHUB_ENV"
-          cd "$GITHUB_WORKSPACE"
-          python3 -B macos/bench/inputs/inputs.py build "$RUNNER_TEMP/programs-0.3.0" --kit "${host%/bin/rattle-host}" --fetch-blood
-          python3 -B macos/bench/inputs/inputs.py check "$RUNNER_TEMP/programs-0.3.0"
-      - name: Build main's compiler with it, and the programs with that
-        id: compiler
-        if: steps.ready.outputs.found != 'yes'
-        continue-on-error: true
-        timeout-minutes: 100
-        run: |
-          set -eu
-          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt
-          (cd antt && cargo fetch --locked)
-          bundle="$RUNNER_TEMP/bundle"
-          gh run download 52262066532 --repo "$GITHUB_REPOSITORY" -n mac-inputs-770aa00d271383e63fdb1323cd566a56c395f8bb -D "$bundle"
-          manifest=a9ee8ed91a6ad64d4bfa53f94a1e9d451816ecefb46f0decf63a5c707a59e7f7
-          echo "$manifest  $bundle/SHA256SUMS" | shasum -a 256 -c -
-          id=$(python3 -B -c "import sys, pathlib; sys.path.insert(0, 'macos/rebuild'); import seed; print(seed.materialize(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), True)[2])" "$bundle" "$RUNNER_TEMP/sources")
-          echo "compiler ID $id"
-          rm -r "$RUNNER_TEMP/sources"
-          time python3 -B macos/hosted/generations.py build "$KIT/bin/rattle-host" "$bundle" "$RUNNER_TEMP/one" \
-            --cli-sha256 0a416750014e169ecde5270f6138c363ff739d710b13c27dc1f6beba2c0e5236 \
-            --manifest-sha256 "$manifest" --source-id "$id" --refresh-source-id --jobs 3
-          mkdir -p "$RUNNER_TEMP/main/bin" "$RUNNER_TEMP/main/share/rattle"
-          cp "$RUNNER_TEMP/one/rattle" "$RUNNER_TEMP/main/bin/rattle-host"
-          cp -R rattle/library "$RUNNER_TEMP/main/share/rattle/library"
-          python3 -B macos/bench/inputs/inputs.py build "$RUNNER_TEMP/programs" --kit "$RUNNER_TEMP/main" --fetch-blood
-          python3 -B macos/bench/inputs/inputs.py check "$RUNNER_TEMP/programs"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        if: steps.compiler.outcome == 'success'
-        with:
-          name: programs-main-${{ matrix.machine }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/programs/
-      - name: Time the programs
-        run: |
-          set -eu
-          programs="$RUNNER_TEMP/programs"
-          if [ "${{ steps.compiler.outcome }}" = failure ]; then programs="$RUNNER_TEMP/programs-0.3.0"; fi
-          python3 -B macos/bench/inputs/inputs.py time "$programs" --rounds 12 --quiet 3 --patience 25 -o times.json
-      - name: Print every run
-        if: "!cancelled()"
-        run: |
-          shasum -a 256 times.json
-          python3 -c "import base64,lzma,textwrap; print('\n'.join(textwrap.wrap(base64.b64encode(lzma.compress(open('times.json','rb').read(), preset=9)).decode(), 120)))"
+  # GitHub often drops a job that got no Mac in time. The next in its row then asks again.
+  a1:
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: a1}
+  a2:
+    needs: a1
+    if: always() && needs.a1.result != 'success' && needs.a1.result != 'skipped' && needs.a1.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: a2}
+  a3:
+    needs: a2
+    if: always() && needs.a2.result != 'success' && needs.a2.result != 'skipped' && needs.a2.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: a3}
+  a4:
+    needs: a3
+    if: always() && needs.a3.result != 'success' && needs.a3.result != 'skipped' && needs.a3.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: a4}
+  a5:
+    needs: a4
+    if: always() && needs.a4.result != 'success' && needs.a4.result != 'skipped' && needs.a4.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: a5}
+  a6:
+    needs: a5
+    if: always() && needs.a5.result != 'success' && needs.a5.result != 'skipped' && needs.a5.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: a6}
+  b1:
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: b1}
+  b2:
+    needs: b1
+    if: always() && needs.b1.result != 'success' && needs.b1.result != 'skipped' && needs.b1.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: b2}
+  b3:
+    needs: b2
+    if: always() && needs.b2.result != 'success' && needs.b2.result != 'skipped' && needs.b2.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: b3}
+  b4:
+    needs: b3
+    if: always() && needs.b3.result != 'success' && needs.b3.result != 'skipped' && needs.b3.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: b4}
+  b5:
+    needs: b4
+    if: always() && needs.b4.result != 'success' && needs.b4.result != 'skipped' && needs.b4.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: b5}
+  b6:
+    needs: b5
+    if: always() && needs.b5.result != 'success' && needs.b5.result != 'skipped' && needs.b5.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: b6}
+  c1:
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: c1}
+  c2:
+    needs: c1
+    if: always() && needs.c1.result != 'success' && needs.c1.result != 'skipped' && needs.c1.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: c2}
+  c3:
+    needs: c2
+    if: always() && needs.c2.result != 'success' && needs.c2.result != 'skipped' && needs.c2.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: c3}
+  c4:
+    needs: c3
+    if: always() && needs.c3.result != 'success' && needs.c3.result != 'skipped' && needs.c3.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: c4}
+  c5:
+    needs: c4
+    if: always() && needs.c4.result != 'success' && needs.c4.result != 'skipped' && needs.c4.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: c5}
+  c6:
+    needs: c5
+    if: always() && needs.c5.result != 'success' && needs.c5.result != 'skipped' && needs.c5.outputs.started != 'yes'
+    uses: ./.github/workflows/inputs-one.yml
+    with: {machine: c6}
