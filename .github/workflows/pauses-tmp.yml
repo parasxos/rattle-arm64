@@ -36,32 +36,44 @@ jobs:
           persist-credentials: false
           ref: af92ad54303c363be074d3575b57505cd54e3c00
           path: preview
-      - name: Measure
+      - name: Install
         run: |
           set -eu
           sw_vers
           sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize
-          df -h /
           python3 --version
           python3 -IB macos/package/install.py "preview/$PACKAGE" "$RUNNER_TEMP/native" --sha256 "$ARCHIVE_SHA"
-          python3 -B macos/pauses/test_measure.py || echo "TEST FAILED"
-          python3 -B macos/bootstrap/build.py "$RUNNER_TEMP/native" macos/pauses/orders.rt -o "$RUNNER_TEMP/orders" \
-            && with="--native $RUNNER_TEMP/native" || with=""
-          python3 -B macos/pauses/measure.py run $with --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" ${{ matrix.options }}
-          if test ${{ matrix.name }} = moves; then
-            cp -R macos rattle "$RUNNER_TEMP/" 
-            cp -R "$RUNNER_TEMP/macos" "$RUNNER_TEMP/macos-main"
-            python3 -B .github/pauses-lock.py "$RUNNER_TEMP/macos"
-            for tree in macos-main macos macos-main macos; do
-              echo "== $tree"
-              python3 -B "$RUNNER_TEMP/$tree/pauses/measure.py" run $with --seconds 5 --rounds 1 --moves 0 \
-                --clients 4 --largest 1000 --out "$RUNNER_TEMP/$tree.jsonl"
-            done
-            for tree in macos-main macos; do
-              echo "== $tree"
-              python3 -B macos/pauses/measure.py table "$RUNNER_TEMP/$tree.jsonl"
-            done
-          fi
+      - name: Test
+        continue-on-error: true
+        run: python3 -B macos/pauses/test_measure.py
+      - name: First round
+        if: matrix.name == 'a'
+        run: python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 1 --moves 0
+      - name: More rounds
+        if: matrix.name == 'a'
+        run: perl -e 'alarm 6000; exec @ARGV' python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 4 --moves 0 || true
+      - name: Move up to 1,000
+        if: matrix.name == 'moves'
+        run: python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 0 --moves 1 --largest 1000
+      - name: Locks
+        if: matrix.name == 'moves'
+        run: |
+          set -eu
+          cp -R macos rattle "$RUNNER_TEMP/"
+          cp -R "$RUNNER_TEMP/macos" "$RUNNER_TEMP/macos-main"
+          python3 -B .github/pauses-lock.py "$RUNNER_TEMP/macos"
+          for tree in macos-main macos macos-main macos; do
+            echo "== $tree"
+            python3 -B "$RUNNER_TEMP/$tree/pauses/measure.py" run --native "$RUNNER_TEMP/native" --seconds 5 --rounds 1 --moves 0 \
+              --clients 4 --largest 1000 --out "$RUNNER_TEMP/$tree.jsonl"
+          done
+          for tree in macos-main macos; do
+            echo "== $tree"
+            python3 -B macos/pauses/measure.py table "$RUNNER_TEMP/$tree.jsonl"
+          done
+      - name: Move 20,000
+        if: matrix.name == 'moves'
+        run: perl -e 'alarm 5400; exec @ARGV' python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 0 --moves 1 || true
       - name: Show
         if: always()
         run: |
@@ -69,4 +81,4 @@ jobs:
           echo '::group::runs'
           cat "$RUNNER_TEMP/runs.jsonl"
           echo '::endgroup::'
-# 4
+# 5
