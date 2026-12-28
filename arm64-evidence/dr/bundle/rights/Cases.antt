@@ -8,13 +8,17 @@ from InstructionRights.Rights use
 from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌^◌, ◌≤◌
 use Rattle.a64_model.specs.Base as Base
 use Rattle.a64_model.specs.Insn.Atomic as Atomic
+use Rattle.a64_model.specs.Insn.Permute as Permute
 use Rattle.a64_model.specs.Insn.Vector as Vector
 from native.Bool use eqb, leb
 from std.Bool use false, true
 from std.List use List, [], ◌∷◌
 from std.Path use refl, ◌≡◌
 
-unfolding Computes = (Atomic.first, Vector.decode_shift, Vector.decode_permute, Vector.decode_floats, Base.load, Base.stored)
+unfolding Computes = (
+  Atomic.first,
+  Vector.decode_shift, Vector.decode_permute, Vector.decode_floats, Vector.decode_narrow, Permute.decode,
+  Base.load, Base.stored)
 
 -- The words, as they stand in the file. `sub sp, sp, #16`, `add sp, sp, #16`, `mov x0, #42`, and `mov x8, #94` with `svc #0`.
 abbrev pub take_16 : ℕ
