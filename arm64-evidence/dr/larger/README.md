@@ -87,7 +87,7 @@ Other names for the inputs are accepted, as they should be.
 
 This needs Linux, a built `antt` and Python 3, and starts no ARM64 program. In
 the folder that [DR06's check](../contract/check.sh) filled for the same
-commit it takes about two minutes, and in a fresh one about six.
+commit it takes about two minutes, and in a fresh one about eight.
 [checked.txt](checked.txt) is the output of a run.
 
 ```sh
