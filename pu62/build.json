@@ -137,6 +137,11 @@
       "assembly: a table has no room, or an instruction has no encoding"
      ]
     ]
+   },
+   "earlier O3": {
+    "elf_sha256": "83d7f48c7200d535be60cbdf763617426d8f178f74b8d8ef67fa99d4d3fe8038",
+    "sha256": "6f4ccc49e64aa31c3bf1f5ec5a8cbf129dc1d3eea2ac60dbafee3d0aef81d087",
+    "notes": []
    }
   },
   "decompress": {
@@ -171,6 +176,11 @@
       "assembly: a table has no room, or an instruction has no encoding"
      ]
     ]
+   },
+   "earlier O3": {
+    "elf_sha256": "6b849f2af1fb43f67594a8c1bce22e76255f0864849720f857695d1df7cb20b3",
+    "sha256": "49d5036930e3deef25e223c5b66e355edaf22077abfbbc3c39f9867c33b2cb21",
+    "notes": []
    }
   },
   "trees": {
@@ -213,6 +223,11 @@
    "whole": {
     "elf_sha256": "70503a95f6258795a7d3ea2c5abb69b7b0115b820ffc408f0f53c6834edc3462",
     "sha256": "b740a6eb9415398be8975fe0e84ffce8ee47666efca9d72c997ee130b8b423c6",
+    "notes": []
+   },
+   "earlier O3": {
+    "elf_sha256": "396ebe7cecf72a554357e81762c718168e0a6dc52913221c9e9bc6b3ca1f2aff",
+    "sha256": "7a63d82874b1f343f7c76b5ef06d103a96a0472d62dd2ebc3daa258e372f4429",
     "notes": []
    }
   },
@@ -262,6 +277,11 @@
     "elf_sha256": "2343782e8095ed5d548d818c6fded78298c6f3bf389e7bd71657f8a72886f5fa",
     "sha256": "79ba67db19e1043b905274912f605e9670e56082fe5cbb0c04a9845f6e4398b2",
     "notes": []
+   },
+   "earlier O3": {
+    "elf_sha256": "da4764894102041c47dc5fc578e3463a5205a134c3cd80a1547db1ce87da4c54",
+    "sha256": "8455e95ef1b0ad8ee458571eeeee02691219dc0cee2dd0dceae07afe0af80a94",
+    "notes": []
    }
   },
   "atomics": {
@@ -305,7 +325,13 @@
     "elf_sha256": "c212dcf90e16398737944c30cd3c13bf5777d98e1c7955978033182106ab190a",
     "sha256": "3e5f2d51bfba927c611d78f51938c3e9424e5954b5cd49fedb8cf99b174c0b47",
     "notes": []
+   },
+   "earlier O3": {
+    "elf_sha256": "f39bc1323816a6a65456a6be1ef80344e1f0a62a4c7c7cb1440e8f490535a2be",
+    "sha256": "e0576ff66a20395646344c3caaddf89b1731c711595e17f962ced738f36ec14e",
+    "notes": []
    }
   }
- }
+ },
+ "earlier_compiler_sha256": "7b65ce9e3e1d1ab155a3f4bfbd77d1e805e5f9cee9b07b33504be212ae989931"
 }
