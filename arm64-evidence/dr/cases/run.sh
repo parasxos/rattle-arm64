@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # run.sh OUT [COUNT [CASES]]: on ARM64 Linux, writes the images from the words in the proofs, runs each COUNT times, and compares
 # the exit bytes with those in cases.txt, which the certificates prove. OUT is a fresh folder, and CASES the one with the table,
-# by default this one. It needs no antt.
+# by default this one with its ten cases. It needs no antt.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir "${1:?pass a fresh output folder}"

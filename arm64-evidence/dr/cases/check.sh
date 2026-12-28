@@ -1,7 +1,7 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
-# check.sh OUT [CHECK]: checks the certificates of the committed checkout, makes their images again, and shows that false
-# postconditions and other images are refused. It starts no ARM64 program. OUT is a fresh folder, or the one that
+# check.sh OUT [CHECK]: checks the certificates of the committed checkout, ten by default, makes their images again, and shows
+# that false postconditions and other images are refused. It starts no ARM64 program. OUT is a fresh folder, or the one that
 # ../contract/check.sh filled for the same commit, whose tree and cache save most of the time. CHECK is the script that knows
 # the cases, cases/check.py by default, or larger/arms.py.
 set -euo pipefail

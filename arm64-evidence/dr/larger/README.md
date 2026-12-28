@@ -30,7 +30,7 @@ its own, and each proof is about one call.
 
 | Theorem | What it is about |
 | --- | --- |
-| `is_bound`, the [certificate](../contract/README.md) | The source's bytes, the clause of `main`, and the bytes of the image. [Exits](../cases/Exits.antt) says it in full, as for the [six cases](../cases/README.md). |
+| `is_bound`, the [certificate](../contract/README.md) | The source's bytes, the clause of `main`, and the bytes of the image. [Exits](../cases/Exits.antt) says it in full, as for the [ten cases](../cases/README.md). |
 | [`is_kept`](Arms.antt) | The source's bytes and the clause of `larger`, for any two inputs. |
 
 [`IsKept`](Helper.antt) is the second statement. The checker reads the
