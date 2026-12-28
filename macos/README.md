@@ -37,11 +37,19 @@ The [mixed object check](hosted/MIXED.md) links one O3 dependency under
 baseline and O3 callers and tests which old objects are refused.
 The [mode check](hosted/MODES.md) runs every approved combination of steps
 and optimization options and refuses all others.
+The [edit session check](hosted/SESSIONS.md) compares every build of a watched
+project with a clean one, on a Mac and on ARM64 Linux.
+The [fault check](faults/README.md) shows whether the compiler, the proof or a
+check at run time catches 14 toy faults, in Rattle and in Rust.
 The [smoke probes](smoke/README.md) are another port's 35 test sources, compiled
 and run at three levels, with a search for the reserved register X18.
 The [feature checks](features/README.md) compare dispatch, generics, arithmetic and
 other language features with rustc in baseline and O3, and keep the reasons that
 both give for unsupported programs.
+The [common set at two levels](levels/README.md) compares 469 of upstream's test
+programs, built with the baseline and with O3, with what they do on x86-64 Linux.
+[Upstream's whole program suite](suite/README.md) has a verdict for each of 978 tests
+with the baseline, Quick and O3, with a cause for each failure and exclusion.
 All Mac outputs remain unproved. See [the acceptance list](coverage.tsv)
 and [scoped test evidence](evidence.tsv) for current coverage.
 
@@ -193,6 +201,9 @@ containing an intentional system call rewrite is rejected as incomparable.
 This checks selected instruction bytes only. It proves neither compiler
 correctness nor equality of program behavior. The test links two ARM64
 assembly fixtures and checks rejection of a single changed instruction.
+It takes each function's place and size from the ELF symbols, so a wrong
+symbol can shorten the comparison. [Flipping bits](../arm64-evidence/sensitivity/README.md)
+shows what it notices and what it leaves out.
 
 ## Further checks
 
@@ -205,8 +216,9 @@ assembly fixtures and checks rejection of a single changed instruction.
   not build the full CLI or its proof engine.
 * [Compare full hosted generations](hosted/GENERATIONS.md) with a trusted
   native seed, generated inputs and a Rust host library. The comparison
-  covers 214 crates, the signed CLI and a program built by each CLI.
-  [See the measured results](hosted/generation-results.json).
+  covers every crate of the full CLI, the signed CLI and a program built by each CLI.
+  [See the measured results](hosted/generation-results.json), from 27 December 2026
+  when the CLI had 214 crates.
 
 * [Registers and stack of each call](frames/README.md) for 86 calls of the Mac
   runtime, with the depth of the host stack.
@@ -222,6 +234,8 @@ assembly fixtures and checks rejection of a single changed instruction.
   for a longer time.
 * [Render small pictures](raytracer/README.md) with the native ray tracer
   example, and compare them with an independent build's.
+* [Prove, build and run upstream's proved programs](proved/README.md), 384 of
+  them, with a separate outcome for each step.
 * [Try the WebAssembly example](web/README.md) using a small pure integer
   subset of Rust-dialect source.
 * [Check native builds](checks/README.md) against clean, cached and watched
@@ -232,6 +246,8 @@ assembly fixtures and checks rejection of a single changed instruction.
   Rattle function associations need a source name supplied by the user.
 * [Run restricted trials and queue proof checks](trials/README.md). Live
   update commands outside this separate tool still require trusted programs.
+* [Kill the live hosts](recovery/README.md) in every phase, on slow storage and
+  with concurrent edits, and compare what is left with what they acknowledged.
 * [Use the C and Rust callback bridge](ffi/README.md) with a static library
   or dylib. The worker runs in a separate process. The host can catch a Rust
   callback panic. No Rattle stack is unwound through a C function.
