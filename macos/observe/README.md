@@ -21,7 +21,13 @@ all at distinct addresses. It refuses `_memmove` added to the list, which has th
 gives to a call, so far `getpid`, have to be among them, and a second name at such an address is
 refused.
 
-Limits: the model names one call. The others are read from the built file.
+It also reads the calls that the [thread model](../../rattle/compiler/backend/aarch64/proofs/refinement/macrun/specs/Trusted.antt)
+follows, places each on the `libSystem` names that the shim or the gate uses for it, and resolves
+those and their `$NOCANCEL` and `__` variants: each has to be imported and present, and no address
+may serve two of them. Names outside that set don't matter here. It prints the chip.
+
+Limits: the gate's model names one call. Which name serves which call of the thread model is a table
+in [symbols.py](symbols.py), written from the shim and not proved.
 `dyld_stub_binder` belongs to the loader and is not resolved. Addresses hold for one run of one
 build of macOS.
 
@@ -427,3 +433,22 @@ and a gate that leaves a register unrestored. It passed on macOS 27.3, M2 Max, w
 Not covered: what the real functions do, other calls and other arguments of these, x18, threads, signals, and
 the runtime that `rattle-native` carries, which is built from the same two files with a startup of its own. It
 is a test of one build, not a proof.
+
+## layouts
+
+The shim writes AArch64 Linux's `struct stat` (128 bytes) and `struct epoll_event` (16 bytes) itself.
+
+    python3 -B macos/observe/layouts.py
+
+On a Mac it builds [layouts.c](layouts.c) against the shim and checks, on a file, a directory, a link,
+a fifo, a socket and a device: every field of `struct stat` at the offset and width that
+[layouts-linux.txt](layouts-linux.txt) gives, the bytes between them zero and none written past them;
+`struct epoll_event`; the epoll flags, the flags of `fstatat`, the file types and the device numbers;
+`maxevents` -1, 0, 1, the largest and one over. It then changes three conversions in copies of the shim,
+one at a time, and each is found by its field. On AArch64 Linux the same command checks that the headers
+and the kernel still give the saved lines.
+
+Assumed: that the Mac's `stat`, `fstatat`, `poll` and `kevent` say what is so. Limits: `statx` is not
+checked; `EPOLLERR` is compared by number only; Linux refuses the largest `maxevents` with `EFAULT` for
+a buffer near the top of user space, as on the stack, and the shim does not; these runs are of the C
+shim, not of a compiled Rattle program, and are tests, not proofs.
