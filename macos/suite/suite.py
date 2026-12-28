@@ -43,7 +43,7 @@ TIMEOUT = 180
 # The Mac writer writes each byte of an image as text, zeros too, so a large one can fill the disk. In bytes.
 LARGEST = 256 << 20
 FIELDS = ("test", "outcome", "status", "passed", "stdout_bytes", "stdout_sha256", "stderr_bytes", "stderr", "mach_o",
-          "functions", "own_from_baseline", "library_from_baseline", "second_try")
+          "functions", "own_from_baseline", "library_from_baseline", "second_try", "excluded_because")
 
 # Why a test can't run as a native Mac program of this port, from its declaration alone.
 X86 = "needs an x86-64 processor"
@@ -62,7 +62,7 @@ class Suite:
 
     def __init__(self, rattle=RATTLE):
         self.files, self.tests, self.others = declared.BuildFiles(rattle), {}, collections.Counter()
-        self.reading = threading.Lock()
+        self.reading, self.made = threading.Lock(), tempfile.TemporaryDirectory(prefix="rattle-suite-made-")
         for path in sorted((self.files.root / "tests").rglob("BUILD.bazel")):
             package = path.parent.relative_to(self.files.root).as_posix()
             for name, rule in self.files.read(package).items():
@@ -131,17 +131,31 @@ class Suite:
             found |= {it.key: it for it in self.below(made)} | {made.key: made}
         return list(found.values())
 
+    def fixture(self, package, name):
+        """A file that a test reads or compares with. A genrule can make it, with a command for bash."""
+        path = self.files.root / package / name
+        if path.exists():
+            return path
+        rule, = [it for it in self.files.read(package).values() if it["kind"] == "genrule" and name in it["outs"]]
+        folder = Path(self.made.name, package)
+        if not (folder / name).exists():
+            folder.mkdir(parents=True, exist_ok=True)
+            command = re.sub(r"\$\(location (.+?)\)", lambda it: str(folder / it[1]), rule["cmd"])
+            subprocess.run(["/bin/bash", "-c", command], check=True)
+        return folder / name
+
     def script(self, test, program):
         """The shell script that upstream's own rule makes for this program, with the program's stderr kept apart."""
         rule, written = test["rule"], []
         attributes = {"arguments": [], "ulimits": [], "variables": {}, "signal": None, "status": 0} | rule
 
         def file(name):
-            return name and SimpleNamespace(short_path=str(self.files.root / test["package"] / name))
+            return name and SimpleNamespace(short_path=str(self.fixture(test["package"], name)))
 
         made = SimpleNamespace(
             actions=SimpleNamespace(declare_file=str, write=lambda _, text, **__: written.append(text)),
-            attr=SimpleNamespace(**attributes), executable=SimpleNamespace(program=file(program)),
+            attr=SimpleNamespace(**attributes),
+            executable=SimpleNamespace(program=SimpleNamespace(short_path=str(program))),
             file=SimpleNamespace(input=file(rule.get("input")), output=file(rule.get("output"))),
             files=SimpleNamespace(input=[], output=[]), label=SimpleNamespace(name=test["name"]),
             runfiles=lambda _: None)
@@ -337,6 +351,10 @@ def run(args):
     suite, out = Suite(), args.out.resolve()
     if " " in str(out):
         raise SystemExit("upstream's script doesn't quote the program, so OUT can't have a space")
+    for test in suite.tests.values():
+        for it in ("input", "output"):
+            if test["rule"].get(it):
+                suite.fixture(test["package"], test["rule"][it])
     out.mkdir(parents=True, exist_ok=True)
     if platform.system() == "Darwin":
         tempfile.tempdir = levels.SHORT
@@ -424,6 +442,8 @@ def cell(value):
 def flat(row, runs):
     """One line of a mode's table. `details.json` has the rest for a test that didn't pass."""
     line = {"test": row["test"], "outcome": row["outcome"]}
+    if row["outcome"] == "excluded":
+        line["excluded_because"] = row["reason"]
     if "mach_o" in row:
         line |= {"mach_o": row["mach_o"], "functions": row["functions"], "second_try": "yes" if row["second_try"] else ""}
         line |= {it: len(row[it]) for it in ("own_from_baseline", "library_from_baseline") if it in row}
@@ -496,7 +516,7 @@ def explained(path=REASONS):
 
 
 def check(args):
-    suite, wrong = Suite(), []
+    suite, wrong, about = Suite(), [], corpus.load(args.results / "details.json")
     reasons, used, summary = explained(args.reasons), set(), {}
     for mode in MODES:
         rows = {it["test"]: it for it in table(args.results / f"{mode}.tsv")}
@@ -507,8 +527,8 @@ def check(args):
         kinds = collections.Counter()
         for name, row in rows.items():
             test, outcome = suite.tests.get(name), row["outcome"]
-            if test and bool(test["excluded"]) and outcome != "excluded":
-                wrong.append(f"{mode} {name}: it can't have run")
+            if test and left_out(test, about) != row["excluded_because"]:
+                wrong.append(f"{mode} {name}: it is left out for another reason, or not at all")
             if outcome == "pass" and test and wrongly_passed(suite, test, row):
                 wrong.append(f"{mode} {name}: it passed with another status or output than declared")
             if outcome in ("fail", "not built"):
@@ -518,18 +538,30 @@ def check(args):
                 else:
                     used.add((name, mode))
                     kinds[reason["kind"]] += 1
-        summary[mode] = {"tests": len(rows)} | dict(sorted(counts.items())) | {"why": dict(sorted(kinds.items()))}
+        summary[mode] = {"tests": len(rows)} | dict(sorted(counts.items())) | {
+            "failures": dict(sorted(kinds.items())),
+            "exclusions": dict(collections.Counter(it["excluded_because"] for it in rows.values()
+                                                   if it["outcome"] == "excluded").most_common())}
+        for it in ("functions", "own_from_baseline", "library_from_baseline"):
+            numbers = [int(row[it]) for row in rows.values() if row[it] != "-"]
+            summary[mode][it] = {"sum": sum(numbers), "programs": sum(n > 0 for n in numbers)}
     wrong += [f"{mode} {name}: a reason, but it didn't fail" for name, mode in sorted(set(reasons) - used)]
     for mode, it in summary.items():
-        print(f"{mode}: {json.dumps(it)}")
+        print(f"{mode}: {json.dumps(it, indent=1)}")
     print("\n".join(wrong) or "every result fits its declaration, and every failure has a reason")
     return bool(wrong)
+
+
+def left_out(test, about):
+    """Why a test is left out, as its line says it."""
+    refuses = set(test["rule"].get("ulimits") or ()) & set(about["refused_limits"])
+    return test["excluded"] or (LIMIT if refuses else "-")
 
 
 def wrongly_passed(suite, test, row):
     rule = test["rule"]
     output = rule.get("output")
-    expect = (suite.files.root / test["package"] / output).read_bytes() if output else b""
+    expect = suite.fixture(test["package"], output).read_bytes() if output else b""
     digest = corpus.digest(expect) if expect else "-"
     done = row["passed"].partition("/")
     return (int(row["status"]), row["stdout_sha256"], done[0]) != (rule["status"], digest, done[2])

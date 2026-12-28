@@ -128,6 +128,11 @@ class Script(unittest.TestCase):
         self.assertEqual(found["stdout"]["text"], "3\n\ntwo words\n")
         self.assertTrue(self.run_as("programs/inputs/variable:variable", '[ "$MODEL$MODE" = otherfast ] && exit 102')["passed"])
 
+    def test_files_that_a_genrule_makes_arrive(self):
+        found = self.run_as("programs/quadratic/solve:solve",
+                            "[ $(wc -c) = 24 ] && printf '\\0\\0\\0\\0\\0\\0\\010\\100'")
+        self.assertEqual((found["status"], found["passed"], found["stdout"]["bytes"]), (0, True, 8))
+
     def test_a_program_gets_its_scratch_folder_and_the_record_hides_its_name(self):
         found = self.run_as("programs/dekker:dekker", 'echo "$1" >&2; [ -d "$1" ]')
         self.assertEqual((found["passed"], found["stderr"]["text"]), (True, "$TOP/scratch\n"))
