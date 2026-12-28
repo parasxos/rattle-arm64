@@ -40,6 +40,8 @@ REASONS = HERE / "reasons.tsv"
 MODES = levels.LEVELS
 STD = ("core", "os", "access", "heap", "global", "alloc", "std")
 TIMEOUT = 180
+# The Mac writer writes each byte of an image as text, zeros too, so a large one can fill the disk. In bytes.
+LARGEST = 256 << 20
 FIELDS = ("test", "outcome", "status", "passed", "stdout_bytes", "stdout_sha256", "stderr_bytes", "stderr", "mach_o",
           "functions", "own_from_baseline", "library_from_baseline", "second_try")
 
@@ -48,7 +50,7 @@ X86 = "needs an x86-64 processor"
 HOSTED = "libc starts it, and this port has no tool that joins a program to a Mach-O image made from C"
 JOINED = "its code is joined to an image with a foreign main, for which this port has no tool either"
 CRATE = "a crate's #[test] functions: upstream runs them with a shell script and a second harness for proved tests"
-HUGE = "over 2 GiB of code, which takes 6 GB of disk to build"
+HUGE = "over 2 GiB of code or constants, which the Mac writer would turn into several times as much text"
 LIMIT = "macOS refuses the limit that the test sets first"
 
 
@@ -174,7 +176,7 @@ def excluded(rule):
         return X86
     if rule.get("cc_deps") is not None or rule.get("rust_deps") is not None:
         return HOSTED
-    if rule.get("root") == "large_code.rt":
+    if rule.get("root") in ("large_code.rt", "large_data.rt"):
         return HUGE
     return None
 
@@ -260,6 +262,8 @@ class Builder:
         said, refusal = self.object(crate, mode, work / "program.object", work / "program.bodies")
         self.step("link", crate, elf, "--unproved", work / "program.object", *(self.part(it, mode) for it in below),
                   *crate.sizes)
+        if elf.stat().st_size > LARGEST:
+            raise levels.Failed("translate", f"not tried: the image has {elf.stat().st_size} bytes")
         levels.command("translate", [self.out / "translator", elf, image])
         cross.check_image(image)
         levels.command("link for the Mac", ["/bin/sh", cross.LINK, image, linked])

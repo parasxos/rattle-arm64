@@ -38,6 +38,22 @@ class Declarations(unittest.TestCase):
         self.assertNotIn("arrays/lengths:lengths.o3", SUITE.tests)
         self.assertNotIn("arrays/lengths:lengths.baseline", SUITE.tests)
 
+    def test_a_large_image_is_refused_before_it_is_written_as_text(self):
+        """One such text had 10 GB, and three at once filled a disk."""
+        def step(_, kind, crate, output, *words):
+            with open(output, "wb") as file:
+                file.truncate(suite.LARGEST + 1)
+            return ""
+
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(suite.Builder, "step", step), \
+                mock.patch.object(suite.levels, "command") as command:
+            builder = suite.Builder(Path("rattle"), Path(folder), SUITE)
+            builder.parts.mkdir()
+            with self.assertRaises(suite.levels.Failed) as caught:
+                builder.program(SUITE.tests["main:unit"], "baseline", Path(folder))
+            self.assertEqual(caught.exception.args[0], "translate")
+            command.assert_not_called()
+
     def test_what_a_crate_is_compiled_with(self):
         conditions = SUITE.crate("tests/dialect/conditions", "conditions")
         self.assertEqual(conditions.words, ["--crate-name", "conditions", "--feature", "conditions/loud"])
