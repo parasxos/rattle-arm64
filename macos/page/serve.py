@@ -158,11 +158,11 @@ class App:
 
     def ticker(self):
         while not self.stop.wait(self.tick):
-            if not self.paused and self.current() is not None:
-                try:
-                    self.action("tick")
-                except live.ERRORS as error:
-                    self.problem = str(error)
+            try:
+                if not self.paused and self.current() is not None:
+                    self.action("tick", timed=True)
+            except live.ERRORS as error:
+                self.problem = str(error)
 
     def sources(self):
         """The text of every file that goes into a build, by its path in the project."""
@@ -228,11 +228,12 @@ class App:
             raise ValueError("that version is gone, reload")
         return rows[0][0]
 
-    def action(self, name):
+    def action(self, name, timed=False):
         if not isinstance(name, str) or not name.isidentifier() or name in ("view", "migrate"):
             raise ValueError("not an application action")
         with self.lock:
-            live.operate(self.arguments("send", action=name, words=[]))
+            if not (timed and self.paused):
+                live.operate(self.arguments("send", action=name, words=[]))
 
 
 class Server(ThreadingHTTPServer):
@@ -344,8 +345,9 @@ class Handler(BaseHTTPRequestHandler):
             app.action(body["action"])
             return self.done(session)
         if (self.command, self.path) == ("POST", "/api/pause"):
-            app.paused = bool(body["paused"])
-            return self.reply(200, app.shown(session))
+            with app.lock:  # The answer says that no tick is under way.
+                app.paused = bool(body["paused"])
+            return self.done(session)
         if (self.command, self.path) == ("POST", "/api/source"):
             return self.reply(200, app.source_at(body["version"], body["file"], body["line"]))
         editors = app.editors
