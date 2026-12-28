@@ -170,7 +170,9 @@ class MeasureTests(unittest.TestCase):
             self.addCleanup(it.__exit__, None, None, None)
 
     def render(self, **faults):
-        programs = {level: write(self.folder / level, PROGRAM, faults.get(level, "")) for level in ("baseline", "O3")}
+        # Without the threads, which only sleep.
+        programs = {level: write(self.folder / level, PROGRAM, "workers = 0; " + faults.get(level, ""))
+                    for level in ("baseline", "O3")}
         saved = []
         runs = measure.render(programs, 2, self.wanted, self.folder, CASES, lambda runs: saved.append(len(runs)))
         self.assertEqual(saved, list(range(1, 9)))
