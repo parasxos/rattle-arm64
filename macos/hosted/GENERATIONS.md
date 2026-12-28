@@ -1,7 +1,7 @@
 # Rebuild the full hosted compiler on Apple Silicon
 
 [generations.py](generations.py) uses a native, signed, full Rattle CLI to
-compile the 214-crate graph, generate the AnTT bindings and import table,
+compile the 218-crate graph, generate the AnTT bindings and import table,
 and link a new full CLI. Each generation also compiles a fresh library
 and hello program with that new CLI. The comparison tests whether one
 compiler can produce itself with the same build tools and bridge.
@@ -85,8 +85,8 @@ incomplete directory for inspection.
 
 ## Resume a stopped build
 
-A generation compiles 214 crates, which took 13 to 19 minutes with two jobs
-on a busy M2 Max. Add `--checkpoints DIR` to `build` to keep each finished crate
+Compiling the crates of a generation took 13 to 19 minutes with two jobs on
+a busy M2 Max. Add `--checkpoints DIR` to `build` to keep each finished crate
 in a private folder. If the build is stopped, run it again with the same
 folder and a new generation name. It copies the kept crates and compiles the
 rest. The link, the Rust bridge and the smoke test always run again.
@@ -121,7 +121,7 @@ python3 -B macos/hosted/resume.py "$CLI" "$BUNDLE" "$WORK/resume" --cli-sha256 "
    so this build stops between crates. It kills a third build after 130
    crates together with its compilers, in the middle of a crate.
 3. It changes one byte of one checkpoint and builds again. Every kept crate
-   but that one must be reused, and all 648 files must equal the clean
+   but that one must be reused, and all files must equal the clean
    generation's (`compare --same-seed`).
 4. In a copy of the checkout it changes an error message of the `resolve`
    crate. Exactly the crates with a changed source and those that depend on
@@ -129,8 +129,9 @@ python3 -B macos/hosted/resume.py "$CLI" "$BUNDLE" "$WORK/resume" --cli-sha256 "
    of the edited sources. Both compilers then report an unknown name, each
    with its own message.
 
-This passed on an M2 Max with macOS 27.3 on 2026-12-27, for the compiler sources of
-main at `e8befd42a` with a supplied Rust library. [The report](resume-results.json)
+This passed on an M2 Max with macOS 27.3 on 2026-12-27, for the compiler
+sources of main at `e8befd42a` with a supplied Rust library. The compiler had
+214 crates and a generation 648 files then. [The report](resume-results.json)
 has the digests and tools.
 
 | Build | From checkpoints | Seconds |
@@ -156,11 +157,11 @@ a stand-in for the compiler.
 
 ## What is checked
 
-A completed directory has `generation.json`, 214 each of `.interface`,
+A completed directory has `generation.json`, 218 each of `.interface`,
 `.codegen-interface` and `.object`, `antt.shims`, `rattle.imports`, the
 signed `rattle`, its help text, `hello.s` and the signed `hello`. The latter
 must print exactly `Hello from ARM64` and a newline, with no error output.
-The comparison rereads the 648 retained outputs and compares every byte,
+The comparison rereads the 660 retained outputs and compares every byte,
 including signatures and UUIDs. Outputs at corresponding paths must be
 independent files. It requires the second seed's digest to equal the first
 signed result. Content identity alone cannot establish wall-clock order.

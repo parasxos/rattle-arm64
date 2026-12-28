@@ -139,14 +139,16 @@ class Trial:
 
     def stopped(self, name, stop, how):
         before = len(list(self.kept.iterdir())) if self.kept.exists() else 0
-        root, _ = self.build(name, stop=stop, how=how)
+        root, report = self.build(name, stop=stop, how=how)
         whole, partial = crates(root / "objects")
         kept = len(list(self.kept.iterdir()))
         result = self.results[name]
-        require(not (root / "rattle").exists() and before == result["reused"] and before < kept < 214,
-                "the stopped build has unexpected files")
-        # A killed build may have finished a crate's files without keeping them.
-        require(kept == len(whole) if how == signal.SIGINT else kept <= len(whole), "incomplete checkpoints")
+        # Another order can leave a kept crate for after the stop, so not all need to be back yet.
+        require(not (root / "rattle").exists() and result["reused"] <= before
+                and before < kept < len(report["units"]), "the stopped build has unexpected files")
+        # A killed build may have finished a crate's files without keeping them, but not the reverse.
+        fresh, written = kept - before, len(whole) - result["reused"]
+        require(fresh == written if how == signal.SIGINT else fresh <= written, "incomplete checkpoints")
         require(how != signal.SIGINT or not partial, "an interrupted build left part of a crate")
         result.update(signal=signal.Signals(how).name, kept=kept, partial=len(partial))
         shutil.rmtree(root.parent)
