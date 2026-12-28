@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Sorting, histograms and floating point on inputs made from a seed that is read when the program
-// runs, one source for rustc and for Rattle. Usage: inputs WORK KIND SIZE SEED REPEATS.
-// Each repeat prints a line that depends on the whole result, the nanoseconds of making the input
-// and the nanoseconds of the work.
+// runs, one source for rustc and for Rattle. Usage: inputs WORK KIND SIZE SEED TIMES REPEATS.
+// Each repeat makes the input, does the work TIMES times and prints a line that depends on the
+// whole result, the nanoseconds of making the input and those of the work. The clock of some
+// programs counts whole microseconds on a Mac, so TIMES has to be large where SIZE is small.
 
 use std::hint::black_box;
 use std::time::Instant;
@@ -141,9 +142,8 @@ fn floats(kind: &str, n: usize, seed: u64) -> Vec<f64> {
     values
 }
 
-fn sums(values: &[f64]) -> (f64, f64) {
-    let mut sum = 0.0f64;
-    let mut squares = 0.0f64;
+fn sums(values: &[f64], before: (f64, f64)) -> (f64, f64) {
+    let (mut sum, mut squares) = before;
     for &v in values {
         sum += v;
         squares += v * v;
@@ -236,23 +236,32 @@ fn nanoseconds(since: Instant) -> u64 {
 }
 
 /// The result, and the nanoseconds of making the input and of the work.
-fn once(work: &str, kind: &str, n: usize, seed: u64) -> (u64, u64, u64) {
+fn once(work: &str, kind: &str, n: usize, seed: u64, times: usize) -> (u64, u64, u64) {
     let mut sum = 0;
     let (made, worked);
     if work == "heap" || work == "library" {
+        // Sorting changes its input, so each time needs its own.
         let start = Instant::now();
-        let mut values = black_box(keys(kind, n, seed));
+        let mut inputs = Vec::with_capacity(times);
+        for _ in 0..times {
+            inputs.push(keys(kind, n, seed));
+        }
+        let mut inputs = black_box(inputs);
         made = nanoseconds(start);
         let start = Instant::now();
-        if work == "heap" {
-            heap_sort(&mut values);
-        } else {
-            values.sort_unstable();
+        for values in inputs.iter_mut() {
+            if work == "heap" {
+                heap_sort(values);
+            } else {
+                values.sort_unstable();
+            }
         }
-        let values = black_box(values);
+        let inputs = black_box(inputs);
         worked = nanoseconds(start);
-        for v in values {
-            sum = mix(sum, v);
+        for values in inputs {
+            for v in values {
+                sum = mix(sum, v);
+            }
         }
     } else if work == "small" || work == "large" {
         let table = if work == "small" { 256 } else { 1 << 20 };
@@ -261,7 +270,9 @@ fn once(work: &str, kind: &str, n: usize, seed: u64) -> (u64, u64, u64) {
         let keys = black_box(buckets(kind, n, seed, table as u64));
         made = nanoseconds(start);
         let start = Instant::now();
-        count(&keys, &mut counts);
+        for _ in 0..times {
+            count(&keys, &mut counts);
+        }
         let counts = black_box(counts);
         worked = nanoseconds(start);
         for c in counts {
@@ -272,7 +283,11 @@ fn once(work: &str, kind: &str, n: usize, seed: u64) -> (u64, u64, u64) {
         let values = black_box(floats(kind, n, seed));
         made = nanoseconds(start);
         let start = Instant::now();
-        let (total, squares) = black_box(sums(&values));
+        let mut both = (0.0, 0.0);
+        for _ in 0..times {
+            both = sums(&values, both);
+        }
+        let (total, squares) = black_box(both);
         worked = nanoseconds(start);
         sum = mix(total.to_bits(), squares.to_bits());
     } else if work == "matrix" {
@@ -286,7 +301,9 @@ fn once(work: &str, kind: &str, n: usize, seed: u64) -> (u64, u64, u64) {
         let b = black_box(units(n * n, seed ^ 1));
         made = nanoseconds(start);
         let start = Instant::now();
-        multiply(&a, &b, &mut c, n);
+        for _ in 0..times {
+            multiply(&a, &b, &mut c, n);
+        }
         let c = black_box(c);
         worked = nanoseconds(start);
         for v in c {
@@ -298,8 +315,7 @@ fn once(work: &str, kind: &str, n: usize, seed: u64) -> (u64, u64, u64) {
         let mut found = black_box(bodies(n, seed));
         made = nanoseconds(start);
         let start = Instant::now();
-        // About a million pairs, whatever the number of bodies.
-        attract(&mut found, 2_000_000 / (n * n));
+        attract(&mut found, times);
         let found = black_box(found);
         worked = nanoseconds(start);
         for body in found {
@@ -313,9 +329,10 @@ fn main() {
     let arguments: Vec<String> = std::env::args().collect();
     let n: usize = arguments[3].parse().unwrap();
     let seed: u64 = arguments[4].parse().unwrap();
-    let repeats: usize = arguments[5].parse().unwrap();
+    let times: usize = arguments[5].parse().unwrap();
+    let repeats: usize = arguments[6].parse().unwrap();
     for _ in 0..repeats {
-        let (sum, made, worked) = once(arguments[1].as_str(), arguments[2].as_str(), n, seed);
+        let (sum, made, worked) = once(&arguments[1], &arguments[2], n, seed, times);
         println!("{sum} {made} {worked}");
     }
 }

@@ -1,0 +1,119 @@
+name: PU60 times (temporary)
+on:
+  push:
+    branches: ['paris/project-thread-1wojph']
+    paths: ['.github/workflows/inputs-mac.yml']
+permissions:
+  actions: read
+  contents: read
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Fetch the published compiler
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 394e513e02d7b049615cc5d08c476687fab1ae51
+          path: archive
+      - name: Unpack it and build the programs with it
+        run: |
+          set -eu
+          sw_vers; sysctl -n machdep.cpu.brand_string hw.ncpu hw.memsize; rustc -vV; df -h /
+          (cd archive && shasum -a 256 -c SHA256SUMS && cat rattle-host-0.3.0.tar.xz.? > "$RUNNER_TEMP/kit.tar.xz")
+          cd "$RUNNER_TEMP"
+          echo 'e863ed2e134082201cedd34afbf2f37982ce35cc2dc483ae134a1ad412c6fcfe  kit.tar.xz' | shasum -a 256 -c -
+          mkdir kit && tar -xJf kit.tar.xz -C kit
+          host=$(find "$RUNNER_TEMP/kit" -type f -name rattle-host)
+          echo "KIT=${host%/bin/rattle-host}" >> "$GITHUB_ENV"
+          rm -r "$GITHUB_WORKSPACE/archive"
+          cd "$GITHUB_WORKSPACE"
+          python3 -B macos/bench/inputs/inputs.py build "$RUNNER_TEMP/programs-0.3.0" --kit "${host%/bin/rattle-host}" --fetch-blood
+          python3 -B macos/bench/inputs/inputs.py check "$RUNNER_TEMP/programs-0.3.0"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: programs-0.3.0
+          path: ${{ runner.temp }}/programs-0.3.0/
+      - name: Build main's compiler with it
+        id: compiler
+        continue-on-error: true
+        timeout-minutes: 100
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt
+          (cd antt && cargo fetch --locked)
+          bundle="$RUNNER_TEMP/bundle"
+          gh run download 52262066532 --repo "$GITHUB_REPOSITORY" -n mac-inputs-770aa00d271383e63fdb1323cd566a56c395f8bb -D "$bundle"
+          manifest=a9ee8ed91a6ad64d4bfa53f94a1e9d451816ecefb46f0decf63a5c707a59e7f7
+          echo "$manifest  $bundle/SHA256SUMS" | shasum -a 256 -c -
+          id=$(python3 -B -c "import sys, pathlib; sys.path.insert(0, 'macos/rebuild'); import seed; print(seed.materialize(pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2]), True)[2])" "$bundle" "$RUNNER_TEMP/sources")
+          echo "compiler ID $id"
+          rm -r "$RUNNER_TEMP/sources"
+          time python3 -B macos/hosted/generations.py build "$KIT/bin/rattle-host" "$bundle" "$RUNNER_TEMP/one" \
+            --cli-sha256 0a416750014e169ecde5270f6138c363ff739d710b13c27dc1f6beba2c0e5236 \
+            --manifest-sha256 "$manifest" --source-id "$id" --refresh-source-id --jobs 3
+          mkdir -p "$RUNNER_TEMP/main/bin" "$RUNNER_TEMP/main/share/rattle"
+          cp "$RUNNER_TEMP/one/rattle" "$RUNNER_TEMP/main/bin/rattle-host"
+          cp -R rattle/library "$RUNNER_TEMP/main/share/rattle/library"
+          shasum -a 256 "$RUNNER_TEMP/main/bin/rattle-host"
+      - name: Build the programs with main's compiler
+        if: steps.compiler.outcome == 'success'
+        run: |
+          set -eu
+          python3 -B macos/bench/inputs/inputs.py build "$RUNNER_TEMP/programs-main" --kit "$RUNNER_TEMP/main" --fetch-blood
+          python3 -B macos/bench/inputs/inputs.py check "$RUNNER_TEMP/programs-main"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.compiler.outcome == 'success'
+        with:
+          name: programs-main
+          path: ${{ runner.temp }}/programs-main/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: steps.compiler.outcome == 'success'
+        with:
+          name: rattle-host-main
+          path: ${{ runner.temp }}/main/bin/
+      - name: Try the timing once
+        run: |
+          set -eu
+          programs="$RUNNER_TEMP/programs-main"
+          [ -d "$programs" ] || programs="$RUNNER_TEMP/programs-0.3.0"
+          python3 -B macos/bench/inputs/inputs.py time "$programs" --rounds 1 --quiet 9 -o try.json
+          python3 -c "import base64,lzma,textwrap; print('\n'.join(textwrap.wrap(base64.b64encode(lzma.compress(open('try.json','rb').read(), preset=9)).decode(), 120)))"
+  times:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [a, b]
+    runs-on: macos-26
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            macos
+            rattle/compiler/backend/aarch64/macos
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          pattern: programs-*
+          path: found
+      - name: Time the programs
+        run: |
+          set -eu
+          sysctl -n hw.ncpu hw.memsize
+          programs=found/programs-main
+          [ -d "$programs" ] || programs=found/programs-0.3.0
+          chmod +x "$programs"/*
+          python3 -B macos/bench/inputs/inputs.py time "$programs" --rounds 12 --quiet 3 --patience 25 -o times.json
+      - name: Print every run
+        if: "!cancelled()"
+        run: |
+          shasum -a 256 times.json
+          python3 -c "import base64,lzma,textwrap; print('\n'.join(textwrap.wrap(base64.b64encode(lzma.compress(open('times.json','rb').read(), preset=9)).decode(), 120)))"

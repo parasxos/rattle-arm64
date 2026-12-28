@@ -30,7 +30,7 @@ for case in """heap random 30000|heap few 30000|heap rising 30000|heap falling 3
 library few 30000|library rising 30000|library falling 30000|library nearly 30000|small even 100000|small skewed 100000
 small runs 100000|large even 100000|large skewed 100000|large runs 100000|sum whole 100000|sum wide 100000|sum tiny 100000
 matrix unit 32|bodies unit 5|bodies unit 40""".replace("\n", "|").split("|"):
-    a, b = (subprocess.run([p, *case.split(), "11", "2"], capture_output=True, text=True) for p in (rust, program))
+    a, b = (subprocess.run([p, *case.split(), "11", "3", "2"], capture_output=True, text=True) for p in (rust, program))
     same = [l.split()[0] for l in a.stdout.splitlines()] == [l.split()[0] for l in b.stdout.splitlines()]
     bad += not same
     print(case, "same" if same else "DIFFERENT", a.stdout.split(), b.stdout.split(), b.returncode, b.stderr[:500], flush=True)
