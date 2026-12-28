@@ -44,14 +44,21 @@ def edit(folder, name, number):
         return (f"= {number % 2}; " if "=" in old[0] else "") + f"// {name} {number}\n"
 
     for path in FILES:
-        text, saved = (folder / path).read_text(), folder / (path + ".saving")
+        target, saved = folder / path, folder / (path + ".saving")
         while True:
-            saved.write_text(re.sub(rf"(?:= \d; )?// {name} \d+\n", line, text))
-            exchange(saved, folder / path)
-            replaced = saved.read_text()
-            if replaced == text:
+            text = target.read_text()
+            there = re.sub(rf"(?:= \d; )?// {name} \d+\n", line, text)
+            saved.write_text(there)
+            exchange(saved, target)
+            found = saved.read_text()
+            if found == text:
                 break
-            text = replaced  # Not what this edit started from: do it again on that.
+            while True:  # This edit did not start from that. Put it back, or what came later, and start again.
+                exchange(saved, target)
+                last = saved.read_text()
+                if last == there:
+                    break
+                found, there = last, found
         saved.unlink()
 
 
