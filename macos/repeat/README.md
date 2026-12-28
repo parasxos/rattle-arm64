@@ -61,8 +61,8 @@ The five runs that failed are hangs of `guest.rs`, for the second reason below. 
 first one passed 20 of 20 times alone. [earlier.json](results/earlier.json) has the
 failures of two runs of 12,200 before, with seed 25.
 
-Since 5f25ae8c6 the runtime's `read`, `readv` and `recvmsg` have changed again. The
-runs of 100 weren't repeated for that.
+The runtime has changed since 5f25ae8c6. Ten runs of each program at fe51b2f7f, 1,220
+in all, passed on the Mac. The runs of 100 weren't repeated.
 
 ## What it found
 
