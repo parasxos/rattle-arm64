@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 from unittest import mock
@@ -189,6 +190,12 @@ class Record(unittest.TestCase):
 
     def test_as_recorded(self):
         self.assertEqual(check.judge(self.record), [])
+
+    def test_the_kept_mir(self):
+        """The archive holds what each verdict accepted, and nothing else."""
+        with tarfile.open(HERE / "mir.tar.xz") as archive:
+            kept = {Path(it.name).stem: corpus.digest(archive.extractfile(it).read()) for it in archive if it.isfile()}
+        self.assertEqual(kept, {corpus.label(it["id"]): it["mir"]["sha256"] for it in self.record["programs"]})
 
     def test_changes(self):
         fewer = self.record | {"programs": self.record["programs"][1:]}

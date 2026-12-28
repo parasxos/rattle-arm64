@@ -51,7 +51,8 @@ without it: `library/io/many_readers`, and `reclaimed`, `refused` and `unclaimed
 
 * **The checked MIR.** The driver returns the bytes that the verdict accepted. The
   runner writes them to `WORK/mir`, gives the emitter nothing else, and records
-  their SHA-256 in `results.json`.
+  their SHA-256 in `results.json`. [mir.tar.xz](mir.tar.xz) has all 384 files of the
+  recorded run, 101 MB unpacked.
 * **What each proof assumes.** The compiler lists the axioms that a verdict uses,
   and notes changed limits. All 384 have an empty list and no note.
 * **What all of them rest on.** The digests of the compiler, the checker, the driver,
@@ -60,7 +61,7 @@ without it: `library/io/many_readers`, and `reclaimed`, `refused` and `unclaimed
   of its library proofs. A program that needs one of those gets no verdict.
 
 `check.py replay` builds the kept MIR again with the emitter alone and compares the
-assembly with the recorded digest.
+assembly with the recorded digest. All 379 built programs gave the same assembly.
 
 ## How it is checked
 
@@ -79,8 +80,8 @@ assembly with the recorded digest.
   separate run for 0.3.0, and [its MIR](../package/dev/host/verified.json) is the
   same too.
 * [test_proved.py](test_proved.py) tests the runner with stand-ins for the compiler,
-  the emitter and the linker, and checks that a changed record is noticed. It
-  passes on Linux and on that Mac.
+  the emitter and the linker, checks that a changed record is noticed, and compares
+  the archive with the record. It needs no Rattle compiler.
 
 ## Run it
 
