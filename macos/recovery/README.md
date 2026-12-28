@@ -32,7 +32,38 @@ the owner's and the editors' files, the effects and the receipts. It repeats onl
 what is missing, decides effects in review by looking at the receipts, and at the
 end expects one receipt for each payment. `--macos DIR` tests another checkout.
 
-RESULTS
+## Results
+
+On an M2 Max with macOS 27.3, busy with other work (load 110 to 245), on 28
+December 2026:
+
+| | kills | stops while others saved | losses and duplicates |
+|---|---:|---:|---:|
+| `sweep` | 335 | 106 | 0 |
+| `sweep` on main before these fixes (a43989e25) | 540 | 233 | 2,691 |
+| `storm`, six runs of 15 kills | 90 | | 0 |
+
+The storms had 849 acknowledged inputs, 2,347 payments, 32 keeps and 21 swaps,
+and 34 more kills while the hosts were starting. Two ran on plain storage, one
+with `--slow 50000`, one with `--slow 1000 --stalled 1500000 --every 40`, and two
+with `--pause 4`, of which one with `--slow 5000`. In the first four the owner
+saves several times a second, so few keeps and swaps came to an answer.
+
+The sweep reads each run after two starts, so one cause can count twice. On main
+it found no lost or repeated input, payment or receipt, but these:
+
+* 1,278 times an editor could not come back after a restart.
+* 1,255 times the restart activated the owner's old source again, which undid a
+  swap or an undo and added a version.
+* 72 versions lacked the sources that they were built from.
+* 30 changes of an editor were kept by halves, and 22 kept ones were gone.
+* 18 copies of an editor were lost while they were made.
+* 16 saves of the owner's during a keep were lost.
+
+Other faults needed slow storage or a refused write, and were found by hand or by
+the storms in development: a request answered as refused although it was done,
+and a receipt sent again after its confirmation had failed
+([test_effects.py](../keyed/test_effects.py)).
 
 ## What it does not show
 
@@ -43,6 +74,11 @@ RESULTS
 * The program, app/, is a real Rattle program and every action runs it confined.
   Its builds are copies of eight programs compiled before, so no kill hits a
   running compiler.
+* No kill hits the proof of a trial or the owner's approval of one
+  ([compose.py](../page/compose.py)). Its build is stored as any other is.
 * An owner's editor that saves an old buffer over a kept change removes it, as
   with any other tool that writes the file.
 * After a restart an editor gets no notices about another's build from before.
+
+[macos/stress](../stress/README.md) also kills a keyed host, at seven named
+points and with a delay in every transaction.
