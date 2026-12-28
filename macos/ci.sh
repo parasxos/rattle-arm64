@@ -33,6 +33,7 @@ for script in \
     macos/raytracer/test_check.py \
     macos/live/test_mcp.py \
     macos/live/test_step.py \
+    macos/page/test_keep.py \
     macos/package/test_package.py \
     macos/test_validate.py \
     macos/rebuild/test_rebuild.py \
@@ -51,6 +52,7 @@ for script in \
     macos/hosted/test_generations.py \
     macos/hosted/test_mixed.py \
     macos/hosted/test_modes.py \
+    macos/hosted/test_sessions.py \
     macos/faults/test_faults.py \
     macos/smoke/test_smoke.py \
     macos/features/test_features.py \
