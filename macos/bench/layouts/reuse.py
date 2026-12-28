@@ -8,19 +8,20 @@
   python3 -B macos/bench/layouts/reuse.py time WORK -o times.json
   python3 -B macos/bench/layouts/reuse.py table results-m2.json
 
-README.md says what is compared and what the numbers mean. `stack` needs the
-Python package `unicorn`, and runs no program natively.
+README.md says what is compared and what the numbers mean. `stack` emulates the
+programs of `build --target aarch64-linux` on any machine, with the Python
+package `unicorn`. The others run them on the machine that they are for.
 """
 import argparse
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import platform
 import re
 import shutil
 import statistics
-import struct
 import subprocess
 import sys
 import urllib.request
@@ -28,7 +29,7 @@ import urllib.request
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 RATTLE = ROOT / "rattle"
-sys.path[:0] = [str(ROOT / "macos"), str(ROOT / "macos/optimizer"), str(ROOT / "arm64-evidence/sensitivity")]
+sys.path[:0] = [str(HERE), str(ROOT / "macos"), str(ROOT / "macos/optimizer")]
 import capture  # noqa: E402
 import cross  # noqa: E402
 
@@ -358,7 +359,7 @@ def time(arguments):
     for turn in range(passes):
         for pair in pairs if turn % 2 == 0 else reversed(pairs):
             # The difference leaves out the start of the process and the making of the workload.
-            (one, few), (many, more) = cost(work, *pair, 1), cost(work, *pair, rounds[pair])
+            (_, few), (many, more) = cost(work, *pair, 1), cost(work, *pair, rounds[pair])
             left = {name: (more[name] - few[name]) / (rounds[pair] - 1) for name in more}
             samples[pair].append({"declaring_ns": many[0]["declaring_ns"] / rounds[pair],
                                   "asking_ns": many[0]["asking_ns"] / rounds[pair], **left})
@@ -392,58 +393,27 @@ def summary(samples):
 
 # The stack
 
-PAINT = b"\xa5"
-PAINTED = 32 << 20
+
+def depth(case):
+    """How far below its caller's stack pointer each phase writes, and the digest, which `check` has too."""
+    import stack as emulator
+    work, program, engine, workload = case
+    end, said, depths = emulator.run((work / f"reuse-{program}").read_bytes(), (engine, workload, "1"),
+                                     given(work, workload))
+    need(end == "status 0" and len(depths) == 2, f"{program} {engine} {workload}: {end}, {len(depths)} phases")
+    return " ".join(case[1:]), {"declaring": depths[0], "asking": depths[1], "digest": parse(said)["digest"]}
 
 
 def stack(arguments):
-    """How far below the caller's stack pointer each phase writes, in Unicorn.
-
-    The program reads the clock before it declares the types, before it asks and after it. Each time,
-    this paints what is below the stack pointer, and then looks for the lowest byte that changed."""
-    import machine
-
-    class Painted(machine.State):
-        def __init__(self, uc, case):
-            super().__init__(uc, case)
-            self.depths, self.base = [], None
-            Painted.last = self
-
-        def answer(self, frame):
-            # The gate keeps the program's stack pointer in the frame while C runs on a stack of its own.
-            self.pointer, = struct.unpack("<Q", self.uc.mem_read(frame + 144, 8))
-            super().answer(frame)
-
-        def call(self, number, x):
-            if number == 113:
-                self.mark()
-            return super().call(number, x)
-
-        def mark(self):
-            if self.base is not None:
-                below = bytes(self.uc.mem_read(self.base - PAINTED, PAINTED))
-                self.depths.append(len(below.lstrip(PAINT)))
-            self.base = self.pointer
-            self.uc.mem_write(self.base - PAINTED, PAINT * PAINTED)
-
-    machine.State = Painted
-    work, record = arguments.work.absolute(), {}
-    for program in ("O3", "baseline"):
-        data = (work / f"reuse-{program}").read_bytes()
-        image = machine.Image(data)
-        # The program starts with its ELF header, which names the first instruction.
-        first = image.symbols["_rat_image"]
-        at = image.offset(first)
-        need(data[at:at + 4] == b"\x7fELF", f"no ELF header in reuse-{program}")
-        runner = machine.Machine(image, first + struct.unpack_from("<Q", data, at + 24)[0])
-        for workload in (*WORKLOADS, *(f"{shape}-{depth}" for shape in ("deep", "nested") for depth in DEPTHS)):
-            for engine in ENGINES if workload in WORKLOADS else ("none", "both", "before", "after"):
-                case = machine.Case((engine, workload, "1"), given(work, workload))
-                end = runner.run(data, case).end
-                need(end == "status 0", f"{program} {engine} {workload}: {end}")
-                need(len(Painted.last.depths) == 2, "the phases have changed")
-                record[f"{program} {workload} {engine}"] = Painted.last.depths
-            print(program, workload, flush=True)
+    """The program reads the clock before it declares the types, before it asks and after it."""
+    work = arguments.work.absolute()
+    nested = [f"{shape}-{levels}" for shape in ("deep", "nested") for levels in DEPTHS]
+    cases = [(work, program, engine, workload) for program in ("O3", "baseline")
+             for workload in (*WORKLOADS, *nested) for engine in ENGINES]
+    with multiprocessing.Pool() as pool:
+        record = {}
+        for name, found in pool.imap_unordered(depth, cases):
+            record[name] = found
     return record
 
 
@@ -474,7 +444,7 @@ def table(arguments):
                              for engine in ENGINES)) for workload in WORKLOADS))
         print(f"Bytes of stack while asking, {program}\n")
         rows(("Workload", *ENGINES), *(
-            (workload, *(f"{stacks[f'{program} {workload} {engine}'][1]:,}" for engine in ENGINES))
+            (workload, *(f"{stacks[f'{program} {engine} {workload}']['asking']:,}" for engine in ENGINES))
             for workload in WORKLOADS))
     print("Counts while asking\n")
     rows(("Workload", "Engine", "Asked", "Known", *COUNTS), *(
