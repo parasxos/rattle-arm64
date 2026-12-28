@@ -29,7 +29,7 @@ from RattleGenerated.Prelude use List, ◌∷◌, [], ◌≡◌
 from std.Option use Option, none, some
 from RattleLemmas.Options use IfSome
 from Rattle.assembler.specs.Instructions use
-  FloatOp, FloatThree, FloatToFloat, FloatToInt, FloatToInt32, FromXmm, Instruction, VectorBlend, IntToFloat,
+  FloatOp, FloatThree, FloatToFloat, FloatToInt, FloatToInt32, FromXmm, Instruction, VectorBlend, VectorMulAdd, IntToFloat,
   IntToFloat32, LoadFloat, LoadFloatIndexed, Logic, StoreFloat, StoreFloatIndexed, MoveVector, MulAdd, Precision, Rounding, ToXmm, Ucomis, VectorLaneShift, VectorLanewise, VectorLogic, Xmm
 from Rattle.assembler.specs.Instructions use Float
 from Prim.Native.Nat use ℕ, ◌<◌, ◌^◌, ◌%◌
@@ -59,7 +59,7 @@ from Rattle.x64_assemble.crate.needs use
   virt_float-float_instruction-returns-clause-rows-goal, virt_float-lane_shift-returns-clause-named-goal
 from Rattle.x64_assemble.crate.needs use virt_lanes-lanewise-returns-clause-named-goal
 from Rattle.x64_assemble.crate.needs use virt_float-float_lanes-returns-2-clause-named-goal, virt_float-picks-returns-clause-named-goal
-from Rattle.o3_bytes.specs.Rows.Vectors use FloatLaned, PackedAs, Packs, Picks, lane_precision
+from Rattle.o3_bytes.specs.Rows.Vectors use FloatLaned, Fuses, PackedAs, Packs, Picks, lane_precision
 from Rattle.assembler.specs.Instructions use VectorFloatwise, VectorPick, VectorShiftAll, VectorShiftBy
 from Rattle.x64_assemble.crate.needs use virt_lanes-lane_instruction-returns-clause-rows-goal
 from Rattle.o3_bytes.specs.Rows.Vectors use Laned, lane_width
@@ -561,7 +561,35 @@ virt_lanes-lane_instruction-returns-clause-rows known =
                 (got w.in_ok-vector-3.is w.vector-in-Tops.ensures.named)
                 (got w.in_ok-vector-4.is w.vector-in-Tops-2.ensures.named)
                 src.2))))
-      | inr (inr w) ↦ empty w.value-is
+      | inr (inr (inl w)) ↦
+          let src = got w.in_ok-in_register-3.is w.in_register-in-Singles.ensures.named in
+          let is_op : known.args.op.now ≡ X.Op-Type.MixLanes X.vector-Mix.Singles w.in-MixLanes.dst
+                w.in-MixLanes.first (X.Xm.Xmm src.0) =
+            w.in-MixLanes.is
+            ∙ ap₂ (λ f from. X.Op-Type.MixLanes f w.in-MixLanes.dst w.in-MixLanes.first from)
+                w.in-Singles.is src.1 in
+          holds w.value-is
+            (subst (λ it. Single it (VectorMulAdd (lane_precision FloatSize.F32) w.in_ok-vector-5.field-0 w.in_ok-vector-6.field-0 w.in_ok-in_register-3.field-0)) (sym is_op)
+              (kept refl (λ _ _. refl) refl (λ before. Row.vectors (VectorLines.fused_row Coding.Plain w.in-MixLanes.dst
+                w.in-MixLanes.first src.0 X.vector-Mix.Singles FloatSize.F32 _ _ _ Fuses.fuses_singles
+                (got w.in_ok-vector-5.is w.vector-in-Singles.ensures.named)
+                (got w.in_ok-vector-6.is w.vector-in-Singles-2.ensures.named)
+                src.2))))
+      | inr (inr (inr (inl w))) ↦
+          let src = got w.in_ok-in_register-4.is w.in_register-in-Doubles.ensures.named in
+          let is_op : known.args.op.now ≡ X.Op-Type.MixLanes X.vector-Mix.Doubles w.in-MixLanes.dst
+                w.in-MixLanes.first (X.Xm.Xmm src.0) =
+            w.in-MixLanes.is
+            ∙ ap₂ (λ f from. X.Op-Type.MixLanes f w.in-MixLanes.dst w.in-MixLanes.first from)
+                w.in-Doubles.is src.1 in
+          holds w.value-is
+            (subst (λ it. Single it (VectorMulAdd (lane_precision FloatSize.F64) w.in_ok-vector-7.field-0 w.in_ok-vector-8.field-0 w.in_ok-in_register-4.field-0)) (sym is_op)
+              (kept refl (λ _ _. refl) refl (λ before. Row.vectors (VectorLines.fused_row Coding.Plain w.in-MixLanes.dst
+                w.in-MixLanes.first src.0 X.vector-Mix.Doubles FloatSize.F64 _ _ _ Fuses.fuses_doubles
+                (got w.in_ok-vector-7.is w.vector-in-Doubles.ensures.named)
+                (got w.in_ok-vector-8.is w.vector-in-Doubles-2.ensures.named)
+                src.2))))
+      | inr (inr (inr (inr w))) ↦ empty w.value-is
       ]
 
 pub virt_shuffles-unpacked-returns-clause-named {𝓁} : virt_shuffles-unpacked-returns-clause-named-goal {𝓁}

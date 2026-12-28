@@ -12,7 +12,7 @@ from Rattle.assembler.specs.Instructions use LoadVectorIndexed, StoreVectorIndex
 from Rattle.assembler.types use instruction-Indexed as IndexedAddress
 from Rattle.o3_bytes.specs.Lemmas.Addressing use indexed_is
 from Rattle.assembler.specs.Machine use register_number, xmm_number
-from Rattle.assembler.specs.Instructions use Register, VectorDistance, VectorIntsToFloats, VectorProductSums, VectorWideProducts, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorJoin, VectorOrder, VectorPick, VectorSigns
+from Rattle.assembler.specs.Instructions use Register, VectorDistance, VectorIntsToFloats, VectorMulAdd, VectorProductSums, VectorWideProducts, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorJoin, VectorOrder, VectorPick, VectorSigns
 from Rattle.assembler.specs.Lowering use is_rsp
 from Rattle.assembler.specs.Instructions use Interleave, VectorShuffle, VectorRepeat
 from Rattle.o3_bytes.specs.Rows.Shuffles use Mixed, Reordered, Repeated
@@ -120,6 +120,11 @@ pub data Picks : X.vector-FloatLaneOp → Bool → Type 0 where
 abbrev pub lane_precision : Float → Precision
 lane_precision Float.F32 = Precision.Single
 lane_precision Float.F64 = Precision.Double
+
+-- The mixes that add a product to the destination, and the floats that they are of.
+pub data Fuses : X.vector-Mix → Float → Type 0 where
+  fuses_singles : Fuses X.vector-Mix.Singles Float.F32
+  fuses_doubles : Fuses X.vector-Mix.Doubles Float.F64
 
 abbrev pub floats_into : X.Coding → X.vector-FloatLaneOp → Float → (d first src : Vreg) → X.Inst
 floats_into coding op f d first src =
@@ -286,6 +291,14 @@ pub data VectorLines : Setter → X.Inst → List Instruction → Setter → Typ
       → VectorLines before
           (X.Inst.Op coding (X.Op-Type.MixLanes X.vector-Mix.Tops d first (X.Xm.Xmm src)))
           (VectorBlend into a b ∷ []) before
+  fused_row : {before : Setter} → (coding : X.Coding) (d first src : Vreg) (kind : X.vector-Mix)
+      (f : Float) (sum a b : Xmm)
+      → Fuses kind f
+      → d.n ≡ xmm_number sum
+      → first.n ≡ xmm_number a
+      → src.n ≡ xmm_number b
+      → VectorLines before (X.Inst.Op coding (X.Op-Type.MixLanes kind d first (X.Xm.Xmm src)))
+          (VectorMulAdd (lane_precision f) sum a b ∷ []) before
   loaded_row : {before : Setter} → (coding : X.Coding) (d : Vreg) (into : Xmm) (a : Address)
       (place : X.Mem-Type)
       → d.n ≡ xmm_number into

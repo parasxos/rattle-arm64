@@ -3,19 +3,20 @@
 
 -- The copy, the load and the store of a vector register.
 -- The rows are in `Rows/`.
-pub from Rattle.o3_bytes.specs.Rows.Vectors use Copies, LaneShifts, Laned, Logical, VectorLines, lane_width, lanes_into, load_into, logic_into, move_into, store_from
+pub from Rattle.o3_bytes.specs.Rows.Vectors use Copies, LaneShifts, Fuses, Laned, Logical, VectorLines, lane_width, lanes_into, load_into, logic_into, move_into, store_from
 
 from Prim.Native.Nat use bit_and, bit_or, bit_xor, suc, zero, ℕ, ◌-◌, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Assembler use Is, Placement
 from Rattle.assembler.specs.Follows use AllPass, Allows, Chip, Follows, HasCode, Shows
 from Rattle.assembler.specs.Instructions use
-    Address, Instruction, LaneOp, LaneShiftOp, VectorLaneShift, VectorShiftAll, VectorShiftBy, VectorLanewise, LoadVector, Logic, MoveVector, StoreVector, VectorLogic, Xmm, VectorBlend, ClearFloat
+    Address, Instruction, LaneOp, LaneShiftOp, VectorLaneShift, VectorShiftAll, VectorShiftBy, VectorLanewise, LoadVector, Logic, MoveVector, StoreVector, VectorLogic, Xmm, VectorBlend, VectorMulAdd, ClearFloat
 from Rattle.assembler.specs.Lanes use lanes_word, logic_word, on_lanes, shift_by_word, shift_word, shifted_lane, blend_word
 from Rattle.assembler.specs.Machine use effective, execute, indexed_effective, load, stored, xmm_number
 from Rattle.assembler.specs.Instructions use LoadVectorIndexed, StoreVectorIndexed
 from Rattle.o3_bytes.specs.Behaves use Owed, Agrees, Are, Covers, IsShown, Setter
 from Rattle.o3_bytes.specs.Lemmas.Accesses use
     StandsFor, each_allowed, load_same, loads_below, stored_same
+from Rattle.o3_bytes.specs.Lemmas.Fused use lane_fused
 from Rattle.o3_bytes.specs.Lemmas.Single use virtual_runs
 from VirtualTheory.Atomics use stored_low
 from VirtualTheory.Lanes use both_halves, digit_first, joined, on_lanes_below
@@ -74,15 +75,15 @@ from Rattle.o3_bytes.specs.Lemmas.FloatArith use
 from Rattle.o3_bytes.specs.Lemmas.Laning use halves_32, halves_64, joined_32, joined_64, same_on
 from Rattle.machine.specs.Sizes use format
 from Rattle.machine.types use Float
-from Rattle.x64.specs.Floats use float_lanes
+from Rattle.x64.specs.Floats use float_lanes, fused_lanes
 from Rattle.x64.types use vector-FloatLaneOp as FloatLaneOp
-from Rattle.x64_theory.specs.Lemmas.Floats use float_lane_is, on_lane, on_lane_is, plain_lane
-from Rattle.x64_theory.specs.Lemmas.FloatLanes use float_lanes_is, wise_ofNat
+from Rattle.x64_theory.specs.Lemmas.Floats use float_lane_is, on_lane, on_lane_is, on_three, plain_lane
+from Rattle.x64_theory.specs.Lemmas.FloatLanes use float_lanes_is, fused_lanes_is, wise_ofNat
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use eq, le, lt
 use RattleIeee.Float as Ieee
-from RattleLemmas.Lanes use distance_sums, high_word, interleave, lanewise, low_word, pack, saturate_signed, saturate_unsigned
-from RattleLemmas.Proofs.Lanes.Halves use Halves-distance_sums, Halves-pack, Halves-product_sums
+from RattleLemmas.Lanes use distance_sums, high_word, interleave, lanewise, lanewise3, low_word, pack, saturate_signed, saturate_unsigned
+from RattleLemmas.Proofs.Lanes.Halves use Halves-distance_sums, Halves-lanewise3, Halves-pack, Halves-product_sums
 use RattleLemmas.Lanes as X86Lanes
 from RattleLemmas.Digits use of_digits, to_digits
 from Rattle.assembler.specs.Lanes use distances, extended_word, from_lanes, in_half, lane_of, magnitude_lane, magnitude_word, nearest, packed_half, product_sums, wide_product, widened as lane_widened, width_bits
@@ -92,7 +93,7 @@ from VirtualTheory.FloatNumbers use eq_sym, facts, order_facts
 from native.Bool use eqb
 from std.Bool use ◌&&◌, ◌||◌
 from RattleFunction.Processor use Image, plain
-from RattleIeee.Float use binary32
+from RattleIeee.Float use binary32, binary64
 from RattleLemmas.Floats use from_int
 from RattleLanguage.Bytes use range
 from RattleLemmas.Lanes use join_lanes, lanes, lanewise, map_lanes
@@ -112,7 +113,7 @@ from RattleX86Words.Proofs.Words use toNat-and, toNat-not, toNat-or, toNat-xor
 from X86.Base.Bits use ofNat
 from std.Path use ap, ap₂, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
 from A64Chip.Float use operate_lt
-from Rattle.assembler.specs.Machine use CanExecute, Core, access_of, destination, ints_to_floats_word, lane_bits_of, lanes_in_half, set_halves
+from Rattle.assembler.specs.Machine use CanExecute, Core, access_of, arm64_fused, destination, fused_word, ints_to_floats_word, lane_bits_of, lanes_in_half, set_halves
 from Rattle.machine.types use FloatUn
 from std.Bool use false≢true
 
@@ -500,6 +501,81 @@ blended_halves a b s =
        (high ∙ ap (λ (m : ℕ). bit_xor (a / 2 ^ 64 % 2 ^ 64)
                   (bit_and m (bit_xor (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64)))) top)
      ∙ mod-eq_of_lt fits)
+
+-- ## Products fused into a sum
+
+-- One half of the register, of singles and of doubles.
+singles_half : (g : ℕ → ℕ → ℕ → ℕ) (a b c : ℕ)
+    → lanewise3 8 LWidths.w32 g a b c
+      ≡ g (a % 2 ^ 32) (b % 2 ^ 32) (c % 2 ^ 32) % 2 ^ 32
+        + 2 ^ 32
+          * (g (a / 2 ^ 32 % 2 ^ 32) (b / 2 ^ 32 % 2 ^ 32) (c / 2 ^ 32 % 2 ^ 32) % 2 ^ 32 + 2 ^ 32 * 0)
+unfolding lanes join_lanes
+singles_half g a b c = refl
+
+doubles_half : (g : ℕ → ℕ → ℕ → ℕ) (a b c : ℕ)
+    → lanewise3 8 LWidths.w64 g a b c
+      ≡ g (a % 2 ^ 64) (b % 2 ^ 64) (c % 2 ^ 64) % 2 ^ 64 + 2 ^ 64 * 0
+unfolding lanes join_lanes
+doubles_half g a b c = refl
+
+fused_half : (t : Float) (a b c : ℕ)
+    → lanewise3 8 (width_of (format t)) (on_three (format t)) a b c ≡ fused_word (lane_precision t) c a b
+unfolding from_lanes
+fused_half Float.F32 a b c =
+    singles_half (on_three binary32) a b c
+    ∙ ap₂ (λ (x y : ℕ). x % 2 ^ 32 + 2 ^ 32 * (y % 2 ^ 32 + 2 ^ 32 * 0))
+        (lane_fused Float.F32 (a % 2 ^ 32) (b % 2 ^ 32) (c % 2 ^ 32) omega omega omega
+          ∙ λ i. arm64_fused Precision.Single (low c i) (low a i) (low b i))
+        (lane_fused Float.F32 (a / 2 ^ 32 % 2 ^ 32) (b / 2 ^ 32 % 2 ^ 32) (c / 2 ^ 32 % 2 ^ 32) omega omega omega
+          ∙ λ i. arm64_fused Precision.Single (high c i) (high a i) (high b i))
+  where
+    low : (v : ℕ) → v % 2 ^ 32 ≡ lane_of 32 v 0
+    low v = omega
+    high : (v : ℕ) → v / 2 ^ 32 % 2 ^ 32 ≡ lane_of 32 v 1
+    high v = omega
+fused_half Float.F64 a b c =
+    doubles_half (on_three binary64) a b c
+    ∙ ap (λ (x : ℕ). x % 2 ^ 64 + 2 ^ 64 * 0)
+        (lane_fused Float.F64 (a % 2 ^ 64) (b % 2 ^ 64) (c % 2 ^ 64) omega omega omega
+          ∙ λ i. arm64_fused Precision.Double (low c i) (low a i) (low b i))
+  where
+    low : (v : ℕ) → v % 2 ^ 64 ≡ lane_of 64 v 0
+    low v = omega
+
+fused_lanes_halves : (t : Float) (a b c : ℕ)
+    → (fused_lanes 16 (format t) a b c % 2 ^ 64
+        ≡ fused_word (lane_precision t) (c % 2 ^ 64) (a % 2 ^ 64) (b % 2 ^ 64))
+      × (fused_lanes 16 (format t) a b c / 2 ^ 64 % 2 ^ 64
+          ≡ fused_word (lane_precision t) (c / 2 ^ 64 % 2 ^ 64) (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64))
+fused_lanes_halves t a b c =
+    let same = fused_lanes_is 16 (format t) a b c refl in
+    let halves = Halves-lanewise3 (width_of (format t)) (on_three (format t)) a b c (narrow t) in
+    (ap (λ (w : ℕ). w % 2 ^ 64) same ∙ halves.low ∙ fused_half t (a % 2 ^ 64) (b % 2 ^ 64) (c % 2 ^ 64),
+      ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) same ∙ halves.high
+      ∙ fused_half t (a / 2 ^ 64 % 2 ^ 64) (b / 2 ^ 64 % 2 ^ 64) (c / 2 ^ 64 % 2 ^ 64))
+  where
+    narrow : (t : Float) → LWidths.bits (width_of (format t)) ≤ 64
+    narrow Float.F32 = omega only
+    narrow Float.F64 = omega only
+
+mixed_fused : {kind : X.vector-Mix} {t : Float} → Fuses kind t → (a b c : ℕ)
+    → mixed 16 kind a b c ≡ fused_lanes 16 (format t) a b c
+mixed_fused Fuses.fuses_singles a b c = refl
+mixed_fused Fuses.fuses_doubles a b c = refl
+
+did_fused : (coding : X.Coding) (kind : X.vector-Mix) (d first src : Vreg) (core : S.Core) (next : ℕ)
+    (after : S.State)
+    → exec (X.Inst.Op coding (X.Op-Type.MixLanes kind d first (X.Xm.Xmm src))) next core ≡ some after
+    → (after.pc ≡ next)
+      × (after.core.gpr ≡ core.gpr)
+      × (after.core.flags ≡ core.flags)
+      × (after.core.mem ≡ core.mem)
+      × ((n : ℕ) → after.core.vec n % 2 ^ 128
+          ≡ update core.vec d.n (mixed 16 kind (core.vec first.n) (core.vec src.n) (core.vec d.n)) n
+            % 2 ^ 128)
+unfolding exec meaning perform update
+did_fused coding kind d first src core next after ran = grind_qf
 
 -- The blend reads only the 128 bits.
 blend_cut : (a b c : ℕ)
@@ -1817,6 +1893,48 @@ vectors_behave chip follows image text has_code image_bytes _ _ _ _
                     (shown.matches.vectors r).1, low, high, is_into),
                   grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
                     (shown.matches.vectors r).1, low, high, is_into));
+          };
+          fits = shown.fits;
+        }, refl)
+vectors_behave chip follows image text has_code image_bytes _ _ _ _
+    (VectorLines.fused_row coding d first src kind t sum a b how is_sum is_a is_b) from to
+    (Are.more here (Are.done _)) readable writable core cpu next permits formed small shown ran =
+    let v = shown.virtual in
+    let did = did_fused coding kind d first src core to next ran in
+    let x = core.vec first.n in
+    let y = core.vec src.n in
+    let s = core.vec d.n in
+    let value = mixed 16 kind x y s in
+    let same = mixed_fused how x y s in
+    let halves = fused_lanes_halves t x y s in
+    let s0 : s % 2 ^ 64 ≡ v.xmm sum = grind_qf only ((shown.matches.vectors sum).0, is_sum) in
+    let a0 : x % 2 ^ 64 ≡ v.xmm a = grind_qf only ((shown.matches.vectors a).0, is_a) in
+    let b0 : y % 2 ^ 64 ≡ v.xmm b = grind_qf only ((shown.matches.vectors b).0, is_b) in
+    let s1 : s / 2 ^ 64 % 2 ^ 64 ≡ v.uppers sum = grind_qf only ((shown.matches.vectors sum).1, is_sum) in
+    let a1 : x / 2 ^ 64 % 2 ^ 64 ≡ v.uppers a = grind_qf only ((shown.matches.vectors a).1, is_a) in
+    let b1 : y / 2 ^ 64 % 2 ^ 64 ≡ v.uppers b = grind_qf only ((shown.matches.vectors b).1, is_b) in
+    let p = lane_precision t in
+    let low : value % 2 ^ 64 ≡ fused_word p (v.xmm sum) (v.xmm a) (v.xmm b) =
+      ap (λ (w : ℕ). w % 2 ^ 64) same ∙ halves.0 ∙ λ k. fused_word p (s0 k) (a0 k) (b0 k) in
+    let high : value / 2 ^ 64 % 2 ^ 64 ≡ fused_word p (v.uppers sum) (v.uppers a) (v.uppers b) =
+      ap (λ (w : ℕ). w / 2 ^ 64 % 2 ^ 64) same ∙ halves.1 ∙ λ k. fused_word p (s1 k) (a1 k) (b1 k) in
+    virtual_runs follows has_code image_bytes here readable writable cpu shown.shows
+      shown.same_bytes small tt tt
+      λ result may_give later shows bytes.
+        (record {
+          virtual = execute (VectorMulAdd p sum a b) to result v;
+          shows = subst (λ pc. Shows chip later.registers pc (execute (VectorMulAdd p sum a b) to result v))
+              (sym did.0) shows;
+          same_bytes = bytes;
+          matches = record {
+            registers = λ r. rw did.1 (shown.matches.registers r);
+            flags = subst (λ (it : _). Owed _ it v.flags) (sym did.2) shown.matches.flags;
+            bytes = did.3 ∙ shown.matches.bytes;
+            vectors = λ r.
+                (grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_sum),
+                  grind_qf only (did.4 (xmm_number r), (shown.matches.vectors r).0,
+                    (shown.matches.vectors r).1, low, high, is_sum));
           };
           fits = shown.fits;
         }, refl)

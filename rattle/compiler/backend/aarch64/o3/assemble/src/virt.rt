@@ -28,7 +28,7 @@ use assembler::{
 };
 use machine::{Reg, Scale, Size, Width};
 use x64::{
-    AluOp as X86, BitsOp as X86Bits, Cond, Imm, Mem, Mix, Narrow, Op, Rm, ShiftOp as X86Shift,
+    AluOp as X86, BitsOp as X86Bits, Cond, Imm, Mem, Narrow, Op, Rm, ShiftOp as X86Shift,
     ThreeOp, UnaryOp as X86Unary, WideOp, Xm,
 };
 use x64_lower::{Flags, Lower, Test as Lowered};
@@ -1339,7 +1339,7 @@ fn has_row(op: &Op) -> bool
         | Op::ShiftLanes { .. }
         | Op::Signs { w: Width::W8 | Width::W32 | Width::W64, .. }
         | Op::ToXmm { s: Size::S64, .. }
-        | Op::MixLanes { f: Mix::Tops, src: Xm::Xmm { .. }, .. } => true,
+        | Op::MixLanes { src: Xm::Xmm { .. }, .. } => true,
         // `adc` and `sbb` with a number need the carry, which this promise doesn't say.
         Op::AluImm { op, dst: Rm::Reg { .. }, imm: Imm::I32 { .. } | Imm::I64 { .. } } => {
             takes_no_carry(op)

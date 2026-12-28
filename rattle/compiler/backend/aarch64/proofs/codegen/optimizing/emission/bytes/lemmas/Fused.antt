@@ -166,6 +166,27 @@ core_fused t a b c has_a has_b has_c =
             (λ h. spreads (any_right (is_nan x) (is_nan y) (is_nan z) (sym (nan_bits_is f c) ∙ h)))
           ∙ sym (chip_fused t a b c has_a has_b has_c))
 
+-- What the line has in one float lane of a vector is the virtual machine's word.
+pub lane_fused : (t : Float) (a b c : ℕ)
+    → a < 2 ^ bits (width_of (format t)) → b < 2 ^ bits (width_of (format t))
+    → c < 2 ^ bits (width_of (format t))
+    → on_three (format t) a b c ≡ arm64_fused (precision_of t) c a b
+lane_fused t a b c p q r =
+    let z = (FL.fused (chip_precision t) c a b).bits in
+    let cut : truncate (width_of (format t)) z ≡ z =
+      let h = chip_fused-lt t a b c in grind_qf only h in
+    sym (fused_is (format t) a b c p q r) ∙ core_fused t a b c p q r ∙ cut ∙ read t p q r
+  where
+    read : (t : Float) → a < 2 ^ bits (width_of (format t)) → b < 2 ^ bits (width_of (format t))
+        → c < 2 ^ bits (width_of (format t))
+        → (FL.fused (chip_precision t) c a b).bits ≡ arm64_fused (precision_of t) c a b
+    read Float.F32 p q r =
+        let ha : a ≡ a % 2 ^ 32 = omega only p in
+        let hb : b ≡ b % 2 ^ 32 = omega only q in
+        let hc : c ≡ c % 2 ^ 32 = omega only r in
+        λ i. (FL.fused A64Single (hc i) (ha i) (hb i)).bits
+    read Float.F64 _ _ _ = refl
+
 -- The virtual machine's word, of registers that stand for the core's, is the model's.
 of_registers : (t : Float) (u v w a b c : ℕ)
     → u % 2 ^ 64 ≡ a → v % 2 ^ 64 ≡ b → w % 2 ^ 64 ≡ c

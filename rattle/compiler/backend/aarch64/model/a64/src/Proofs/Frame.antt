@@ -14,7 +14,7 @@ from A64.State use Access, Outcome, State, acquire, advance, misaligned_access, 
 from Prim.Native.Nat use zero, suc, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌
 from Rattle.a64_assembler.specs.Encoding use is_zero, size_of
 from Rattle.a64_assembler.specs.Instructions use
-    AddBytes, Alu, Alu32, AluImm, AluImm32, AluShifted, Atomic, Barrier, BitfieldExtract, BitfieldInsert, Bits, BitsOn32, Branch, BranchIf, BranchIfNonzero, BranchIfZero, BranchLink, Breakpoint, CallIndirect, CountBytes, Float, FloatCompare, FloatMove, FloatMulAdd, FloatToFloat, FloatToInt, FloatToInt32, FromFp, IntToFloat, IntToFloat32, JumpIndirect, Load, LoadAcquire, LoadAddress, LoadFp, LoadFpIndexed, LoadIndexed, LoadPage, LoadPair, LoadSigned, LoadVector, Mov, MovKeep, MovNot, MovZero, MoveVector, Mul, Mul32, MulAdd, MulAdd32, MulSub, MulSub32, Nop, Pause, ReadThreadPointer, Relative, Ret, Select, Set, Shift, Shift32, ShiftImm, ShiftImm32, SignExtend, Store, StoreFp, StoreFpIndexed, StoreIndexed, StorePair, StoreRelease, StoreVector, Syscall, SyscallNamed, ToFp, Undefined, VectorShift, VectorLanes, VectorPermute, VectorFloats, VectorRoot, VectorRound, VectorSelect, VectorBits, WriteThreadPointer, ZeroExtend, Address, AtomicOp, Register, Width, Instruction, Offset, PostIndex, PreIndex, Prefetch, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts
+    AddBytes, Alu, Alu32, AluImm, AluImm32, AluShifted, Atomic, Barrier, BitfieldExtract, BitfieldInsert, Bits, BitsOn32, Branch, BranchIf, BranchIfNonzero, BranchIfZero, BranchLink, Breakpoint, CallIndirect, CountBytes, Float, FloatCompare, FloatMove, FloatMulAdd, FloatToFloat, FloatToInt, FloatToInt32, FromFp, IntToFloat, IntToFloat32, JumpIndirect, Load, LoadAcquire, LoadAddress, LoadFp, LoadFpIndexed, LoadIndexed, LoadPage, LoadPair, LoadSigned, LoadVector, Mov, MovKeep, MovNot, MovZero, MoveVector, Mul, Mul32, MulAdd, MulAdd32, MulSub, MulSub32, Nop, Pause, ReadThreadPointer, Relative, Ret, Select, Set, Shift, Shift32, ShiftImm, ShiftImm32, SignExtend, Store, StoreFp, StoreFpIndexed, StoreIndexed, StorePair, StoreRelease, StoreVector, Syscall, SyscallNamed, ToFp, Undefined, VectorShift, VectorLanes, VectorPermute, VectorFloats, VectorRoot, VectorRound, VectorSelect, VectorBits, WriteThreadPointer, ZeroExtend, Address, AtomicOp, Register, Width, Instruction, Offset, PostIndex, PreIndex, Prefetch, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts, VectorFused
 from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.Option use Option, none, some
 from std.Logic use inl, inr, ◌⊎◌
@@ -205,6 +205,7 @@ frame b (VectorNarrow op w d n) st agrees = grind
 frame b (VectorProduct op w d n m) st agrees = grind
 frame b (VectorAddPairs w d n m) st agrees = grind
 frame b (VectorFromInts p d n) st agrees = grind
+frame b (VectorFused p d n m) st agrees = grind
 frame b (VectorShift op w a d n) st agrees = grind
 frame b Barrier st agrees = grind
 frame b (Prefetch a) st agrees = grind
@@ -392,6 +393,7 @@ outside b (VectorNarrow op w d n) st x out = refl
 outside b (VectorProduct op w d n m) st x out = refl
 outside b (VectorAddPairs w d n m) st x out = refl
 outside b (VectorFromInts p d n) st x out = refl
+outside b (VectorFused p d n m) st x out = refl
 outside b (VectorShift op w a d n) st x out = refl
 
 pub inside : (b1 b2 : ℕ → ℕ) (i : Instruction) (s : State) (a : ℕ) → Inside (Step.access_of i s) b1 b2 a → after i s b1 a ≡ after i s b2 a
@@ -506,6 +508,7 @@ inside b1 b2 (VectorNarrow op w d n) st x here = here
 inside b1 b2 (VectorProduct op w d n m) st x here = here
 inside b1 b2 (VectorAddPairs w d n m) st x here = here
 inside b1 b2 (VectorFromInts p d n) st x here = here
+inside b1 b2 (VectorFused p d n m) st x here = here
 inside b1 b2 (VectorShift op w a d n) st x here = here
 
 pub steps_alike : (b : ℕ → ℕ) (i : Instruction) (s : State) → is_stepped (Step.exec i (with_bytes b s)) ≡ is_stepped (Step.exec i s)
@@ -605,6 +608,7 @@ steps_alike b (VectorNarrow op w d n) st = grind
 steps_alike b (VectorProduct op w d n m) st = grind
 steps_alike b (VectorAddPairs w d n m) st = grind
 steps_alike b (VectorFromInts p d n) st = grind
+steps_alike b (VectorFused p d n m) st = grind
 steps_alike b (VectorShift op w a d n) st = grind
 
 -- The access does not depend on memory.
@@ -709,4 +713,5 @@ access_frame b (VectorNarrow op w d n) st = refl
 access_frame b (VectorProduct op w d n m) st = refl
 access_frame b (VectorAddPairs w d n m) st = refl
 access_frame b (VectorFromInts p d n) st = refl
+access_frame b (VectorFused p d n m) st = refl
 access_frame b (VectorShift op w a d n) st = refl

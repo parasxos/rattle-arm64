@@ -901,6 +901,9 @@ fn encode_word(instruction: Instruction) -> Option<u32>
             0x4E20_BC00 + size_of(w) * (1 << 22) + fields(fp_number(d), fp_number(n), fp_number(m)),
         ),
         VectorFromInts(p, d, n) => Some(0x4E21_D800 + float_type(p) + fields(fp_number(d), fp_number(n), 0)),
+        VectorFused(p, d, n, m) => Some(
+            0x4E20_CC00 + float_type(p) + fields(fp_number(d), fp_number(n), fp_number(m)),
+        ),
         VectorLanes(op, w, d, n, m) => if_fits(
             has_lanes(op, w),
             lanes_opcode(op) + size_of(w) * (1 << 22) + fields(fp_number(d), fp_number(n), fp_number(m)),

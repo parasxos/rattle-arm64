@@ -21,13 +21,13 @@ from Rattle.assembler.specs.Instructions use VectorShuffle, VectorRepeat, LaneWi
     GreaterOrEqual, Idiv, Imm, Imul, Imul32, ImulChecked, Indexed, InsertBits, Instruction, IntToFloat,
     IntToFloat32, Jump, JumpIf, JumpIfNear, JumpIndirect, Lea, LeaIndexed, LeaScaled, LowestBit, DivideBy, PackBits, LeaWide, LeaveFrame, Less, DivideLong,
     LessOrEqual, Load, LoadAcquire, LoadAddress, LoadFloat, LoadFloatIndexed, LoadIndexed,
-    LoadVector, LoadVectorIndexed, Locked, LockedOp, Logic, VectorLogic, Lzcnt, Mem, Mov, Mov32, MovAbs, MoveFloat, MoveVector, Mul, MulChecked, MulSignedChecked, Mulx, VectorLanewise, VectorJoin, VectorPick, VectorDistance, VectorWideProducts, VectorProductSums, VectorIntsToFloats, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorOrder, VectorSigns, VectorLaneShift, VectorFloatwise, LaneFloatOp, LaneFloatAdd, LaneFloatSub, LaneFloatMul, LaneFloatDiv, LaneFloatRoot, LaneFloatEqual, LaneFloatLess, LaneFloatAtMost, MulAdd, FloatThree, FloatFrom, MulAddFrom, UcomisFrom, IntToFloatFrom, FloatToIntFrom, FloatToFloatFrom, Negative, NoCarry, NoOverflow, NoParity, NotEqual, NotNegative, Or, Overflow, Parity, Popcnt, Precision, Rax, Rbp, Rcx, Rdx, Reg, Register, VectorShiftAll, VectorShiftBy, VectorBlend,
+    LoadVector, LoadVectorIndexed, Locked, LockedOp, Logic, VectorLogic, Lzcnt, Mem, Mov, Mov32, MovAbs, MoveFloat, MoveVector, Mul, MulChecked, MulSignedChecked, Mulx, VectorLanewise, VectorJoin, VectorPick, VectorDistance, VectorWideProducts, VectorProductSums, VectorIntsToFloats, VectorMulAdd, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorOrder, VectorSigns, VectorLaneShift, VectorFloatwise, LaneFloatOp, LaneFloatAdd, LaneFloatSub, LaneFloatMul, LaneFloatDiv, LaneFloatRoot, LaneFloatEqual, LaneFloatLess, LaneFloatAtMost, MulAdd, FloatThree, FloatFrom, MulAddFrom, UcomisFrom, IntToFloatFrom, FloatToIntFrom, FloatToFloatFrom, Negative, NoCarry, NoOverflow, NoParity, NotEqual, NotNegative, Or, Overflow, Parity, Popcnt, Precision, Rax, Rbp, Rcx, Rdx, Reg, Register, VectorShiftAll, VectorShiftBy, VectorBlend,
     Relative, Ret, Rorx, Rorx32, Rounding, Rsp, Sar, Sbb, Set, SetWhole, Shift, Shift32, ShiftImm, ShiftImm32, SetEither,
     ShiftOp, Shl, Shr, SignExtend, Single, Source, Store, StoreFloat, StoreFloatIndexed, StoreIndexed,
     StoreRelease, StoreVector, StoreVectorIndexed, Sub, TiesAway, TiesEven, ToXmm, TowardNegative, TowardPositive, TowardZero,
     Trap, Tzcnt, Ucomis, Ud2, Width, Xmm, Xor, ZeroExtend,
     Rbx, Rsi, Rdi, R8, R9, R10, R11, R12, R13, R14, R15
-from Rattle.assembler.specs.Lanes use lanes_word, logic_word, shift_word, on_lanes, mixed_word, repeated, blend_word, distances, extended_word, magnitude_word, packed_half, product_sums, shift_by_word, wide_product
+from Rattle.assembler.specs.Lanes use from_lanes, lane_of, lanes_word, logic_word, shift_word, on_lanes, mixed_word, repeated, blend_word, distances, extended_word, magnitude_word, packed_half, product_sums, shift_by_word, wide_product
 from Rattle.assembler.specs.Loaded use IsUserAddress, displace, rotate_right, sign_extend
 from Rattle.assembler.specs.Lowering use is_rsp, rounding_of
 from Rattle.assembler.specs.Lowering use word_of, is_rsp
@@ -579,6 +579,14 @@ floats_word op p a b =
 -- x86-64's `cvtdq2ps` in one half: each lane, a signed integer, as the nearest single.
 abbrev pub ints_to_floats_word : (a : ℕ) → ℕ
 ints_to_floats_word a = on_lanes (λ x _. from_int (format_of Precision.Single) w32 x) 32 2 a a
+
+-- `vfmadd231ps`, or `vfmadd231pd`, in one half: `a * b + sum` in each lane, with the processor's word for
+-- a NaN, as for one float.
+abbrev pub fused_word : Precision → (sum a b : ℕ) → ℕ
+fused_word p sum a b =
+    from_lanes (lane_bits_of p) (lanes_in_half p)
+      (λ i. arm64_fused p (lane_of (lane_bits_of p) sum i) (lane_of (lane_bits_of p) a i)
+          (lane_of (lane_bits_of p) b i))
 
 -- One lane of `cmpneqps`, or of `cmpneqpd`: ones if the two differ or are unordered.
 abbrev pub unequal_lane : Precision → (a b : ℕ) → ℕ
@@ -1326,6 +1334,9 @@ execute (VectorProductSums x y z) _ _ s =
     set_halves x (product_sums (s.xmm y) (s.xmm z)) (product_sums (s.uppers y) (s.uppers z)) s
 execute (VectorIntsToFloats x y) _ _ s =
     set_halves x (ints_to_floats_word (s.xmm y)) (ints_to_floats_word (s.uppers y)) s
+execute (VectorMulAdd p x y z) _ _ s =
+    set_halves x (fused_word p (s.xmm x) (s.xmm y) (s.xmm z))
+      (fused_word p (s.uppers x) (s.uppers y) (s.uppers z)) s
 execute (VectorPick larger p x y z) _ _ s =
     set_halves x (picked_word larger p (s.xmm y) (s.xmm z))
       (picked_word larger p (s.uppers y) (s.uppers z)) s

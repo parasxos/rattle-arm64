@@ -1920,6 +1920,27 @@ def from_ints_form(prec):
     return gen
 
 
+def fused_form(prec):
+    """`fmla`, which adds the product of two lanes to the third and rounds once."""
+    arr, k = FLOAT_ARRANGEMENTS[prec]
+
+    def gen(r, case):
+        d, n, m = r.pick(FP), r.pick(FP), r.pick(FP)
+        if r.chance(1, 5):
+            d = n
+        if r.chance(1, 8):
+            m = n
+        s = State(r)
+        s.vsrc(d, float_lanes(r, k), 128)
+        s.vsrc(n, float_lanes(r, k), 128)
+        s.vsrc(m, float_lanes(r, k), 128)
+        s.vdst(d)
+        return Case('VectorFused %s %s %s %s' % (prec, V(d), V(n), V(m)),
+                    'fmla v%d.%s, v%d.%s, v%d.%s' % (d, arr, n, arr, m, arr),
+                    v=s.v, nzcv=r.below(16), fpsr=fpsr_in(r))
+    return gen
+
+
 def vector_forms():
     f = [('CountBytes', vector_form('CountBytes'), 2), ('AddBytes', vector_form('AddBytes'), 2),
          ('MoveVector', vector_form('MoveVector'), 1)]
@@ -1957,6 +1978,8 @@ def vector_forms():
         f.append(('VectorAddPairs ' + width, product_form(None, width), 1))
     for prec in FLOAT_ARRANGEMENTS:
         f.append(('VectorFromInts ' + prec, from_ints_form(prec), 1))
+    for prec in FLOAT_ARRANGEMENTS:
+        f.append(('VectorFused ' + prec, fused_form(prec), 1))
     return f
 
 

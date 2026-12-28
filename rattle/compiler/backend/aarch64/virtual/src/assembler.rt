@@ -302,6 +302,7 @@ pub fn in_range(instruction: Instruction)
         Instruction::VectorWideProducts(_, _, _, _) => return,
         Instruction::VectorProductSums(_, _, _) => return,
         Instruction::VectorIntsToFloats(_, _) => return,
+        Instruction::VectorMulAdd(_, _, _, _) => return,
         Instruction::VectorPack(_, _, _, _, _) => return,
         Instruction::VectorUnequal(_, _, _, _) => return,
         Instruction::VectorMagnitude(_, _, _) => return,

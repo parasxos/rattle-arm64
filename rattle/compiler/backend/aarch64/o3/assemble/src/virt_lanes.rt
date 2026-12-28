@@ -3,6 +3,7 @@
 
 //! The arithmetic on lanes of `virt.rt`.
 
+use a64_assembler::Precision;
 use assembler::{Instruction as V, LaneOp as Lanewise, LaneWidth};
 use machine::Width;
 use x64::{LaneOp, Mix, Op, Whole};
@@ -68,6 +69,13 @@ pub(crate) fn lane_instruction(op: &Op) -> Option<V>
         // virtual's choice reads its mask in the register that it writes, as x86-64's does.
         Op::MixLanes { f: Mix::Tops, dst, first, src } => {
             Some(V::VectorBlend(vector(dst)?, vector(first)?, in_register(src)?))
+        }
+        // Both add the product to the register that they write.
+        Op::MixLanes { f: Mix::Singles, dst, first, src } => {
+            Some(V::VectorMulAdd(Precision::Single, vector(dst)?, vector(first)?, in_register(src)?))
+        }
+        Op::MixLanes { f: Mix::Doubles, dst, first, src } => {
+            Some(V::VectorMulAdd(Precision::Double, vector(dst)?, vector(first)?, in_register(src)?))
         }
         _ => None,
     }

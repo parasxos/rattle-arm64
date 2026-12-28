@@ -20,7 +20,7 @@ from Rattle.a64_assembler.specs.Instructions use
     MoveVector, Mul, Mul32, MulAdd, MulAdd32, MulSub, MulSub32, Multiply, Nop, Or, Pause,
     ReadThreadPointer, Register, Relative, RelativeOp, Ret, Right, RightSigned, Select, Set, Shift,
     Shift32, ShiftImm, ShiftImm32, SignExtend, Single, Sp, Zr, Store, StoreFp, StoreFpIndexed,
-    StoreIndexed, StoreRelease, StorePair, StoreVector, Syscall, SyscallNamed, ToFp, Undefined, V0, VectorShift, VectorLanes, VectorPermute, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorBits, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts,
+    StoreIndexed, StoreRelease, StorePair, StoreVector, Syscall, SyscallNamed, ToFp, Undefined, V0, VectorShift, VectorLanes, VectorPermute, VectorDupLane, VectorDup, VectorInsert, VectorReverse, VectorExtract, VectorNegative, VectorSum, VectorElement, VectorBits, VectorNarrow, VectorProduct, VectorAddPairs, VectorFromInts, VectorFused,
     VectorOr, WriteThreadPointer, ZeroExtend, FRound, FAbs, FNegate, FSqrt, FloatOp, Precision, Fp
 from Rattle.a64_assembler.specs.Encoding use has_shift, has_lanes, has_narrow
 from RattleIntegers.Integer use ℤ, pos
@@ -137,6 +137,7 @@ Fits (VectorNarrow _ w _ _) = has_narrow w ≡ true
 Fits (VectorProduct _ w _ _ _) = has_narrow w ≡ true
 Fits (VectorAddPairs _ _ _ _) = Unit
 Fits (VectorFromInts _ _ _) = Unit
+Fits (VectorFused _ _ _ _) = Unit
 Fits (VectorShift op w a _ _) = has_shift op w a ≡ true
 Fits (IntToFloat32 _ _ _) = Unit
 Fits (FloatToInt32 _ _ _) = Unit

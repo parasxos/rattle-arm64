@@ -14,7 +14,7 @@ from Prim.Native.Nat use ℕ
 from RattleFunction.Processor use Access, atomic
 from Rattle.assembler.specs.Instructions use VectorShuffle, VectorRepeat,
     Modify, ModifyUnary,
-    RorxTo, BitsFrom, ImulFrom, MulWide, MulxFrom, StoreImmIndexed, VectorLogic, VectorLanewise, VectorJoin, VectorPick, VectorDistance, VectorWideProducts, VectorProductSums, VectorIntsToFloats, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorOrder, VectorSigns, Bit, Andn, CmovMemory, CmovMemoryEither, ShiftByMemory, ShiftMemory, ShiftClMemory,
+    RorxTo, BitsFrom, ImulFrom, MulWide, MulxFrom, StoreImmIndexed, VectorLogic, VectorLanewise, VectorJoin, VectorPick, VectorDistance, VectorWideProducts, VectorProductSums, VectorIntsToFloats, VectorMulAdd, VectorPack, VectorUnequal, VectorMagnitude, VectorExtend, VectorOrder, VectorSigns, Bit, Andn, CmovMemory, CmovMemoryEither, ShiftByMemory, ShiftMemory, ShiftClMemory,
     VectorLogic, VectorLanewise, VectorLaneShift, VectorFloatwise, StoreLink, LoadLink, ShiftBy, ToXmm32, Exchange, Cdq, CompareImm, Div32, Idiv32, MulSigned, RolBy, Alu, Alu32, Bits, Bits32, Call, CallIndirect, ClearFloat, Cmov, Combine, CompareMemory, Cqo, Div, EnterFrame, Extend, ExtractBits, Fence, Float, FloatToFloat, FloatToInt, FloatToInt32, FromXmm, Idiv, Imm, Imul, ImulChecked, Imul32, Indexed, InsertBits, Instruction, IntToFloat, IntToFloat32, Jump, JumpIf, JumpIndirect, Lea, LeaIndexed, LeaWide, LeaveFrame, Load, LoadAcquire, LoadAddress, LoadFloat, LoadFloatIndexed, LoadIndexed, LoadVector, LoadVectorIndexed, Locked, LockedOp, Mem, Mov, Mov32, MovAbs, MoveFloat, MoveVector, Mul, MulAdd, FloatThree, Pause, Reg, Relative, Ret, Rorx, Rorx32, Set, SetWhole, Shift, Shift32, ShiftImm, ShiftImm32, SignExtend, Store, StoreFloat, StoreFloatIndexed, StoreImm, AluNarrow, StoreIndexed, StoreRelease, StoreVector, StoreVectorIndexed, Test, ToXmm, Unary, Trap, Ucomis, Ud2, ZeroExtend, PopPair, PushPair, SetEither, Mulx, MulChecked, MulSignedChecked, JumpIfNear, AluAtTop, Carried, CompareAt, TestAt, LeaScaled, LowestBit, DivideBy, PackBits, Prefetch, DivideLong, FloatFrom, MulAddFrom, UcomisFrom, IntToFloatFrom, FloatToIntFrom, FloatToFloatFrom, VectorBlend, VectorShiftAll, VectorShiftBy,
 from VirtualTheory.StoreImmIndexed use store_imm_indexed_lowers
 from VirtualTheory.OrderedRuns use
@@ -29,7 +29,7 @@ from VirtualTheory.Pairs use pop_pair_lowers, push_pair_lowers
 from VirtualTheory.Lanes use vector_floats_lowers, vector_lanes_lowers, vector_logic_lowers, vector_shift_lowers, vector_blend_lowers, vector_join_lowers, vector_pick_lowers, vector_distance_lowers, vector_order_lowers, vector_signs_lowers
 from VirtualTheory.Shuffle use vector_extend_lowers, vector_pack_lowers, vector_shuffle_lowers
 from VirtualTheory.Lanes use vector_magnitude_lowers, vector_unequal_lowers
-from VirtualTheory.Products use vector_ints_to_floats_lowers, vector_product_sums_lowers, vector_wide_products_lowers
+from VirtualTheory.Products use vector_ints_to_floats_lowers, vector_mul_add_lowers, vector_product_sums_lowers, vector_wide_products_lowers
 from VirtualTheory.Repeat use vector_repeat_lowers
 from VirtualTheory.ShiftRows use vector_shift_all_lowers, vector_shift_by_lowers
 from VirtualTheory.ArithmeticRuns use
@@ -223,6 +223,7 @@ lowers (VectorDistance to first second) = vector_distance_lowers to first second
 lowers (VectorWideProducts signed to first second) = vector_wide_products_lowers signed to first second
 lowers (VectorProductSums to first second) = vector_product_sums_lowers to first second
 lowers (VectorIntsToFloats to from) = vector_ints_to_floats_lowers to from
+lowers (VectorMulAdd p sum first second) = vector_mul_add_lowers p sum first second
 lowers (VectorPack signed words to first second) = vector_pack_lowers signed words to first second
 lowers (VectorUnequal p to first second) = vector_unequal_lowers p to first second
 lowers (VectorMagnitude w to from) = vector_magnitude_lowers w to from
@@ -373,6 +374,7 @@ lowers_once (VectorDistance _ _ _) only suits = elim suits [ ]
 lowers_once (VectorWideProducts _ _ _ _) only suits = elim suits [ ]
 lowers_once (VectorProductSums _ _ _) only suits = elim suits [ ]
 lowers_once (VectorIntsToFloats _ _) only suits = elim suits [ ]
+lowers_once (VectorMulAdd _ _ _ _) only suits = elim suits [ ]
 lowers_once (VectorPack _ _ _ _ _) only suits = elim suits [ ]
 lowers_once (VectorUnequal _ _ _ _) only suits = elim suits [ ]
 lowers_once (VectorMagnitude _ _ _) only suits = elim suits [ ]

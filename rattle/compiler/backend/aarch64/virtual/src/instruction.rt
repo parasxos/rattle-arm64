@@ -602,6 +602,9 @@ pub enum Instruction {
     VectorProductSums(Xmm, Xmm, Xmm),
     /// x86-64's `cvtdq2ps`: each lane of 32 bits, a signed integer, as the nearest single.
     VectorIntsToFloats(Xmm, Xmm),
+    /// `vfmadd231ps` and `vfmadd231pd`: adds the product of the last two to the first, each float lane
+    /// rounded once.
+    VectorMulAdd(Precision, Xmm, Xmm, Xmm),
     /// x86-64's `packss` and `packus`: the lanes of two registers, taken as signed numbers, each at the
     /// nearest number of half the width, signed or not. The results are words of 16 bits, or bytes.
     VectorPack(bool, bool, Xmm, Xmm, Xmm),

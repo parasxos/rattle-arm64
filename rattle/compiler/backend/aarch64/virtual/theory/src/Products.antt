@@ -1,8 +1,8 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- The lowerings of the products of lanes, `VectorWideProducts` and `VectorProductSums`, and of
--- `VectorIntsToFloats`.
+-- The lowerings of the products of lanes, `VectorWideProducts`, `VectorProductSums` and `VectorMulAdd`,
+-- and of `VectorIntsToFloats`.
 
 use A64Small.Machine64 as M
 use A64.Insn.FloatLib as FL
@@ -11,11 +11,11 @@ use Rattle.a64_assembler.specs.Assembler as N
 use Rattle.assembler.specs.Lowering as L
 use Rattle.assembler.specs.Machine as V
 use Rattle.assembler.specs.Follows as F
-from A64.Insn.Vector use built, floats_from_ints, lane_at, lane_product, pair_sums, permuted, products
+from A64.Insn.Vector use built, floats_from_ints, floats_fused, lane_at, lane_product, pair_sums, permuted, products
 from A64Chip.FloatSpells use from_integer_word
 from A64Small.Core64 use Core64, set_halves, vector128
 from Prim.Native.Nat use ℕ, ◌≤◌, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
-from Rattle.assembler.specs.Instructions use Precision, VectorIntsToFloats, VectorProductSums, VectorWideProducts, Xmm
+from Rattle.assembler.specs.Instructions use Precision, VectorIntsToFloats, VectorMulAdd, VectorProductSums, VectorWideProducts, Xmm
 from Rattle.assembler.specs.Lanes use from_lanes, lane_of, on_lanes, product_sum, wide_product, widened
 use Rattle.assembler.specs.Lanes as Lanes
 from Rattle.assembler.specs.Lowering use float
@@ -323,4 +323,91 @@ pub vector_ints_to_floats_lowers : (to from : Xmm) → F.Lowers (VectorIntsToFlo
 vector_ints_to_floats_lowers to from = record {
   runs = λ at start end readable writable s n in_range placed user starts can allows.
       vector_ints_to_floats_runs to from at start end readable writable s n placed starts;
+}
+
+-- ## The fused products of float lanes
+
+one_fused : (p : Precision) (sum a b : ℕ) → sum < 2 ^ V.lane_bits_of p → a < 2 ^ V.lane_bits_of p
+    → b < 2 ^ V.lane_bits_of p
+    → (FL.fused (L.precision_of p) sum a b).bits ≡ V.arm64_fused p sum a b
+one_fused Precision.Double sum a b _ _ _ = refl
+one_fused Precision.Single sum a b small first second =
+    let is_sum : sum ≡ sum % 2 ^ 32 = omega in
+    let is_a : a ≡ a % 2 ^ 32 = omega in
+    let is_b : b ≡ b % 2 ^ 32 = omega in
+    λ i. (FL.fused A.Single (is_sum i) (is_a i) (is_b i)).bits
+
+fused_halves : (p : Precision) (c c' a a' b b' : ℕ) → c < 2 ^ 64 → c' < 2 ^ 64 → a < 2 ^ 64
+    → a' < 2 ^ 64 → b < 2 ^ 64 → b' < 2 ^ 64
+    → let w = (floats_fused (L.precision_of p) (joined c c') (joined a a') (joined b b')).bits in
+      (w % 2 ^ 64 ≡ V.fused_word p c a b) × (w / 2 ^ 64 % 2 ^ 64 ≡ V.fused_word p c' a' b')
+unfolding built from_lanes
+fused_halves Precision.Single c c' a a' b b' hc hc' ha ha' hb hb' =
+    let x = joined c c' in
+    let y = joined a a' in
+    let z = joined b b' in
+    let f : ℕ → ℕ = λ i. (FL.fused A.Single (lane_at 32 x i) (lane_at 32 y i) (lane_at 32 z i)).bits in
+    let h : ℕ → ℕ → ℕ → ℕ = V.arm64_fused Precision.Single in
+    let at : (i u v t : ℕ) → lane_at 32 x i ≡ u → lane_at 32 y i ≡ v → lane_at 32 z i ≡ t
+          → u < 2 ^ 32 → v < 2 ^ 32 → t < 2 ^ 32 → f i ≡ h u v t =
+      λ i u v t is_u is_v is_t us vs ts.
+        (λ k. (FL.fused A.Single (is_u k) (is_v k) (is_t k)).bits)
+        ∙ one_fused Precision.Single u v t us vs ts in
+    let f0 = at 0 (lane_of 32 c 0) (lane_of 32 a 0) (lane_of 32 b 0) omega omega omega omega omega omega in
+    let f1 = at 1 (lane_of 32 c 1) (lane_of 32 a 1) (lane_of 32 b 1) omega omega omega omega omega omega in
+    let f2 = at 2 (lane_of 32 c' 0) (lane_of 32 a' 0) (lane_of 32 b' 0) omega omega omega omega omega omega in
+    let f3 = at 3 (lane_of 32 c' 1) (lane_of 32 a' 1) (lane_of 32 b' 1) omega omega omega omega omega omega in
+    let low : ℕ → ℕ → ℕ = λ u v. u % 2 ^ 32 + 2 ^ 32 * (v % 2 ^ 32 + 2 ^ 32 * 0) in
+    let split : (p q r s : ℕ)
+          → let w = p % 2 ^ 32 + 2 ^ 32 * (q % 2 ^ 32 + 2 ^ 32 * (r % 2 ^ 32 + 2 ^ 32 * (s % 2 ^ 32 + 2 ^ 32 * 0))) in
+            (w % 2 ^ 64 ≡ low p q) × (w / 2 ^ 64 % 2 ^ 64 ≡ low r s) =
+      λ p q r s. (omega, omega) in
+    let parts = split (f 0) (f 1) (f 2) (f 3) in
+    (parts.0 ∙ ap₂ low f0 f1, parts.1 ∙ ap₂ low f2 f3)
+fused_halves Precision.Double c c' a a' b b' hc hc' ha ha' hb hb' =
+    let x = joined c c' in
+    let y = joined a a' in
+    let z = joined b b' in
+    let f : ℕ → ℕ = λ i. (FL.fused A.Double (lane_at 64 x i) (lane_at 64 y i) (lane_at 64 z i)).bits in
+    let h : ℕ → ℕ → ℕ → ℕ = V.arm64_fused Precision.Double in
+    let at : (i u v t : ℕ) → lane_at 64 x i ≡ u → lane_at 64 y i ≡ v → lane_at 64 z i ≡ t → f i ≡ h u v t =
+      λ i u v t is_u is_v is_t k. (FL.fused A.Double (is_u k) (is_v k) (is_t k)).bits in
+    let f0 = at 0 (lane_of 64 c 0) (lane_of 64 a 0) (lane_of 64 b 0) omega omega omega in
+    let f1 = at 1 (lane_of 64 c' 0) (lane_of 64 a' 0) (lane_of 64 b' 0) omega omega omega in
+    let one : ℕ → ℕ = λ u. u % 2 ^ 64 + 2 ^ 64 * 0 in
+    let split : (p q : ℕ)
+          → let w = p % 2 ^ 64 + 2 ^ 64 * (q % 2 ^ 64 + 2 ^ 64 * 0) in
+            (w % 2 ^ 64 ≡ one p) × (w / 2 ^ 64 % 2 ^ 64 ≡ one q) =
+      λ p q. (omega, omega) in
+    let parts = split (f 0) (f 1) in
+    (parts.0 ∙ ap one f0, parts.1 ∙ ap one f1)
+
+pub vector_mul_add_runs : (p : Precision) (sum first second : Xmm) (at : N.Placement) (start end : ℕ)
+    (readable writable : (address : ℕ) → Bool) (s : V.Core) (n : Core64)
+    → F.Placed at (L.lower_spec (VectorMulAdd p sum first second)) start end → F.Starts s n
+    → F.Runs at (plain readable writable) (F.After (VectorMulAdd p sum first second) end s) true start n
+unfolding L.lower_spec F.Placed
+vector_mul_add_runs p sum first second at start end readable writable s n placed starts =
+    let rep = starts.represents in
+    let d = float sum in
+    let x = float first in
+    let y = float second in
+    let j = A.VectorFused (L.precision_of p) d x y in
+    let halves =
+      fused_halves p (n.vector d) (n.upper d) (n.vector x) (n.upper x) (n.vector y) (n.upper y)
+        (starts.vector d) (starts.upper d) (starts.vector x) (starts.upper x) (starts.vector y)
+        (starts.upper y) in
+    F.step j placed.0 tt tt (suits_any readable writable j)
+      (λ result given.
+        F.arrived
+          (0, tt, sym placed.1,
+           gives_halves sum _ rep
+             (halves.0 ∙ λ k. V.fused_word p (rep.xmm sum k) (rep.xmm first k) (rep.xmm second k))
+             (halves.1 ∙ λ k. V.fused_word p (rep.uppers sum k) (rep.uppers first k) (rep.uppers second k))))
+
+pub vector_mul_add_lowers : (p : Precision) (sum first second : Xmm)
+    → F.Lowers (VectorMulAdd p sum first second)
+vector_mul_add_lowers p sum first second = record {
+  runs = λ at start end readable writable s n in_range placed user starts can allows.
+      vector_mul_add_runs p sum first second at start end readable writable s n placed starts;
 }

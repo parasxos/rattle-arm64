@@ -3952,6 +3952,9 @@ fn lower_checked(asm: &mut Inner, instruction: Instruction)
         Instruction::VectorIntsToFloats(to, from) => {
             asm.emit(A::VectorFromInts(Precision::Single, float(to), float(from)));
         }
+        Instruction::VectorMulAdd(precision, sum, first, second) => {
+            asm.emit(A::VectorFused(precision, float(sum), float(first), float(second)));
+        }
         Instruction::VectorPick(larger, p, to, first, second) => {
             vector_pick(asm, larger, p, float(to), float(first), float(second));
         }

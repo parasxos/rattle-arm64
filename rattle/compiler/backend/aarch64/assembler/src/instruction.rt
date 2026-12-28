@@ -469,6 +469,8 @@ pub enum Instruction {
     VectorAddPairs(Width, Fp, Fp, Fp),
     /// Each lane, a signed integer, as a float of the same width.
     VectorFromInts(Precision, Fp, Fp),
+    /// Adds the product of the two sources to the destination, each lane rounded once.
+    VectorFused(Precision, Fp, Fp, Fp),
     VectorLanes(LanesOp, Width, Fp, Fp, Fp),
     VectorShift(LaneShift, Width, u8, Fp, Fp),
     /// Converts a signed 32-bit integer.

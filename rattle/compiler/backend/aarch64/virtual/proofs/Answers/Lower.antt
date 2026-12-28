@@ -2797,6 +2797,13 @@ lower-lower_checked-returns-clause-writes known =
     | inr rest ↦
     elim rest [
     | inl w ↦
+        at (Instruction.VectorMulAdd w.in-VectorMulAdd.field-0 w.in-VectorMulAdd.field-1 w.in-VectorMulAdd.field-2 w.in-VectorMulAdd.field-3)
+          w.in-VectorMulAdd.is
+          (to_spec (w.emit-in-VectorMulAdd.ensures.writes)
+             (λ i. [ A.VectorFused (sym (precision_same w.in-VectorMulAdd.field-0) i) (w.float-in-VectorMulAdd.ensures.value i) (w.float-in-VectorMulAdd-2.ensures.value i) (w.float-in-VectorMulAdd-3.ensures.value i) ]))
+    | inr rest ↦
+    elim rest [
+    | inl w ↦
         at (Instruction.VectorPick w.in-VectorPick.field-0 w.in-VectorPick.field-1 w.in-VectorPick.field-2 w.in-VectorPick.field-3 w.in-VectorPick.field-4)
           w.in-VectorPick.is
           (to_spec (w.vector_pick.ensures.writes)

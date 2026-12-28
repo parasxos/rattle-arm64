@@ -66,7 +66,7 @@ use crate::virt_memory;
 use a64_assembler::{Assembler, Condition, Label, RelativeOp, Unbound};
 use assembler::{Address, Instruction as V, LockedOp, lower_instruction};
 use machine::{FloatUn, Reg, Width};
-use x64::{Coding, Cond, FloatLaneOp, Inst, LaneOp, Mem, Mix, Op, PackedOp, Rel, ShiftOp, SyncOp, UnaryOp, Whole, Xm};
+use x64::{Coding, Cond, FloatLaneOp, Inst, LaneOp, Mem, Op, PackedOp, Rel, ShiftOp, SyncOp, UnaryOp, Whole, Xm};
 use x64_asm::{Code, Item};
 use x64_lower::{FlagUse, Flags, Lower, State, flag_use, flags_wanted};
 use x64_support::is_vector;
@@ -403,7 +403,7 @@ fn is_declined(inst: Inst) -> bool
         return false;
     };
     match op {
-        Op::MixLanes { f: Mix::Tops, src: Xm::Xmm { .. }, .. } => false,
+        Op::MixLanes { src: Xm::Xmm { .. }, .. } => false,
         Op::MixLanes { .. } => true,
         Op::Vector { by, src, .. } => {
             let in_register = matches!(src, Xm::Xmm { .. });

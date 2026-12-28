@@ -12,7 +12,7 @@ env:
   SOURCE: 0b86aec306f9afbbecdde4b348ce4509d58788e7
 
 concurrency:
-  group: o3-vectors
+  group: o3-vectors-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -86,4 +86,4 @@ jobs:
           git diff -U0 -- compiler/backend/aarch64/model/tests/vectors/sample | grep '^[-+]' | grep -v '^+++\|^---' || true
           echo "=== end"
           MOUNTS_OUT=build/mounts-proofs MOUNTS_EXTRA=modules-proofs bootstrap/mounts/generate.sh > /dev/null
-          python3 -u compiler/backend/aarch64/model/tests/vectors/b2.py --vectors "$OUT" --work "$RUNNER_TEMP/check" --classes vector --forms VectorProduct,VectorAddPairs,VectorFromInts,VectorNarrow,VectorPermute
+          python3 -u compiler/backend/aarch64/model/tests/vectors/b2.py --vectors "$OUT" --work "$RUNNER_TEMP/check" --classes vector --forms VectorProduct,VectorAddPairs,VectorFromInts,VectorFused,VectorNarrow,VectorPermute
