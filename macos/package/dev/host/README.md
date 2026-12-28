@@ -60,7 +60,10 @@ A verdict concerns the ARM64 Linux model used by Rattle. The driver keeps
 the exact whole-program MIR in memory and sends it on standard input to
 [`rattle-emit`](emit.rt). The emitter decodes that program, uses the baseline
 generator and translates its ARM64 image to Mac assembly. It has no project
-path or source fallback. Only the separate Quick path calls `build --unproved`.
+path or source fallback. A kit with `bin/rattle-native` does not use the emitter:
+a second run of the verdict writes the compiler's own AArch64 executable, and the
+[native linker](../../../native/README.md#a-proved-program-without-apples-tools)
+links it. Only the separate Quick path calls `build --unproved`.
 
 Before linking and again before publishing the signed executable, the
 driver checks SHA-256 digests of the verdict file, emitter, manifest,
@@ -69,8 +72,50 @@ list of project proof inputs before publishing. A mismatch stops the build.
 These checks do not establish a theorem about code generation, the compiler, assembly,
 Darwin runtime, linker or executable.
 
-Each normal run uses fresh temporary files. Library proofs can take many
-minutes and several GB. There is no shared user cache or downloaded verdict.
+Library proofs can take many minutes and several GB. No verdict is downloaded.
+
+## Reuse of crate proofs
+
+The driver keeps the checked interfaces, contracts and theorems of each
+dependency crate in `~/Library/Caches/rattle/proofs`, so an unchanged crate
+is not checked again. `RATTLE_PROOF_CACHE` names another absolute directory,
+and `RATTLE_PROOF_CACHE=off` keeps nothing. A record is reused only while the
+compiler, the checker, the driver scripts, the logic libraries, the command
+options, the records of its dependencies and every file that the compiler
+read for it are unchanged, and no second module file has appeared. Its
+stored outputs have to match their SHA-256. The program's own theorem and
+the verdict run every time, and only a successful verdict stores records.
+
+```sh
+python3 -B macos/package/dev/host/cache_control.py "$PREFIX"
+```
+
+The test checks a library, its caller and an unrelated sibling. It changes
+only a postcondition and requires the library and the caller to be checked
+again while the sibling is reused. It puts a stale record back and flips one
+byte in a stored theorem, and requires both to be refused. Every accepted
+run has to give the same MIR as a check without a cache, and a false
+postcondition has to be refused with the cache full. It passed on December 27,
+2026 on macOS 27.3 with the 0.3.2 compiler. It is a test, not a proof.
+
+A second test changes one input at a time, where the library has a proof
+term of its own, and compares the warm check with a fresh one.
+
+```sh
+python3 -B macos/package/dev/host/invalidation_control.py "$PREFIX"
+```
+
+It breaks and then rewrites the proof term, widens the library's interface
+and then changes it so that its caller no longer fits, kills a check while
+the caller is proved and replaces the compiler with a copy under another
+signature. A refused project has to give the same diagnostic warm and fresh,
+and an accepted one the same MIR.
+
+Limits. The directory has to belong to you and be closed to others. Records
+carry checksums, not signatures, so whoever can write there is trusted like
+whoever can write the installed compiler. The test uses the empty prelude,
+not the standard library. Nothing is evicted: there is one record for each
+crate name and source path.
 
 ## Rebuild the hosted inputs
 

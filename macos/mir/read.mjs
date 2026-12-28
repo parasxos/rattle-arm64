@@ -336,31 +336,50 @@ export function readFile(bytes, name, items) {
   r.take(4 + 8);
   const compact = () => r.u32();
   const text = () => utf8.decode(r.bytes(compact()));
-  for (const table of [items.functions, items.declarations]) {
-    for (let n = compact(); n > 0; n--) {
-      const id = r.u64();
-      const path = text();
-      table.set(id, { id, name: path, bytes: r.counted() });
-    }
-  }
+  readTables(r, items);
+  // The crate's C functions have ids and no MIR; their names come last.
+  if (bytes.length - r.p > 8) for (let n = compact(); n > 0; n--) items.foreign.push(text());
   items.compiler ??= header[1];
   if (items.compiler !== header[1]) refuse(`${name} was written by another compiler`);
 }
 
+// A crate's two lists: its functions and its declarations.
+function readTables(r, items) {
+  for (const table of [items.functions, items.declarations]) {
+    for (let n = r.u32(); n > 0; n--) {
+      const id = r.u64();
+      const path = utf8.decode(r.bytes(r.u32()));
+      table.set(id, { id, name: path, bytes: r.counted() });
+    }
+  }
+}
+
+// The verdict's whole program, which has no header: the limits and `main`,
+// then each crate's lists. Hints for optimizers follow, and aren't read.
+export function readProgram(bytes, items) {
+  const r = new Reader(bytes, 0);
+  r.le32();
+  const main = r.u64();
+  for (let n = r.u32(); n > 0; n--) readTables(r, items);
+  if (!items.functions.has(main)) refuse('not a verdict\'s MIR: its `main` is missing');
+}
+
 export function newItems() {
-  return { functions: new Map(), declarations: new Map(), compiler: null };
+  return { functions: new Map(), declarations: new Map(), foreign: [], compiler: null };
 }
 
 // The items of several files, decoded when they're first asked for.
 export class Items {
   constructor(files) {
     const items = newItems();
-    for (const { name, bytes } of files) readFile(bytes, name, items);
+    for (const { name, bytes, whole } of files) whole ? readProgram(bytes, items) : readFile(bytes, name, items);
     this.functions = items.functions;
     this.declarations = items.declarations;
+    this.foreign = items.foreign.filter((name) => !name.endsWith('::adapter'));
   }
   function(id) {
     const item = this.functions.get(id);
+    if (!item && this.foreign.length) refuse(`a call of a C function (foreign code: \`${this.foreign.join('`, `')}\`) isn't supported`);
     if (!item) refuse(`no MIR for the function with id ${id.toString(16)}; give its crate's MIR file`);
     item.value ??= decodeFunction(item.bytes);
     return item;

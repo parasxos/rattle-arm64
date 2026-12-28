@@ -62,8 +62,10 @@ and a stack that can't be run.
 
 The [contract check](arm64-evidence/dr/contract/README.md) joins the
 postcondition of a source file's entry function to the bytes of its ARM64
-file in one theorem. It covers programs that take no input and store no
-variables.
+file in one theorem, for programs that take no input. The
+[six cases](arm64-evidence/dr/cases/README.md) use it for arithmetic,
+branches, a helper and a local variable, and compare the proved exit bytes
+with real runs.
 
 The [long loop](arm64-evidence/loop/README.md) counts 2⁶⁴ − 1 rounds. Its
 termination argument and the process theorem show, without running it, that
@@ -81,6 +83,10 @@ Both give the same words, and the same steps under stated conditions. In
 both, decoding an instruction's word gives the instruction back, for all
 operands. The map lists the widths, flags and instructions that those 26
 leave out.
+
+The [common comparison set](arm64-evidence/common/README.md) holds 469 of
+upstream's test programs with what each one does on x86-64 Linux, so that
+ports can be compared on the same programs.
 
 ## Limits
 

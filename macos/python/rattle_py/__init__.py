@@ -17,8 +17,8 @@ import tempfile
 import types
 import weakref
 
-from .runtime import (TYPES, CallTimeout, ProtocolError, RattleCrash,
-                      RattleError, RattlePanic, populate)
+from .runtime import (TYPES, CallTimeout, Disagreement, HandleError, ProtocolError,
+                      RattleCrash, RattleError, RattlePanic, Redundant, populate)
 
 
 class SignatureError(ValueError):
@@ -89,11 +89,91 @@ def _exports(source):
         i += 1
         return tokens[i - 1]
 
+    records, handles = {}, []
+
     def scalar():
         value = take()
         if value not in TYPES:
             raise SignatureError(f"unsupported type {value!r}")
         return value
+
+    def named():
+        value = take()
+        if value not in TYPES and value not in records:
+            raise SignatureError(f"unsupported type {value!r}")
+        return value
+
+    def result_type():
+        if tokens[i:i+1] and tokens[i] in handles:
+            return take()
+        return named()
+
+    def parameter():
+        if tokens[i:i+1] == ["&"]:
+            take()
+            mutable = tokens[i:i+1] == ["mut"]
+            if mutable:
+                take()
+            if tokens[i:i+1] == ["["]:
+                take()
+                kind = scalar()
+                take("]")
+                if kind == "char":
+                    raise SignatureError("a buffer of char has no Python format")
+                return ("mutslice:" if mutable else "slice:") + kind
+            value = take()
+            if value in handles:
+                return ("mutref:" if mutable else "ref:") + value
+            if not mutable or value not in records:
+                raise SignatureError("a reference is a slice, a handle's type or `&mut` of a record")
+            return "mut:" + value
+        if tokens[i:i+1] and tokens[i] in handles:
+            return "own:" + take()
+        if tokens[i:i+1] != ["Option"]:
+            return named()
+        take()
+        take("<")
+        take("&")
+        kind = "opt:" + named()
+        take(">")
+        return kind
+
+    def c_layout():
+        """Whether an attribute just before the `pub` at `i - 1` is `repr(C)`."""
+        end = i - 1
+        while end and tokens[end - 1] == "]":
+            start = end - 1
+            while start and tokens[start] != "[":
+                start -= 1
+            if tokens[start + 1:end - 1] == ["repr", "(", "C", ")"]:
+                return True
+            end = start - 1
+        return False
+
+    def declared(name):
+        if name in records or name in handles or name in TYPES:
+            raise SignatureError(f"duplicate type {name}")
+
+    def record():
+        """`pub struct NAME { pub FIELD: SCALAR, ... }` after `#[repr(C)]`."""
+        name = _identifier(take())
+        declared(name)
+        take("{")
+        fields = []
+        while tokens[i:i+1] != ["}"]:
+            take("pub")
+            key = _identifier(take())
+            if key in dict(fields):
+                raise SignatureError(f"duplicate field {key}")
+            take(":")
+            fields.append([key, scalar()])
+            if tokens[i:i+1] != [","]:
+                break
+            take(",")
+        take("}")
+        if not fields:
+            raise SignatureError(f"record {name} has no fields")
+        records[name] = fields
 
     nesting = []
     end = {"(": ")", "[": "]", "{": "}"}
@@ -104,6 +184,18 @@ def _exports(source):
         elif word in end.values():
             if not nesting or nesting.pop() != word:
                 raise SignatureError("unbalanced delimiters")
+        elif not nesting and word == "pub" and tokens[i:i+1] == ["struct"]:
+            plain = c_layout()
+            take("struct")
+            if plain:
+                record()
+            else:
+                # Its fields stay in the program, so Python gets a handle.
+                name = _identifier(take())
+                declared(name)
+                if tokens[i:i+1] != ["{"]:
+                    raise SignatureError(f"expected the fields of {name} in braces")
+                handles.append(name)
         elif not nesting and word == "pub":
             take("fn")
             name = _identifier(take())
@@ -116,19 +208,23 @@ def _exports(source):
                 if key in params:
                     raise SignatureError(f"duplicate argument {key}")
                 take(":")
-                params[key] = scalar()
+                params[key] = parameter()
                 if tokens[i:i+1] != [","]:
                     break
                 take(",")
             take(")")
-            take("->")
-            result = scalar()
+            result = "()"
+            if tokens[i:i+1] == ["->"]:
+                take()
+                result = result_type()
             take("{")
             nesting.append("}")
             exports[name] = (list(params.items()), result)
     if nesting or not exports:
         raise SignatureError("expected complete top-level pub fn definitions")
-    return exports
+    if set(exports) & {*records, *handles}:
+        raise SignatureError("a type and a function share a name")
+    return exports, records, handles
 
 
 def _read(source, *, llvm=False):
@@ -139,31 +235,189 @@ def _read(source, *, llvm=False):
     raw = path.read_bytes()
     if llvm and (len(raw) > 32768 or not raw.isascii()):
         raise SignatureError("LLVM mode accepts at most 32 KiB of ASCII source")
-    functions = _exports(raw.decode("utf-8"))
+    functions, records, handles = _exports(raw.decode("utf-8"))
     if llvm:
+        if records or handles:
+            raise SignatureError("LLVM mode supports only public u32 functions")
         digest = hashlib.sha256(b"rattle-py:llvm-u32-v1\0" + raw).hexdigest()
         return path, raw, {"functions": functions, "id": digest, "backend": "llvm-u32"}
     digest = hashlib.sha256(b"rattle-py:scalar-v1\0" + raw).hexdigest()
-    return path, raw, {"functions": functions, "id": digest}
+    api = {"functions": functions, "id": digest}
+    if records:
+        api["records"] = records
+    if handles:
+        api["handles"] = handles
+    return path, raw, api
 
 
 def _entrypoint(api):
-    lines = ["#![dialect(Rust)]", "mod bindings;", "fn main() -> u8 {",
-             "    let command = std::env::args().nth(1).unwrap();",
-             "    match command.as_str() {",
-             '        "--rattle-api" => { println!("' + api["id"] + '"); },']
+    """The wrapper's `main`: words from the command line, one result line.
+
+    A module with handles keeps its objects, so its `main` stays and serves one
+    request a line from standard input until that closes."""
+    records, handles = api.get("records", {}), api.get("handles", [])
+    lines = ["#![dialect(Rust)]", "mod bindings;"]
+    if handles:
+        lines.extend(["fn word(words: &Vec<String>, at: usize) -> String {",
+                      "    words[at].clone()", "}",
+                      "fn line() -> String {",
+                      "    let mut text = String::new();",
+                      "    std::io::stdin().read_line(&mut text).unwrap();",
+                      "    text", "}"])
+    else:
+        lines.extend(["fn word(at: usize) -> String {",
+                      "    std::env::args().nth(at).unwrap()", "}"])
+    lines.extend(["fn main() -> u8 {", "    let command = word(1);"] if not handles else
+                 ["fn main() -> u8 {",
+                  *(f"    let mut live_{name}: Vec<Option<bindings::{name}>> = Vec::new();" for name in handles),
+                  "    loop {",
+                  "    let request = line();",
+                  "    if request.len() == 0 {",
+                  "        break;",
+                  "    }",
+                  "    let mut words: Vec<String> = Vec::new();",
+                  "    for item in request.split_whitespace() {",
+                  "        words.push(item.to_string());",
+                  "    }",
+                  "    let command = word(1);"])
+    lines.extend(["    match command.as_str() {",
+                  '        "--rattle-api" => {', f'            println!("{api["id"]}");'])
+    for name, fields in records.items():
+        path = f"bindings::{name}"
+        values = [f"std::mem::size_of::<{path}>()", f"std::mem::align_of::<{path}>()",
+                  *(f"std::mem::offset_of!({path}, {key})" for key, _ in fields)]
+        lines.append(f'            println!("{name}{" {}" * len(values)}", {", ".join(values)});')
+    lines.append("        },")
+    for name in handles:
+        # Dropping the object is the release. An empty slot stops the program.
+        lines.extend([f'        "--drop-{name}" => {{',
+                      "            let slot = word(2).parse::<usize>().unwrap();",
+                      f"            let held = live_{name}[slot].take().unwrap();",
+                      "            std::mem::drop(held);",
+                      '            println!("()");',
+                      "        },"])
+
+    def read(kind, at):
+        """An expression for the value whose first word is at `at`."""
+        if kind in records:
+            fields = ", ".join(f"{key}: {read(one, f'{at} + {n}')}" for n, (key, one) in enumerate(records[kind]))
+            return f"bindings::{kind} {{ {fields} }}"
+        if kind == "bool":
+            return f'word({at}).as_str() == "true"'
+        if kind == "char":
+            return f"char::from_u32(word({at}).parse::<u32>().unwrap()).unwrap()"
+        if kind == "f32":
+            return f"f32::from_bits(word({at}).parse::<u32>().unwrap())"
+        if kind == "f64":
+            return f"f64::from_bits(word({at}).parse::<u64>().unwrap())"
+        return f"word({at}).parse::<{kind}>().unwrap()"
+
+    def shown(kind, value):
+        if kind in ("f32", "f64"):
+            return f"{value}.to_bits()"
+        return f"{value} as u32" if kind == "char" else value
+
+    def typed(kind):
+        return f"bindings::{kind}" if kind in records else kind
+
+    def parsed(kind, word):
+        """An expression for one element from the string `word`."""
+        if kind == "bool":
+            return f'{word} == "true"'
+        if kind in ("f32", "f64"):
+            return f"{kind}::from_bits({word}.parse::<u{kind[1:]}>().unwrap())"
+        return f"{word}.parse::<{kind}>().unwrap()"
+
+    def width(kind):
+        return len(records[kind]) if kind in records else 1
+
     for name, (params, result) in api["functions"].items():
         lines.append('        "' + name + '" => {')
-        args = []
+        lines.append("            let mut at: usize = 2;")
+        args, back, held = [], [], []
+        if any("slice:" in kind for _, kind in params) and not handles:
+            lines.extend(["            let mut given = String::new();",
+                          "            std::io::Read::read_to_string(&mut std::io::stdin(), &mut given).unwrap();",
+                          "            let mut rows = given.lines();"])
+        row = "line()" if handles else "rows.next().unwrap()"
         for i, (_, kind) in enumerate(params):
-            expr = f"std::env::args().nth({i + 2}).unwrap()"
-            expr += '.as_str() == "true"' if kind == "bool" else f".parse::<{kind}>().unwrap()"
-            lines.append(f"            let arg{i}: {kind} = {expr};")
-            args.append(f"arg{i}")
-        lines.extend([f"            let value: {result} = bindings::{name}({', '.join(args)});",
-                      '            println!("{value}");', "        },"])
-    lines.extend(["        _ => return 64,", "    }", "    0", "}", ""])
-    return "\n".join(lines)
+            form, _, element = kind.partition(":")
+            if form in ("slice", "mutslice"):
+                lines.extend([f"            let mut arg{i}: Vec<{element}> = Vec::new();",
+                              f"            let row{i} = {row};",
+                              f"            for item in row{i}.split_whitespace() {{",
+                              f"                arg{i}.push({parsed(element, 'item')});",
+                              "            }"])
+                args.append(f"&mut arg{i}[..]" if form == "mutslice" else f"&arg{i}[..]")
+                if form == "mutslice":
+                    back.append((i, element, True))
+            elif form in ("ref", "mutref", "own"):
+                # Out of its table for the call, so that each is borrowed alone.
+                lines.extend([f"            let slot{i} = word(at).parse::<usize>().unwrap();",
+                              "            at += 1;",
+                              f"            let mut arg{i} = live_{element}[slot{i}].take().unwrap();"])
+                args.append({"ref": f"&arg{i}", "mutref": f"&mut arg{i}", "own": f"arg{i}"}[form])
+                if form != "own":
+                    held.append((i, element))
+            elif form == "mut":
+                lines.extend([f"            let mut arg{i}: {typed(element)} = {read(element, 'at')};",
+                              f"            at += {width(element)};"])
+                args.append(f"&mut arg{i}")
+                back.append((i, element, False))
+            elif kind.startswith("opt:"):
+                inner = kind[4:]
+                lines.extend([
+                    f"            let held{i}: Option<{typed(inner)}> = if word(at).as_str() == \"1\" {{",
+                    f"                let value = {read(inner, 'at + 1')};",
+                    f"                at += {1 + width(inner)};",
+                    "                Some(value)",
+                    "            } else {",
+                    "                at += 1;",
+                    "                None",
+                    "            };"])
+                args.append(f"held{i}.as_ref()")
+            else:
+                lines.extend([f"            let arg{i}: {typed(kind)} = {read(kind, 'at')};",
+                              f"            at += {width(kind)};"])
+                args.append(f"arg{i}")
+        kept = "bindings::" + result if result in handles else typed(result)
+        lines.append(f"            {'' if result == '()' else f'let value: {kept} = '}bindings::{name}({', '.join(args)});")
+        for i, element in held:
+            lines.append(f"            live_{element}[slot{i}] = Some(arg{i});")
+
+        def show(kind, value):
+            parts = [shown(one, f"{value}.{key}") for key, one in records[kind]] if kind in records else [shown(kind, value)]
+            lines.append(f'            println!("{" ".join(["{}"] * len(parts))}", {", ".join(parts)});')
+
+        if result == "()":
+            lines.append('            println!("()");')
+        elif result in handles:
+            lines.extend([f"            live_{result}.push(Some(value));",
+                          f'            println!("{{}}", live_{result}.len() - 1);'])
+        else:
+            show(result, "value")
+        for i, element, is_slice in back:
+            if is_slice:
+                lines.extend([f"            for (index, item) in arg{i}.iter().enumerate() {{",
+                              "                if index > 0 {",
+                              '                    print!(" ");',
+                              "                }",
+                              f'                print!("{{}}", {shown(element, "(*item)")});',
+                              "            }",
+                              '            println!("");'])
+            else:
+                show(element, f"arg{i}")
+        lines.append("        },")
+    lines.extend(["        _ => return 64,", "    }"])
+    if handles:
+        lines.extend(["    std::io::Write::flush(&mut std::io::stdout()).unwrap();", "    }"])
+    lines.extend(["    0", "}", ""])
+    text = "\n".join(lines)
+    if handles:
+        # In the serving loop a word comes from the request.
+        head, loop = text.split("fn main() -> u8 {")
+        text = head + "fn main() -> u8 {" + loop.replace("word(", "word(&words, ")
+    return text
 
 
 def _write(raw, api, folder):
@@ -193,8 +447,12 @@ def _build(raw, api, work, prefix, driver):
         raise ValueError("supply driver or set RATTLE_PY_DRIVER to this checkout's macos/bootstrap/build.py")
     root = _write(raw, api, work / "sources")
     program = work / "module"
+    env = dict(os.environ)
+    if int((platform.mac_ver()[0] or "0").split(".")[0]) >= 26:
+        # Else the program and its wheel are for this Mac's version and later.
+        env.setdefault("MACOSX_DEPLOYMENT_TARGET", "26.0")
     subprocess.run([sys.executable, "-B", str(driver), str(prefix), str(root), "-o", str(program)],
-                   stdin=subprocess.DEVNULL, check=True, timeout=1800)
+                   stdin=subprocess.DEVNULL, check=True, timeout=1800, env=env)
     return program
 
 

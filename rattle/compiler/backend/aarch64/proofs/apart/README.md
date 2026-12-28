@@ -15,7 +15,32 @@ order as part of its processor. No theorem about a file uses what is here, so ea
 | `Linearises` | `Linear.antt` | `ob` of an allowed execution has a total order |
 | `OneThreadSuffices` | `OneThreadProof.antt` | with one thread, each execution that Arm allows is a run of the machine with the same loads and final memory, over abstract loads, stores, swaps and barriers; no machine code |
 | `OnlyThreadRuns` | `OneThreadProof.antt` | a program that gives no other thread an instruction has one-thread executions |
+| `strong_runs` | `Strong.antt` | any number of threads, each load an acquire and each store a release (or a swap or barrier): each execution that Arm allows is a run of the machine with the same loads and final memory. Example: `handed_runs`, two threads |
+| `strong_cell_runs` | `Strong.antt`, `Cells.antt` | the same over cells that each hold a number in some bytes of memory that no other cell has |
+| `no_common_byte`, `holds_one` | `Words.antt` | cells that are aligned words of 1, 2, 4 or 8 bytes, low byte first, where a word that is stored to overlaps no other: an access to another cell touches none of its bytes, and a cell's bytes spell one value. Example: `handed_runs_on_words`, two 8-byte cells |
+| `separated`, `both_load` | `Overlaps.antt` | from the source's rule that two threads' accesses at different addresses or widths overlap only if both load: no premise that atomics have one width. `both_run`: an 8-byte and a 4-byte load of the same bytes. `conflicting_write_refused`: a store under a wider load does not keep the rule |
+| `not_older` | `Published.antt` | a flag stored with a release and loaded with an acquire that reads it: the loader's later load of the data is not older than the writer's earlier write, plain accesses included. `unordered_is_false`: without the acquire it fails, on `Counter.antt`'s execution |
+| `reads_the_word` | `Published.antt` | after the same flag, a load of a byte that only the earlier write stored gets its value: a block handed over by an allocator, a table filled before it was published. `unordered_is_false` is what fails without the publication order. Example with every premise met: `passed_reads`, four events |
+| `runs_nothing`, `starts_from` | `Launch.antt` | a thread created while the program runs, as a release store of a request and the new thread's acquire load of it: one that reads zero has no further event, and one that sees the request reads what was written before it. `prompt_starts`: a successful start. `late_allowed`: with the start word written after the request, Arm lets the new thread read it unwritten. That thread creation by the kernel orders memory this way is assumed |
+| `reads_zero` | `Closed.antt` | a page closed and granted again: no load of it reads an old value, plain loads included, whatever closing left in it. Assumed of the mapping: a grant behaves as a store of zero to each byte after every earlier store, a closed page faults with no event, and the address is passed on by release and acquire. Example: `again_zero`, five events |
 | `OneThreadServed` | [`../served/specs/Served.antt`](../served/specs/Served.antt) | for one thread, the memory that the model of Linux runs on has a run with the same loads and final bytes as each execution that Arm allows. It does not speak of accesses wider than a byte, of the instructions of a file, or of the steps of the model of Linux |
+
+## What `strong_runs` assumes
+
+A turn is one step of the store-buffer machine: one thread's next instruction, or one store of its
+buffer reaching memory. Addresses are fixed. A cell is a byte (`strong_runs`) or a word (`strong_cell_runs` over `Words.antt`);
+each is accessed whole. Loads of the same bytes at other widths are covered where no thread stores to
+them (`Overlaps.antt`). One thread's own overlap of its stores at another width is excluded by a premise
+(`own_width`), though the source allows it.
+Over words, the caller gives a byte memory that spells the first values.
+The number of threads is given by the program, and there is no kernel; `Launch.antt` models a start
+by memory events only. A thread that halts makes no more events. The execution is `IsAllowed`, the part of Arm's
+model written in `Suffices.antt`. A plain access (`ldr`, `str`) is refused even where it cannot
+race. It does not speak of the instructions of a file: the programs are written out.
+
+`not_older` is over `IsAllowed` executions with fixed addresses and byte cells. It assumes the load
+of the flag read that store. It says nothing of a thread's exit or a library's join, of whether the
+flag is ever seen, or of the instructions of a file.
 
 ## Refuted
 
