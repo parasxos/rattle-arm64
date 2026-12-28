@@ -86,6 +86,7 @@ class Run:
         self.log = self.root / "calls"
         self.lock, self.process, self.waiting, self.numbers = threading.Lock(), None, {}, 0
         self.inputs, self.pays, self.ops = {}, {}, []  # what was asked, and the answers
+        self.replay = True  # The journal, at each look. It runs every step again.
         self.edits, self.kept, self.tokens = dict.fromkeys(PEOPLE, 0), Counter(), {}
         self.keeps, self.faults = [], []
 
@@ -253,7 +254,7 @@ class Run:
     def look(self, what="report"):
         status = REFUSED
         while status == REFUSED:  # Slow storage can refuse a look, too.
-            status, answer = self.ask(what)
+            status, answer = self.ask(what, *([self.replay] if what == "report" else []))
         return answer
 
     def send(self):
@@ -565,7 +566,7 @@ def storm(work, options):
     threads = [threading.Thread(target=person, args=entry, daemon=True) for entry in people]
     for thread in threads:
         thread.start()
-    struck, early = Counter(), 0
+    struck, early, run.replay = Counter(), 0, False
     for number in range(1, options.kills + 1):
         go.set()
         time.sleep(rng.uniform(0.05, options.longest))
@@ -585,6 +586,7 @@ def storm(work, options):
                   f"{len(run.faults)} faults", flush=True)
     over.set()
     run.kill()
+    run.replay = True
     run.recover("the end")
     run.kill()
     run.recover("the end, second start")

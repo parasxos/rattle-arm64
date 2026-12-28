@@ -114,12 +114,12 @@ class Host:
         lines = receipts.read_text().splitlines() if receipts.exists() else []
         return {"effects": effects, "receipts": [json.loads(line)["payload"] for line in lines]}
 
-    def report(self):
+    def report(self, replay=True):
         app = self.app
         rows = app.database_rows
         version, state, _ = app.current()
         try:
-            replayed = app.replay()
+            replayed = app.replay() if replay else 0
         except live.ERRORS as error:
             replayed = str(error)
         sources = {}

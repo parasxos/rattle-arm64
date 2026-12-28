@@ -36,7 +36,7 @@ class LastMoment(unittest.TestCase):
             path.parent.mkdir(parents=True)
             path.write_text(text)
         self.app = self.start()
-        with self.app.transaction() as db:
+        with self.app.writing() as db:
             self.app.editors.rebase(db, "ada", {"main.rt": TEXT})
 
     def start(self):
@@ -95,7 +95,7 @@ class LastMoment(unittest.TestCase):
 
                     with mock.patch.object(editors, "exchange", die), self.assertRaises(Killed):
                         self.app.editors.keep("ada")
-                    self.start().editors.finish()
+                    self.assertIsNone(self.start().problem)
                     text = self.source.read_text()
                     self.assertEqual(text, f"owner {int(saved)}\n\n\n\nada 1\n")
                     self.assertEqual([p.name for p in self.source.parent.iterdir()], ["main.rt"])
