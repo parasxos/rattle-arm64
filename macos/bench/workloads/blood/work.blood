@@ -225,12 +225,19 @@ fn queue(n: u64, seed: u64) -> u64 needs { std.tasks.Tasks } {
     sum
 }
 
+// std.sys.Fs.write replaces a file in one step and syncs it twice. Rust's fs::write does neither.
+fn write(name: str, data: [u8]) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let file = std.sys.Fs.open(name, std.sys.OpenHow.Truncate)?
+    defer std.sys.Fs.close_quiet(move file)
+    std.sys.Fs.write_all(file, data)?
+}
+
 fn files(n: u64, seed: u64) -> u64 needs { std.sys.Fs } fails { std.sys.IoError } {
     let data = bytes(65536, seed)
     let sum: u64 = 0
     for i in 0..n {
         let name = if i % 2 == 0 { "work-a" } else { "work-b" }
-        std.sys.Fs.write(name, data)?
+        write(name, data)?
         sum = mix(sum, summed(std.sys.Fs.read(name)?))
     }
     std.sys.Fs.remove("work-a")?
