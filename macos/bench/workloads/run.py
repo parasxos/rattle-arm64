@@ -53,7 +53,7 @@ def build(prefix, folder, name):
     work = folder / name
     work.mkdir()
     said = hosted.build(prefix, HERE / "work.crates", work / "image.s", generator, "macos",
-                        notes=True, extra=extra)
+                        notes=True, extra=extra, inside=True)
     return hosted.link(work / "image.s", program), said
 
 
@@ -313,7 +313,7 @@ def main():
                 built = {name: (arguments.programs.resolve() / f"work-{name}", "")
                          for name in wanted}
             else:
-                prefix = common.kit(arguments.kit)
+                prefix = common.kit(arguments.kit).resolve()
                 tools = (common.run("rustc", "-V").strip() + " at opt-level=3; Rattle builds "
                          "unproved; " + compiler_of(prefix))
                 built = {name: build(prefix, folder, name) for name in wanted}
