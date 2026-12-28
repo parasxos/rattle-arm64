@@ -1,0 +1,165 @@
+# Checks of built Mac programs
+
+Each check builds what it needs with the installed Mac compiler, looks at the result or runs it,
+and then shows that it refuses a planted fault. They are tests on one machine, not proofs.
+
+```sh
+python3 -B macos/observe/run.py CHECK --kit "$(brew --prefix rattle-arm64)/libexec"
+```
+
+`--kit` defaults to `RATTLE_KIT`, then to the `rattle-mac` on `PATH`. The checks need Python 3 and
+the Xcode command line tools. They print the macOS build that they ran on. The results below are
+from macOS 27.3 (26C62) on an M2 Max with kit 0.3.2.
+
+## symbols
+
+A program reaches Darwin's services by name, through the runtime's calls into `libSystem`. This
+check reads the imported names of a built program, resolves each on the Mac as the loader would,
+and fails on a missing name or on two names with one address. It found 136 names, all present and
+all at distinct addresses. It refuses `_memmove` added to the list, which has the address of
+`_memcpy`, and a name that nothing exports. The names that the [gate's model](../../arm64-evidence/wc/src/SystemGate.antt)
+gives to a call, so far `getpid`, have to be among them, and a second name at such an address is
+refused.
+
+Limits: the model names one call. The others are read from the built file.
+`dyld_stub_binder` belongs to the loader and is not resolved. Addresses hold for one run of one
+build of macOS.
+
+## syscalls
+
+The programs are meant to reach the kernel only through `libSystem`. This check builds four of
+them (`hello` and [threaded.rt](threaded.rt), each by the baseline and the quick compiler), reads
+every aligned word of their executable segments and fails on an `SVC` instruction. A word is read
+as a constant only in a section that doesn't hold instructions, such as `__TEXT,__const`. All four
+had no `SVC` word at all. The check flags a fixture with one real `svc` and the same word as a
+constant, and tells the two apart.
+
+Limits: the four files examined, not other programs or `libSystem` itself. A constant inside a code
+section, where Rattle keeps some of its data, would be reported as an instruction.
+
+## overflow
+
+The model of the processor relies on a stack overflow ending the process. This check runs a
+program that recurses without end on a stack of 1 MiB, in a child that reports the address of the
+trap. The child dies by `SIGTRAP` at the `brk #0` that the linker names `_overflow`, and at none of
+the program's other `brk #0`. The same program 100 calls deep ends normally, and a division by
+zero, which also traps with `brk #0`, is refused as not being the overflow.
+
+Limits: baseline builds, one thread, the main thread's stack. The address of `_overflow` is read
+from the linked ARM64 image that the same compiler and objects give, since the Mac file has no
+symbols for the program. It says nothing about a signal that another process sends.
+
+## errors
+
+Darwin and Linux number many errors differently, and a Rattle program on a Mac sees Linux's. This
+check makes 15 calls fail in [errors.rt](errors.rt) and the same calls with `libSystem` in
+[errors.c](errors.c): paths that are missing, taken, too long or looping, empty non-blocking
+sockets, positioned reads and writes of a pipe, a port in use and a refused connection. Each
+Rattle number has to be Linux's for the error that C got, with the library's kind for it. All 15
+agreed, 8 of them under another number than Darwin's. A C program with one call that fails for
+another reason is refused.
+
+A symbolic link that loops has no kind that a program can name, so the library says
+`Uncategorized`.
+
+Limits: these calls only, on the baseline compiler. Sockets and pipes go through `std::os::linux`,
+and the kind is what `io::Error` gives the number.
+
+## empty
+
+A read or receive with no room must take nothing that Linux would keep. This check runs
+[empty.rt](empty.rt) with 24 such calls: receives, peeks, reads and vectored reads of UDP and TCP
+sockets with and without data waiting, each followed by a read of what is there, and reads of an
+owned and a shared file, a directory and a write-only file. A socket read of nothing takes
+nothing, and a receive of nothing takes its datagram, as on Linux. It links the program with the
+Mac runtime of this checkout, so it tests the current `shim.c` with an installed compiler. Without
+the runtime's case for sockets, `libSystem`'s `read` and `readv` take the waiting datagram in three
+of the calls, and the check refuses that.
+
+One difference stays: on an idle UDP socket, a receive or a peek of nothing answers 0 at once,
+where Linux waits for a datagram.
+
+Limits: these calls on the loopback, baseline build. The expected answers are Linux's as its
+source gives them. They were not run on Linux here.
+
+## widths
+
+The atomics of one program reach memory by 8 to 64 bits. This check has two threads reach one
+64-bit word, one with 32-bit and one with 64-bit instructions, on each half and in both
+assignments of the widths: a message passed by a flag, two stores each followed by a load of the
+other's, additions, and data in the other half of the flag's own word. The ordered forms are the
+instructions that Rattle's code uses (`stlr`, `ldar`, `ldaddal`). The relaxed controls use `swp`,
+`ldr` and `ldadd`, the unfenced ones `str`, `ldr`, and for additions a load, an add and a store.
+[widths.c](widths.c) has the cases and [widths-results.txt](widths-results.txt) one run of
+1,000,000 attempts per case. It needs no Rattle compiler.
+
+No ordered case gave the forbidden outcome. The controls showed it for the crossed stores 253
+times, and the unfenced additions lost updates. The controls of the two message cases never
+showed it, so those ordered rows are no evidence of ordering here.
+
+This is a test on hardware and no proof. A zero means that the run didn't see it.
+
+## explain
+
+Which generator compiled each function of an optimized program, and why one didn't. This check
+builds [explain.rt](explain.rt) with Quick and with O3, gives every linked function its generator
+and the first reason of each fallback from the compiler's notes, and links and runs the Mac
+program. Quick leaves `app::wide`, which has a variable over 1 MiB, to the baseline generator, and
+O3 compiles it. A note on a function that isn't linked is refused. The names come from the Linux
+file of the same build, whose code is the Mac file's but for its system calls, and the check
+compares the two.
+
+```sh
+python3 -B macos/observe/run.py explain --kit PREFIX
+```
+
+It needs a kit with `rattle-host`. Limits: the choice is what the compiler reports, not something
+read from the instructions. A function that was inlined everywhere has no symbol and no row.
+
+## paths
+
+A program's calls leave through stubs that jump to what the loader put in a slot. This check reads
+each stub of a built program and requires `adrp`, `ldr`, `br` through `x16`, a slot that the file
+tells the loader to bind to that stub's own name, and no slot used twice. The stub changes no other
+register, so the arguments arrive as they were. It reads that the runtime's gate sends the six
+identity calls to their functions. Then it runs [paths.rt](paths.rt) with [record.c](record.c)
+inserted, and requires that `write`, the mapping, the new thread, the sleep, the wait, the wake and
+the exit ask `libSystem` for what the program asks. It refuses a stub of `write` that loads another
+slot, and a gate that sends `getpid` to `getppid`.
+
+It assumes that the loader binds each slot to the function of that name, at load or at first use,
+that nothing writes the slots later, and that no library is inserted in normal runs. The program
+can't be assumed to leave the slots alone by this check: they are in writable memory where the
+linker binds on first use.
+
+Limits: one program on one Mac, and it is a test. It doesn't cover the other calls of the
+runtime's switch, or what `libSystem` and the kernel then do.
+
+## barriers
+
+Arm may move a plain load or store across a system call unless the kernel's path orders it. The Mac
+runtime therefore has a `dmb ish` on both sides of each `mmap` and `munmap`, and one before each
+`pthread_create`. This check links [paths.rt](paths.rt) with the runtime of this checkout, runs it,
+and reads the linked words. It finds every direct branch to the stubs of the three functions in the
+executable segments, requires each to be a call of the runtime's own code, and requires that each
+function is bound once, for its stub. Between a call and its barrier there may be no branch and no
+load or store. No direct branch may land behind the barrier and before the call. The runtime
+has to make 3 calls of `mmap`, one of them for the initial stack, 3 of `munmap` and one of
+`pthread_create`. It refuses the file with any one of the barriers or calls replaced by `nop`, and
+with a branch that skips a barrier.
+
+It assumes two things that it doesn't check. Of incoming jumps: no `br`, `blr` or `ret` lands behind
+a barrier. Of execution: a processor that runs into the barrier runs the words up to the call, and
+the call returns to the next word.
+
+Limits: the words of one file, no proof. `mprotect`, `madvise` and `mach_vm_copy` are not looked at.
+Neither are the threads and mappings of [hosted](../hosted) and [mir](../mir), which have runtimes of
+their own.
+
+## schedules
+
+The words that the barrier schedules of
+[apart](../../rattle/compiler/backend/aarch64/proofs/apart) are proved over are kept in
+`RuntimeWords.antt`. This check links [paths.rt](paths.rt), reads the words around each call as
+`barriers` finds them, and refuses if the file differs in anything but where a `bl` goes.
+`RATTLE_WRITE=1` writes the file. Limits: the words of one file.
