@@ -13,8 +13,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {name: a, options: '--rounds 5 --moves 0'}
-          - {name: moves, options: '--rounds 0 --moves 1'}
+          - {name: a}
+          - {name: b}
     name: ${{ matrix.name }}
     runs-on: macos-26
     timeout-minutes: 150
@@ -58,13 +58,10 @@ jobs:
         continue-on-error: true
         run: python3 -B macos/pauses/test_measure.py
       - name: First round
-        if: matrix.name == 'a'
         run: python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 1 --moves 0
       - name: More rounds
-        if: matrix.name == 'a'
-        run: perl -e 'alarm 6000; exec @ARGV' python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 4 --moves 0 || true
+        run: perl -e 'alarm 6000; exec @ARGV' python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 2 --moves 0 || true
       - name: Host tests
-        if: matrix.name == 'moves'
         continue-on-error: true
         run: |
           export RATTLE_PREFIX="$RUNNER_TEMP/native"
@@ -73,10 +70,8 @@ jobs:
             perl -e 'alarm 420; exec @ARGV' python3 -B macos/$t.py 2>&1 | tail -15
           done
       - name: Move up to 1,000
-        if: matrix.name == 'moves'
         run: python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 0 --moves 1 --largest 1000
       - name: Locks
-        if: matrix.name == 'moves'
         run: |
           set -eu
           cp -R macos rattle "$RUNNER_TEMP/"
@@ -93,7 +88,6 @@ jobs:
             python3 -B macos/pauses/measure.py table "$RUNNER_TEMP/$tree.jsonl"
           done
       - name: Move 20,000
-        if: matrix.name == 'moves'
         run: perl -e 'alarm 5400; exec @ARGV' python3 -B macos/pauses/measure.py run --native "$RUNNER_TEMP/native" --seconds 5 --out "$RUNNER_TEMP/runs.jsonl" --rounds 0 --moves 1 || true
       - name: Show
         if: always()
@@ -102,4 +96,4 @@ jobs:
           echo '::group::runs'
           cat "$RUNNER_TEMP/runs.jsonl"
           echo '::endgroup::'
-# 6
+# 7
