@@ -8,6 +8,7 @@ import io
 import json
 from pathlib import Path
 import platform
+import struct
 import subprocess
 import sys
 import tempfile
@@ -93,6 +94,11 @@ class Differences(unittest.TestCase):
         self.assertEqual(found["raw"]["same"], self.count - 1)
 
 
+def wrapper(give=levels.GIVE_FRAME, skipped=5, fill=levels.RETURN):
+    """O3's wrapper of shared code at a multiple of 16, without what it does before the call. The body is a `ret`."""
+    return levels.FRAME + struct.pack("<7I", give, levels.CALL + skipped, *levels.CLOSE_FRAME, fill, levels.RETURN)
+
+
 class Steps(unittest.TestCase):
     def test_notes(self):
         said = ("note: `app::many` is left to the baseline generator (select: a call has too many words)\n"
@@ -102,18 +108,25 @@ class Steps(unittest.TestCase):
             ["core::sort::<u8>", "stays shared in `app::main` and 2 more", "specialize: no fuel"]])
 
     def test_only_code_that_is_in_the_program_counts_as_left(self):
-        rows = (("app::main", False), ("app::up::call-0", True), ("app::shared", True), ("core::cast#1f", True),
-                ("core::free", False), ("app::f.thunk", True))
-        noted = {"app::up::call-0", "app::Gone::VALUE", "core::cast", "core::free"}
+        rows = (("app::main", bytes(8)), ("app::up::call-0", levels.FRAME), ("app::shared", wrapper()),
+                ("app::odd", levels.FRAME), ("core::cast#1f", levels.FRAME), ("core::free", bytes(8)),
+                ("app::f.thunk", levels.FRAME))
+        noted = {"app::up::call-0", "app::Gone::VALUE", "core::cast", "core::free", "app::shared"}
         with tempfile.TemporaryDirectory() as folder:
             elf = Path(folder) / "elf"
-            elf.write_bytes(b"".join(levels.FRAME if framed else bytes(8) for _, framed in rows))
-            found = [(name, 0, 8, 8 * n) for n, (name, _) in enumerate(rows)]
+            elf.write_bytes(b"".join(code.ljust(48, b"\0") for _, code in rows))
+            found = [(name, 48 * n, len(code), 48 * n) for n, (name, code) in enumerate(rows)]
             with mock.patch.object(levels.validate, "_functions", return_value=found):
                 about = levels.functions(elf, "app", "o3", noted)
-                self.assertEqual(levels.functions(elf, "app", "baseline", set())["framed"], 3)
-        self.assertEqual(about, {"own_functions": 3, "library_functions": 2, "thunks": 1,
-                                 "left": ["app::up::call-0", "core::cast#1f"], "other_framed": ["app::shared"]})
+                self.assertEqual(levels.functions(elf, "app", "baseline", set())["framed"], 4)
+        self.assertEqual(about, {"own_functions": 4, "library_functions": 2, "thunks": 1, "wrappers": 1,
+                                 "left": ["app::up::call-0", "core::cast#1f"], "other_framed": ["app::odd"]})
+
+    def test_a_wrapper_calls_the_body_that_follows_it(self):
+        self.assertTrue(levels.wraps(wrapper(), 0))
+        for code, address in ((wrapper(give=levels.GIVE_FRAME + 1), 0), (wrapper(skipped=6), 0), (wrapper(fill=0), 0),
+                              (wrapper(), 4), (wrapper()[:-4], 0), (levels.FRAME, 0)):
+            self.assertFalse(levels.wraps(code, address))
 
     def test_every_case_has_one_main_file(self):
         for case in MANIFEST["cases"]:

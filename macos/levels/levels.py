@@ -46,8 +46,13 @@ BODIES = {"quick": "rtg", "o3": "bodies"}
 NOTE = re.compile(r"^note: `(.+?)` (.+) \((.+)\)$", re.MULTILINE)
 LEFT = "is left to the baseline generator"
 # `stp x29, x30, [sp, #-16]!` and `mov x29, sp`, which start every function of the baseline generator. Quick's never
-# start so. O3's do where callers share generic code, so there the notes have to tell.
+# start so, nor do the routines that the linker adds at every level, such as `_start` and `_table_0`.
 FRAME = struct.pack("<2I", 0xA9BF7BFD, 0x910003FD)
+# O3's wrappers of shared code start so too (`assemble` in o3/lowering/src/shared/wrapper.rt). They end with
+# `mov x6, x29`, a call of the body, `mov sp, x29`, `ldp x29, x30, [sp], #16` and `ret`. More `ret`s fill them up to a
+# multiple of 16, where the body starts.
+GIVE_FRAME, CALL, RETURN = 0xAA1D03E6, 0x94000000, 0xD65F03C0
+CLOSE_FRAME = (0x910003BF, 0xA8C17BFD, RETURN)
 # Where a call through a pointer enters. The baseline generator writes all of them, at every level.
 THUNK = ".thunk"
 STREAMS = ("stdout", "stderr")
@@ -185,23 +190,35 @@ def left_in(rows):
     return {name for name, loss, _ in rows if loss == LEFT}
 
 
+def wraps(code, address):
+    """Whether a function is O3's wrapper of shared code, with the body that it calls."""
+    words = struct.unpack(f"<{len(code) // 4}I", code)
+    close = next((n for n in range(2, len(words)) if words[n:n + 3] == CLOSE_FRAME), len(words))
+    body = close + 3
+    body += -(address // 4 + body) % 4
+    return (body < len(words) and words[close - 2:close] == (GIVE_FRAME, CALL + body - (close - 1))
+            and set(words[close + 3:body]) <= {RETURN})
+
+
 def functions(elf, crate, level, noted):
     """The functions that are in the program, its own and the library's, and which the baseline generator made.
 
     A note can name code that the program then doesn't have, such as the shared copy of a generic function. So a
-    function only counts if it is there and starts as that generator's do. O3 starts its own wrappers of shared code
-    so too, and no note names those."""
+    function only counts if it is there and starts as that generator's do, and isn't one of O3's wrappers."""
     data = elf.read_bytes()
-    found = [(name, data.startswith(FRAME, at)) for name, _, _, at in validate._functions(data)]
+    found = [(name, data.startswith(FRAME, at) and data[at:at + size], address)
+             for name, address, size, at in validate._functions(data)]
     rest = [it for it in found if not it[0].endswith(THUNK)]
     own = [it for it in rest if it[0].startswith(crate + "::")]
     about = {"own_functions": len(own), "library_functions": len(rest) - len(own), "thunks": len(found) - len(rest)}
-    framed = sorted(name for name, starts in rest if starts)
+    framed = [it for it in rest if it[1]]
     if level == "baseline":
         return about | {"framed": len(framed)}
+    others = sorted(name for name, code, address in framed if not wraps(code, address))
     # A copy for some type arguments has a number after its name.
-    left = [name for name in framed if name in noted or name.partition("#")[0] in noted]
-    return about | {"left": left, "other_framed": [name for name in framed if name not in left]}
+    left = [name for name in others if name in noted or name.partition("#")[0] in noted]
+    return about | {"left": left, "wrappers": len(framed) - len(others),
+                    "other_framed": [name for name in others if name not in left]}
 
 
 def enough_disk(out, least):
@@ -461,13 +478,14 @@ def fallbacks(level, record):
     built = [it for it in record["programs"] if it["built"]]
     about = {it: sum(row[it] for row in built) for it in ("own_functions", "library_functions", "thunks")}
     if level == "baseline":
-        return about | {"from_the_baseline_generator": sum(it["framed"] for it in built)}
+        return about | {"start_with_its_frame": sum(it["framed"] for it in built)}
     losses = collections.Counter(loss.split(" in `")[0] for row in built for _, loss, _ in row["notes"])
     return about | {
         "crates_that_strict_o3_refused": [it["label"] for it in built if it["second_try"]]
         + [it["crate"] for it in record["library"] if it["second_try"]],
         "programs_with_a_function_left": {it["label"]: it["left"] for it in built if it["left"]},
         "functions_left": sum(len(it["left"]) for it in built),
+        "wrappers_of_shared_code": sum(it["wrappers"] for it in built),
         "notes_of_programs": dict(losses.most_common()),
         "reasons_to_leave": dict(collections.Counter(why for row in (*built, *record["library"])
                                                      for _, loss, why in row["notes"] if loss == LEFT).most_common()),
