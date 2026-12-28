@@ -41,7 +41,9 @@
         <a class="link" href="#install">Install Rattle</a>
       </div>
     </div>
-    <img class="sculpture" src="rattle.webp" width="1280" height="1280" alt="" fetchpriority="high">
+    <img class="sculpture" src="rattle.webp" width="1254" height="1254" alt="" fetchpriority="high"
+         srcset="rattle-480.webp 480w, rattle-800.webp 800w, rattle.webp 1254w"
+         sizes="(max-width: 780px) min(36.9vw, 15.58rem), (max-width: 1000px) min(45vw - 0.5rem, 34rem), min(40.85vw, 34rem)">
   </div>
   <section id="demo" aria-labelledby="loom">
     <div class="wrap">
@@ -50,8 +52,8 @@
         <a class="film" href="bit-loom.mp4"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" stroke="currentColor" fill="none"/><path d="M8 6.1 14 10 8 13.9Z" fill="currentColor"/></svg>Watch the demo · 52s</a>
       </div>
       <div id="still">
-        <img src="bit-loom.png" alt="The middle row shows Weave for 42, or 4,111,693,578 in decimal." width="920" height="220">
-        <p>To edit a pattern, enable JavaScript and WebAssembly or <a href="#install">install Rattle</a>.</p>
+        <img src="bit-loom.png" alt="The middle row represents 4,111,693,578 in binary." width="920" height="220" fetchpriority="low">
+        <p>This still shows Weave at x = 42. The editor needs JavaScript and WebAssembly. You can also <a href="#install">install Rattle</a>.</p>
       </div>
       <div id="playground" hidden>
       <div class="choice">
@@ -143,6 +145,10 @@ pub fn pattern(x: u32) -> u32 {
         <a href="https://github.com/parasxos/rattle-arm64/blob/main/ARM64.md#the-proof-about-one-executable">What the <code>cat</code> proof covers</a>
       </div>
     </div>
+    <figure class="town">
+      <img src="town.webp" width="480" height="270" loading="lazy" alt="A train crosses a viaduct toward a hilltop town mirrored in water.">
+      <figcaption>Rendered on Apple Silicon. <a href="https://github.com/parasxos/rattle-arm64/blob/95a00364b8bcbbf70aa2595847efd264e1d2d022/macos/raytracer/README.md#two-larger-pictures-and-their-speed">See both scenes</a></figcaption>
+    </figure>
   </section>
   <section id="contribute" aria-labelledby="experiment">
     <div class="wrap split">
@@ -178,7 +184,7 @@ pub fn pattern(x: u32) -> u32 {
         </table>
         </div>
         <h3>Try your compiler</h3>
-        <p><a href="https://github.com/parasxos/rattle-arm64/blob/main/community/maximum/README.md#try-another-compiler">Run the seven cases</a> and share the instructions that choose the result. A branchless answer counts too.</p>
+        <p><a href="https://github.com/parasxos/rattle-arm64/blob/main/community/maximum/README.md#try-another-compiler">Run seven cases with one command</a> and share the instructions that choose the result. A branchless answer counts too.</p>
         <div class="actions">
           <a class="button" href="https://github.com/parasxos/rattle-arm64/issues/new?template=result.yml&amp;title=%5BResult%5D%20Unsigned%20maximum">Share a result <span aria-hidden="true">↗</span></a>
           <a class="link" href="https://github.com/parasxos/rattle-arm64/blob/main/CONTRIBUTING.md">More ways to help</a>
@@ -195,6 +201,7 @@ pub fn pattern(x: u32) -> u32 {
   </div>
   <nav aria-label="Project">
     <a href="https://github.com/parasxos/rattle-arm64/tree/main/community">Experiments</a>
+    <a href="meetup.html">Meetup kit</a>
     <a href="https://github.com/parasxos/rattle-arm64/blob/main/PLATFORMS.md">Documentation</a>
     <a href="https://github.com/parasxos/rattle-arm64/blob/main/LICENSE">Apache 2.0</a>
     <a href="https://github.com/parasxos/rattle-arm64/blob/main/NOTICE">Notices</a>
