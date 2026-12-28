@@ -1,0 +1,68 @@
+# A static library for C and Rust
+
+```console
+python3 macos/library/build.py --image MY_IMAGE parser.crates -o out
+clang host.c -Iout out/librattle_exports.a $(cat out/link-flags) -o host
+```
+
+The crates of the manifest have no `main`, and one of them sets the `#[global_allocator]`. Each `#[unsafe(no_mangle)] pub extern "C" fn` in them is in `out/rattle_exports.h` and `out/librattle_exports.a`. The host calls them in its own process. A Rust host passes each line of `link-flags` as `-Clink-arg`. The compiler runs as for [`cross.py`](../cross.py): in an image, on Linux ARM64 (`--compiler`), or earlier (`--assembly`).
+
+`out/rattle_exports.rs` has the same declarations for Rust, with a safe function for each export that takes no raw pointer and states no `requires`. The sources' `pub const` items with a literal value and their `#[repr(C)] pub struct`s are in both files. [`cargo/`](cargo) is an application that builds the library from its `build.rs`, again only when a source under `rattle/` changes.
+
+With `--dylib` there is also a `librattle_exports.dylib`, which exports the same functions and nothing else.
+
+The library starts when the host loads. Its runtime is the one of Rattle's hosted programs on Linux: a thread that calls in gets its own thread locals and borrows a stack.
+
+With `--explicit-start` it starts when the host calls `void LIBRARY_start(void)`. Only the first such call does anything, on any thread. A call of another function before it ends the host with SIGILL and doesn't enter the library's functions.
+
+A host can load several dynamic libraries beside one static one, each with its own state, heap and thread locals. A second copy of the same one has to be a file of its own.
+
+## Calls from Python
+
+```console
+python3 macos/library/python/package.py --image MY_IMAGE --name shapes macos/library/python/shapes.crates -o shapes
+python3 -c 'import array, shapes; shapes.doubled(array.array("d", [1.5]), report := shapes.Sample()); print(report)'
+```
+
+`package.py` makes a Python package whose functions run in Python's own process, on Python's own memory, through the standard library's `ctypes`. [`calls.py`](python/calls.py) checks every argument before the library is called:
+
+| Rattle | Python |
+| --- | --- |
+| integers, `bool`, `f32`, `f64`, `char` | `int` in range, `bool`, `float`, a `str` of one character, and no other type |
+| `#[repr(C)]` struct, by value or as a result | the package's class of the same name |
+| `&T`, `Option<&T>` | a value of `T`, or `None` |
+| `&mut T` | the package's record, or `ctypes.c_uint64(0)` and the like for a number |
+| `&[T]`, `&mut [T]` | any buffer of `T` (`array`, `memoryview`, `bytearray`, NumPy), or a `ctypes` array of records |
+
+A buffer has to be contiguous, aligned, of one dimension and of exactly this element, and writable for `&mut`. Memory that is lent as mutable may not overlap another argument. A `bool` or `char` in a lent record or buffer has to hold a value of its type. Python's lock is held while memory is lent, so no other Python thread changes it. An export that is `unsafe`, takes a raw pointer or states a `requires` is left out, and `package.py` says so. A Rattle panic still ends Python.
+
+## A panic that the host survives
+
+With `--contain` the host gets `bool try_NAME(..., result *)` in place of each function `NAME`, and `const char *LIBRARY_panic(void)`. A panic in such a call makes it false. The library is then retired: `LIBRARY_panic` has the message, which also went to standard error, every later call is false without entering the library, and as threads end their locals there aren't dropped. Other libraries in the process, and other copies of this one, go on. 
+
+What this costs and doesn't do:
+
+- Nothing is unwound or freed. The library's heap, its threads, the open files and the stack that the call borrowed stay until the process ends. So does each retired copy, and a host that loads a new copy after each panic grows. A thread's first call takes about 9 MiB of addresses and, for a small function, 0.1 MiB of memory.
+- A call in progress on another thread runs on and then is false. It waits forever if it needs a lock that the panicking call held.
+- Memory that was lent to the call as mutable may be half written. A result is not written.
+- A panic on a thread that the library started ends the host, and so do `process::exit` and a bad memory access.
+- The library takes the signals SIGILL and SIGTRAP as it loads, and passes on what isn't its own to the handlers that it found. A host that sets its own later has to do the same.
+- A plain Rattle `panic!` has no message, unlike one in the Rust dialect. A full stack has none either.
+- There are no Rust bindings and no Python package for such a library.
+
+**No theorem covers a library**, nor the adapters and the runtime in it.
+
+Any thread may call, also at the same time and on a small stack: the library's code runs on a borrowed stack of the default size of a Rattle thread. A thread's locals are dropped as it ends. What the library allocates comes from its own heap, so the host hands it back through an export. [`threads/`](threads) is a Rust host that does all of this, and `test_threads.py` runs it.
+
+`--check-with PREFIX` has an installed kit check the contracts, theorems and typing of the crates first, on the same copy of the sources that is compiled. A proof that fails fails the build and prints its goal. It says nothing about the code that the compiler then makes of them. `cargo/` does this when `RATTLE_CHECK` names the kit, and `test_proofs.py KIT --image=MY_IMAGE` checks a false contract's way through Cargo.
+
+Limits:
+
+- A host has room for one static library: its parts are at fixed distances, which `link-flags` states. The parts of a dynamic one are at such distances within it.
+- A Rattle panic ends the host, unless the library was built with `--contain`.
+- The exports can't call foreign functions.
+- The declarations take scalars, pointers, references, C-layout structs and slices. They are read off the sources' text, so a type behind an alias or a macro is not found.
+- `--compile-with "CMD"` runs any command that takes `MANIFEST -o FILE` as the compiler.
+- A static constructor of the host's may run before the library starts, so it must not call it.
+
+Test: `python3 macos/library/test_instances.py --image MY_IMAGE` uses one static and two dynamic copies of [`counter.rt`](instances/counter.rt) at once. `python3 macos/library/test_panics.py --image MY_IMAGE` panics in one of two copies of [`fragile.rt`](panics/fragile.rt) and goes on with the other. `python3 macos/library/test_python.py --image MY_IMAGE` calls [`shapes.rt`](python/shapes.rt) from Python in place, and checks that what doesn't fit is refused before the library is called. `python3 macos/library/test_library.py --image MY_IMAGE` calls a dependency's and an application's exports from C and from Rust in a sandbox that refuses a second process. `test_cargo.py --image=MY_IMAGE` builds the Cargo application offline, then edits its Rust and its Rattle. Measured on macOS 27.3.
