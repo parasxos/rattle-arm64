@@ -29,6 +29,9 @@ LIBRARY = tuple(f"lib/{name}.{kind}"
 REQUIRED = {COMPILER, LAUNCHER, *LIBRARY, "LICENSE", "NOTICE", "SOURCE", "BUILDINFO.json",
             "inputs.txt", "handoff.sha256", "examples/hello.rt", "examples/hello.crates",
             *("libexec/" + name for name in SUPPORT)}
+# Newer than published packages, which are still installed. Their runtime doesn't include it.
+OPTIONAL = {f"libexec/{RUNTIME}/epoll.h"}
+REQUIRED -= OPTIONAL
 EXECUTABLES = {COMPILER, LAUNCHER, f"libexec/{RUNTIME}/link.sh"}
 
 
@@ -60,7 +63,7 @@ def verify_binary(path):
 
 
 def permitted(name):
-    if name in REQUIRED or name == "SHA256SUMS":
+    if name in REQUIRED | OPTIONAL or name == "SHA256SUMS":
         return True
     path = PurePosixPath(name)
     return (len(path.parts) >= 3 and path.parts[0] == "notices"
