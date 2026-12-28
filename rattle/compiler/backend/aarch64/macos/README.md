@@ -53,8 +53,39 @@ separately. All are kept, except that a new thread doesn't get its parent's vect
 ## Names
 
 `link.sh` refuses an image that defines a name which the runtime imports, such as `_write`. The linker would
-give it the runtime's calls without a warning. What `macos.rt` writes defines only `_rat_image` and `_rat_entry`.
+give it the runtime's calls without a warning. Of a program, `macos.rt` names only `_rat_image` and
+`_rat_entry`, and of a library its exports too, so `macos/library/build.py` has the same check.
 [The checks](../../../../../macos/checks/COLLISIONS.md) try every name.
+
+## Calls on lists of buffers
+
+`readv`, `writev`, `preadv`, `pwritev`, `sendmsg` and `recvmsg`. What MIR
+may pass them, and which bytes they may read and fill, is the Linux host
+model: [Vectored.antt](../../../../logic/linux/calls/src/Vectored.antt) and
+[Messages.antt](../../../../logic/linux/calls/src/Messages.antt). A list has
+at most 1024 entries of 16 bytes, no filled buffer overlaps the list or the
+message's header, and the header is 56 bytes without control data. On a Mac
+the shim answers as follows. [test-io.c](test-io.c) and
+[test-net.c](test-net.c) check each line.
+
+| Condition | `readv`, `writev`, `preadv`, `pwritev` | `sendmsg`, `recvmsg` |
+| --- | --- | --- |
+| Success | the bytes moved, short at the end of a file | the bytes moved |
+| Descriptor not open, or not for this direction | -9, also for an empty list | -9 |
+| Position on a pipe | -29 | |
+| More than 1024 entries | -22 | -90 |
+| Negative offset | -22 | |
+| No list or header, or a buffer that can't be accessed | -14 | -14 |
+| Control data | | -95 |
+
+`recvmsg` writes what Linux writes of the header: the name's size where the
+header has a name, the control data's size and the message's flags. It reads
+the header once, at the start. So the other bytes, those of the first 48 too,
+keep what they have, and a header whose first 8 bytes can't be written is
+accepted. A change that another thread makes to the header during the call
+doesn't reach the call. This is checked by tests, not proved: what the Mac's
+kernel does with the buffers, how much it moves and which bytes arrive are
+trusted. `pread` isn't covered.
 
 ## Limits
 

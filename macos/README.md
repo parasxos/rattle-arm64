@@ -37,8 +37,17 @@ The [mixed object check](hosted/MIXED.md) links one O3 dependency under
 baseline and O3 callers and tests which old objects are refused.
 The [mode check](hosted/MODES.md) runs every approved combination of steps
 and optimization options and refuses all others.
+The [fault check](faults/README.md) shows whether the compiler, the proof or a
+check at run time catches 14 toy faults, in Rattle and in Rust.
 The [smoke probes](smoke/README.md) are another port's 35 test sources, compiled
 and run at three levels, with a search for the reserved register X18.
+The [feature checks](features/README.md) compare dispatch, generics, arithmetic and
+other language features with rustc in baseline and O3, and keep the reasons that
+both give for unsupported programs.
+The [common set at two levels](levels/README.md) compares 469 of upstream's test
+programs, built with the baseline and with O3, with what they do on x86-64 Linux.
+[Upstream's whole program suite](suite/README.md) has a verdict for each of 978 tests
+with the baseline, Quick and O3, with a cause for each failure and exclusion.
 All Mac outputs remain unproved. See [the acceptance list](coverage.tsv)
 and [scoped test evidence](evidence.tsv) for current coverage.
 

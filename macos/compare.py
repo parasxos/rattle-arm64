@@ -24,12 +24,12 @@ class Result(NamedTuple):
     stderr: bytes
 
 
-def run(label, command, data, timeout, executable=None):
+def run(label, command, data, timeout, executable=None, cwd=None, env=None):
     """Bound output while draining both pipes. Stop the process group on failure."""
     with tempfile.TemporaryFile() as source, selectors.DefaultSelector() as events:
         source.write(data)
         source.seek(0)
-        with subprocess.Popen(command, executable=executable, stdin=source,
+        with subprocess.Popen(command, executable=executable, stdin=source, cwd=cwd, env=env,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                               start_new_session=True) as proc:
             try:
@@ -52,7 +52,8 @@ def run(label, command, data, timeout, executable=None):
                 status = proc.wait(timeout=max(0, deadline - time.monotonic()))
                 return Result(status, bytes(out), bytes(err))
             except BaseException as exc:
-                with contextlib.suppress(ProcessLookupError):
+                # macOS says EPERM for a group whose processes have ended.
+                with contextlib.suppress(ProcessLookupError, PermissionError):
                     os.killpg(proc.pid, signal.SIGKILL)
                 if isinstance(exc, subprocess.TimeoutExpired):
                     raise RuntimeError(f"{label} timed out after {timeout:g}s") from exc
