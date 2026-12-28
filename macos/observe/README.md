@@ -96,3 +96,60 @@ times, and the unfenced additions lost updates. The controls of the two message 
 showed it, so those ordered rows are no evidence of ordering here.
 
 This is a test on hardware and no proof. A zero means that the run didn't see it.
+
+## explain
+
+Which generator compiled each function of an optimized program, and why one didn't. This check
+builds [explain.rt](explain.rt) with Quick and with O3, gives every linked function its generator
+and the first reason of each fallback from the compiler's notes, and links and runs the Mac
+program. Quick leaves `app::wide`, which has a variable over 1 MiB, to the baseline generator, and
+O3 compiles it. A note on a function that isn't linked is refused. The names come from the Linux
+file of the same build, whose code is the Mac file's but for its system calls, and the check
+compares the two.
+
+```sh
+python3 -B macos/observe/run.py explain --kit PREFIX
+```
+
+It needs a kit with `rattle-host`. Limits: the choice is what the compiler reports, not something
+read from the instructions. A function that was inlined everywhere has no symbol and no row.
+
+## paths
+
+A program's calls leave through stubs that jump to what the loader put in a slot. This check reads
+each stub of a built program and requires `adrp`, `ldr`, `br` through `x16`, a slot that the file
+tells the loader to bind to that stub's own name, and no slot used twice. The stub changes no other
+register, so the arguments arrive as they were. It reads that the runtime's gate sends the six
+identity calls to their functions. Then it runs [paths.rt](paths.rt) with [record.c](record.c)
+inserted, and requires that `write`, the mapping, the new thread, the sleep, the wait, the wake and
+the exit ask `libSystem` for what the program asks. It refuses a stub of `write` that loads another
+slot, and a gate that sends `getpid` to `getppid`.
+
+It assumes that the loader binds each slot to the function of that name, at load or at first use,
+that nothing writes the slots later, and that no library is inserted in normal runs. The program
+can't be assumed to leave the slots alone by this check: they are in writable memory where the
+linker binds on first use.
+
+Limits: one program on one Mac, and it is a test. It doesn't cover the other calls of the
+runtime's switch, or what `libSystem` and the kernel then do.
+
+## barriers
+
+Arm may move a plain load or store across a system call unless the kernel's path orders it. The Mac
+runtime therefore has a `dmb ish` on both sides of each `mmap` and `munmap`, and one before each
+`pthread_create`. This check links [paths.rt](paths.rt) with the runtime of this checkout, runs it,
+and reads the linked words. It finds every direct branch to the stubs of the three functions in the
+executable segments, requires each to be a call of the runtime's own code, and requires that each
+function is bound once, for its stub. Between a call and its barrier there may be no branch and no
+load or store. No direct branch may land behind the barrier and before the call. The runtime
+has to make 3 calls of `mmap`, one of them for the initial stack, 3 of `munmap` and one of
+`pthread_create`. It refuses the file with any one of the barriers or calls replaced by `nop`, and
+with a branch that skips a barrier.
+
+It assumes two things that it doesn't check. Of incoming jumps: no `br`, `blr` or `ret` lands behind
+a barrier. Of execution: a processor that runs into the barrier runs the words up to the call, and
+the call returns to the next word.
+
+Limits: the words of one file, no proof. `mprotect`, `madvise` and `mach_vm_copy` are not looked at.
+Neither are the threads and mappings of [hosted](../hosted) and [mir](../mir), which have runtimes of
+their own.
