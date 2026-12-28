@@ -270,7 +270,7 @@ def run(kind, way, programs, size, note, clients, seconds):
         "window": ended - began, "whole": None if way == "no swap" else whole, "longest": max(waits),
         "median": statistics.median(waits), "clicks": sum(began < end <= ended for _, end, _ in clicks.done),
         "moved": sum(version == newest for version, _ in orders.values()),
-        "idle_ms": late, "bytes_per_click": grown, "load": os.getloadavg()[0]}
+        "idle_ms": late, "bytes_per_click": grown}
 
 
 def plan(rounds, sizes, clients):
@@ -294,7 +294,10 @@ def measure(args):
                    "compiler": "Rattle" if args.native else "rustc",
                    "program_bytes": programs[0].stat().st_size}
         for number, (kind, way, size, note, clients) in enumerate(work, 1):
+            while (load := os.getloadavg()[0]) > args.quiet:
+                time.sleep(1)
             result = run(kind, way, programs, size, note, clients, args.seconds)
+            result["load"] = load
             print(json.dumps(dict(result, **machine)), file=out, flush=True)
             print(f"{number}/{len(work)}", json.dumps(result), flush=True)
 
@@ -334,6 +337,8 @@ def main():
     runs.add_argument("--rounds", type=int, default=5)
     runs.add_argument("--moves", type=int, default=1, help="runs that also move every order after the swap")
     runs.add_argument("--seconds", type=float, default=10, help="how long the clicks are watched")
+    runs.add_argument("--quiet", type=float, default=4,
+                      help="the most load over the last minute that a run may start with (default 4)")
     runs.add_argument("--clients", type=int, nargs="+", default=[1, 4])
     runs.add_argument("--largest", type=int, default=20000, help="leave out sizes with more orders")
     runs.add_argument("--out", type=Path, required=True)
