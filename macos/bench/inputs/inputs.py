@@ -15,6 +15,7 @@ report  the tables from one or more records. It needs no Mac.
 
 import argparse
 import json
+import math
 import re
 import statistics
 import subprocess
@@ -192,189 +193,195 @@ def time_all(arguments):
 
 
 class Record:
-    """One machine's rounds: `made`, `worked` and `slowest` by program, case and seed."""
+    """One machine's rounds: `made`, `worked` and `slowest` by program and input."""
 
-    def __init__(self, data):
-        self.data, self.names = data, data["names"]
+    def __init__(self, data, letter="a"):
+        self.data, self.letter, self.names = data, letter, data["names"]
+        self.inputs = [(work, kind, size, seed) for work, kind, size, _ in data["cells"]
+                       for seed in data["seeds"]]
         self.made, self.worked, self.slowest = {}, {}, {}
-        inputs = [(work, kind, size, seed) for work, kind, size, _ in data["cells"]
-                  for seed in data["seeds"]]
-        self.times = {(work, kind, size): times for work, kind, size, times in data["cells"]}
         for it in data["rounds"]:
-            common.need(len(it["runs"]) == len(inputs), "a round lacks some inputs")
-            for case, row in zip(inputs, it["runs"]):
+            common.need(len(it["runs"]) == len(self.inputs), "a round lacks some inputs")
+            for case, row in zip(self.inputs, it["runs"]):
                 for name, values in zip(self.names, row):
                     for table, value in zip((self.made, self.worked, self.slowest), values):
                         table.setdefault((name, *case), []).append(value)
-        self.inputs = inputs
 
-    def over(self, name, case, table=None, rounds=slice(None)):
-        """The median ratio to Rust in the same round."""
-        table = table or self.worked
-        ours, rust = table[(name, *case)][rounds], table[("rust", *case)][rounds]
-        return statistics.median(a / b for a, b in zip(ours, rust))
+    def together(self, name, case):
+        """Making and working, as if the input were not timed apart."""
+        return [a + b for a, b in zip(self.made[(name, *case)], self.worked[(name, *case)])]
+
+    def over(self, name, case, rounds=slice(None)):
+        """The median ratio of the work to Rust's in the same round."""
+        return over(self.worked[(name, *case)][rounds], self.worked[("rust", *case)][rounds])
 
 
-def spread(values):
+def over(ours, rust):
+    return statistics.median(a / b for a, b in zip(ours, rust))
+
+
+def factor(values):
     return max(values) / min(values)
 
 
-def outliers(values):
-    """The places of the values that are far from their median: 5 times the usual distance and 5%."""
+def three(values, form="{:.2f}"):
+    """The median, the value that nine in ten don't exceed, and the most."""
+    values = sorted(values)
+    return "  ".join(form.format(it) for it in (
+        statistics.median(values), values[math.ceil(0.9 * len(values)) - 1], values[-1]))
+
+
+def far(values):
+    """The places of the values far from their median: over 5 times the usual distance, and 5%."""
     middle = statistics.median(values)
     usual = 1.4826 * statistics.median(abs(it - middle) for it in values)
     return [at for at, it in enumerate(values) if abs(it - middle) > max(5 * usual, 0.05 * middle)]
 
 
 def changes(record, name):
-    """By how much the ratio to Rust changes with each thing, everything else being the same.
+    """By what factor the ratio to Rust changes with one thing, everything else being the same.
 
-    The first is a control: the same input, with the rounds in three parts. It shows what three
-    measurements of one thing differ by, so a change of seed has to exceed it to mean anything."""
-    thirds = [slice(at, None, 3) for at in range(3)]
-    found = {"nothing": {case: spread([record.over(name, case, rounds=it) for it in thirds])
+    "nothing" is a control: the same input, with the rounds in three parts. It shows what three
+    measurements of one thing differ by, so three seeds have to differ by more to mean anything."""
+    parts = [slice(at, None, 3) for at in range(3)]
+    found = {"nothing": {case: factor([record.over(name, case, it) for it in parts])
                          for case in record.inputs}}
     groups = {"seed": {}, "size": {}, "kind": {}}
     for case in record.inputs:
         work, kind, size, seed = case
-        ratio = record.over(name, case)
-        groups["seed"].setdefault((work, kind, size), {}).setdefault(seed, []).append(ratio)
-        groups["size"].setdefault((work, kind), {}).setdefault(size, []).append(ratio)
-        groups["kind"].setdefault((work, size), {}).setdefault(kind, []).append(ratio)
+        for what, same, value in (("seed", (work, kind, size), seed), ("size", (work, kind), size),
+                                  ("kind", (work, size), kind)):
+            groups[what].setdefault(same, {}).setdefault(value, []).append(record.over(name, case))
     for what, group in groups.items():
-        found[what] = {key: spread([statistics.median(it) for it in by.values()])
-                       for key, by in group.items() if len(by) > 1}
+        found[what] = {same: factor([statistics.median(it) for it in by.values()])
+                       for same, by in group.items() if len(by) > 1}
     return found
 
 
-def report(records, say):
-    names = [it for it in records[0].names if it != "rust"]
-    common.need(all(it.names == records[0].names and it.inputs == records[0].inputs
-                    for it in records), "the records don't have the same programs and inputs")
-    for at, it in enumerate(records):
-        loads = [load for one in it.data["rounds"] for load in one["load"]]
-        say(f"{chr(97 + at)}: {it.data['host']}, {len(it.data['rounds'])} rounds at a load of "
-            f"{min(loads)} to {max(loads)}, {it.data['left out']} left out")
-    say(f"seeds {', '.join(map(str, records[0].data['seeds']))}. {len(records[0].inputs)} inputs, "
-        "the same result in every program")
-
-    def table(title, head, rows, width=20):
-        say()
-        say(title)
-        say(f"{'':25}{'kind':8}{'size':>10}" + "".join(f"{it:>{width}}" for it in head))
-        for (work, kind, size), row in rows:
-            say(f"{WHAT[work]:25}{kind:8}{size:>10}" + "".join(f"{it:>{width}}" for it in row))
-
-    def ratios(name, cell, table):
-        found = [it.over(name, (*cell, seed), getattr(it, table))
-                 for it in records for seed in it.data["seeds"]]
-        return f"{statistics.median(found):.2f} ({min(found):.2f}-{max(found):.2f})"
+def ratio_tables(records, names, say):
+    """The work, the making of its input, and what both together would have shown."""
+    shown = [tuple(it[:3]) for it in records[0].data["cells"]]
+    seeds = records[0].data["seeds"]
 
     def rust(cell, table):
-        return statistics.median(value for it in records for seed in it.data["seeds"]
+        return statistics.median(value for it in records for seed in seeds
                                  for value in getattr(it, table)[("rust", *cell, seed)])
 
-    shown = [tuple(it[:3]) for it in records[0].data["cells"]]
-    table("The work alone, over Rust's in the same round: median (least-most of the medians by "
-          "seed and machine)", ["Rust, us", *names],
-          [(cell, [f"{rust(cell, 'worked') / 1000:.1f}", *(ratios(n, cell, "worked") for n in names)])
-           for cell in shown])
-    table("Making the input, over Rust's", ["Rust, us", *names],
-          [(cell, [f"{rust(cell, 'made') / 1000:.1f}", *(ratios(n, cell, "made") for n in names)])
-           for cell in shown])
-
-    def both(name, cell):
-        found = []
-        for it in records:
-            for seed in it.data["seeds"]:
-                case = (*cell, seed)
-                ours, its = ([a + b for a, b in zip(it.made[(n, *case)], it.worked[(n, *case)])]
-                             for n in (name, "rust"))
-                found.append(statistics.median(a / b for a, b in zip(ours, its)))
-        return f"{statistics.median(found):.2f}"
-
-    table("If the input were not timed apart: its share of Rust's time, and making and working "
-          "together over Rust's", ["share", *names],
-          [(cell, [f"{rust(cell, 'made') / (rust(cell, 'made') + rust(cell, 'worked')):.0%}",
-                   *(both(n, cell) for n in names)]) for cell in shown], 11)
-
-    say()
-    say("By what factor the ratio to Rust changes with one thing alone: median, nine in ten, most")
-    say(f"{'':12}{'':12}" + "".join(f"{it:>24}" for it in names))
-    for at, record in enumerate(records):
-        found = {name: changes(record, name) for name in names}
-        for what in ("nothing", "seed", "size", "kind"):
-            shown_ = []
-            for name in names:
-                values = sorted(found[name][what].values())
-                shown_.append(f"{statistics.median(values):.2f}  "
-                              f"{values[int(0.9 * (len(values) - 1))]:.2f}  {values[-1]:.2f}")
-            say(f"{chr(97 + at):4}{what:20}" + "".join(f"{it:>24}" for it in shown_))
-    if len(records) > 1:
-        shown_ = []
+    def row(cell, series):
+        """Of each program: the median ratio, and the least and most by seed and machine."""
         for name in names:
-            values = sorted(spread([it.over(name, case) for it in records])
-                            for case in records[0].inputs)
-            shown_.append(f"{statistics.median(values):.2f}  "
-                          f"{values[int(0.9 * (len(values) - 1))]:.2f}  {values[-1]:.2f}")
-        say(f"{'':4}{'machine':20}" + "".join(f"{it:>24}" for it in shown_))
+            found = [over(series(it, name, (*cell, seed)), series(it, "rust", (*cell, seed)))
+                     for it in records for seed in seeds]
+            yield f"{statistics.median(found):.2f} ({min(found):.2f}-{max(found):.2f})"
+
+    def table(title, head, first, series):
+        say()
+        say(title)
+        say(f"{'':24}{'kind':8}{'size':>9}{head:>10}" + "".join(f"{it:>20}" for it in names))
+        for cell in shown:
+            if (start := first(cell)) is not None:
+                say(f"{WHAT[cell[0]]:24}{cell[1]:8}{cell[2]:>9}{start:>10}"
+                    + "".join(f"{it:>20}" for it in row(cell, series)))
+
+    times = {tuple(it[:3]): it[3] for it in records[0].data["cells"]}
+    table("The work alone, over Rust's in the same round: median (least-most by seed and machine)",
+          "Rust, us", lambda cell: f"{rust(cell, 'worked') / times[cell] / 1000:.1f}",
+          lambda it, name, case: it.worked[(name, *case)])
+    # A clock of whole microseconds says nothing of a shorter time.
+    table("Making the input alone, over Rust's, where that takes 20 us or more",
+          "Rust, us", lambda cell: f"{rust(cell, 'made') / 1000:.0f}"
+          if rust(cell, "made") >= 20_000 else None, lambda it, name, case: it.made[(name, *case)])
+    table("Making and working together, over Rust's, and the share of making in Rust's time",
+          "share", lambda cell: f"{rust(cell, 'made') / (rust(cell, 'made') + rust(cell, 'worked')):.0%}",
+          lambda it, name, case: it.together(name, case))
+
+
+def change_tables(records, names, say):
+    found = {(it.letter, name): changes(it, name) for it in records for name in names}
+    say()
+    say("The factor by which a ratio to Rust changes with one thing: median, nine in ten, most")
+    say(f"{'':12}" + "".join(f"{it:>20}" for it in names))
+    for it in records:
+        for what in ("nothing", "seed", "size", "kind"):
+            say(f"{it.letter:3}{what:9}" + "".join(
+                f"{three(found[it.letter, name][what].values()):>20}" for name in names))
+    if len(records) > 1:
+        say(f"{'':3}{'machine':9}" + "".join(
+            f"{three([factor([it.over(name, case) for it in records]) for case in it.inputs]):>20}"
+            for name in names))
     for what in ("seed", "size", "kind"):
         say()
-        say(f"The largest changes with the {what}")
+        say(f"Where the {what} matters most (the least of the machines' factors)")
         for name in names:
-            found = [changes(it, name)[what] for it in records]
-            worst = sorted(found[0], key=lambda key: -min(it[key] for it in found))[:3]
-            say(f"  {name:10}" + "; ".join(
-                f"{' '.join(map(str, key))}: {min(it[key] for it in found):.2f}" for key in worst))
+            least = {same: min(found[it.letter, name][what][same] for it in records)
+                     for same in found[records[0].letter, name][what]}
+            most = sorted(least, key=least.get, reverse=True)[:4]
+            say(f"  {name:10}" + "; ".join(f"{' '.join(map(str, it))}: {least[it]:.2f}"
+                                           for it in most))
 
+
+def outlier_tables(records, say):
     say()
-    say("Runs far from the median of the same program, input and machine (5 times the usual "
-        "distance and 5%)")
-    say(f"{'':8}{'program':10}{'runs':>8}{'far':>7}{'slower':>8}{'faster':>8}{'most':>8}"
-        f"{'spread, median':>16}{'nine in ten':>13}")
-    worst = []
-    for at, it in enumerate(records):
-        by_round = [0] * len(it.data["rounds"])
+    say("Runs far from the median of their program, input and machine (5 times the usual distance "
+        "and 5%),")
+    say("and the range of an input's runs over their median: median, nine in ten, most")
+    say(f"{'':3}{'program':10}{'runs':>7}{'far':>6}{'slower':>8}{'faster':>8}{'range':>24}")
+    farthest = []
+    for it in records:
+        rounds = [0] * len(it.data["rounds"])
         for name in it.names:
-            far, slower, ranges, most, runs = 0, 0, [], 1.0, 0
+            ranges, places = [], []
             for case in it.inputs:
                 values = it.worked[(name, *case)]
                 middle = statistics.median(values)
-                runs += len(values)
                 ranges.append((max(values) - min(values)) / middle)
-                for place in outliers(values):
-                    far += 1
-                    slower += values[place] > middle
-                    by_round[place] += 1
-                    factor = values[place] / middle
-                    most = max(most, factor, 1 / factor)
-                    worst.append((max(factor, 1 / factor), factor, chr(97 + at), name, case,
-                                  place + 1))
-            ranges.sort()
-            say(f"{chr(97 + at):8}{name:10}{runs:>8}{far:>7}{slower:>8}{far - slower:>8}{most:>8.2f}"
-                f"{statistics.median(ranges):>16.1%}{ranges[int(0.9 * (len(ranges) - 1))]:>13.1%}")
-        say(f"{chr(97 + at):8}by round: {' '.join(map(str, by_round))}")
+                for at in far(values):
+                    rounds[at] += 1
+                    places.append(values[at] / middle)
+                    farthest.append((values[at] / middle, it.letter, at + 1, name, case))
+            slower = sum(at > 1 for at in places)
+            say(f"{it.letter:3}{name:10}{len(it.inputs) * len(rounds):>7}{len(places):>6}"
+                f"{slower:>8}{len(places) - slower:>8}{three(ranges, '{:.1%}'):>24}")
+        say(f"{'':3}by round: {' '.join(map(str, rounds))}")
     say()
     say("The farthest")
-    for _, factor, machine, name, case, place in sorted(worst, reverse=True)[:12]:
-        say(f"  {factor:.2f} times the median: {machine}, round {place}, {name}, "
-            f"{' '.join(map(str, case))}")
+    farthest.sort(key=lambda it: max(it[0], 1 / it[0]), reverse=True)
+    for times, letter, at, name, case in farthest[:12]:
+        say(f"  {times:.2f} of the median: {letter}, round {at}, {name}, {' '.join(map(str, case))}")
     say()
-    say("Slowest repeat over the median repeat of the same process: median, nine in ten, most")
-    for at, it in enumerate(records):
+    say("The slowest repeat over the median repeat of its process: median, nine in ten, most")
+    for it in records:
         for name in it.names:
-            found = sorted(a / b for key, values in it.slowest.items() if key[0] == name
-                           for a, b in zip(values, it.worked[key]))
-            say(f"{chr(97 + at):8}{name:10}{statistics.median(found):>8.2f}"
-                f"{found[int(0.9 * (len(found) - 1))]:>8.2f}{found[-1]:>8.2f}")
+            if REPEATS.get(name, USUAL) > 1:
+                say(f"{it.letter:3}{name:10}" + three([
+                    a / b for case in it.inputs
+                    for a, b in zip(it.slowest[(name, *case)], it.worked[(name, *case)])]))
+
+
+def report(records, say):
+    first = records[0]
+    common.need(all((it.names, it.inputs, it.data["made"], it.data["results"])
+                    == (first.names, first.inputs, first.data["made"], first.data["results"])
+                    for it in records), "the records are not of the same programs and inputs")
+    common.need(all(len(it.data["rounds"]) >= 3 for it in records), "a record needs three rounds")
+    for it in records:
+        loads = [load for one in it.data["rounds"] for load in one["load"]]
+        say(f"{it.letter}: {it.data['host']}, {len(it.data['rounds'])} rounds at a load of "
+            f"{min(loads)} to {max(loads)}, {it.data['left out']} left out")
+    say(f"seeds {', '.join(map(str, first.data['seeds']))}: {len(first.inputs)} inputs, each with "
+        "the same result in every program and round")
+    names = [it for it in first.names if it != "rust"]
+    ratio_tables(records, names, say)
+    change_tables(records, names, say)
+    outlier_tables(records, say)
+    made = first.data["made"]
     say()
-    made = records[0].data["made"]
     say(f"built on {made['host']} with {made['rustc']}, {made.get('blood', 'no Blood')} and "
         f"rattle-host {made['rattle-host'][:12]}, unproved")
     for name, left in made["left to the baseline"].items():
         say(f"{name} left to the baseline: {', '.join(left) or 'nothing'}")
     for name, it in made["programs"].items():
-        say(f"  {name:10}{it['bytes']:>10} bytes, SHA-256 {it['sha256']}")
+        say(f"  {name:10}{it['bytes']:>9} bytes, SHA-256 {it['sha256']}")
 
 
 def main():
@@ -405,7 +412,8 @@ def main():
         elif arguments.action == "time":
             time_all(arguments)
         else:
-            report([Record(json.loads(it.read_text())) for it in arguments.records],
+            report([Record(json.loads(it.read_text()), chr(97 + at))
+                    for at, it in enumerate(arguments.records)],
                    lambda line="": print(line.rstrip()))
     except common.Failed as failure:
         sys.exit(f"FAIL: {failure}")
