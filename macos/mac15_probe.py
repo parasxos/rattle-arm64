@@ -53,6 +53,26 @@ attempt("no compact unwind", lib, *flags, "-Wl,-no_compact_unwind")
 attempt("rx max rwx", lib, *[f for f in flags if "segaddr" in f])
 attempt("dylib", case.out / "libnames.dylib", f"-Wl,-rpath,{case.out}")
 print("dylib segments\n  " + "\n  ".join(segments(case.out / "libnames.dylib")))
+# The parts padded to their distances, as macho.py does for LLD, and no addresses.
+try:
+    folder = work / "pad"; folder.mkdir()
+    made = macho.assemble(work / "image.s", folder, macho.sdk())
+    tc.library.plain_text_section(made)
+    padded = work / "libpadded.a"
+    print(sh("cp", lib, padded), sh("ar", "d", padded, "rattle.o"), sh("ar", "q", padded, made), sh("ranlib", padded))
+    print("flags", flags)
+    attempt("padded", padded, *only)
+    attempt("padded classic", padded, *only, "-Wl,-ld_classic")
+    attempt("padded without segprot", padded)
+    attempt("padded dead strip", padded, *only, "-Wl,-dead_strip")
+    lld = work / "ld64.lld"; lld.symlink_to(macho.find_lld())
+    attempt("padded lld", padded, *only, f"-fuse-ld={lld}")
+    wide = work / "libwide.dylib"
+    print(sh("xcrun", "clang", "-arch", "arm64", "-dynamiclib", f"-Wl,-force_load,{padded}", *only,
+             "-install_name", f"@rpath/{wide.name}", "-Wl,-exported_symbol,_process_code", "-o", wide))
+    attempt("padded dylib", wide, f"-Wl,-rpath,{work}")
+except Exception as error:
+    print("PADDED", repr(error))
 # The same flags without the runtime at all.
 plain = work / "plain.c"
 plain.write_text("int main(void) { return 3; }\n")
