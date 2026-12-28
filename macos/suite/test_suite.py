@@ -3,6 +3,7 @@
 """Check the suite's reading of the BUILD files, its use of upstream's script and the recorded results.
 
 It needs no Rattle compiler, and runs on Linux too."""
+import concurrent.futures
 import contextlib
 import csv
 import io
@@ -10,6 +11,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 from unittest import mock
@@ -55,6 +57,18 @@ class Declarations(unittest.TestCase):
                 self.assertLessEqual(set(it.deps), before, name)
                 self.assertTrue((SUITE.files.root / it.root).is_file(), it.root)
                 before.add(it.key)
+
+    def test_threads_can_ask_for_a_package_that_nobody_has_read(self):
+        run = SUITE.files.run
+
+        def slowly(*words):
+            time.sleep(0.05)
+            return run(*words)
+
+        with mock.patch.object(SUITE.files, "packages", {}), mock.patch.object(SUITE.files, "run", slowly), \
+                concurrent.futures.ThreadPoolExecutor(3) as pool:
+            found = list(pool.map(lambda _: SUITE.crate("library/core", "core").words, range(3)))
+        self.assertEqual(found, [["--crate-name", "core", "--library-crates", "core"]] * 3)
 
     def test_only_foreign_starts_x86_and_huge_programs_and_crate_tests_are_left_out(self):
         reasons = {it["excluded"] for it in SUITE.tests.values()}

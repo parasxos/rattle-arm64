@@ -60,6 +60,7 @@ class Suite:
 
     def __init__(self, rattle=RATTLE):
         self.files, self.tests, self.others = declared.BuildFiles(rattle), {}, collections.Counter()
+        self.reading = threading.Lock()
         for path in sorted((self.files.root / "tests").rglob("BUILD.bazel")):
             package = path.parent.relative_to(self.files.root).as_posix()
             for name, rule in self.files.read(package).items():
@@ -90,7 +91,9 @@ class Suite:
 
     def crate(self, package, name):
         """One crate, and the crates that it names."""
-        rule = self.files.read(package)[name]
+        # The reader isn't made for threads: others see a package as soon as it begins to read it, still empty.
+        with self.reading:
+            rule = self.files.read(package)[name]
         deps = [resolve(package, it) for it in rule.get("deps") or []]
         if rule["kind"] == "rattle_binary" or rule.get("uses_core", True):
             deps.insert(0, ("library/core", "core"))
