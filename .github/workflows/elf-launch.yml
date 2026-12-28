@@ -7,6 +7,7 @@ on:
       - 'arm64-evidence/dr/native/**'
       - 'arm64-evidence/dr/contract/answer/Pieces.antt'
       - 'arm64-evidence/dr/cases/**'
+      - 'arm64-evidence/dr/larger/**'
       - 'arm64-evidence/launch/capture.py'
       - 'arm64-evidence/loop/literal.py'
       - 'arm64-evidence/loop/theory/LongestPieces.antt'
@@ -28,7 +29,7 @@ jobs:
         run: |
           set -eu
           python3 -I arm64-evidence/loop/literal.py write arm64-evidence/loop/theory/LongestPieces.antt "$RUNNER_TEMP/longest"
-          echo "d23f5a8332b601b4c1a2e1b7c26637bb78014bd931fe03bf3628ecf53eece4e2  $RUNNER_TEMP/longest" | sha256sum --check --strict
+          echo "d403934ba8044c7e150de701e091560e9aebc53c67fdb3d7876830449ef7d979  $RUNNER_TEMP/longest" | sha256sum --check --strict
           chmod +x "$RUNNER_TEMP/longest"
       - name: Compare real launches with the theorem
         run: |
@@ -47,7 +48,7 @@ jobs:
         run: |
           set -eu
           python3 -I arm64-evidence/loop/literal.py write arm64-evidence/dr/contract/answer/Pieces.antt "$RUNNER_TEMP/answer"
-          echo "3aaaf6380b199e7ac61176825de2882015b864904d50bd942bfa48dd4867f85f  $RUNNER_TEMP/answer" | sha256sum --check --strict
+          echo "dc6d5ae63f5515097ea8588265fd7def4b9af74b7c66830096c259b06ad805f2  $RUNNER_TEMP/answer" | sha256sum --check --strict
           chmod +x "$RUNNER_TEMP/answer"
           for run in $(seq 100); do
             status=0
@@ -55,5 +56,7 @@ jobs:
             [ "$status" = 42 ] && [ ! -s "$RUNNER_TEMP/written" ] || { echo "run $run ended with $status"; exit 1; }
           done
           echo "100 runs on $(uname -mr) ended with status 42 and wrote nothing"
-      - name: Compare the exit bytes of the six cases with those that their certificates prove
+      - name: Compare the exit bytes of the ten cases with those that their certificates prove
         run: bash arm64-evidence/dr/cases/run.sh "$RUNNER_TEMP/cases"
+      - name: Do the same for the two calls of a helper with two inputs
+        run: bash arm64-evidence/dr/cases/run.sh "$RUNNER_TEMP/larger" 100 arm64-evidence/dr/larger

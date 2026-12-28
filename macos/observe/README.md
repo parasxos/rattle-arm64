@@ -163,3 +163,111 @@ The words that the barrier schedules of
 `RuntimeWords.antt`. This check links [paths.rt](paths.rt), reads the words around each call as
 `barriers` finds them, and refuses if the file differs in anything but where a `bl` goes.
 `RATTLE_WRITE=1` writes the file. Limits: the words of one file.
+
+## silent
+
+The runtime calls some of `libSystem` as if it asked the system for nothing: `__error` when a call
+has failed, to read the error's number, `memcpy` where a contained panic's message is kept, and
+string and memory helpers where the runtime starts a program. This check compiles the
+[runtime](../../rattle/compiler/backend/aarch64/macos/shim.c) in its three forms and requires every
+name it takes from `libSystem` to be listed, as silent or not. It resolves each silent one in its
+own process and reads every instruction reachable from there, through branches, calls and the stubs
+between libraries. It refuses an `SVC`, a branch whose destination is not in the code, and two
+silent names at one address.
+
+All 9 passed: `__error` is 7 instructions with no branch out. `getpagesize` is not among them,
+because a path of it calls `sysctl`; the runtime uses it only next to calls that ask the system
+anyway. The check refuses it, and planted functions with a request, a request behind a call, a
+branch through a register and a second name.
+
+Limits: this is a reading of one build of macOS, not a proof, and an `SVC` is the only request it
+looks for, so a fault that the system serves, as on a new page, is not one. A path ends at a `brk`
+and at the report of an overrun, which ends the process. The calls that print the runtime's own
+diagnostics ask the system, as they must.
+
+## methods
+
+A `&File`, an `Arc<File>` and a `Box<File>` reach a file's services through implementations of their
+own. This check builds one program that calls 15 cases of `Read`, `Write` and `Seek` on each of the
+four kinds of file, records the program's own calls on files, and requires each case's calls to be
+within its allowance, written beside the case in [methods.py](methods.py). It uses the compiler's
+library and the Mac runtime of this checkout.
+
+All 60 cases are within their allowances. Two things differ from a plain transfer: a read with no
+room also calls `getsockopt`, and a vectored read or write of no buffers calls `fcntl` alone. 10 of
+the 13 methods of the three traits are traced. `rewind`, `stream_position` and `seek_relative` are
+unresolved on each kind. A library with an `fstat` planted in the vectored read of `&File` is
+refused, in those cases only.
+
+Limits: the services in the check's list, on an ordinary file of 8 bytes, without failures. It shows
+what ran, not what else could. Kit 0.3.2's own runtime predates the `getsockopt` call.
+
+## calls
+
+[calls.tsv](calls.tsv) lists every call that a program can make through `std::os::linux`, 289 names,
+with what there is for it on ARM64 Linux and on a Mac. For the Mac the check builds one program that
+makes any one of them with empty arguments, runs it once for each, and records the calls that the
+Mac runtime of this checkout doesn't answer. It requires the table to be what it found.
+
+| | Linux | Mac |
+| --- | ---: | ---: |
+| Supported: answered, and a test program calls it by name | 52 | 35 |
+| Partial: answered for some arguments only | 0 | 1 |
+| Unavailable | 0 | 122 |
+| Untested: answered or has a routine, and no test program calls it by name | 237 | 131 |
+
+**What an unavailable call costs:** the program ends at once with status 125 and one line on standard
+error. It gets no error number, so it can't try another way. In the standard library only `chown`,
+`fchown` and `lchown` of `std::os::unix::fs` lead to one. `fchownat` and `gettimeofday` are
+checked to be unavailable.
+
+Limits: "answered" means that the runtime has a case for the call, not that its answer is Linux's.
+On Linux it means that the ARM64 runtime has a routine for the name. The kernel may still refuse
+it, and nothing here ran it. "Partial" is read from the runtime's source and finds only the cases
+that stop the program for other arguments, not those that return an error. Tests are matched by the
+names in their source, so a call that a test reaches through the standard library counts as
+untested.
+
+## gate
+
+The [proof](../../rattle/compiler/backend/aarch64/proofs/refinement/linux) takes a system call to
+change `x0` and nothing else, and a new thread to start with its parent's registers, but for `x0`
+and the stack. On a Mac, a stub and [the gate](../../rattle/compiler/backend/aarch64/macos/gate.s)
+do the call. This check reads the instructions of every stub and of the gate from two linked
+programs, one by each linker, and runs them on names instead of values. It lets each C function
+overwrite everything that Arm's procedure call standard lets it, and compares.
+
+After the six identity calls, after every other call, and in a new thread, `x0` to `x15`, `x19` to
+`x30`, the stack pointer, the flags and all 128 bits of `v0` to `v31` are as Linux would leave them,
+and C finds the call's number and arguments in the thread's frame. The gate reads and writes only
+that frame, nothing of the program's memory or stack. It refuses a copy of the program with one
+restore removed. Until this check, a new thread did not get its parent's vector registers.
+
+**Not covered:**
+
+- `x16`, `x17` and `x18` are not kept. `x16` and `x17` hold nothing at a system call, and the
+  compiler doesn't use `x18`, which macOS may clear at any moment.
+- The C functions are taken to follow the procedure call standard and to write nothing in the frame
+  but the result.
+- The frame's address: that the thread's slot holds it is checked by the runtime as a thread starts.
+- A call that doesn't come back (`exit`, a thread's end), a library's first call on a thread
+  (`rat_adopt`), and signals.
+- This reads two programs built by one compiler on one Mac. It isn't a proof in the proof system.
+
+## epoll
+
+`epoll_create1`, `epoll_ctl` and `epoll_wait` of sockets now work in a Mac program, on a kqueue
+([epoll.h](../../rattle/compiler/backend/aarch64/macos/epoll.h)). This check builds
+[one program](epoll.rt), runs it on the Mac and compares 34 answers with
+[what it printed on ARM64 Linux](epoll-linux.txt): add, modify and delete, the errors of a missing or
+doubled registration, level, edge and one-shot events, timeouts, a wait ended by another thread and a
+peer that goes away. A copy of the runtime whose one-shot stays armed is refused.
+
+A second [program](epoll-waiters.rt) has two threads wait for one event each while one write makes two
+registrations ready: both return, and without the wake for the next waiter one is left waiting. Its
+lines haven't been run on Linux.
+
+**Limits:** sockets only (a pipe or another epoll set gets `EPERM`, as a regular file does on Linux);
+a signal mask for the wait gets `ENOSYS`, and `epoll_pwait2` isn't there; `EPOLLPRI`, `EPOLLEXCLUSIVE`
+and `EPOLLWAKEUP` get `EINVAL`; a set can't be duplicated or passed on; a registration goes with the
+number that is closed, not with the last copy of the file; each wait asks every registration.

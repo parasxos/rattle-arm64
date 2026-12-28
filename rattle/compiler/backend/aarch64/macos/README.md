@@ -50,6 +50,13 @@ installed SDK while compiling. Add a row there for a new Darwin function, field 
 [What each call does to registers and stacks](../../../../../macos/frames/README.md) is measured
 separately. All are kept, except that a new thread doesn't get its parent's vector registers.
 
+## Names
+
+`link.sh` refuses an image that defines a name which the runtime imports, such as `_write`. The linker would
+give it the runtime's calls without a warning. Of a program, `macos.rt` names only `_rat_image` and
+`_rat_entry`, and of a library its exports too, so `macos/library/build.py` has the same check.
+[The checks](../../../../../macos/checks/COLLISIONS.md) try every name.
+
 ## Calls on lists of buffers
 
 `readv`, `writev`, `preadv`, `pwritev`, `sendmsg` and `recvmsg`. What MIR
@@ -88,7 +95,10 @@ to Linux EIO. Directory enumeration supports rewinding but no arbitrary seeks.
 Duplicated directory descriptors share the cursor. An active stream uses one
 private descriptor that dup3 cannot replace. A signal subscription
 uses a kqueue and reports the signal number. It does not reproduce Linux pending
-signal or thread-directed delivery semantics. Abstract socket names and arbitrary
+signal or thread-directed delivery semantics. A receive without room from a Unix
+stream returns 0 at once, where Linux waits for data. On macOS 27.3 a read from a
+Unix stream can sleep on after the other end's `shutdown`, [without this layer
+too](../../../../../macos/repeat/README.md#what-it-found). Abstract socket names and arbitrary
 ioctls are unsupported. Some descriptor flags require multiple calls on older Macs.
 A 16 KiB page is unmapped with the last guest page of 4 KiB in it. For shared
 and file mappings only complete pages are. Discard requires one tracked,

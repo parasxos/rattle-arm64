@@ -160,6 +160,14 @@ section in the object file and in the program of either linker.
 python3 -B macos/test_sections.py -v
 ```
 
+[Exports with the names of runtime imports](checks/COLLISIONS.md) are refused by
+both links and by the build of a library, since the linkers give them the runtime's calls
+without a warning.
+
+```sh
+python3 -B macos/test_collisions.py -v
+```
+
 ## Local development
 
 [Create a stateful example](live/README.md), replace the program on save,
@@ -218,20 +226,25 @@ shows what it notices and what it leaves out.
   native seed, generated inputs and a Rust host library. The comparison
   covers every crate of the full CLI, the signed CLI and a program built by each CLI.
   [See the measured results](hosted/generation-results.json), from 27 December 2026
-  when the CLI had 214 crates.
+  when the CLI had 214 crates. A stopped build can
+  [resume](hosted/GENERATIONS.md#resume-a-stopped-build) from the crates that it finished.
 
 * [Registers and stack of each call](frames/README.md) for 86 calls of the Mac
   runtime, with the depth of the host stack.
 * [Exchange zlib streams with zlib 1.4](compression/README.md) at every level
   with the native programs of the zlib example.
 * [Force four system calls to fail](replies/README.md) and compare each answer
-  and every byte written with Linux's.
+  and every byte written with Linux's, also for counts above 2^31.
 * [Compare the Mac layer's declarations](declarations/README.md) with the SDK:
   each supported call, its functions, layouts and constants.
 * [Contend for a locked file](locking/README.md) with two compiled processes,
   on the Mac and on ARM64 Linux.
 * [Use files, threads and memory](workload/README.md) in one process, once or
   for a longer time.
+* [Repeat the library's concurrent programs](repeat/README.md) 100 times each, a
+  few at once, and any failure again alone.
+* [Print numbers with and without buffers](printing/README.md) and compare the
+  bytes, the time of each write and the number of system calls with Rust's.
 * [Render small pictures](raytracer/README.md) with the native ray tracer
   example, and compare them with an independent build's.
 * [Prove, build and run upstream's proved programs](proved/README.md), 384 of
