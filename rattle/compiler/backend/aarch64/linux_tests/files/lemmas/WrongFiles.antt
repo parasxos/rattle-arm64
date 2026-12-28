@@ -349,6 +349,7 @@ unfolding x86_user-specs-Proofs-Unfold-all
     Rattle.a64_model.specs.Insn.Vector.decoders
     Rattle.a64_model.specs.Insn.Vector.decode_floats
     Rattle.a64_model.specs.Insn.Vector.decode_narrow
+    Rattle.a64_model.specs.Insn.Vector.decode_product
     Rattle.a64_model.specs.Insn.Permute.decode
 does_wait = when_loaded (loaded waits_for_an_interrupt) StartsOutside (refl, refl)
 
