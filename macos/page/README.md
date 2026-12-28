@@ -48,6 +48,63 @@ Each tick is a process, so the rate is modest and not guaranteed. Replay is
 exact only for a program that reads nothing but its input. The journal keeps
 the last 10,000 steps, state included, unencrypted.
 
+## Editors with their own copies
+
+"Add editor" on the owner's page makes a copy of the source outside the project
+(in `PROJECT.editors/NAME`) and shows a token for it. With that token a tool can
+call two things: `POST /api/editor/build`, which builds the copy and stages it,
+and `GET /api/editor/status`. Everything else is refused to it. On the page the
+owner swaps a proposal in or rejects it, undoes a swap, and writes an editor's
+changes back with "Keep in my files", a three-way merge against what the editor
+was given that writes nothing if a save of the owner's overlaps.
+
+An editor's status also lists notices: what another editor's last successful
+build changed that the editor's own changed declarations use, as `body`,
+`contract`, `signature` or `type`, with the new header for the last three. Text
+that never built is not shown to anyone else. The reading is textual and covers
+crate-root declarations only. `test_notices.py` checks a function and its caller.
+
+`python3 -B macos/page/test_editors.py` drives the owner's page in Chrome and
+the editor's calls, with a concurrent save.
+
+Adding an editor confines the program from then on, since staging runs its
+migration. This limits what the token can do, not what a process with access to
+your files can: run an editor that can't read this database or your page. The
+compiler runs unconfined on the editor's source, and `include_str!` there can
+read any file you can.
+
+## A trial of several editors, gated on a proof
+
+A project with a `proof.crates` manifest gets a trial: each editor build is
+merged with the others' onto the active version's source and the manifest is
+checked with the [hosted proof driver](../package/dev/host/README.md). A newer
+build cancels the running proof. An editor whose change does not merge or fails
+the proof is left out. The owner activates exactly one proved revision; nothing
+is activated while it is proving.
+
+`python3 -B macos/page/test_compose.py` runs this on [proved/](proved), where
+the rules carry contracts and one editor breaks one. It needs the hosted
+compiler in `RATTLE_PREFIX` and Python 3.11.
+
+What is proved is the crates that `proof.crates` names, not the page shell
+around them. The verdict is on their MIR; the program that runs is built from
+the same source by the ordinary unproved build.
+
+## Private values
+
+`Private` in [demo/page/lib.rt](demo/page/lib.rt) wraps text whose field no other
+module can read: `map` and `join` give Private again, and `secret!` is the only
+way onto the page. The server sends "[private]" instead, until that viewing
+session asks with "Show". A session is one loaded document: a reload, closing
+it, or 30 seconds of silence end it and its disclosures. The server no longer
+sends the state to the page. See [demo/private.rt](demo/private.rt) and
+`test_private.py`.
+
+This keeps a program from showing such text by accident, not on purpose: the
+function given to `map` sees it and could print it elsewhere. The program's
+output, the database and the journal hold it in clear, and the source view shows
+literals written in the source.
+
 ## From an address in a running program
 
 `resolve.py record PREFIX PROJECT.crates RECORD` keeps the program it builds,

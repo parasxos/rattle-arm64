@@ -83,6 +83,35 @@ a clear refusal and no program for an undeclared dependency, a dependency out
 of order, a missing name, a contract in the `.rs` file and a dialect
 attribute there.
 
+To compare a `.rs` program of your own with a `rustc` build of it, give the
+kit, the crate root and the program's arguments. Keep the crate in a
+directory of its own, which is copied for each compiler.
+
+```sh
+python3 -B macos/dialect/differential.py "$HOME/rattle-native" path/main.rs -- ARGS
+python3 -B macos/dialect/test_differential.py "$HOME/rattle-native"
+```
+
+Each program runs in an empty directory with the same arguments and standard
+input. The comparison exits with 0 when standard output and exit status
+agree, 1 when they differ, 2 when `rustc` refuses the source, so that nothing
+was compared, 3 when only Rattle refuses it and 4 for other failures. The
+second command gives it a program for each of the first four. Standard error
+isn't compared, and agreement on one input proves nothing about others.
+
+`--jobs 4` compiles up to four crates of a project at once. A crate starts
+when its dependencies are done. After a failure nothing new starts, the
+running crates finish and no program is written. The default is one, since
+each compiler needs its own memory.
+
+```sh
+python3 -B macos/bootstrap/test_jobs.py "$HOME/rattle-native"
+```
+
+This builds a diamond of four crates both ways. It requires the two middle
+crates to overlap only with four jobs, the same program bytes from both, and
+no program when one of the middle crates has a type error.
+
 ## 4. Reuse unchanged crates
 
 Pass `--cache DIR` to keep intermediate files in a private directory outside the

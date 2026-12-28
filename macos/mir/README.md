@@ -141,3 +141,71 @@ and compares it with the native build. The second runs the compiler's 144 test
 programs through LLVM: 109 match, none is wrong, and 35 are refused by name (29
 with threads, 6 with system calls that runtime.c lacks). Measured on macOS 27.3
 with compiler 0.3.2 and Homebrew LLVM 23. These are tests, not a proof.
+
+### A checked program at -O3
+
+```sh
+node macos/mir/test-llvm-checked.mjs
+python3 macos/mir/checked.py project.crates -o program
+```
+
+[checked.py](checked.py) proves a project with the installed compiler and hands
+the MIR that the verdict accepted, as bytes, to LLVM at -O3. No source is read
+again. The test proves the two crates of [fixtures/checked](fixtures/checked),
+compares the result with the baseline build, then makes the library's contract
+false: the checker refuses, `clang` isn't run and no file is written. The
+theorem is about the MIR. This back end, LLVM, clang and runtime.c are outside
+it. The first proof of the library takes minutes; later ones use the cache.
+
+## The compiler in a browser
+
+```sh
+node macos/mir/test-browser-compiler.mjs
+```
+
+The compiler's front end ([front/main.rt](front/main.rt), its `interface` and
+`mir` steps, on one thread) is compiled by the installed compiler to MIR and by
+this back end to a 21 MB WebAssembly module. That module makes the standard
+library's interfaces and MIR once. A page then checks a source text, writes
+its module with compile.mjs and runs it in a worker: nothing is compiled by a
+server, and nothing is proved. The test writes a text with a random number in
+it, and in Node and a headless Chrome its traits, enum and ordered map print
+what the native build prints. A type error is the compiler's own message.
+
+Limits: the build takes about 12 minutes on a loaded M2 Max, mostly the library.
+The table code's listings, which only machine code needs, are left empty. A
+thread or a system call that the host lacks stops the front end when it is
+reached, instead of refusing the build. Macros that need a build system's
+generated sources aren't covered.
+
+To use the page, build a folder once and serve it:
+`front/page.html`, the `.mjs` files here and in `front/`, and `front.wasm` with
+the library's files under `front/assets/`.
+
+### Refusals and faults
+
+```sh
+node macos/mir/test-browser-examples.mjs
+```
+
+The 14 programs of [fixtures/examples](fixtures/examples) run in the page's
+compiler in a headless Chrome. The ten that run end with the native build's
+status and output: arithmetic, generics, empty and given input, deep recursion
+(3,000 calls) and a deep expression, and the faults of arithmetic, index,
+division and the stack. A type error, a move error and a missing `unsafe` block
+are the compiler's messages, with no status, and a thread is refused by the
+module's writer. The browser's call stack is smaller than a process's, so a
+recursion that a Mac allows can overflow sooner here.
+
+### Stopping and starting again
+
+```sh
+node macos/mir/test-browser-page.mjs
+```
+
+The page itself, in a view 360 pixels wide, in headless Chrome and Firefox,
+each with a new profile (set `CHROME` or `FIREFOX` for other places). The
+server's log shows nothing of the compiler fetched before the first run and
+each of its 22 files fetched once over two runs. An endless loop is stopped
+after its first output, a changed text then runs alone, and nothing scrolls
+sideways. Safari isn't covered.
