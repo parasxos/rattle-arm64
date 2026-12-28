@@ -46,7 +46,12 @@ status, a counter that never falls, status 254 for the process, the file of
 another count, and one bit of the file. [checked.txt](checked.txt) is the
 output of a whole run.
 
-[make.sh](make.sh) makes the file for any count. As a test of the proof's
+The runtime's code is in the file. After a change to it or to the generator
+the proof is refused until the file is made again, with
+[make.sh](make.sh) and then [literal.py](literal.py).
+[DR03](../dr/README.md) is about the same file, and names its digest.
+
+`make.sh` makes the file for any count. As a test of the proof's
 model, and not a part of the proof, the file for 1000 rounds was run on
 Linux. It exits with 232, which is 1000 % 256.
 
