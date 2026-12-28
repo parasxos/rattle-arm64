@@ -74,12 +74,15 @@ class Sorting(unittest.TestCase):
 
     def count(self, lines, status=0):
         """Runs count_one with a stand-in for QEMU that writes these blocks."""
-        fallback.save(self.out / "build.json", {"programs": {"trees": {"quick": {"notes": NOTES}}}})
+        record = {"programs": {"trees": {"quick": {"notes": NOTES}}}}
         qemu = self.out / "qemu"
         qemu.write_text(f"#!{sys.executable}\nimport sys\nopen(sys.argv[2].partition('output=')[2], 'w').write({lines!r})\n"
                         f"print('answer')\nsys.exit({status})\n")
         qemu.chmod(qemu.stat().st_mode | stat.S_IXUSR)
-        return fallback.count_one(SimpleNamespace(out=self.out, qemu=qemu, plugin="count.so"), "trees", "quick")[1]
+        named = fallback.fallback_names(self.out, "trees", ["quick"], record)
+        self.assertEqual(named, {"app::left", "app::shared"})
+        options = SimpleNamespace(out=self.out, qemu=qemu, plugin="count.so")
+        return fallback.count_one(options, "trees", "quick", record, named)[1]
 
     def test_instructions_go_to_the_function_that_holds_them(self):
         base = 0x5500000000
@@ -88,7 +91,7 @@ class Sorting(unittest.TestCase):
         lines = [f"entry {base + ENTRY:x}"] + [f"{base + start[name]:x} {length:x} {runs:x}" for name, length, runs in blocks]
         found = self.count("\n".join([*lines, f"{base + 0x9000:x} 5 2"]) + "\n")
         self.assertEqual(found["instructions"], {"own": 20, "fallback": 14, "thunk": 0, "linker": 0, "outside": 10})
-        self.assertEqual(found["fallbacks"], [["app::left", 3, 12], ["app::shared#1f", 1, 2]])
+        self.assertEqual(found["named"], [["app::left", "fallback", 3, 12], ["app::shared#1f", "fallback", 1, 2]])
 
     def test_a_failed_run_is_refused(self):
         with self.assertRaisesRegex(common.Failed, "ended with 3"):

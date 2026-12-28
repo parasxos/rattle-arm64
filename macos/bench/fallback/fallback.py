@@ -3,6 +3,7 @@
 """Show what each Rattle generator compiles in five programs, what it leaves to the baseline generator, and the cost.
 
   fallback.py build HOST ZLIB OUT    on a Mac: every program with each generator and rustc, as Linux and Mac files
+  fallback.py earlier HOST OUT       on a Mac: the same programs with the O3 of an earlier compiler, beside the others
   fallback.py code OUT               who made each function, why a function was left, and the size of the code
   fallback.py count OUT QEMU PLUGIN  on Linux: the instructions that run in each generator's code, under QEMU
   fallback.py measure OUT            on a Mac: cycles, instructions and time of each program, in turns
@@ -45,6 +46,8 @@ PROGRAMS = ("compress", "decompress", "trees", "numbers", "atomics")
 OWN = PROGRAMS[2:]
 BUILDS = {"baseline": ("--baseline",), "quick": (), "O3": ("-O3",), "whole": ("-O3", "--whole-program")}
 OPTIMIZED = tuple(BUILDS)[1:]
+# O3 of another compiler, to see what the same program costs without today's fallbacks.
+EARLIER = "earlier O3"
 # Each row is one way to run a program: the program, its arguments and the file that it reads.
 ROWS = {
     "compress, level 1": ("compress", ("1",), "input"),
@@ -75,6 +78,10 @@ def load(path):
     return json.loads(path.read_text())
 
 
+def file_of(program, build):
+    return f"{program}-{build.replace(' ', '-')}"
+
+
 # Building.
 
 def command(host, program, flags, output):
@@ -92,12 +99,14 @@ def command(host, program, flags, output):
 
 def compile_one(host, out, program, build):
     """The Mac program is made from the Linux file, by the translator that the compiler's Mac target uses too."""
-    elf, began = out / f"{program}-{build}.elf", time.monotonic()
-    done = subprocess.run([str(it) for it in command(host, program, BUILDS[build], elf)], capture_output=True,
+    name, began = file_of(program, build), time.monotonic()
+    elf = out / f"{name}.elf"
+    flags = BUILDS["O3"] if build == EARLIER else BUILDS[build]
+    done = subprocess.run([str(it) for it in command(host, program, flags, elf)], capture_output=True,
                           text=True, stdin=subprocess.DEVNULL, timeout=3600)
     common.need(done.returncode == 0, f"{program} {build}: {done.stderr[-3000:]}")
-    mac = mir_replay.link(out, elf, f"{program}-{build}")
-    (out / f"{program}-{build}.s").unlink()
+    mac = mir_replay.link(out, elf, name)
+    (out / f"{name}.s").unlink()
     hosted.same_code(elf, mac)
     print(f"{program} {build}: {time.monotonic() - began:.0f} s", flush=True)
     return {"elf_sha256": digest(elf), "sha256": digest(mac), "notes": levels.notes(done.stderr)}
@@ -122,14 +131,25 @@ def build(args):
         else:
             shutil.move(out / "rust" / program, out / f"{program}-rust")
     shutil.rmtree(out / "rust")
-    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        jobs = {(program, name): pool.submit(compile_one, host, out, program, name)
-                for program in PROGRAMS for name in BUILDS}
-        for (program, name), job in jobs.items():
-            record["programs"][program][name] = job.result()
+    compile_all(host, out, BUILDS, args.jobs, record)
     (out / "stream").write_bytes(subprocess.run([out / "compress-O3", "6"], stdin=(out / "input").open("rb"),
                                                 capture_output=True, check=True).stdout)
     save(out / "build.json", record)
+
+
+def compile_all(host, out, builds, jobs, record):
+    with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
+        waiting = {(program, name): pool.submit(compile_one, host, out, program, name)
+                   for program in PROGRAMS for name in builds}
+        for (program, name), job in waiting.items():
+            record["programs"][program][name] = job.result()
+
+
+def earlier(args):
+    host, out = args.host.resolve(), args.out.resolve()
+    record = load(out / "build.json")
+    compile_all(host, out, [EARLIER], args.jobs, record)
+    save(out / "build.json", record | {"earlier_compiler_sha256": digest(host)})
 
 
 def commit():
@@ -190,11 +210,11 @@ def rust_size(program):
 
 def code(args):
     record = load(args.out / "build.json")
-    result = {key: record[key] for key in ("compiler_sha256", "commit", "host", "rustc")} | {"programs": {}}
+    result = {key: value for key, value in record.items() if key != "programs"} | {"programs": {}}
     for program in PROGRAMS:
         result["programs"][program] = {
-            name: code_of(args.out / f"{program}-{name}.elf", name, record["programs"][program][name]["notes"])
-            for name in BUILDS}
+            name: code_of(args.out / f"{file_of(program, name)}.elf", name, built["notes"])
+            for name, built in record["programs"][program].items()}
         result["programs"][program]["rust"] = {"bytes": rust_size(args.out / f"{program}-rust")}
     save(args.results / "code.json", result)
 
@@ -205,12 +225,21 @@ def run_input(out, row):
     return (out / ROWS[row][2]).open("rb") if ROWS[row][2] else subprocess.DEVNULL
 
 
-def count_one(args, row, build):
-    """Instructions by who made the code, and the fallbacks that ran: [name, calls, instructions]."""
+def sorted_functions(out, program, build, record):
+    return functions(out / f"{file_of(program, build)}.elf", build,
+                     noted_as_left(record["programs"][program][build]["notes"]))
+
+
+def fallback_names(out, program, builds, record):
+    """The functions that at least one of the builds left to the baseline generator."""
+    return {name.partition("#")[0] for build in builds for name, _, _, made in sorted_functions(
+        out, program, build, record) if made == "fallback"}
+
+
+def count_one(args, row, build, record, named):
+    """Instructions by who made the code, and those of the named functions: [name, who made it, calls, instructions]."""
     program, words, _ = ROWS[row]
-    elf = args.out / f"{program}-{build}.elf"
-    notes = load(args.out / "build.json")["programs"][program][build]["notes"]
-    rows = functions(elf, build, noted_as_left(notes))
+    elf, rows = args.out / f"{file_of(program, build)}.elf", sorted_functions(args.out, program, build, record)
     with tempfile.NamedTemporaryFile("r") as counted:
         done = subprocess.run([args.qemu, "-plugin", f"{args.plugin},output={counted.name}", elf, *words],
                               stdin=run_input(args.out, row), capture_output=True, timeout=1800)
@@ -236,18 +265,22 @@ def count_one(args, row, build):
         sums[rows[index][3]] += instructions
     return digest(done.stdout), {
         "instructions": sums, "functions_that_ran": dict(collections.Counter(rows[it][3] for it in ran)),
-        "fallbacks": sorted(([rows[it][0], calls[it], n] for it, n in ran.items() if rows[it][3] == "fallback"),
-                            key=lambda it: -it[2])}
+        "named": sorted(([rows[it][0], rows[it][3], calls[it], n] for it, n in ran.items()
+                         if rows[it][0].partition("#")[0] in named), key=lambda it: -it[3])}
 
 
 def count(args):
+    record = load(args.out / "build.json")
+    builds = list(record["programs"][PROGRAMS[0]])
+    named = {it: fallback_names(args.out, it, builds, record) for it in PROGRAMS}
     with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
-        jobs = {(row, name): pool.submit(count_one, args, row, name) for row in ROWS for name in args.builds}
+        jobs = {(row, name): pool.submit(count_one, args, row, name, record, named[ROWS[row][0]])
+                for row in ROWS for name in builds}
         found = {key: job.result() for key, job in jobs.items()}
     result = {}
     for row in ROWS:
-        common.need(len({found[row, name][0] for name in args.builds}) == 1, f"{row}: the outputs differ")
-        result[row] = {name: found[row, name][1] for name in args.builds}
+        common.need(len({found[row, name][0] for name in builds}) == 1, f"{row}: the outputs differ")
+        result[row] = {name: found[row, name][1] for name in builds}
     save(args.results / "count.json", {"qemu": common.run(args.qemu, "--version").splitlines()[0], "rows": result})
 
 
@@ -256,7 +289,7 @@ def count(args):
 def once(out, row, build):
     program, words, _ = ROWS[row]
     began = time.perf_counter()
-    done = subprocess.run(["/usr/bin/time", "-l", out / f"{program}-{build}", *words], stdin=run_input(out, row),
+    done = subprocess.run(["/usr/bin/time", "-l", out / file_of(program, build), *words], stdin=run_input(out, row),
                           capture_output=True, timeout=1800)
     seconds, said = time.perf_counter() - began, done.stderr.decode()
     common.need(done.returncode == 0, f"{row} {build} ended with {done.returncode}: {said[-1000:]}")
@@ -266,7 +299,7 @@ def once(out, row, build):
 
 def measure(args):
     """Every round runs each row in each build once, in an order that turns."""
-    names = ["rust", *BUILDS]
+    names = ["rust", *load(args.out / "build.json")["programs"][PROGRAMS[0]]]
     samples = {row: {name: [] for name in names} for row in ROWS}
     printed, loads = {}, []
     for turn in range(args.rounds):
@@ -372,16 +405,16 @@ def main():
     step = add("build", build, "host", "zlib", "out")
     step.add_argument("--jobs", type=int, default=2)
     step.add_argument("--commit", help="the commit of the sources, if this isn't a git checkout")
+    add("earlier", earlier, "host", "out").add_argument("--jobs", type=int, default=2)
     add("code", code, "out")
     step = add("count", count, "out", "qemu", "plugin")
     step.add_argument("--jobs", type=int, default=os.cpu_count())
-    step.add_argument("--builds", nargs="+", choices=BUILDS, default=OPTIMIZED)
     step = add("measure", measure, "out")
     step.add_argument("--rounds", type=int, default=15)
     step.add_argument("--name", default="cycles", help="the result's file name")
     add("tables", tables)
     args = parser.parse_args()
-    if args.step in ("build", "measure") and (platform.system(), platform.machine()) != ("Darwin", "arm64"):
+    if args.step in ("build", "earlier", "measure") and (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         parser.exit(2, "this step needs an Apple Silicon Mac\n")
     try:
         args.function(args)
