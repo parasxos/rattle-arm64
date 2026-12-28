@@ -171,7 +171,10 @@ class MeasureTests(unittest.TestCase):
 
     def render(self, **faults):
         programs = {level: write(self.folder / level, PROGRAM, faults.get(level, "")) for level in ("baseline", "O3")}
-        return measure.render(programs, 2, self.wanted, self.folder, CASES)
+        saved = []
+        runs = measure.render(programs, 2, self.wanted, self.folder, CASES, lambda runs: saved.append(len(runs)))
+        self.assertEqual(saved, list(range(1, 9)))
+        return runs
 
     def test_every_run_is_recorded_in_turns(self):
         self.use_time()

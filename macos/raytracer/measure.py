@@ -80,7 +80,8 @@ def build(compiler, folder, threads, times):
                       "threads": threads, "levels": made}
 
 
-def render(programs, rounds, wanted, folder, cases=check.FULL):
+def render(programs, rounds, wanted, folder, cases=check.FULL, save=lambda runs: None):
+    """`save` gets the runs so far after each one, so that a long measurement can be cut short."""
     runs, names = [], list(programs)
     for turn in range(rounds):
         for kind, scene, width, height, _ in cases:
@@ -96,6 +97,7 @@ def render(programs, rounds, wanted, folder, cases=check.FULL):
                     kept.write_bytes(picture)
                     raise ValueError(f"{name} at {level}: other pixels than the independent build's, see {kept}")
                 runs.append({"round": turn + 1, "picture": name, "level": level, "load": load, **took})
+                save(runs)
                 print(f"PASS {name} at {level}, {took['seconds']} s", file=sys.stderr, flush=True)
     return runs
 
@@ -161,8 +163,12 @@ def main():
             programs, record["builds"] = build(args.compiler.resolve(strict=True), folder, args.threads, args.builds)
             if args.rustc:
                 programs[RUSTC] = args.rustc.resolve(strict=True)
-            record["renders"] = render(programs, args.rounds, wanted, folder)
-        args.output.write_text(json.dumps(record, indent=1) + "\n")
+
+            def save(runs):
+                record["renders"] = runs
+                args.output.write_text(json.dumps(record, indent=1) + "\n")
+
+            render(programs, args.rounds, wanted, folder, save=save)
     except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
         parser.exit(1, f"ray tracer measurement: {error}\n")
     show(record)
