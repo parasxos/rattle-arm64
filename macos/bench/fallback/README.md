@@ -185,6 +185,7 @@ printed the same.
 ## Limits
 
 - One size of each input, one Mac for the cycles, and builds without proofs (`--unproved`).
+- No times from a quiet Mac. `cycles.json` has milliseconds too, but they were taken under that load.
 - The earlier compiler is of the `rattle/` tree 77c423930871 (SHA-256 7b65ce9e…), some commits before 0e862899b,
   so the cycles compare every change since then. That the three operations are the cause follows from the source and
   from the six functions, not from a build that differs in nothing else.
