@@ -14,7 +14,6 @@ jobs:
       matrix:
         include:
           - {name: a, options: '--rounds 5 --moves 0'}
-          - {name: b, options: '--rounds 5 --moves 0'}
           - {name: moves, options: '--rounds 0 --moves 1'}
     name: ${{ matrix.name }}
     runs-on: macos-26
@@ -70,4 +69,4 @@ jobs:
           echo '::group::runs'
           cat "$RUNNER_TEMP/runs.jsonl"
           echo '::endgroup::'
-# 3
+# 4
