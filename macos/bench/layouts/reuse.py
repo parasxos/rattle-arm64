@@ -14,6 +14,7 @@ Python package `unicorn`, and runs no program natively.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -52,6 +53,8 @@ PROGRAMS = {"baseline": (False, "baseline"), "O3": (False, "O3"), "counting": (T
 OURS = ("none", "items", "table", "both")
 ENGINES = (*OURS, "before", "after")
 WORKLOADS = ("closed", "unused", "generic", "library")
+# The edits are to types of these.
+EDITED = WORKLOADS[:3]
 COUNTS = ("reused", "shared", "worked", "stopped", "too_deep", "guessed")
 DEPTHS = (1, 2, 4, 5, 6, 8, 16, 32, 41, 42, 43, 44, 64, 100, 126, 127, 128, 129, 200)
 
@@ -315,12 +318,15 @@ def check(arguments):
                     outcome = "wrong"
                 right[engine].append(outcome)
         record["deep"][shape] = {"depths": DEPTHS, **right}
-    for workload in ("closed", "unused", "generic", "library"):
+    for workload in EDITED:
         for engine in ("both", "after"):
             edits = answer(work, "counting", engine, f"edit:{workload}", 5)
             need(all(it["stale"] == 0 for it in edits), f"{engine} {workload}: a stale layout after an edit")
             record["edits"][f"{workload} {engine}"] = [
                 {key: value for key, value in it.items() if not key.endswith("_ns")} for it in edits]
+    # Not every workload names every type, but each edit has to matter to one.
+    for place in range(3):
+        need(any(edits[place]["differs"] == "true" for edits in record["edits"].values()), "an edit changes nothing")
     print("edits: no stale layout")
     return record
 
@@ -339,7 +345,7 @@ def cost(work, program, engine, workload, rounds):
 
 def time(arguments):
     work, passes = arguments.work.absolute(), arguments.passes
-    record = {"passes": passes, "runs": {}, "edits": {}}
+    record = {"passes": passes, "runs": {}, "edits": {}, "machine": machine_name(), "load": [os.getloadavg()[0]]}
     pairs = [(program, engine, workload) for program in ("O3", "baseline")
              for workload in WORKLOADS for engine in ENGINES]
     rounds, samples = {}, {pair: [] for pair in pairs}
@@ -358,13 +364,21 @@ def time(arguments):
         record["runs"][" ".join(pair)] = {"rounds": rounds[pair], **summary(found)}
     edits = {}
     for turn in range(passes):
-        for workload in WORKLOADS:
+        for workload in EDITED:
             for engine in ("both", "after"):
                 for it in cost(work, "O3", engine, f"edit:{workload}", arguments.edits)[0]:
                     edits.setdefault(f"{workload} {engine} {it['edit']}", []).append(
                         {name: it[name] / it["edits"] for name in ("updating_ns", "asking_ns")})
     record["edits"] = {name: summary(found) for name, found in edits.items()}
+    record["load"].append(os.getloadavg()[0])
     return record
+
+
+def machine_name():
+    if platform.system() != "Darwin":
+        return f"{platform.system()} {platform.machine()}"
+    chip = run("/usr/sbin/sysctl", "-n", "machdep.cpu.brand_string").stdout.decode().strip()
+    return f"{chip}, macOS {platform.mac_ver()[0]}"
 
 
 def summary(samples):
@@ -441,7 +455,7 @@ def main():
         it.add_argument("work", type=Path)
         it.add_argument("-o", "--output", type=Path, required=True)
         if name == "time":
-            it.add_argument("--passes", type=int, default=9)
+            it.add_argument("--passes", type=int, default=7)
             it.add_argument("--least", type=float, default=0.2, help="seconds of a timed run")
             it.add_argument("--edits", type=int, default=20)
     arguments = parser.parse_args()
