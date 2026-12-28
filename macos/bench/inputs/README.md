@@ -28,8 +28,10 @@ Measured on 28 December 2026 on two of GitHub's `macos-26` machines, 12 rounds e
 - **The seed made no difference that these runs can show.** Three seeds change a ratio by a factor of
   1.02 to 1.05 (median), about what a second machine does with the same input. The machines don't
   agree on which seed is the slow one: the correlation is between -0.23 and 0.14.
-- **The size matters most where the memory used grows.** O3 takes 1.02 times Rust's time for a histogram of 2^20 counters
-  with 10,000 keys, and 1.66 times with 10,000,000. For Quick that is 2.74 and 7.62.
+- **The size moves some ratios up and others down.** O3 takes 1.02 times Rust's time for a histogram
+  of 2^20 counters with 10,000 keys, and 1.66 times with 10,000,000. For Quick that is 2.74 and 7.62.
+  In the heap sort O3 takes 1.54 times with 10,000 random keys, 1.28 with 1,000,000, and 0.99 with
+  4,000,000 in [the fifteen workloads](../workloads/README.md).
 - **The kind of input matters most.** It turns a result around: Blood's library sort takes 0.61 of
   Rust's time on 10,000 random keys, and 2.70 times as long when they have only sixteen values.
 - **One input per kind of work can give any of several answers.** Over the seven kinds of work, O3's
@@ -83,7 +85,10 @@ machines, without making the input. The sizes are 10,000, 100,000 and 1,000,000 
 | n-body | 0 to 1 | 1.00, 1.00, 0.98 | 1.00, 1.00, 1.00 | 49, 68, 66 | 1.49, 1.91, 1.82 | 0.99, 1.06, 1.04 |
 
 The heap sort is written out in the source, so it compares compilers. The library's sort is each
-language's own `sort_unstable` or `sort`, so it compares libraries too.
+language's own `sort_unstable`, so it compares libraries too. The fifteen workloads used a compiler
+one day older, which isn't the reason for their 0.99 in the heap sort: on an M2 Max the programs of
+both compilers run the same number of instructions within 0.1%, 1.2 times Rust's at 10,000 and at
+4,000,000 keys.
 
 Blood and Rattle stop at an overflow, and so does the second Rust build. In the histograms that
 build takes up to 1.34 times the time of the first, and Blood's ratios are within 0.04 of its. So
