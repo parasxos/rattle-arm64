@@ -83,6 +83,9 @@ for name, extra in (("bare with addresses", flags), ("bare without", only)):
     print("\n===", name, sh("xcrun", "clang", "-arch", "arm64", plain, image, *extra, "-o", program))
     print("  " + "\n  ".join(segments(program)))
     print("  RESULT", name, subprocess.run([program]).returncode)
+if not os.environ.get('GITHUB_ACTIONS'):
+    case.doCleanups()
+    sys.exit()
 time.sleep(8)
 for folder in (Path.home() / "Library/Logs/DiagnosticReports", Path("/Library/Logs/DiagnosticReports")):
     for i, path in enumerate(sorted(folder.glob("*.ips"), key=os.path.getmtime)[-3:]):

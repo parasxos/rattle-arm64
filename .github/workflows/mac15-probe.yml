@@ -6,7 +6,442 @@ permissions:
   contents: read
 jobs:
   probe1:
-    runs-on: macos-14
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe2:
+    needs: [probe1]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe3:
+    needs: [probe1, probe2]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe4:
+    needs: [probe1, probe2, probe3]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe5:
+    needs: [probe1, probe2, probe3, probe4]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe6:
+    needs: [probe1, probe2, probe3, probe4, probe5]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe7:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe8:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe9:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe10:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe11:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe12:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe13:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe14:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe15:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe16:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe17:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe18:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe19:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe20:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe21:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe22:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe23:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe24:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe25:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe26:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe27:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25, probe26]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe28:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25, probe26, probe27]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe29:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25, probe26, probe27, probe28]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            rattle/compiler/backend/aarch64/macos
+            rattle/compiler/cli/src
+            rattle/library
+            macos
+      - run: python3 -B macos/mac15_probe.py
+  probe30:
+    needs: [probe1, probe2, probe3, probe4, probe5, probe6, probe7, probe8, probe9, probe10, probe11, probe12, probe13, probe14, probe15, probe16, probe17, probe18, probe19, probe20, probe21, probe22, probe23, probe24, probe25, probe26, probe27, probe28, probe29]
+    if: ${{ always() && !contains(needs.*.result, 'success') }}
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
