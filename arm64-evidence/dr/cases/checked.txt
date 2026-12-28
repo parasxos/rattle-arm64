@@ -1,4 +1,4 @@
-51c03b8ae4eb43c92a43c8e6f85652cbe175dac3
+5bd3d183eb1fb24bffe104dfaa3f7410ed712be4
 antt 0.0.0 (build src-55928580a45b895424671949ad84bdac232e1d608206f3fbfc7fe9be79f7be58.bid-07ee715918dfe0edb9644e367bb74e07d6ac2bfb)
 d49a6610d8d93e835b6093120394eefbe9bfaa023f9e943d6eb88fc2611b80b4
 == The certificates
@@ -24,12 +24,12 @@ PASS gcd_119_34: the program, the hints and the image are the same when they are
 PASS sum_to_10: the program, the hints and the image are the same when they are made again
 PASS sum_to_7: the program, the hints and the image are the same when they are made again
 == Altered
- pieces [512, 0, 512, 0, 512, 6656, 1838, 78, 132, 6144, 0, 512, 0, 0] sha256 ae9e7fd76412434ea7b0857b1a841470e44f31f453606ec8f7e89e53c69da98f
- pieces [512, 0, 512, 0, 512, 6656, 1838, 78, 132, 6144, 0, 512, 0, 0] sha256 f153d5d8ae57c56a8b0b3d6d06eb45fa840647f22e7b3da2415e553287c83a85
- pieces [512, 0, 512, 0, 512, 6656, 1838, 144, 66, 6144, 0, 512, 0, 0] sha256 9ce477c2b237e6e07c431aaff8355af835c055d128576571444e0cb1301b4f9f
- pieces [512, 0, 512, 0, 512, 6656, 1838, 154, 56, 6144, 0, 512, 0, 0] sha256 ec4455890a62414bb04119f67a2f49faa2f9d41fdf868d13c0473faf561bf2d0
- pieces [512, 0, 512, 0, 512, 6656, 1838, 154, 56, 6144, 0, 512, 0, 0] sha256 c2307cbc9e84761e0a0bcbf599c8efc32ba2728c7e18b099d82b2b5d9c284ab9
- pieces [512, 0, 512, 0, 512, 6656, 1838, 154, 56, 6144, 0, 512, 0, 0] sha256 9d1b903b34058c222353d8fbb2ff1d204375e1d655519354d5914547a9958dcc
+ pieces [512, 0, 512, 0, 512, 6656, 1844, 78, 126, 6144, 0, 512, 0, 0] sha256 e91383a6233ada61fdc50c078a21e8157693648f8a8abfb289e47b2adbe8326e
+ pieces [512, 0, 512, 0, 512, 6656, 1844, 78, 126, 6144, 0, 512, 0, 0] sha256 33c9a682e93da9ca262bd2125fcb467797ccaf4d25a6dddf0b54500a21a109ac
+ pieces [512, 0, 512, 0, 512, 6656, 1844, 144, 60, 6144, 0, 512, 0, 0] sha256 f092ba222b19fb05b05b4894337756327dfc8f86f648b4860ebc78f54679031a
+ pieces [512, 0, 512, 0, 512, 6656, 1844, 154, 50, 6144, 0, 512, 0, 0] sha256 e366795d567a5bb01c25ea32a1524ab14157ca28d0a01a2ca041842f0a05f931
+ pieces [512, 0, 512, 0, 512, 6656, 1844, 154, 50, 6144, 0, 512, 0, 0] sha256 7e19864e34a5c28040842c1928193a1404c90a3bfd89ac30c38757ad89a04683
+ pieces [512, 0, 512, 0, 512, 6656, 1844, 154, 50, 6144, 0, 512, 0, 0] sha256 535f2d8e794c9e321ab458adf2a64efe0564c9c53d1f0e3bcc94d2e21d097138
 PASS literal, a false postcondition: refused at meets_contract
 PASS literal, the image of sum_to_7: refused at is_the_generator's
 PASS branch, a false postcondition: refused at meets_contract
