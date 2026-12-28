@@ -27,6 +27,7 @@ jobs:
             arm64-evidence/sensitivity
             rattle/compiler
             rattle/library
+            rattle/third_party
       - env:
           GH_TOKEN: ${{ github.token }}
         run: |
