@@ -1,0 +1,119 @@
+# Checks on ARM64 Linux
+
+Each folder holds a program and one command that builds it, runs it and then shows that the check
+refuses a planted fault. They need an ARM64 Linux machine with glibc, a C compiler, Python 3 and a
+built Rattle compiler with its library crates (`--library`, by default `built/` beside the compiler
+or `bazel-bin/library`). [common.py](common.py) runs the compiler's steps and links with the C
+compiler, so each program is a dynamic position-independent executable. No proof is checked, and no
+theorem covers these executables. They are tests, not proofs.
+
+The results below are from kernel 7.0.14 with 4,096-byte pages, glibc 2.39 and gcc 13.3, in a
+container in a virtual machine on an Apple Silicon Mac, with the compiler of commit d30c09d41e.
+
+## Processes
+
+```sh
+python3 -B linux-arm64/process-control/check.py --rattle PATH
+```
+
+[process.rt](process-control/process.rt) starts children with `fork`, replaces them with `execve`
+and waits with `wait4`, all declared as C functions. It checks an inherited descriptor and one
+closed by `O_CLOEXEC`, the arguments and the environment that the new program gets, a missing and a
+non-executable file, waits for one child and for any, and the raw status of exits and signals. Its
+34 lines match [the same program in C](process-control/reference.c) and the expected statuses at the
+baseline, dev and `-O3 --no-fallback` levels. With the private pipe left open across `execve`, the
+check refuses the child's answer.
+
+Limits: the calls are glibc's, not the library's own system calls, and the standard library has no
+way to start a process. The parent has one thread. A child that Rattle starts inherits an ignored
+`SIGPIPE`, which the program here doesn't test.
+
+## A static executable's memory
+
+```sh
+python3 -B linux-arm64/elf-mapping/check.py --rattle PATH
+```
+
+A program built without foreign code is a static position-independent executable that relocates
+itself. [check.py](elf-mapping/check.py) reads the file, derives the pages that each segment should
+have, then reads the maps and the memory of the running program once it is waiting. Every page of
+the three segments has its segment's rights and backing. Code and constants equal the file byte for
+byte. Each `R_AARCH64_RELATIVE` word equals the load address plus its addend. Every other word of
+writable memory that differs from the file, or from zero, lies in an object of the symbol table, and
+the check lists those objects with their counts, as what startup wrote. No page is both writable and
+executable, and the stack isn't executable. It does this at the baseline, dev and
+`-O3 --no-fallback` levels. A changed code byte, a writable code segment, a changed addend and an
+unnamed write are each refused.
+
+Limits: one program, at one moment after startup, so a write that restored a value doesn't show.
+Memory that the runtime maps elsewhere isn't compared, only checked for writable and executable
+pages. The file has no `PT_GNU_RELRO`, so relocated words stay writable.
+
+## A dynamic program with a C library
+
+```sh
+python3 -B linux-arm64/dynamic-glibc/check.py --rattle PATH
+```
+
+[hosted.rt](dynamic-glibc/hosted.rt) links [a local shared library](dynamic-glibc/host.c) into a
+position-independent executable that glibc's loader starts. It checks the arguments and the
+environment, thread-local storage in C and in Rattle on the main thread, on spawned threads and on a
+thread that C started, a struct by value, `qsort` with a Rattle callback, and leaving by returning
+from `main` and by `exit`, with C's `atexit` handler and destructor. It does this with every crate
+compiled by the baseline generator and at `-O3 --no-fallback` as one whole program. With the
+library's counter shared between threads, the check refuses the counts.
+
+The same check cross-builds on an Apple Silicon Mac, with a running ARM64 Linux container that has
+gcc, glibc and readelf:
+
+```sh
+python3 -B linux-arm64/dynamic-glibc/check.py --rattle KIT/bin/rattle-host --container NAME
+```
+
+`KIT` is the installed Mac package's folder. Its `rattle-host` runs on the Mac and writes Linux
+code: it compiles the library from this repository's sources, the program and the object that names
+its imports, the container's gcc makes the C library and the image, the Mac links, and the program
+runs in the container. Measured on macOS 27.3 with the compiler of kit 0.3.2. It leaves a folder in
+the container's `/tmp` and names it.
+
+Limits: `rattle build` refuses C imports, so [common.py](common.py) runs the steps and the C compiler
+links, as [the calling guide](../rattle/compiler/backend/abi/ffi/README.md#building) describes.
+Without a container the Mac has no AArch64 Linux C compiler or glibc here.
+
+## Libraries beside a moved program
+
+```sh
+python3 -B linux-arm64/shared-libraries/check.py --rattle PATH
+```
+
+A program needs [two](shared-libraries/one.c) [libraries](shared-libraries/two.c), and the first
+needs the second. The program's search path is `$ORIGIN/../lib` and the first library's is
+`$ORIGIN`, both as `DT_RUNPATH`. The check builds `bin/` and `lib/`, moves the whole tree to a path
+with a space, and runs it from an unrelated directory that holds other files with the libraries'
+names, with no environment but `LD_DEBUG=libs`. The program's own maps and the loader's account both
+show the two files beside the program, also when it is started through a symbolic link, at the
+baseline and `-O3 --no-fallback` levels. A search path fixed when linking, and a library taken away,
+are each refused by the loader.
+
+Limits: the paths are given to the C compiler, since the program is linked by it. A set-user-ID
+program ignores `$ORIGIN` in some cases, which isn't tested.
+
+## A static Linux program built on a Mac
+
+```sh
+python3 -B linux-arm64/static-cross/build.py --kit KIT app.rt -o app
+python3 -B linux-arm64/static-cross/check.py --kit KIT --container NAME
+```
+
+`KIT` is the installed Mac package's folder. [build.py](static-cross/build.py) has its
+`rattle-host` compile the library it ships and `app.rt` to a static ARM64 Linux executable, with no
+Linux toolchain and no container. [check.py](static-cross/check.py) builds a hello and a program
+with eight threads and a lock at the baseline, dev and `-O3 --no-fallback` levels. Each file is a
+position-independent AArch64 executable with no interpreter, one segment each of R, R+X and R+W, and
+a stack that isn't executable, and each runs in a running ARM64 Linux container with the expected
+output. A copy whose code segment is also writable is refused. Measured on macOS 27.3 with the
+compiler of kit 0.3.2 and Linux 7.0.14 with 4,096-byte pages. It leaves a folder in the container's
+`/tmp` and names it.
+
+Limits: programs without C or Rust functions. No proof is checked, and no theorem covers the
+executable.
