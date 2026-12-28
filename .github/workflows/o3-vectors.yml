@@ -4,6 +4,7 @@ name: O3 vector proofs
 on:
   push:
     branches: [paris/project-thread-nxoyzi]
+    paths: ['rattle/**']
 
 permissions:
   contents: read

@@ -1,0 +1,226 @@
+name: O3 vector speed
+
+# Temporary, for the branch alone: builds the ARM64 compiler to run on x86-64, before and after the change,
+# and counts and times what its O3 makes of zlib and the ray tracer.
+on:
+  push:
+    branches: [paris/project-thread-nxoyzi]
+    paths: ['.github/workflows/o3-speed.yml']
+
+permissions:
+  contents: read
+
+env:
+  SOURCE: 0b86aec306f9afbbecdde4b348ce4509d58788e7
+  BEFORE: 89cbb1e1b
+
+jobs:
+  programs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [before, after]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/compiler
+          key: assuming-x86-${{ env.SOURCE }}-${{ hashFiles('arm64-evidence/assuming-x86/build.sh') }}
+          fail-on-cache-miss: true
+      - name: Build the ARM64 compiler for x86-64
+        run: |
+          set -euo pipefail
+          command -v gawk || sudo apt-get install -y gawk
+          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t x86_64-unknown-linux-musl
+          if [ ${{ matrix.side }} = before ]; then git worktree add --detach "$RUNNER_TEMP/source" "$BEFORE"
+          else git worktree add --detach "$RUNNER_TEMP/source" HEAD; fi
+          cd "$RUNNER_TEMP/source/rattle"
+          git log -1 --format='%H %s'
+          first=$RUNNER_TEMP/compiler/rattle
+          chmod +x "$first"
+          export RATTLE_BACKEND=aarch64 RATTLE_MUSL=x86_64-unknown-linux-musl
+          # The compiler runs here and writes code for ARM64, which steps.sh has no name for.
+          uname() { echo aarch64; }
+          source bootstrap/steps.sh
+          unset -f uname
+          mkdir -p build/stage2
+          date; build_antt 2>&1 | tail -3
+          date; generate_sources
+          bootstrap/mounts/generate.sh > /dev/null
+          date; optimize "$first" build/stage2 > "$RUNNER_TEMP/optimize.log" 2>&1 || { tail -50 "$RUNNER_TEMP/optimize.log"; exit 1; }
+          date; source_step "$first" build/stage2 compiler/antt shims
+          step "$first" build/stage2 rattle imports build/stage2/*.object
+          build_image 2>&1 | tail -3
+          link "$first" build/stage2 rattle --image "$image"
+          date; ls -l build/stage2/rattle; sha256sum build/stage2/rattle
+          mkdir "$RUNNER_TEMP/out"
+          cp build/stage2/rattle "$RUNNER_TEMP/out/rattle-${{ matrix.side }}"
+      - name: Compile zlib and the ray tracer
+        run: |
+          cat > "$RUNNER_TEMP/programs.py" <<'END'
+          import concurrent.futures, json, pathlib, subprocess, sys, time
+          sys.path[:0] = ["macos/bench/fallback", "macos/raytracer"]
+          import demo, fallback, levels
+          out, side = pathlib.Path(sys.argv[1]), sys.argv[2]
+          host = out / f"rattle-{side}"
+          jobs = {}
+          for program in ("compress", "decompress"):
+              for level in ("quick", "O3"):
+                  name = f"{program}-{side}-{level}"
+                  jobs[name] = [str(it) for it in fallback.command(host, program, fallback.BUILDS[level], out / f"{name}.elf")]
+          for level in ("quick", "O3"):
+              name = f"tracer-{side}-{level}"
+              words = [str(it) for it in demo.command(host, out / f"{name}.elf", 2, level)]
+              words[words.index("aarch64-macos")] = "aarch64-linux"
+              jobs[name] = [*words[:2], "--notes", *words[2:]]
+          def run(name):
+              began = time.monotonic()
+              done = subprocess.run(jobs[name], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+              return done, time.monotonic() - began
+          failed, record = False, {}
+          with concurrent.futures.ThreadPoolExecutor(2) as pool:
+              for name, (done, took) in zip(jobs, pool.map(run, jobs)):
+                  print(f"== {name}: status {done.returncode}, {took:.0f} s")
+                  if done.returncode:
+                      print(done.stderr[-3000:]); failed = True; continue
+                  notes = levels.notes(done.stderr)
+                  record[name] = notes
+                  left = [(it, why) for it, loss, why in notes if loss == levels.LEFT]
+                  print(f"   {len(left)} left to the baseline")
+                  if name.endswith("O3"):
+                      for it, why in left: print("  ", it, "|", why)
+          (out / f"notes-{side}.json").write_text(json.dumps(record))
+          sys.exit(failed)
+          END
+          python3 -u -B "$RUNNER_TEMP/programs.py" "$RUNNER_TEMP/out" ${{ matrix.side }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: programs-${{ matrix.side }}
+          path: ${{ runner.temp }}/out
+          retention-days: 7
+
+  count:
+    needs: programs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: ${{ runner.temp }}/programs
+          pattern: programs-*
+          merge-multiple: true
+      - name: Build QEMU with plugins
+        run: |
+          set -eu
+          sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update -q | tail -1
+          sudo apt-get install -y -q ninja-build libglib2.0-dev pkg-config flex bison python3-venv dpkg-dev | tail -1
+          mkdir "$RUNNER_TEMP/qemu"; cd "$RUNNER_TEMP/qemu"
+          apt-get source -q qemu | tail -1
+          mkdir made; cd made
+          ../qemu-*/configure --target-list=aarch64-linux-user --enable-plugins --disable-docs --disable-tools > configure.log || { tail -30 configure.log; exit 1; }
+          ninja qemu-aarch64 | tail -1
+          cc -shared -fPIC -O2 -I "$(echo ../qemu-*/include/qemu)" $(pkg-config --cflags glib-2.0) \
+            "$GITHUB_WORKSPACE/macos/bench/fallback/count.c" -o count.so
+          ./qemu-aarch64 --version | head -1
+      - name: Count instructions
+        run: |
+          curl -fsSLo "$RUNNER_TEMP/zlib-1.4.tar.gz" https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz
+          cat > "$RUNNER_TEMP/count.py" <<'END'
+          import argparse, collections, gzip, json, pathlib, subprocess, sys
+          sys.path[:0] = ["macos/bench/fallback"]
+          import fallback
+          temp = pathlib.Path(sys.argv[1])
+          out = temp / "programs"
+          archive = (temp / "zlib-1.4.tar.gz").read_bytes()
+          assert fallback.digest(archive) == fallback.ZLIB_SHA
+          for it in out.glob("*.elf"): it.chmod(0o755)
+          qemu = temp / "qemu/made/qemu-aarch64"
+          (out / "input").write_bytes(gzip.decompress(archive))
+          (out / "stream").write_bytes(subprocess.run([qemu, out / "compress-after-O3.elf", "6"],
+              stdin=(out / "input").open("rb"), capture_output=True, check=True).stdout)
+          rows = {it: row for it, row in fallback.ROWS.items() if row[0] in ("compress", "decompress")}
+          for scene in ("stairs", "town"):
+              rows[f"{scene} 64x36"] = ("tracer", ("fast", scene, "64", "36"), None)
+          fallback.ROWS = rows
+          builds = ["before O3", "after O3", "after quick"]
+          noted = json.loads((out / "notes-before.json").read_text()) | json.loads((out / "notes-after.json").read_text())
+          record = {"programs": {p: {b: {"notes": noted[fallback.file_of(p, b)]} for b in builds}
+                                 for p in ("compress", "decompress", "tracer")}}
+          args = argparse.Namespace(out=out, qemu=qemu, plugin=temp / "qemu/made/count.so")
+          for row, (program, _, _) in rows.items():
+              named = fallback.fallback_names(out, program, builds, record)
+              digests = set()
+              for build in builds:
+                  output, found = fallback.count_one(args, row, build, record, named)
+                  digests.add(output)
+                  sums = found["instructions"]
+                  print(f"{row:18} {build:12} total {sum(sums.values()):>14,}  own {sums['own']:>14,}  baseline {sums['fallback']:>14,}", flush=True)
+                  if build != "after quick":
+                      for it in found["named"][:12]: print("     ", *it)
+              print("   outputs equal:", len(digests) == 1, digests)
+          END
+          python3 -u -B "$RUNNER_TEMP/count.py" "$RUNNER_TEMP"
+
+  time:
+    needs: programs
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          path: ${{ runner.temp }}/programs
+          pattern: programs-*
+          merge-multiple: true
+      - name: Time them in turns
+        run: |
+          lscpu | grep -i "model name\|^CPU(s)"
+          curl -fsSLo "$RUNNER_TEMP/zlib-1.4.tar.gz" https://github.com/madler/zlib/releases/download/v1.4/zlib-1.4.tar.gz
+          rustup toolchain install 1.100.1 --profile minimal
+          python3 -B macos/raytracer/reference.py "$RUNNER_TEMP/reference" --rustc "$(rustup which --toolchain 1.100.1 rustc)" || true
+          cat > "$RUNNER_TEMP/time.py" <<'END'
+          import gzip, hashlib, os, pathlib, statistics, subprocess, sys, time
+          temp = pathlib.Path(sys.argv[1])
+          out = temp / "programs"
+          for it in out.glob("*.elf"): it.chmod(0o755)
+          (out / "input").write_bytes(gzip.decompress((temp / "zlib-1.4.tar.gz").read_bytes()))
+          (out / "stream").write_bytes(subprocess.run([out / "compress-after-O3.elf", "6"],
+              stdin=(out / "input").open("rb"), capture_output=True, check=True).stdout)
+          rows = {f"compress {n}": ("compress", [str(n)], "input") for n in (1, 6, 9)}
+          rows["decompress"] = ("decompress", [], "stream")
+          rows["stairs 640x360"] = ("tracer", ["fast", "stairs", "640", "360"], None)
+          rows["town 480x270"] = ("tracer", ["fast", "town", "480", "270"], None)
+          samples, outputs = {}, {}
+          for turn in range(5):
+              for row, (program, words, given) in rows.items():
+                  builds = {it: out / f"{program}-{it}.elf" for it in ("before-O3", "after-O3", "after-quick")}
+                  if program == "tracer" and (temp / "reference/demo").exists(): builds["rustc"] = temp / "reference/demo"
+                  names = list(builds)
+                  for name in names[turn % len(names):] + names[:turn % len(names)]:
+                      if turn >= 2 and program == "tracer" and name == "before-O3": continue
+                      stdin = (out / given).open("rb") if given else subprocess.DEVNULL
+                      before, began = os.times(), time.perf_counter()
+                      done = subprocess.run([builds[name], *words], stdin=stdin, capture_output=True, check=True)
+                      after = os.times()
+                      cpu = after.children_user + after.children_system - before.children_user - before.children_system
+                      samples.setdefault((row, name), []).append((cpu, time.perf_counter() - began))
+                      outputs.setdefault(row, set()).add(hashlib.sha256(done.stdout).hexdigest())
+          for (row, name), found in samples.items():
+              print(f"{row:16} {name:12} processor {statistics.median(it[0] for it in found):8.3f} s, "
+                    f"wall {statistics.median(it[1] for it in found):8.3f} s, {len(found)} runs, "
+                    f"range {min(it[0] for it in found):.3f} to {max(it[0] for it in found):.3f}")
+          print({row: len(it) == 1 for row, it in outputs.items()})
+          END
+          python3 -u -B "$RUNNER_TEMP/time.py" "$RUNNER_TEMP"
