@@ -19,24 +19,26 @@ This needs a Mac with the Xcode command line tools and no Rattle compiler.
 
 | Rows | Kind | What the compiler checks |
 | --- | --- | --- |
-| 89 | `call` | The functions behind each of the 88 call numbers, and behind the start |
-| 117 | `function` | The type: result, every argument and whether more may follow |
+| 90 | `call` | The functions behind each of the 88 call numbers. `start` and `library` have those outside calls |
+| 121 | `function` | The type: result, every argument and whether more may follow |
 | 3 | `value` | The type of `errno`, `stderr` and `mach_task_self()` |
-| 44 | `type` | The C type behind a name, or a structure's size and alignment |
-| 63 | `field` | Offset and type, and so the size and the sign |
-| 258 | `constant` | The number, as 128 bits, so that -1 is not the largest unsigned number |
-| 13 | `macro` | What it computes for a few numbers, such as `WEXITSTATUS` |
-| 3 | `unchecked` | Nothing. The row says why |
+| 49 | `type` | The C type behind a name, or a structure's size and alignment |
+| 71 | `field` | Offset and type, and so the size and the sign |
+| 262 | `constant` | The number, as 128 bits, so that -1 is not the largest unsigned number |
+| 17 | `macro` | What it computes for a few numbers, such as `WEXITSTATUS` |
+| 4 | `unchecked` | Nothing. The row says why |
 
 Types are written with C's own names: `ssize_t` stands as `long`. A typedef
 that changes its width can't hide behind its name.
 
-**The table is complete.** [audit.py](audit.py) reads `shim.c`, its headers and
-`gate.s` with the compiler's preprocessor and parser. Each SDK function, type,
-field and constant that they use needs a row, and each row needs a use. The
-functions of a call are found by following its number through the code. A
-condition that depends on anything else counts both ways, so a call can have a
-function too many but not one too few.
+**The table is complete.** [audit.py](audit.py) reads `shim.c`, its headers and the
+assembly beside it with the compiler's preprocessor and parser, as built for a
+program and for a [library](../library/README.md), there with and without the
+options for panics and the start. Each SDK function, type, field and constant that
+one of these builds uses needs a row, and each row needs a use. The functions of a
+call are found by following its number through the code. A condition that depends
+on anything else counts both ways, so a call can have a function too many but not
+one too few.
 
 **`same` rows** go between the program and Darwin as they are, such as an `iovec`
 or the mode of a file. Linux needs the same number or layout there. On Linux
