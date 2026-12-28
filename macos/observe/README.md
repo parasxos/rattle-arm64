@@ -184,3 +184,46 @@ Limits: this is a reading of one build of macOS, not a proof, and an `SVC` is th
 looks for, so a fault that the system serves, as on a new page, is not one. A path ends at a `brk`
 and at the report of an overrun, which ends the process. The calls that print the runtime's own
 diagnostics ask the system, as they must.
+
+## methods
+
+A `&File`, an `Arc<File>` and a `Box<File>` reach a file's services through implementations of their
+own. This check builds one program that calls 15 cases of `Read`, `Write` and `Seek` on each of the
+four kinds of file, records the program's own calls on files, and requires each case's calls to be
+within its allowance, written beside the case in [methods.py](methods.py). It uses the compiler's
+library and the Mac runtime of this checkout.
+
+All 60 cases are within their allowances. Two things differ from a plain transfer: a read with no
+room also calls `getsockopt`, and a vectored read or write of no buffers calls `fcntl` alone. 10 of
+the 13 methods of the three traits are traced. `rewind`, `stream_position` and `seek_relative` are
+unresolved on each kind. A library with an `fstat` planted in the vectored read of `&File` is
+refused, in those cases only.
+
+Limits: the services in the check's list, on an ordinary file of 8 bytes, without failures. It shows
+what ran, not what else could. Kit 0.3.2's own runtime predates the `getsockopt` call.
+
+## calls
+
+[calls.tsv](calls.tsv) lists every call that a program can make through `std::os::linux`, 289 names,
+with what there is for it on ARM64 Linux and on a Mac. For the Mac the check builds one program that
+makes any one of them with empty arguments, runs it once for each, and records the calls that the
+Mac runtime of this checkout doesn't answer. It requires the table to be what it found.
+
+| | Linux | Mac |
+| --- | ---: | ---: |
+| Supported: answered, and a test program calls it by name | 52 | 35 |
+| Partial: answered for some arguments only | 0 | 1 |
+| Unavailable | 0 | 126 |
+| Untested: answered or has a routine, and no test program calls it by name | 237 | 127 |
+
+**What an unavailable call costs:** the program ends at once with status 125 and one line on standard
+error. It gets no error number, so it can't try another way. In the standard library only `chown`,
+`fchown` and `lchown` of `std::os::unix::fs` lead to one. `fchownat`, `gettimeofday` and
+`epoll_create1` are checked to be unavailable.
+
+Limits: "answered" means that the runtime has a case for the call, not that its answer is Linux's.
+On Linux it means that the ARM64 runtime has a routine for the name. The kernel may still refuse
+it, and nothing here ran it. "Partial" is read from the runtime's source and finds only the cases
+that stop the program for other arguments, not those that return an error. Tests are matched by the
+names in their source, so a call that a test reaches through the standard library counts as
+untested.
