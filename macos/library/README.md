@@ -54,6 +54,16 @@ What this costs and doesn't do:
 
 Any thread may call, also at the same time and on a small stack: the library's code runs on a borrowed stack of the default size of a Rattle thread. A thread's locals are dropped as it ends. What the library allocates comes from its own heap, so the host hands it back through an export. [`threads/`](threads) is a Rust host that does all of this, and `test_threads.py` runs it.
 
+## Checking the proofs alone
+
+```console
+python3 macos/library/verify.py ~/rattle-kit parser.crates -o report
+```
+
+[`verify.py`](verify.py) has an installed kit check the contracts, theorems and typing of the crates, and writes `report/`: `result`, `goals.txt` with what the compiler said if a proof failed, `assumptions.txt`, the exports' C declarations and, if they passed, the MIR of each crate from the same copy of the sources. Before any proof it refuses a `main`, an unknown dependency, a type with no C declaration, and an export that is `unsafe`, takes a raw pointer or states a `requires`, since no C caller is held to that. `python3 macos/library/test_verify.py ~/rattle-kit` checks a [decision function](checked/policy.rt) against its [specification](checked/specs/Lib.antt), refuses a wrong one with its goal kept, and checks each refusal. It was run with kit 0.3.2.
+
+It doesn't write the MIR of the whole library as one verified file, and it says nothing about the code that a compiler makes. The sources are read as text to find the exports, as for `build.py`, so an export that a macro writes is missed.
+
 `--check-with PREFIX` has an installed kit check the contracts, theorems and typing of the crates first, on the same copy of the sources that is compiled. A proof that fails fails the build and prints its goal. It says nothing about the code that the compiler then makes of them. `cargo/` does this when `RATTLE_CHECK` names the kit, and `test_proofs.py KIT --image=MY_IMAGE` checks a false contract's way through Cargo.
 
 Limits:
@@ -65,5 +75,7 @@ Limits:
 - The declarations take scalars, pointers, references, C-layout structs and slices. They are read off the sources' text, so a type behind an alias or a macro is not found.
 - `--compile-with "CMD"` runs any command that takes `MANIFEST -o FILE` as the compiler.
 - A static constructor of the host's may run before the library starts, so it must not call it.
+
+`python3 macos/library/test_dylib.py --image MY_IMAGE` checks the dylib of [`tests/`](tests): its ad-hoc signature, which one changed byte breaks, its install name and that it exports the four functions alone. A host that links against it and one that uses `dlopen` and `dlsym` get the same results, and each reports a function that the library has and doesn't export. The signature is the linker's own, with no developer identity, so it says nothing of who made the file. It was run with a Mac build of the compiler through `--compile-with`, since kit 0.3.2's compiler wants a `main`.
 
 Test: `python3 macos/library/test_instances.py --image MY_IMAGE` uses one static and two dynamic copies of [`counter.rt`](instances/counter.rt) at once. `python3 macos/library/test_panics.py --image MY_IMAGE` panics in one of two copies of [`fragile.rt`](panics/fragile.rt) and goes on with the other. `python3 macos/library/test_python.py --image MY_IMAGE` calls [`shapes.rt`](python/shapes.rt) from Python in place, and checks that what doesn't fit is refused before the library is called. `python3 macos/library/test_library.py --image MY_IMAGE` calls a dependency's and an application's exports from C and from Rust in a sandbox that refuses a second process. `test_cargo.py --image=MY_IMAGE` builds the Cargo application offline, then edits its Rust and its Rattle. Measured on macOS 27.3.
