@@ -1,0 +1,41 @@
+# Temporary, not for main. The way to a small Linux compiler that needs no Mac, in case none becomes free.
+name: Small Linux compiler without a Mac (temporary)
+on:
+  push:
+    branches: ['paris/project-thread-uenmcr']
+    paths: ['.github/workflows/edit-latency-first.yml']
+permissions:
+  contents: read
+jobs:
+  first:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 350
+    env:
+      CARGO_BUILD_JOBS: '4'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: 770aa00d271383e63fdb1323cd566a56c395f8bb
+      - run: |
+          set -euo pipefail
+          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t aarch64-unknown-linux-musl
+          cd rattle
+          source bootstrap/steps.sh
+          bootstrap/check-lse.sh
+          export ANTT_CACHE_DIR=$RUNNER_TEMP/antt-cache
+          time build_antt
+          time generate_sources
+          bootstrap/mounts/generate.sh
+          mkdir -p build/first build/small
+          time compile_with_antt build/first/bootstrap
+          time compile build/first/bootstrap build/small compiler/cli/bootstrap
+          link build/first/bootstrap build/small bootstrap
+          sha256sum build/small/bootstrap
+          mv build/small/bootstrap "$RUNNER_TEMP/small"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: small-linux-compiler
+          path: ${{ runner.temp }}/small
+          if-no-files-found: error
+          retention-days: 7
