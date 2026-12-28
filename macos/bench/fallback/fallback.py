@@ -1,0 +1,327 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Show what each Rattle generator compiles in five programs, what it leaves to the baseline generator, and the cost.
+
+  fallback.py build HOST ZLIB OUT    on a Mac: every program with each generator and rustc, as Linux and Mac files
+  fallback.py code OUT               who made each function, why a function was left, and the size of the code
+  fallback.py count OUT QEMU PLUGIN  on Linux: the instructions that run in each generator's code, under QEMU
+  fallback.py measure OUT            on a Mac: cycles, instructions and time of each program, in turns
+  fallback.py tables                 the README's tables, from results/
+
+ZLIB is zlib-1.4.tar.gz, whose files are the input of compress. `code`, `count` and `measure` write their results
+to results/, or to the folder that --results names.
+"""
+import argparse
+import bisect
+import collections
+import concurrent.futures
+import gzip
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import shutil
+import statistics
+import subprocess
+import sys
+import tempfile
+import time
+
+HERE = Path(__file__).resolve().parent
+MAC = HERE.parents[1]
+ROOT = MAC.parent
+sys.path[:0] = [str(MAC), str(MAC / "optimizer"), str(MAC / "observe"), str(MAC / "levels"), str(MAC / "compression")]
+import common  # noqa: E402
+import cross  # noqa: E402
+import hosted  # noqa: E402
+import levels  # noqa: E402
+import mir_replay  # noqa: E402
+import build as zlib_example  # noqa: E402
+import rust as zlib_in_rust  # noqa: E402
+
+PROGRAMS = ("compress", "decompress", "trees", "numbers", "atomics")
+OWN = PROGRAMS[2:]
+BUILDS = {"baseline": ("--baseline",), "quick": (), "O3": ("-O3",), "whole": ("-O3", "--whole-program")}
+OPTIMIZED = tuple(BUILDS)[1:]
+# Each row is one way to run a program: the program, its arguments and the file that it reads.
+ROWS = {
+    "compress, level 1": ("compress", ("1",), "input"),
+    "compress, level 6": ("compress", ("6",), "input"),
+    "compress, level 9": ("compress", ("9",), "input"),
+    "decompress": ("decompress", (), "stream"),
+    "trees": ("trees", ("200000", "1"), None),
+    "numbers": ("numbers", ("100000", "1"), None),
+    "atomics": ("atomics", ("1000000", "1"), None),
+}
+ZLIB_SHA = json.loads((MAC / "compression/streams.json").read_text())["zlib_sha256"]
+# Who wrote a function: the build's own generator, the baseline generator in its place, or the baseline
+# generator as in every build (a thunk is where a call through a pointer enters). The linker's routines are the rest.
+MADE = ("own", "fallback", "thunk", "linker")
+UNNOTED = "generic code that callers share: the compiler gives no note"
+
+
+def digest(data):
+    return hashlib.sha256(data if isinstance(data, bytes) else Path(data).read_bytes()).hexdigest()
+
+
+def save(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(value, indent=1) + "\n")
+
+
+def load(path):
+    return json.loads(path.read_text())
+
+
+# Building.
+
+def command(host, program, flags, output):
+    """The compiler's command for a Linux file, which names every function."""
+    library = [(name, cross.ROOT / "library" / name / "src/lib.rt", deps) for name, deps in cross.LIBRARY.items()]
+    if program in OWN:
+        crates = [(program, HERE / "programs" / f"{program}.rs", ("core", "std"))]
+    else:
+        crates = [(name, zlib_example.root(name), ("core", "std", *zlib_example.CRATES[name][1]))
+                  for name in zlib_example.needed(program)]
+    return [host, "build", "--unproved", "--notes", "--threads", "2", "--target", "aarch64-linux",
+            "--library-crates", ",".join(cross.LIBRARY), "--crate-name", program, *flags, "--output", output,
+            *(f"{name}=" + ",".join([str(path), *deps]) for name, path, deps in library + crates)]
+
+
+def compile_one(host, out, program, build):
+    """The Mac program is made from the Linux file, by the translator that the compiler's Mac target uses too."""
+    elf, began = out / f"{program}-{build}.elf", time.monotonic()
+    done = subprocess.run([str(it) for it in command(host, program, BUILDS[build], elf)], capture_output=True,
+                          text=True, stdin=subprocess.DEVNULL, timeout=3600)
+    common.need(done.returncode == 0, f"{program} {build}: {done.stderr[-3000:]}")
+    mac = mir_replay.link(out, elf, f"{program}-{build}")
+    (out / f"{program}-{build}.s").unlink()
+    hosted.same_code(elf, mac)
+    print(f"{program} {build}: {time.monotonic() - began:.0f} s", flush=True)
+    return {"elf_sha256": digest(elf), "sha256": digest(mac), "notes": levels.notes(done.stderr)}
+
+
+def build(args):
+    host, out, archive = args.host.resolve(), args.out.resolve(), args.zlib.read_bytes()
+    common.need(digest(archive) == ZLIB_SHA, "that isn't the pinned zlib-1.4.tar.gz")
+    out.mkdir(parents=True)
+    (out / "input").write_bytes(gzip.decompress(archive))
+    before = Path.cwd()
+    os.chdir(out)
+    mir_replay.translator(out)
+    os.chdir(before)
+    record = {"compiler_sha256": digest(host), "commit": args.commit or commit(), "host": common.host(),
+              "rustc": common.run("rustc", "-V").strip(), "programs": {it: {} for it in PROGRAMS}}
+    zlib_in_rust.build(out / "rust")
+    for program in PROGRAMS:
+        if program in OWN:
+            common.run("rustc", "--edition=2024", "-O", "-Coverflow-checks=on", f"--remap-path-prefix={HERE}=.",
+                       HERE / "programs" / f"{program}.rs", "-o", out / f"{program}-rust")
+        else:
+            shutil.move(out / "rust" / program, out / f"{program}-rust")
+    shutil.rmtree(out / "rust")
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        jobs = {(program, name): pool.submit(compile_one, host, out, program, name)
+                for program in PROGRAMS for name in BUILDS}
+        for (program, name), job in jobs.items():
+            record["programs"][program][name] = job.result()
+    (out / "stream").write_bytes(subprocess.run([out / "compress-O3", "6"], stdin=(out / "input").open("rb"),
+                                                capture_output=True, check=True).stdout)
+    save(out / "build.json", record)
+
+
+def commit():
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                          check=True).stdout.strip()
+
+
+# Who made which function.
+
+def functions(elf, build, noted):
+    """[name, address, size, who made it] of each function in a Linux file, by address."""
+    data, found = elf.read_bytes(), []
+    for name, address, size, at in levels.validate._functions(data):
+        code = data[at:at + size]
+        if name.endswith(levels.THUNK):
+            made = "thunk"
+        elif "::" not in name and name.partition("#")[0] not in noted:
+            made = "linker"
+        elif build != "baseline" and code.startswith(levels.FRAME) and not levels.wraps(code, address):
+            made = "fallback"
+        else:
+            made = "own"
+        found.append((name, address, size, made))
+    return sorted(found, key=lambda it: it[1])
+
+
+def noted_as_left(notes):
+    return {name: why for name, loss, why in notes if loss == levels.LEFT}
+
+
+def reason(name, left):
+    return left.get(name) or left.get(name.partition("#")[0]) or UNNOTED
+
+
+def code_of(elf, build, notes):
+    left = noted_as_left(notes)
+    rows = functions(elf, build, left)
+    sums = {made: [0, 0] for made in MADE}
+    for _, _, size, made in rows:
+        sums[made][0] += 1
+        sums[made][1] += size
+    fallbacks = [[name, size, reason(name, left)] for name, _, size, made in rows if made == "fallback"]
+    here = {name for name, *_ in rows} | {name.partition("#")[0] for name, *_ in rows}
+    others = collections.Counter(loss.split(" in `")[0] for name, loss, _ in notes
+                                 if loss != levels.LEFT and name in here)
+    # A noted function in the program that doesn't look like the baseline generator's would be a mistake of ours.
+    wrong = [name for name, _, _, made in rows if made == "own" and build != "baseline"
+             and (name in left or name.partition("#")[0] in left)]
+    return {"functions_and_bytes": sums, "fallbacks": fallbacks, "noted_in_all_crates": len(left),
+            "other_notes": dict(others), "noted_but_not_framed": wrong}
+
+
+def rust_size(program):
+    """Bytes of the text section of rustc's program, with the library that it links statically."""
+    _, sections = common.sections(program)
+    return next(size for segment, name, _, _, size, *_ in sections if (segment, name) == ("__TEXT", "__text"))
+
+
+def code(args):
+    record = load(args.out / "build.json")
+    result = {key: record[key] for key in ("compiler_sha256", "commit", "host", "rustc")} | {"programs": {}}
+    for program in PROGRAMS:
+        result["programs"][program] = {
+            name: code_of(args.out / f"{program}-{name}.elf", name, record["programs"][program][name]["notes"])
+            for name in BUILDS}
+        result["programs"][program]["rust"] = {"bytes": rust_size(args.out / f"{program}-rust")}
+    save(args.results / "code.json", result)
+
+
+# Which code runs.
+
+def run_input(out, row):
+    return (out / ROWS[row][2]).open("rb") if ROWS[row][2] else subprocess.DEVNULL
+
+
+def count_one(args, row, build):
+    """Instructions by who made the code, and the fallbacks that ran: [name, calls, instructions]."""
+    program, words, _ = ROWS[row]
+    elf = args.out / f"{program}-{build}.elf"
+    notes = load(args.out / "build.json")["programs"][program][build]["notes"]
+    rows = functions(elf, build, noted_as_left(notes))
+    with tempfile.NamedTemporaryFile("r") as counted:
+        done = subprocess.run([args.qemu, "-plugin", f"{args.plugin},output={counted.name}", elf, *words],
+                              stdin=run_input(args.out, row), capture_output=True, timeout=1800)
+        common.need(done.returncode == 0, f"{row} {build} ended with {done.returncode}: {done.stderr[-1000:]}")
+        lines = [line.split() for line in counted.read().splitlines()]
+    entry = int(lines[0][1], 16)
+    base = entry - int.from_bytes(elf.read_bytes()[24:32], "little")
+    starts = [address for _, address, _, _ in rows]
+    ran, calls, outside = collections.Counter(), collections.Counter(), 0
+    for address, length, runs in lines[1:]:
+        address, length, runs = int(address, 16) - base, int(length, 16), int(runs, 16)
+        # A block can go on into the next function if no jump ends it, so each instruction is looked up.
+        for at in range(address, address + 4 * length, 4):
+            index = bisect.bisect_right(starts, at) - 1
+            if index < 0 or at >= starts[index] + rows[index][2]:
+                outside += runs
+                continue
+            ran[index] += runs
+            if at == starts[index]:
+                calls[index] += runs
+    sums = dict.fromkeys(MADE, 0) | {"outside": outside}
+    for index, instructions in ran.items():
+        sums[rows[index][3]] += instructions
+    return digest(done.stdout), {
+        "instructions": sums, "functions_that_ran": dict(collections.Counter(rows[it][3] for it in ran)),
+        "fallbacks": sorted(([rows[it][0], calls[it], n] for it, n in ran.items() if rows[it][3] == "fallback"),
+                            key=lambda it: -it[2])}
+
+
+def count(args):
+    with concurrent.futures.ThreadPoolExecutor(args.jobs) as pool:
+        jobs = {(row, name): pool.submit(count_one, args, row, name) for row in ROWS for name in args.builds}
+        found = {key: job.result() for key, job in jobs.items()}
+    result = {}
+    for row in ROWS:
+        common.need(len({found[row, name][0] for name in args.builds}) == 1, f"{row}: the outputs differ")
+        result[row] = {name: found[row, name][1] for name in args.builds}
+    save(args.results / "count.json", {"qemu": common.run(args.qemu, "--version").splitlines()[0], "rows": result})
+
+
+# How long it takes.
+
+def once(out, row, build):
+    program, words, _ = ROWS[row]
+    began = time.perf_counter()
+    done = subprocess.run(["/usr/bin/time", "-l", out / f"{program}-{build}", *words], stdin=run_input(out, row),
+                          capture_output=True, timeout=1800)
+    seconds, said = time.perf_counter() - began, done.stderr.decode()
+    common.need(done.returncode == 0, f"{row} {build} ended with {done.returncode}: {said[-1000:]}")
+    counted = [re.search(rf"(\d+)\s+{what}", said) for what in ("cycles elapsed", "instructions retired")]
+    return digest(done.stdout), [round(seconds * 1000, 2), *(int(it[1]) if it else 0 for it in counted)]
+
+
+def measure(args):
+    """Every round runs each row in each build once, in an order that turns."""
+    names = ["rust", *BUILDS]
+    samples = {row: {name: [] for name in names} for row in ROWS}
+    printed, loads = {}, []
+    for turn in range(args.rounds):
+        loads.append(round(os.getloadavg()[0], 1))
+        for row in ROWS:
+            for name in names[turn % len(names):] + names[:turn % len(names)]:
+                output, sample = once(args.out, row, name)
+                common.need(printed.setdefault(row, output) == output, f"{row}: {name} gives something else")
+                samples[row][name].append(sample)
+    loads.append(round(os.getloadavg()[0], 1))
+    save(args.results / f"{args.name}.json", {
+        "host": common.host(), "each": ["milliseconds", "cycles", "instructions"], "load": loads,
+        "outputs": printed, "samples": samples})
+
+
+def ratio(samples, name, over, what):
+    """The median of a build's ratio to another in the same round, and the least and the most."""
+    found = [a[what] / b[what] for a, b in zip(samples[name], samples[over])]
+    return statistics.median(found), min(found), max(found)
+
+
+def middle(samples, name, what):
+    return statistics.median(it[what] for it in samples[name])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    steps = parser.add_subparsers(dest="step", required=True)
+
+    def add(name, function, *paths):
+        step = steps.add_parser(name)
+        step.set_defaults(function=function)
+        for path in paths:
+            step.add_argument(path, type=Path)
+        step.add_argument("--results", type=Path, default=HERE / "results")
+        return step
+
+    step = add("build", build, "host", "zlib", "out")
+    step.add_argument("--jobs", type=int, default=2)
+    step.add_argument("--commit", help="the commit of the sources, if this isn't a git checkout")
+    add("code", code, "out")
+    step = add("count", count, "out", "qemu", "plugin")
+    step.add_argument("--jobs", type=int, default=os.cpu_count())
+    step.add_argument("--builds", nargs="+", choices=BUILDS, default=OPTIMIZED)
+    step = add("measure", measure, "out")
+    step.add_argument("--rounds", type=int, default=15)
+    step.add_argument("--name", default="cycles", help="the result's file name")
+    args = parser.parse_args()
+    if args.step in ("build", "measure") and (platform.system(), platform.machine()) != ("Darwin", "arm64"):
+        parser.exit(2, "this step needs an Apple Silicon Mac\n")
+    try:
+        args.function(args)
+    except common.Failed as failure:
+        parser.exit(1, f"FAIL: {failure}\n")
+
+
+if __name__ == "__main__":
+    main()
