@@ -55,18 +55,19 @@ fit. For the `same` rows Linux's headers are the second source.
 
 ## What was tried
 
-On 2026-12-27, with Apple clang 21 on an M2 Max with macOS 27.3:
+On 2026-12-28, with Apple clang 21 on an M2 Max with macOS 27.3:
 
 * **All rows agree** with SDK 27.3 and SDK 26.5, and the table has every use. SDK
   26.5 has no `dup3` and `pipe2`, so those two rows wait there.
-* **Every row can fail.** 1,241 altered copies of the 497 checked rows, such as
+* **Every row can fail.** 1,297 altered copies of the 523 checked rows, such as
   another offset, number, result or argument, each failed, and nothing else did.
-* **A changed SDK shows.** Twelve changes were made in copies of its headers: a field's
+* **A changed SDK shows.** Thirteen changes were made in copies of its headers: a field's
   size, sign or place, a constant, a missing name, a result, an argument, a macro
   and the width of `socklen_t`, which reaches 13 rows. Just the rows about the
   change failed.
 * **A changed layer shows.** A new function, field, constant or call without a row is
-  refused, and so are a missing call and a row that lost its use.
+  refused, and so are a missing call and a row that lost its use. So it is in the
+  parts that only a library has.
 
 The 130 `same` rows agree with the headers of Linux 6.8 and glibc 2.39, on x86-64
 and ARM64. The headers of SDK 15.1, 15.5 and 26.4 that Zig ships agree as well. They
