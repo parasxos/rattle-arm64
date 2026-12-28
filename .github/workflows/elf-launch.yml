@@ -47,7 +47,7 @@ jobs:
         run: |
           set -eu
           python3 -I arm64-evidence/loop/literal.py write arm64-evidence/dr/contract/answer/Pieces.antt "$RUNNER_TEMP/answer"
-          echo "3aaaf6380b199e7ac61176825de2882015b864904d50bd942bfa48dd4867f85f  $RUNNER_TEMP/answer" | sha256sum --check --strict
+          echo "dc6d5ae63f5515097ea8588265fd7def4b9af74b7c66830096c259b06ad805f2  $RUNNER_TEMP/answer" | sha256sum --check --strict
           chmod +x "$RUNNER_TEMP/answer"
           for run in $(seq 100); do
             status=0
