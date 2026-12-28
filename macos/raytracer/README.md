@@ -109,7 +109,8 @@ none. On one of GitHub's ARM64 Linux machines (Neoverse N2, 4 cores) they took, 
 | stairs | 418 | 10.2 | 6.9 | 105 | 2.6 | 1.7 |
 
 These are medians of five runs, and of two for "before". So O3 is at 1.4 and 1.5 times rustc's processor time, as the
-published compiler is on the Mac. In the next table, "O3, main" is main's compiler from before these proofs.
+published compiler is on the Mac. In the next tables, "O3, main" is main's compiler from before these proofs and
+"O3, proved" the one with them, whose cycles are the published compiler's within 1 %.
 
 | Picture | Level | Seconds, M1 | Processor s, M1 | Seconds, M2 Max | Processor s, M2 Max | Billion cycles, M2 Max | Memory, MB |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -117,11 +118,13 @@ published compiler is on the Mac. In the next table, "O3, main" is main's compil
 | town | Quick | 319 | 902 | 172 | 759 | 2,252 | 325 |
 | town | **O3** | **3.0** | **8.6** | 1.8 | 8.2 | 24.4 | 164 |
 | town | O3, main | | | 66 | 361 | 1,079 | 174 |
+| town | **O3, proved** | | | 1.6 | 8.6 | 24.2 | 167 |
 | town | rustc | 2.5 | 7.2 | 1.1 | 5.8 | 17.6 | 64 |
 | stairs | baseline | 544 | 1,542 | 287 | 1,298 | 3,855 | 328 |
 | stairs | Quick | 297 | 846 | 154 | 698 | 2,091 | 327 |
 | stairs | **O3** | **2.5** | **7.2** | 1.4 | 6.2 | 18.6 | 164 |
 | stairs | O3, main | | | 78 | 427 | 1,269 | 176 |
+| stairs | **O3, proved** | | | 1.3 | 6.9 | 18.7 | 166 |
 | stairs | rustc | 1.9 | 5.4 | 0.9 | 4.2 | 12.5 | 56 |
 
 And the builds, with four compiler threads:
@@ -132,15 +135,17 @@ And the builds, with four compiler threads:
 | Quick | 26.3 | 59 | 29.1 | 49 | 261 | 1.5 |
 | **O3** | 52.2 | 115 | 45.2 | 90 | 366 | 1.0 |
 | O3, main | | | 83.7 | 217 | 453 | 1.2 |
+| O3, proved | | | 36.3 | 89 | 386 | 1.0 |
 
 Linking takes one to three seconds more. Each number is the median of three. The memory is the M2 Max's.
 
 - **M1:** [speed-m1.json](speed-m1.json), one of GitHub's virtual Macs with 3 cores and macOS 26.7.3. It ran
   nothing else, so its seconds count. It counts no cycles.
   [This workflow](../../.github/workflows/mac-raytracer.yml) repeats it.
-- **M2 Max:** [speed-m2.json](speed-m2.json) and, for main, [speed-m2-main.json](speed-m2-main.json), 12
-  cores and macOS 27.3. Other work kept that Mac very busy, so its seconds are only a rough guide.
-  Processor time and cycles depend less on that. Cycles moved by at most 5 % between rounds.
+- **M2 Max:** [speed-m2.json](speed-m2.json), for main [speed-m2-main.json](speed-m2-main.json), and with the
+  proofs [speed-m2-proved.json](speed-m2-proved.json), 12 cores and macOS 27.3. Other work kept that Mac very
+  busy, so its seconds are only a rough guide. Processor time and cycles depend less on that. Cycles moved by at
+  most 5 % between rounds.
 - **Load:** the records have it before each run, and it includes the demo's own 256 threads.
 
 Baseline and Quick are slow here because almost all the work is on vectors. Quick leaves 54 functions to

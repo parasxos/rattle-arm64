@@ -1,0 +1,241 @@
+{
+ "date": "2026-12-28",
+ "host": {
+  "processor": "Apple M2 Max",
+  "cores": 12,
+  "memory": 68719476736,
+  "macos": "27.3"
+ },
+ "proved": false,
+ "builds": {
+  "compiler_sha256": "192508dbd0daa1899c7d66b2f61bc06db5b3c542797ed4ac0349121ebba23e87",
+  "sources_sha256": "caf7ffe989bef9e9749e65d9ff5c69dce9f3774ff5a969026ecf9e01e4298c2c",
+  "threads": 4,
+  "levels": {
+   "O3": {
+    "options": [
+     "-O3",
+     "--whole-program",
+     "--no-fallback"
+    ],
+    "assembly_sha256": "c89a2cb5ebd7bf4c8d1d49d7e92342d763445cb2ffe9d739c553c2dc281b1500",
+    "sha256": "3d1b50d33787c3e27bd737ea2fca88343175ae409f509e8791bf42e2546fb92b",
+    "bytes": 1015432,
+    "runs": [
+     {
+      "load": 196.98291015625,
+      "compile": {
+       "seconds": 37.01,
+       "user": 88.59,
+       "system": 0.53,
+       "most_resident": 406847488,
+       "most_memory": 386445912,
+       "instructions": 612690155799,
+       "cycles": 264719785179
+      },
+      "link": {
+       "seconds": 0.94,
+       "user": 0.55,
+       "system": 0.18,
+       "most_resident": 70008832
+      }
+     },
+     {
+      "load": 194.85595703125,
+      "compile": {
+       "seconds": 36.34,
+       "user": 87.59,
+       "system": 0.63,
+       "most_resident": 376094720,
+       "most_memory": 373011128,
+       "instructions": 612771841652,
+       "cycles": 263551060080
+      },
+      "link": {
+       "seconds": 1.02,
+       "user": 0.55,
+       "system": 0.2,
+       "most_resident": 68993024
+      }
+     },
+     {
+      "load": 181.6591796875,
+      "compile": {
+       "seconds": 36.22,
+       "user": 89.44,
+       "system": 0.59,
+       "most_resident": 394444800,
+       "most_memory": 387887800,
+       "instructions": 612749080906,
+       "cycles": 263960884740
+      },
+      "link": {
+       "seconds": 0.98,
+       "user": 0.57,
+       "system": 0.2,
+       "most_resident": 70352896
+      }
+     }
+    ]
+   }
+  }
+ },
+ "renders": [
+  {
+   "round": 1,
+   "picture": "fast town 480x270",
+   "level": "O3",
+   "load": 193.88232421875,
+   "seconds": 1.92,
+   "user": 9.44,
+   "system": 0.08,
+   "most_resident": 165019648,
+   "most_memory": 168992016,
+   "instructions": 106494007590,
+   "cycles": 25232029950
+  },
+  {
+   "round": 1,
+   "picture": "fast town 480x270",
+   "level": "rustc",
+   "load": 199.7373046875,
+   "seconds": 1.74,
+   "user": 6.18,
+   "system": 0.09,
+   "most_resident": 65798144,
+   "most_memory": 65307344,
+   "instructions": 54822475264,
+   "cycles": 17514652349
+  },
+  {
+   "round": 1,
+   "picture": "fast stairs 640x360",
+   "level": "O3",
+   "load": 199.7373046875,
+   "seconds": 1.33,
+   "user": 6.98,
+   "system": 0.09,
+   "most_resident": 153452544,
+   "most_memory": 157474040,
+   "instructions": 101456400563,
+   "cycles": 19014486905
+  },
+  {
+   "round": 1,
+   "picture": "fast stairs 640x360",
+   "level": "rustc",
+   "load": 199.7373046875,
+   "seconds": 0.83,
+   "user": 4.41,
+   "system": 0.03,
+   "most_resident": 57360384,
+   "most_memory": 56902304,
+   "instructions": 45927671245,
+   "cycles": 12290502896
+  },
+  {
+   "round": 2,
+   "picture": "fast town 480x270",
+   "level": "rustc",
+   "load": 199.7373046875,
+   "seconds": 1.07,
+   "user": 6.19,
+   "system": 0.03,
+   "most_resident": 54132736,
+   "most_memory": 53641936,
+   "instructions": 54661312601,
+   "cycles": 17511572749
+  },
+  {
+   "round": 2,
+   "picture": "fast town 480x270",
+   "level": "O3",
+   "load": 206.64501953125,
+   "seconds": 1.59,
+   "user": 8.53,
+   "system": 0.06,
+   "most_resident": 162545664,
+   "most_memory": 166813376,
+   "instructions": 106471307158,
+   "cycles": 24231578218
+  },
+  {
+   "round": 2,
+   "picture": "fast stairs 640x360",
+   "level": "rustc",
+   "load": 206.64501953125,
+   "seconds": 0.82,
+   "user": 4.3,
+   "system": 0.02,
+   "most_resident": 56459264,
+   "most_memory": 56001184,
+   "instructions": 45917259328,
+   "cycles": 12081237389
+  },
+  {
+   "round": 2,
+   "picture": "fast stairs 640x360",
+   "level": "O3",
+   "load": 206.64501953125,
+   "seconds": 1.2,
+   "user": 6.83,
+   "system": 0.05,
+   "most_resident": 164855808,
+   "most_memory": 169254688,
+   "instructions": 101380350066,
+   "cycles": 18694133121
+  },
+  {
+   "round": 3,
+   "picture": "fast town 480x270",
+   "level": "O3",
+   "load": 206.64501953125,
+   "seconds": 1.62,
+   "user": 8.45,
+   "system": 0.06,
+   "most_resident": 147423232,
+   "most_memory": 151149480,
+   "instructions": 106438665962,
+   "cycles": 24113590839
+  },
+  {
+   "round": 3,
+   "picture": "fast town 480x270",
+   "level": "rustc",
+   "load": 218.04443359375,
+   "seconds": 1.09,
+   "user": 6.15,
+   "system": 0.03,
+   "most_resident": 62849024,
+   "most_memory": 62358224,
+   "instructions": 54661647867,
+   "cycles": 17440239859
+  },
+  {
+   "round": 3,
+   "picture": "fast stairs 640x360",
+   "level": "O3",
+   "load": 218.04443359375,
+   "seconds": 1.28,
+   "user": 6.77,
+   "system": 0.05,
+   "most_resident": 161742848,
+   "most_memory": 165764344,
+   "instructions": 101350950779,
+   "cycles": 18559771068
+  },
+  {
+   "round": 3,
+   "picture": "fast stairs 640x360",
+   "level": "rustc",
+   "load": 218.04443359375,
+   "seconds": 0.66,
+   "user": 4.3,
+   "system": 0.02,
+   "most_resident": 50708480,
+   "most_memory": 50266808,
+   "instructions": 45903651374,
+   "cycles": 12112004399
+  }
+ ]
+}

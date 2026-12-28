@@ -26,6 +26,22 @@ The instructions are the earlier O3's again, to the million, so the three operat
 outputs are equal. The counts are QEMU's, as below. The times are medians of five runs, with the start of the process,
 on one of GitHub's ARM64 Linux machines (Neoverse N2, 4 cores), so they don't compare with the Macs' times below.
 
+On the M2 Max, in million cycles as [below](#cycles), with main's compiler of e3ab09d58 as "before":
+
+| Run | rust | quick | O3, before | O3, now | Now over before |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| compress, level 1 | 49 | 88 | 70 | 41 | 0.58 (0.47-0.67) |
+| compress, level 6 | 147 | 390 | 462 | 117 | 0.25 (0.23-0.27) |
+| compress, level 9 | 239 | 662 | 772 | 205 | 0.29 (0.24-0.33) |
+| decompress | 33 | 138 | 61 | 36 | 0.48 (0.35-0.68) |
+| trees | 383 | 889 | 368 | 381 | 0.99 (0.88-1.15) |
+| numbers | 93 | 186 | 143 | 140 | 0.98 (0.92-1.04) |
+| atomics | 390 | 516 | 525 | 495 | 0.91 (0.76-1.56) |
+
+The load was 94 to 151. In the last three rows both builds run the same number of instructions within 1 %, so there
+the ratio only shows how much a busy Mac moves cycles. [cycles-proved.json](results/cycles-proved.json) has every
+sample. It calls the compiler from before the proofs "earlier O3", since `fallback.py earlier` built its programs.
+
 O3 still declines the vector operations that have no proof, such as `Pshufb`, `Pmulhw`, `Pmaddubsw`, and
 conversions from floats to integers. None of the programs here needs one. The rest of this page is as measured
 before the change, and "O3" there is the compiler of that day.
