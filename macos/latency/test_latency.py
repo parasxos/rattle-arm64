@@ -6,7 +6,6 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 
 import latency
@@ -51,19 +50,17 @@ class Latency(unittest.TestCase):
 
     def test_clock(self):
         """The time of a program counts while it runs, and once, after it has ended."""
-        busy = "import time\nwhile time.process_time() < 0.3: pass\nprint(flush=True)\ninput()"
+        busy = "import time\nwhile time.process_time() < 0.5: pass\nprint(time.process_time(), flush=True)\ninput()"
         clock = latency.Clock()
         start = clock.now()
         with subprocess.Popen([sys.executable, "-c", busy], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
             clock.running = process.pid
-            process.stdout.readline()
+            used = float(process.stdout.readline())
             seen = clock.now() - start
             clock.running = None
             process.communicate(b"\n")
-        time.sleep(0.2)
         for total in (seen, clock.now() - start):
-            self.assertGreater(total, 0.29)
-            self.assertLess(total, 0.55)
+            self.assertAlmostEqual(total, used, delta=0.25)
 
 
 if __name__ == "__main__":
