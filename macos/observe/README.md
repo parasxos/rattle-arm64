@@ -156,6 +156,63 @@ Limits: the words of one file, no proof. `mprotect`, `madvise` and `mach_vm_copy
 Neither are the threads and mappings of [hosted](../hosted) and [mir](../mir), which have runtimes of
 their own.
 
+## writer
+
+The Mac writer makes no claim about these calls, so this check takes a linked program together with what
+the writer read for it:
+
+```sh
+python3 -B macos/observe/run.py writer --program PATH --from image.elf   # a verified build
+python3 -B macos/observe/run.py writer --program PATH --from image.s     # an ordinary or fallback build
+python3 -B macos/observe/run.py writer --kit KIT                         # hello.rt, and controls
+```
+
+It prints which of the two it read. It requires the image segment to be that file's code, relocations
+and, for an ELF image, the writer's stubs for `svc` aside; no direct branch from the segment to a stub of
+`mmap`, `munmap` or `pthread_create`; no mention of the three in the assembly; and the rule of `image`
+below for the whole program. With `--kit` a barrier left out of the runtime, with the assembly unchanged
+and accepted by the writer, a name in the assembly, a call from the image, a static pointer and another
+assembly are each refused.
+
+A verified build keeps its ELF image with `build.py ... --prove -o PATH --keep-image image.elf` of
+[the hosted driver](../package/dev/host/build.py). Measured on macOS 27.3 on a verified program that
+starts a thread: 65404 words of code compared, 7 calls (3 of `mmap`, 3 of `munmap`, 1 of
+`pthread_create`), each with its barriers; the same image linked with a runtime that lacks the barrier
+before `mmap` is refused.
+
+This is a check of each build, not a theorem about all builds. A library's text does branch to
+`_pthread_create`, so the rule is about programs. It doesn't see what `image` below doesn't see: a branch
+through a register to a computed or stored address, calls inside `libSystem` and the kernel, and code
+loaded or written after the start.
+
+## image
+
+`barriers` looks at the calls it expects. This check reads a whole linked program and refuses every
+other way to `mmap`, `munmap` and `pthread_create` that the file holds:
+
+```sh
+python3 -B macos/observe/run.py image --kit KIT                    # the runtime of this checkout, and controls
+python3 -B macos/observe/run.py image --program PATH               # a program that you built
+```
+
+| Way | What is required |
+|---|---|
+| Definitions | The file doesn't define one of the three |
+| Other names | It takes no other name of libSystem that maps memory, starts a thread or asks the kernel by number, and no `svc` is in its code |
+| Lookups | Each `dlsym` call has a constant name that is none of these. Clang's availability check makes ten |
+| Static pointers | No slot but the stub's is bound to one of them, and no pointer in the data holds the address of a stub or slot |
+| References | No instruction takes or loads the address of a stub or slot (`adr`, `adrp` with `add` or `ldr`, `ldr` of a literal) |
+| Calls | Each branch to a stub is a call with a full barrier on both sides, or before it for `pthread_create`, as under `barriers` |
+
+With `--kit` it also builds [image.c](image.c) once whole, which passes, and once for each way above
+and each barrier left out, which is refused for that reason.
+
+Not covered: a branch through a register to an address that the program computes, or gets from the
+system, or finds in memory that it wrote itself; what `libSystem` and the kernel call inside, such as
+`malloc`'s own mappings and the system's threads; code loaded or written after the start; and the
+rule reads the instruction patterns above, so an address that is built some other way is not seen.
+It is a test of one file's words, not a proof.
+
 ## schedules
 
 The words that the barrier schedules of
@@ -271,3 +328,27 @@ lines haven't been run on Linux.
 a signal mask for the wait gets `ENOSYS`, and `epoll_pwait2` isn't there; `EPOLLPRI`, `EPOLLEXCLUSIVE`
 and `EPOLLWAKEUP` get `EINVAL`; a set can't be duplicated or passed on; a registration goes with the
 number that is closed, not with the last copy of the file; each wait asks every registration.
+
+## statics
+
+This check builds [statics.rt](statics.rt), which has initialised data, zeroed data and statics
+that point to other statics, to the ELF image that the writer reads, and links it with
+`rattle-native` of this checkout. The Mac file has to hold the image's read-only and initialised
+bytes, its zeroed part as zero-fill of at least that size, and the same relocated slots, each
+pointing to the same object and offset. Objects are named by the image's symbols. Two running
+processes at different slides have to show every static at one slide and the same pointers by
+object and offset.
+
+```sh
+python3 -B macos/observe/run.py statics --kit PREFIX
+```
+
+It refuses a copy whose first pointer is redirected, naming it as `app::POINTERS+0x0 points to
+app::DATA+0x8, not app::DATA+0x10`, and that copy's run too, and a copy with one changed byte.
+The last run compared 64 KiB of read-only and 12 KiB of initialised bytes and 437 relocated slots.
+
+Limits: one program, built by the bootstrap compiler without optimization. Data without a symbol
+is named by its offset in its part. The running processes show the addresses that the program
+prints, five pointers, not all of memory. The relocations are applied by the program's own start,
+which this check doesn't read.
+

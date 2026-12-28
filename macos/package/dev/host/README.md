@@ -74,6 +74,34 @@ Darwin runtime, linker or executable.
 
 Library proofs can take many minutes and several GB. No verdict is downloaded.
 
+## Crates proved side by side
+
+The driver proves one crate at a time. `RATTLE_PROOF_JOBS=3` lets it prove
+up to three at once, each only after every crate below it has passed. The
+checker gets 5 threads for each. A crate's steps run in their usual order,
+and the program's theorem and verdict come last. After a failure no other
+crate starts, there is no verdict, no program is written and no record is
+kept.
+
+Memory adds up. The largest command seen for one crate took 9.2 GiB (`core`)
+and 5.1 GiB (`std`), so allow that much for each job. Every other crate is
+above `core`, which is therefore proved alone.
+
+With the whole standard library, 3 jobs gave the same MIR as 1, in 998 s
+against 1,840 s. The load of the machine differed between the two runs, so
+this is no measure of the speed gained.
+
+```sh
+python3 -B macos/package/dev/host/jobs_control.py "$PREFIX"
+```
+
+The test proves a library, its caller and an unrelated sibling with 1 job and
+with 4. Both have to run the same commands and give the same MIR, and with 4
+two crates have to run at once. It then gives the library a false
+postcondition and requires, with 1 job and with 4, that its caller never
+starts and that no verdict runs and no record is kept. It is a test, not a
+proof.
+
 ## Reuse of crate proofs
 
 The driver keeps the checked interfaces, contracts and theorems of each
@@ -85,6 +113,23 @@ options, the records of its dependencies and every file that the compiler
 read for it are unchanged, and no second module file has appeared. Its
 stored outputs have to match their SHA-256. The program's own theorem and
 the verdict run every time, and only a successful verdict stores records.
+
+Each record names the run that proved it, `RATTLE_PROOF_RUN` if it is set.
+A later run that reuses it keeps that name, and prints at its end how many
+crates and steps it reused and from which runs. A record is found by its
+crate and the crate's source path, and accepted by its key, so it does not
+matter how the crates are dealt to jobs or what the jobs are called.
+
+```sh
+python3 -B macos/package/dev/host/recover_control.py "$PREFIX"
+```
+
+The test proves four crates in one job, then splits them into two jobs with
+other names. Every job starts with an empty work folder, and both jobs have to
+fetch every crate and credit the first run. After a missing file, a changed
+postcondition or a flipped byte, only what it touches is proved again. A job
+that fails stores nothing. The library crates of the test are its own: splits
+of the real standard library are not tried. It is a test, not a proof.
 
 ```sh
 python3 -B macos/package/dev/host/cache_control.py "$PREFIX"
@@ -116,6 +161,61 @@ carry checksums, not signatures, so whoever can write there is trusted like
 whoever can write the installed compiler. The test uses the empty prelude,
 not the standard library. Nothing is evicted: there is one record for each
 crate name and source path.
+
+## A library check from a copy of its inputs
+
+```sh
+python3 -B macos/package/dev/host/isolated.py "$OUT" --seed "$CLI" --bundle "$BUNDLE" \
+  --library "$LIBRARY" --shims "$SHIMS" --vendor "$VENDOR"
+```
+
+This builds the compiler from a trusted seed CLI and the AnTT checker from its source, then checks the seven
+libraries with them, with no cache of crate proofs. The seed, the [source bundle](../../../rebuild/REGENERATE.md),
+the Rust library and its shims are those of a [compiler generation](../../../hosted/GENERATIONS.md), and the
+vendor folder holds the checker's crates. The seed and the prebuilt Rust library are given and trusted, not
+rebuilt from nothing. The library only links the generations: the compiler that checks has a bridge built from
+the copy.
+
+Both stages work on a copy in `OUT/in`: the files that Git lists under `antt`, `x86-model`, `rattle` and
+`macos`, without documentation, the two licence files and what the command names. The key is made of their
+digests, the macOS build, the SDK, the linker and the versions of Python, Rust and Clang. A sandbox profile
+denies a stage every file but those of the system, the installed tools and `OUT`, and denies the network. A
+missing input stops the run. A result is stored under its key in `~/Library/Caches/rattle/isolated` (`--store`),
+and a later run with an equal key prints which run proved it and proves nothing. On APFS the copy is a clone
+and takes little space. A full run needs about 10 GB for what it builds.
+
+```sh
+python3 -B macos/package/dev/host/isolated_control.py
+```
+
+The test has stand-ins for the two stages and the four inputs outside the checkout. The sandbox refuses a
+stage the checkout and the home folder. An edit of an excluded file reuses the result; one of the library, the
+logic, the checker, the compiler, a script, the seed or the vendor folder, or another macOS build, runs again.
+A missing library file, script or seed fails, and a changed record is refused. It removes each
+copy after its check. One clone and one copy, both APFS clones, took 63 MB when measured alone; the peak
+of the whole control isn't measured.
+
+Limits. The installed tools and the system stay readable, and the key names them by version or digest only,
+not every file of them. `sandbox-exec` is deprecated by Apple. A record carries a checksum, not a signature.
+The result is the library check, not a program's verdict.
+
+## Check new library sources with a pinned toolchain
+
+```sh
+HOST=macos/package/dev/host
+python3 -B "$HOST/pinned.py" pin "$KEY" > pin.json
+python3 -B "$HOST/pinned.py" check pin.json --kit "$OUT/kit" "$NEW"
+```
+
+`KEY` and `OUT` are those of an `isolated.py` run. The check takes that run's compiler, checker and logic
+and the library sources of this checkout, in the same sandbox. The pin names the run, its commit and the
+digests of both binaries. It refuses a run that has no whole record, was of uncommitted sources or of a
+commit outside this history, a binary with another digest, changed logic, and another set of library crates
+or dependencies. It lists every file under `antt` and `rattle/compiler` that differs from the pinned commit.
+
+The result says that it was checked by a pinned toolchain, was not accepted by the current compiler and is
+not a full run. It goes to `NEW/pinned-check.json`, never to the store of runs, so it can't be reused as one
+or pinned. `python3 -B "$HOST/pinned_control.py"` tests the refusals with a stand-in for the run.
 
 ## Rebuild the hosted inputs
 

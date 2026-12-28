@@ -15,6 +15,9 @@ Rust dialect. Use the bootstrap or cross compiler for general programs.
 The cross compiler runs on ARM64 Linux. Apple's tools then assemble and sign
 the program for a Mac. The runtime implements a subset of the Linux interface
 using Darwin calls. **No proof covers a Mac executable.**
+One theorem follows the [linked words of a baseline program](../rattle/compiler/backend/aarch64/proofs/refinement/macrun/README.md)
+through its first supported calls, under a trusted description of macOS, the gate
+and the shim. It says nothing of the Mach-O file or of Apple's tools.
 Use trusted sources, compilers and images only.
 
 [Build the experimental bootstrap compiler](bootstrap/README.md) to try the
@@ -247,8 +250,8 @@ shows what it notices and what it leaves out.
   few at once, and any failure again alone.
 * [Print numbers with and without buffers](printing/README.md) and compare the
   bytes, the time of each write and the number of system calls with Rust's.
-* [Render small pictures](raytracer/README.md) with the native ray tracer
-  example, and compare them with an independent build's.
+* [Render pictures](raytracer/README.md) with the native ray tracer example,
+  compare them with an independent build's, and see what they take at each level.
 * [Prove, build and run upstream's proved programs](proved/README.md), 384 of
   them, with a separate outcome for each step.
 * [Try the WebAssembly example](web/README.md) using a small pure integer
