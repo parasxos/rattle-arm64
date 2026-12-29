@@ -153,6 +153,65 @@ call and says so, and `--no-fallback` refuses it and publishes nothing. These ar
 claim that O3 declines nothing else. The theorem is about the MIR only. A first run proves the whole standard
 library. Passed on macOS 27.3, M2 Max.
 
+## A link without Apple's tools, in the compiler
+
+```sh
+python3 -B macos/native/writer.py "$HOSTED_PREFIX"
+```
+
+`link` and `build` with `--target aarch64-macos --macos-runtime FILE` write a
+finished executable, laid out and signed ad hoc by the
+[writer](../../rattle/compiler/backend/aarch64/macos/writer/src/lib.rt) in
+Rattle. Without the option they write assembly, as before. `FILE` is the
+runtime template, which clang prelinked from the runtime's C and assembly
+beforehand: it is an input, and the compiler starts no tool. The check links
+[hello.rt](../hello.rt) twice with an empty search path, wants equal bytes,
+equal to what `rattle-native` writes from the same image, verifies the file
+with `codesign`, runs it, and wants `codesign` to refuse it with one byte
+changed. A program with C functions is refused. The writer is proved never to
+panic, by `bazel test //compiler/backend/aarch64/macos/writer:macho_writer_test`.
+No theorem says what it writes, or covers the file. Measured on macOS 27.3,
+M2 Max.
+
+## What is reported about a checked O3 build
+
+```sh
+python3 -B macos/native/reported.py "$HOSTED_PREFIX" --retrying RATTLE_HOST_1 --without RATTLE_HOST_2
+```
+
+`rattle-mac --prove --o3 --record FILE` writes, for the try that succeeded, the
+hashes of the checked MIR, the image, the writer and the executable, the tries
+before it, and the functions of the image that start a thread, read from its
+branches to the runtime's thread routine. `report.py FILE EXECUTABLE` claims
+nothing about an executable with other bytes, and names each `--object` given as
+foreign. The coverage line says what theorem covers the executable: today no Mac
+process theorem does.
+
+The check builds an eligible program, a threaded one and, beside the checked
+route, one that links a C object; all run. The record also names the MIR that the
+successful try's code generator was given, which `rattle-host verdict
+--transformed FILE` writes. Without that option every output is the same. The
+check needs a kit whose compiler has it, so one built from this source.
+
+No program is known to make O3 retry, so the check takes two more compilers,
+`--retrying` and `--without`. Each is the kit's compiler with the same version
+text and one line of `compiler/backend/aarch64/build/src/lib.rt` replaced. For
+`--retrying`, the `match run_stages(...)` line of the retry loop becomes what
+`rattle/tests/o3_retries/injected.py` puts there with a count of 1. For
+`--without`, this line follows `let (mut retries, mut notes, mut outgrown) = ...`:
+
+```rust
+let _ = config.give_up(&BuildError::Link(link::Error::Undefined(base::Name::new("injected"))));
+```
+
+Each builds from the start in its own copy of the kit, since one build of the
+compiler can't read another's proof files. A first run proves the standard
+library three times.
+
+Limits: the retry is injected, a link failure that gives up emptying unused
+statics. The theorem of the verdict is about the MIR only. Measured on macOS
+27.3, M2 Max.
+
 ## Linker scope
 
 `rattle-native --image IMAGE.elf -o OUTPUT` links an image that a compiler's

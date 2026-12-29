@@ -174,9 +174,87 @@ The stack's top is the 4 KiB boundary next above the argument strings' end, 12 K
 
 `write` and `read` are served by `MacIoStep`. Every other call is off the list, wakes among them.
 
+## Calls with no buffer
+
+Beside `write`, `read` and a report, `MacIoStep` takes the calls that read and write no byte of the
+program (`is_plain` in `specs/Trusted.antt`), so the Mac theorem covers a run past them.
+
+| Number | Call | Name in the trace | Answered by |
+| --- | --- | --- | --- |
+| 57 | `close` | `close` | `shim.c` |
+| 23, 24 | `dup`, `dup3`, `dup2` | `dup`, `dup3`, `dup2` | `shim.c`; `dup2` is `dup3` to it |
+| 25 | `fcntl`: `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`, `F_SETFD` | `fcntl_dupfd`, `fcntl_dupfd_cloexec`, `fcntl_getfd`, `fcntl_setfd` | `shim.c` |
+| 32, 46, 62 | `flock`, `ftruncate`, `lseek` | the same | `shim.c` |
+| 50, 52, 166 | `fchdir`, `fchmod`, `umask` | the same | `shim.c` |
+| 82, 83 | `fsync`, `fdatasync` | the same | `shim.c` |
+| 172 to 177 | `getpid`, `getppid`, `getuid`, `geteuid`, `getgid`, `getegid` | the same | `gate.s` itself |
+
+`specs/Lemmas/Calls.antt` has `answered_call`, the four turns of one of these calls, which add its
+request and its reply, and `unlisted_is_silent`: a call that `is_moved` doesn't name adds no event.
+`macrun_theorem/specs/Lemmas/Descriptors.antt` reads each call from the number in `x8`, with its
+arguments, and states that each name has a row for its replies. `fcntl` with a lock command, such as
+`F_GETLK`, writes memory and isn't listed. `F_GETFL` and `F_SETFL` aren't either. The shim swaps
+`lseek`'s 3 and 4 and masks `F_SETFD`'s argument; neither translation is modelled.
+
+The premise is `MacAnswers`: what macOS answers, translated by the gate and the shim, is a reply that
+the model's row allows, and nothing else happens to the program's memory (`no_other_effect`). It is
+assumed, not proved.
+
+`macrun_theorem/specs/Lemmas/Closing.antt` follows one `close` on closed terms, through both
+answers: the trap, the four turns, the way back and the `neg x1, x0` that reads the error. With 0,
+`x0` and `x1` are 0. With `EBADF`, `x0` is -9 as a word and `x1` is 9, over the 100 that it held
+before. The error is the result in the thread's `x0`: macOS's `errno`, which the shim reads and
+turns into that number, is inside `MacAnswers`. The words are written out, no program's file, and
+nothing here ran on a Mac.
+
+## Past a thread's last instruction
+
+`specs/Lemmas/Later.antt` goes from a turn of a thread to any later step of the chain: the whole
+chain (`carried_on`), a trace that is the one before the turn with each turn's events after it, and
+calls still decoded from their threads' registers (`still_decodes`). A thread that isn't there, with
+nothing buffered, takes no turn (`absent_takes_no_turn`): one that is started later has had none
+before its start.
+
+`mac_carried`, in `macrun_theorem/specs/Lemmas/Later.antt`, adds the Mac theorem's source there, under
+the theorem's own premises: the source shows what the process looks like at that step, and the thread
+is sound unless the process has ended. The same file has a chain on closed terms in which the thread's
+last instruction is a `nop`, and its `write` of two bytes puts the request and the reply on the trace
+after it. Those words are written out, no program's file.
+
+## The two exits
+
+`specs/Lemmas/Exits.antt` has the two ways out. At Linux's `exit` (93), which the shim turns into
+`pthread_exit`, the thread leaves and that is the only turn it has (`leaving_is_the_only_turn`): the
+process doesn't end with it. At `exit_group` (94), which the shim turns into `_exit`, a turn ends the
+process with the low byte of `x0`. C's `exit` has no call of its own here: what it runs first is the
+program's code, and no handler of the C library is modelled. `macrun_theorem/specs/Lemmas/Exits.antt`
+takes both on closed terms, with 0x107 giving 7. That the calls arrive with these numbers is read
+from the registers; what macOS does for `_exit` and `pthread_exit` is the premise.
+
+## From `main`'s return to the exit status
+
+`macrun_theorem/specs/Lemmas/Returns.antt` runs the runtime's words after `main`'s call, `mov x0, x9`,
+`movz x8, #94` and `svc #0`, from any registers: `ends_from_return` gives the turns after which the
+process has ended with the low byte of `x9`, with no event added. The same file meets its premises
+once on written-out words, where 263 gives 7.
+
+It assumes, and does not derive:
+
+- the thread is thread 0, is at the word after `main`'s call with `x9` holding what `main` returned,
+  and the process has not ended: that `main` returns, and leaves its result there, is not proved here;
+- the image has the three words at that address, inside its code, and the address plus 8 fits in 64 bits;
+- neither of the first two addresses is a call of the kernel's, and the `svc` is not at an entry of
+  the vDSO;
+- the chip, its ABI and the image are the ones given: no launch, loader or program's file;
+- the turns of the model are macOS's: the shim answers 94 with `_exit`.
+
+It is one chain that ends so, not a statement about every chain, and it says nothing of whether a
+program terminates. A program linked for libc's `exit` in place of `exit_group` is not covered.
+
 ## Not claimed
 
-Any input or output but `write` and `read`, the exit status, termination, any call off the list, a real sleep
+In the Mac theorem, any input or output but `write`, `read` and the calls with no
+buffer, the exit status, termination, any call off the list, a real sleep
 in a wait, and anything after a thread gets past a call off the list. A trap ends the process by a
 signal. Whether the runtime's unmaps in a threaded program have the listed shape is not checked.
 

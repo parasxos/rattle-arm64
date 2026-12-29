@@ -42,6 +42,7 @@ class Bootstrap(unittest.TestCase):
             out.write_text(IMAGE if "--target" in args else "test linux file")
         else:
             out.write_text(args[1])
+        return subprocess.CompletedProcess(args, 0, stderr=b"")
 
     def produce(self):
         with patch.object(build, "run", self.step), patch.object(handoff, "check_hello"), \
@@ -82,7 +83,7 @@ class Bootstrap(unittest.TestCase):
                     self.calls.append(args)
                     raise subprocess.CalledProcessError(1, args, stderr=said)
                 self.step(*args, **kwargs)
-                return subprocess.CompletedProcess(args, 0, stderr=said)
+                return subprocess.CompletedProcess(args, 0, stderr=b"" if "--target" in args else said)
 
             self.calls.clear()
             heard = io.TextIOWrapper(io.BytesIO())
