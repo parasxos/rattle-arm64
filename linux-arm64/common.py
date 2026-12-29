@@ -35,7 +35,8 @@ class Kit:
         parser = argparse.ArgumentParser(description=description)
         parser.add_argument("--rattle", required=True, help="the compiler, which writes ARM64 Linux code")
         parser.add_argument("--library", help="folder of the built library crates "
-                            "(default: built/ or ../bazel-bin/library beside the compiler)")
+                            "(default: built/ or ../bazel-bin/library beside the compiler; "
+                            "`source` builds what a check needs of them)")
         parser.add_argument("--cc", default="gcc")
         parser.add_argument("--keep", help="keep the built files in this new folder")
         if cross:
@@ -67,6 +68,8 @@ class Kit:
             self.remote = self.inside("mktemp", "-d").strip()
             atexit.register(lambda: print(f"left in the container: {self.remote}"))
             self.built = self.library_from_source()
+        elif args.library == "source":
+            self.built = self.library_from_source()
         else:
             found = [Path(args.library)] if args.library else [here / "built", here.parent / "bazel-bin/library"]
             self.built = next((f.resolve() for f in found if f.is_dir()), None)
@@ -94,6 +97,10 @@ class Kit:
                 must([self.rattle, step, "--library-crates", ",".join(CRATES), "--target", "aarch64-linux",
                       "--crate-name", crate, *below, "--output", out / f"{crate}.{kind}",
                       self.sources / crate / "src/lib.rt"])
+            # The object that the dev level links.
+            must([self.rattle, "object", "--library-crates", ",".join(CRATES), "--target", "aarch64-linux",
+                  "--crate-name", crate, *below, "--output", out / f"{crate}.rto", out / f"{crate}.rtb",
+                  *(out / f"{dep}.rtb" for dep in CRATES[:i])])
         return out
 
     # Where C is compiled and programs run: here, or in the container.
@@ -148,10 +155,11 @@ class Kit:
                 return path
         fail(f"no {crate}.{kind} under the built library")
 
-    def build(self, source, level, name, link=()):
-        """Compile the crate `name` with its root `source` and link it into a
-        dynamic glibc program, with `link` given to the C compiler."""
-        out = self.work / f"{name}-{level}"
+    def objects(self, source, level, name, folder=None):
+        """Compile the crate `name` with its root `source` and write `imports.o` for it, in a new
+        folder of the work folder. Return the folder, a function that runs a step of the compiler
+        there, and the objects that `link` takes."""
+        out = self.work / (folder or f"{name}-{level}")
         out.mkdir()
         target = ["--target", "aarch64-linux"] if self.container else []
         step = lambda what, *args: must(
@@ -181,6 +189,12 @@ class Kit:
                 step("object", *own, "--output", f"{name}.rto", f"{name}.bodies", *exports)
                 objects = [*(self.lib(c, "rto") for c in CRATES), out / f"{name}.rto"]
         step("imports", "--crate-name", name, "--output", "imports.o", *objects)
+        return out, step, objects
+
+    def build(self, source, level, name, link=()):
+        """Compile the crate `name` with its root `source` and link it into a
+        dynamic glibc program, with `link` given to the C compiler."""
+        out, step, objects = self.objects(source, level, name)
         self.c_compile(["imports.o", *link, "-o", "image"], out, out / "image")
         step("link", "--unproved", "--crate-name", name, "--output", name, "--image", "image", *objects)
         self.send()

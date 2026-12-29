@@ -69,3 +69,22 @@ The Pages workflow builds the ZIP from the public list plus the project
 license and notices. To create it locally, run
 `python3 -B macos/web/pack.py meetup.zip` at the repository root with a
 fresh output path. See the [print source](../walkthrough/handout.html).
+
+The train scene is the [ray tracer’s town](../raytracer/README.md#two-larger-pictures-and-their-speed).
+From this folder, `cwebp -lossless -m 6 ../raytracer/town.png -o town.webp`
+reproduces the smaller web file with the same RGB pixels.
+
+[Eight bytes too far](https://parasxos.github.io/rattle-arm64/slots.html)
+uses JavaScript to encode a store at 40 aligned distances below X29.
+The two sample offsets come from the [Linux experiment](../../community/stack).
+The browser displays the encodings without executing ARM64 code.
+
+The [experiment feed](https://parasxos.github.io/rattle-arm64/feed.xml)
+links to the standalone demonstrations. To add an entry, give it the
+canonical page URL as its permanent ID, include a short summary and
+update the feed date. The [host card](host.html) can be printed directly.
+
+When you add a public page, include its canonical URL in [the sitemap](sitemap.xml).
+The [IndexNow file](indexnow.txt) is a public ownership marker scoped to
+`/rattle-arm64/`. Use its full URL as [keyLocation](https://www.indexnow.org/documentation)
+when notifying search engines of changed pages. Both files stay out of the offline kit.

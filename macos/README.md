@@ -15,6 +15,9 @@ Rust dialect. Use the bootstrap or cross compiler for general programs.
 The cross compiler runs on ARM64 Linux. Apple's tools then assemble and sign
 the program for a Mac. The runtime implements a subset of the Linux interface
 using Darwin calls. **No proof covers a Mac executable.**
+One theorem follows the [linked words of a baseline program](../rattle/compiler/backend/aarch64/proofs/refinement/macrun/README.md)
+through its first supported calls, under a trusted description of macOS, the gate
+and the shim. It says nothing of the Mach-O file or of Apple's tools.
 Use trusted sources, compilers and images only.
 
 [Build the experimental bootstrap compiler](bootstrap/README.md) to try the
@@ -213,6 +216,14 @@ It takes each function's place and size from the ELF symbols, so a wrong
 symbol can shorten the comparison. [Flipping bits](../arm64-evidence/sensitivity/README.md)
 shows what it notices and what it leaves out.
 
+## A program as an app
+
+[app](app/) wraps a program in a signed app bundle with its own identifier, version and icon.
+
+## A program inside a C host
+
+[embed](embed/) makes a static library of an ordinary program, which a C host calls for its status.
+
 ## Further checks
 
 * [Install the Python integration](python/README.md) to load scalar functions
@@ -261,6 +272,8 @@ shows what it notices and what it leaves out.
   update commands outside this separate tool still require trusted programs.
 * [Kill the live hosts](recovery/README.md) in every phase, on slow storage and
   with concurrent edits, and compare what is left with what they acknowledged.
+* [Time the clicks during a swap](pauses/README.md), an undo and a restart, with
+  10 to 20,000 keys.
 * [Use the C and Rust callback bridge](ffi/README.md) with a static library
   or dylib. The worker runs in a separate process. The host can catch a Rust
   callback panic. No Rattle stack is unwound through a C function.

@@ -25,6 +25,14 @@ OMITTED = {
 LEVELS = {"baseline": ("--baseline",), "quick": (), "o3": ("-O3", "--whole-program")}
 # The compiler says this after every verdict that writes an executable.
 ALWAYS = "note: the theorem covers"
+# The MIR that the second verdict's code generator was given.
+TRANSFORMED = "transformed.mir"
+
+
+def writes_transformed(compiler):
+    """Whether this compiler can say which MIR a verdict made its executable of."""
+    help_text = subprocess.run([compiler, "--help"], capture_output=True, stdin=subprocess.DEVNULL)
+    return b"--transformed" in help_text.stdout
 
 
 def pairs(flag, names):
@@ -142,7 +150,8 @@ def schedule(units, jobs, check):
 
 
 def verify(compiler, share, crates, work, *, fixture=False, projects=None, cache=None,
-           executable=None, library=False, level="baseline", strict=False, notes=None, jobs=None):
+           executable=None, library=False, level="baseline", strict=False, notes=None, jobs=None,
+           assuming=None):
     # A library has no program: each of its crates is checked, and no verdict makes a MIR.
     # Without a cache directory every step runs. The verdict is never cached.
     # With `executable`, a second run of the same verdict writes the compiler's
@@ -240,6 +249,14 @@ def verify(compiler, share, crates, work, *, fixture=False, projects=None, cache
             cache.publish()
             cache.summary()
         return None
+    # With `assuming`, the program declares C functions and its verdict takes their contracts as
+    # axioms: the options name them and say what to link with. It writes `assuming.out`.
+    if assuming is not None:
+        step("verdict", main, "assuming.out", *options, *assuming, *linked)
+        if cache is not None:
+            cache.publish()
+            cache.summary()
+        return work / "assuming.out"
     step("verdict", main, "program.mir", *options, "--mir", *linked)
     path = work / "program.mir"
     if path.is_symlink() or not path.is_file():
@@ -257,6 +274,8 @@ def verify(compiler, share, crates, work, *, fixture=False, projects=None, cache
                      *pairs("--codegen-interface", [d + ".rtc" for d in deps]))
                 flags.extend(["--bodies", name + ".bodies"])
             flags.extend(["--notes", *(["--no-fallback"] if strict else [])])
+            if writes_transformed(compiler):
+                flags.extend(["--transformed", TRANSFORMED])
         cmd = command("verdict", main, executable, *options, *flags, *linked)
         print(f"Rattle verdict {main}, {level}", file=sys.stderr, flush=True)
         result = subprocess.run(cmd, cwd=work, stdin=subprocess.DEVNULL, stderr=subprocess.PIPE,

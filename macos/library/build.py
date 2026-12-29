@@ -37,7 +37,8 @@ RUNTIME = HERE.parents[1] / "rattle/compiler/backend/aarch64/macos"
 SCALARS = {"u8": "uint8_t", "u16": "uint16_t", "u32": "uint32_t", "u64": "uint64_t",
            "usize": "size_t", "i8": "int8_t", "i16": "int16_t", "i32": "int32_t",
            "i64": "int64_t", "isize": "ptrdiff_t", "bool": "bool", "f32": "float", "f64": "double",
-           "char": "uint32_t"}
+           "char": "uint32_t",
+           "u128": "unsigned __int128", "i128": "__int128"}
 FUNCTION = re.compile(
     r'#\[(?:unsafe\()?no_mangle\)?\]\s*pub\s+(unsafe\s+)?extern\s+"C"\s+fn\s+(\w+)'
     r'\s*\(([^)]*)\)\s*(?:->\s*([^{]+?))?\s*(?:\{|\b(?:requires|ensures|panics_only_if|total_if)\b)')
@@ -84,6 +85,53 @@ def exports(text):
         # Its contract and body, up to the next function.
         rest = re.split(r"\bfn\b", text[found.start(2):], maxsplit=1)[0]
         yield bool(unsafe) or bool(re.search(r"\brequires\b", rest)), name, list(split(listed)), returned or ""
+
+
+def value(spelled, records):
+    """A C value of this type: its size, its alignment and the floats that it is made of, if only floats."""
+    if spelled in records:
+        fields = [value(t, records) for _, t in split(records[spelled])]
+        size, align = 0, max((a for _, a, _ in fields), default=1)
+        for one, a, _ in fields:
+            size = -(-size // a) * a + one
+        floats = [f for _, _, found in fields for f in found or [None]]
+        same = len(floats) <= 4 and floats[:1] in (["f32"], ["f64"]) and len(set(floats)) == 1
+        return -(-size // align) * align, align, floats if same else []
+    size = {"u8": 1, "i8": 1, "bool": 1, "u16": 2, "i16": 2, "u32": 4, "i32": 4, "char": 4, "f32": 4,
+            "u128": 16, "i128": 16}.get(spelled, 8)
+    return size, size, [spelled] if spelled in ("f32", "f64") else []
+
+
+def check_stack(name, parameters, records):
+    """Refuse an export that would read its stack arguments from the wrong places, as one does whose code
+    reads them as Linux lays them out, in multiples of 8 bytes, while a Mac caller packs each by its own
+    size."""
+    words, floats, mac, linux = 8, 8, 0, 0
+    for label, spelled in parameters:
+        if re.fullmatch(r"&\s*(mut\s+)?\[(\w+)\]", spelled):
+            passed = [(8, 8, [])] * 2
+        else:
+            passed = [value(spelled, records)]
+        for size, align, made in passed:
+            if made:
+                fits = len(made) <= floats
+                floats = floats - len(made) if fits else 0
+            else:
+                if size > 16:
+                    size, align = 8, 8
+                count = -(-size // 8)
+                if align == 16 and words % 2 and count <= words:
+                    raise ValueError(f"the export {name} would misread `{label}`: a Mac caller starts it "
+                                     "in an odd register")
+                fits, words = count <= words, words - count if count <= words else 0
+            if fits:
+                continue
+            mac = -(-mac // align) * align
+            linux = -(-linux // max(align, 8)) * max(align, 8)
+            if mac != linux:
+                raise ValueError(f"the export {name} would misread `{label}`: it is on the stack behind an "
+                                 "argument that a Mac caller packs into less than 8 bytes")
+            mac, linux = mac + size, linux + -(-size // 8) * 8
 
 
 def declarations(sources):
@@ -139,6 +187,15 @@ def declarations(sources):
     return header, "\n".join(rust) + "\n", names
 
 
+def check_stacks(sources):
+    """`check_stack` on every export, for a compiler that doesn't write Mac libraries' adapters."""
+    texts = read(sources)
+    records = dict(found for text in texts for found in STRUCT.findall(text))
+    for text in texts:
+        for _, name, listed, _ in exports(text):
+            check_stack(name, listed, records)
+
+
 def contained(header, names, name):
     """The header's lines and the C source of a library whose panics end its own calls."""
     kept, tries, calls = [], [], []
@@ -181,7 +238,7 @@ def redirect(assembly, function, ours, output):
 
 def plain_text_section(path):
     """Clear the attributes of the Rattle code's section, so that the host's linker makes no unwind
-    records for it: they can't reach code that is this far from the host's."""
+    records for it: they can't reach code that is 16 MiB from the host's."""
     data = bytearray(path.read_bytes())
     offset, cleared = 32, False
     for _ in range(struct.unpack_from("<I", data, 16)[0]):
@@ -209,8 +266,7 @@ def check_names(image, *others):
 
 
 def shared(archive, flags, names, output):
-    """Link the archive as a dylib. Its parts keep their distances, from the address 0 on."""
-    flags = [re.sub("0x[0-9a-f]+", lambda at: hex(int(at[0], 16) - (1 << 32)), flag) for flag in flags]
+    """Link the archive as a dylib."""
     subprocess.run(["/usr/bin/xcrun", "clang", "-arch", "arm64", "-dynamiclib",
                     f"-Wl,-force_load,{archive}", *flags, "-install_name", f"@rpath/{output.name}",
                     *(f"-Wl,-exported_symbol,_{name}" for name in names), "-o", output], check=True)
@@ -238,8 +294,8 @@ def library(manifest, compile_command, assembly, name, output, dylib=False, cont
         raise ValueError(f"choose a new output directory, found {output}")
     units = cross.project(manifest)
     roots = [manifest.parent / root for _, root, _ in units]
-    header, bindings, names = declarations(
-        sorted({path for root in roots for path in root.parent.rglob("*.rt")}))
+    sources = sorted({path for root in roots for path in root.parent.rglob("*.rt")})
+    header, bindings, names = declarations(sources)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
         if checker is not None:
@@ -256,11 +312,21 @@ def library(manifest, compile_command, assembly, name, output, dylib=False, cont
                      if line.startswith("// link:")), None)
         if link is None:
             raise ValueError("this compiler doesn't write libraries")
+        if "\n// stacks: darwin\n" not in assembly.read_text():
+            check_stacks(sources)
         # Else clang takes this Mac's version, and an earlier macOS refuses the library.
         if int(platform.mac_ver()[0].split(".")[0]) >= 26:
             os.environ.setdefault("MACOSX_DEPLOYMENT_TARGET", "26.0")
         clang = ["/usr/bin/xcrun", "clang", "-arch", "arm64", "-O1", "-Wall", "-c"]
-        shim, more, ours = ["-DRAT_LIBRARY"], [], []
+        # The image's code has the distances of its three parts in it. With each part as long as the
+        # distance to the next, a linker that places them one after the other keeps these. Addresses
+        # in the link's flags would do so too, but with them the linker of macOS 15's Xcode (ld-1167.5)
+        # makes __PAGEZERO empty, and macOS kills such a program as it starts.
+        (work / "parts.s").write_text(
+            ".section __DATA,__const\n.p2align 3\n.globl _rat_parts\n_rat_parts:\n"
+            ".quad {}, {}\n".format(*macho.distances(assembly)))
+        flags = [flag for flag in link.split() if flag.startswith("-Wl,-segprot,")]
+        shim, more, ours = ["-DRAT_LIBRARY"], [(work / "parts.s", [])], []
         if contain:
             header, ours, names = contained(header, names, name)
             assembly = redirect(assembly, "pthread_key_create", "rat_contain_key", work / "contained.s")
@@ -282,11 +348,11 @@ def library(manifest, compile_command, assembly, name, output, dylib=False, cont
             [f"#ifndef {guard}", f"#define {guard}", "#include <stdbool.h>", "#include <stddef.h>",
              "#include <stdint.h>", *header, "#endif", ""])
         (work / f"{name}.h").write_text(declared)
-        sources = ((assembly, ["-Wa,-L", "-x", "assembler"]), (RUNTIME / "shim.c", shim),
-                   (RUNTIME / "gate.s", []), (RUNTIME / "library.s", []), *more)
-        objects = []
-        for source, extra in sources:
-            objects.append(work / f"{source.stem if objects else 'rattle'}.o")
+        objects = [macho.assemble(assembly, work, None, lambda source, output, _: subprocess.run(
+            [*clang, "-Wa,-L", "-x", "assembler", source, "-o", output], check=True))]
+        for source, extra in ((RUNTIME / "shim.c", shim), (RUNTIME / "gate.s", []),
+                              (RUNTIME / "library.s", []), *more):
+            objects.append(work / f"{source.stem}.o")
             subprocess.run([*clang, *extra, source, "-o", objects[-1]], check=True)
         check_names(*objects)
         plain_text_section(objects[0])
@@ -295,7 +361,6 @@ def library(manifest, compile_command, assembly, name, output, dylib=False, cont
         (output / f"{name}.h").write_text(declared)
         if not contain:
             (output / f"{name}.rs").write_text(bindings)
-        flags = link.removeprefix("// link:").split()
         (output / "link-flags").write_text("\n".join(flags) + "\n")
         if dylib:
             shared(output / f"lib{name}.a", flags, names, output / f"lib{name}.dylib")

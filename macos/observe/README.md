@@ -21,7 +21,13 @@ all at distinct addresses. It refuses `_memmove` added to the list, which has th
 gives to a call, so far `getpid`, have to be among them, and a second name at such an address is
 refused.
 
-Limits: the model names one call. The others are read from the built file.
+It also reads the calls that the [thread model](../../rattle/compiler/backend/aarch64/proofs/refinement/macrun/specs/Trusted.antt)
+follows, places each on the `libSystem` names that the shim or the gate uses for it, and resolves
+those and their `$NOCANCEL` and `__` variants: each has to be imported and present, and no address
+may serve two of them. Names outside that set don't matter here. It prints the chip.
+
+Limits: the gate's model names one call. Which name serves which call of the thread model is a table
+in [symbols.py](symbols.py), written from the shim and not proved.
 `dyld_stub_binder` belongs to the loader and is not resolved. Addresses hold for one run of one
 build of macOS.
 
@@ -155,6 +161,27 @@ the call returns to the next word.
 Limits: the words of one file, no proof. `mprotect`, `madvise` and `mach_vm_copy` are not looked at.
 Neither are the threads and mappings of [hosted](../hosted) and [mir](../mir), which have runtimes of
 their own.
+
+## ordering
+
+```sh
+python3 -B macos/observe/run.py ordering --kit KIT
+```
+
+`KIT` is a hosted compiler (`bin/rattle-host` and its library). The check builds [ordering.rt](ordering.rt)
+with the baseline generator, Quick and O3, each as a Linux file and as a Mac file, and reads in each the
+instructions of the functions that do one atomic operation: an acquiring load, a `SeqCst` load, a release
+store, a `fetch_add`, a `fetch_and` and a `compare_exchange`. It asks for the ordered instruction of the
+right width that each generator's rule gives for the operation, the baseline's `dmb ish` before a
+`SeqCst` load, and a path back to the compare-exchange of `fetch_and`. It refuses each file with that
+barrier turned into `nop`, an `ldar` into a plain `ldr`, and the branch of the retry into `nop`.
+
+The program starts a second thread: without one, O3 may make the updates plain, as
+[its pass](../../rattle/compiler/backend/passes/atomics/README.md) proves it may.
+
+Limits: a check of words, not a proof. These operations in one program; no misaligned access, no
+atomics of the runtime's C. What each needs is written in [ordering.py](ordering.py) from the source and
+the lowering rules, not read from the MIR.
 
 ## writer
 
@@ -328,3 +355,121 @@ lines haven't been run on Linux.
 a signal mask for the wait gets `ENOSYS`, and `epoll_pwait2` isn't there; `EPOLLPRI`, `EPOLLEXCLUSIVE`
 and `EPOLLWAKEUP` get `EINVAL`; a set can't be duplicated or passed on; a registration goes with the
 number that is closed, not with the last copy of the file; each wait asks every registration.
+
+## statics
+
+This check builds [statics.rt](statics.rt), which has initialised data, zeroed data and statics
+that point to other statics, to the ELF image that the writer reads, and links it with
+`rattle-native` of this checkout. The Mac file has to hold the image's read-only and initialised
+bytes, its zeroed part as zero-fill of at least that size, and the same relocated slots, each
+pointing to the same object and offset. Objects are named by the image's symbols. Two running
+processes at different slides have to show every static at one slide and the same pointers by
+object and offset.
+
+```sh
+python3 -B macos/observe/run.py statics --kit PREFIX
+```
+
+It refuses a copy whose first pointer is redirected, naming it as `app::POINTERS+0x0 points to
+app::DATA+0x8, not app::DATA+0x10`, and that copy's run too, and a copy with one changed byte.
+The last run compared 64 KiB of read-only and 12 KiB of initialised bytes and 437 relocated slots.
+
+Limits: one program, built by the bootstrap compiler without optimization. Data without a symbol
+is named by its offset in its part. The running processes show the addresses that the program
+prints, five pointers, not all of memory. The relocations are applied by the program's own start,
+which this check doesn't read.
+
+## futures
+
+This check compiles [the program](../../rattle/tests/language/futures/sent) of futures, closures
+and threads, in the crates `app` and `jobs`, with the baseline generator and with `-O3`, and links
+both with `rattle-native` of this checkout. In each Mac file, every code pointer that the file
+relocates in data, where the futures' and closures' tables are, has to be the start of a function.
+No direct branch or `adr`/`adrp`+`add` of a reached function may go inside another function. Every
+application function has to have the image's words. The functions of the image are counted apart:
+application, library, and the runtime, which is trusted.
+
+```sh
+python3 -B macos/observe/run.py futures --kit PREFIX
+```
+
+| | baseline | -O3 |
+|---|---|---|
+| Code pointers in data (application) | 371 (62) | 124 (63) |
+| Application functions compared, reachable | 100, 75 | 76, 76 |
+| Library functions | 468 | 128 |
+| Trusted runtime functions, 122 of them table entries | 137 | 137 |
+
+It refuses a copy whose first pointer to an application future's `poll` goes 4 bytes into it.
+
+This is a test of one program and no proof: the program has no proofs, and no theorem covers these
+files. Reachable is from `main` and from every function that data points to, which is more than
+what runs. Addresses that are computed in another way, such as from a table of offsets, aren't
+read. The runtime in the image and the Mac runtime beside it, which calls `libSystem`, are
+trusted: threads, their waits and wakes, memory and start-up. The program polls its futures in its
+own loop with a waker that does nothing, so there is no executor or event queue to trust.
+
+## frames
+
+Whether two locals get the same place in a frame. [frames.rt](frames.rt) has three arrays of 512
+bytes in one function. The compiler has no switch for reuse, so the program with all three alive
+to the end is the frame without it. The check reads each frame's size from the function's own
+words in the Mac file and runs the program, which compares the sums through every array.
+
+```sh
+python3 -B macos/observe/run.py frames --kit PREFIX
+```
+
+| Bytes of frame, the three arrays being 1536 | baseline | Quick | O3 |
+|---|---|---|---|
+| One after another, each in a block | 768 | 528 | 544 |
+| All alive to the end | 1792 | 1536 | 1552 |
+| One after another, without blocks | 1792 | 1552 | 1568 |
+| The first kept by its address, the others in blocks | 1280 | 1040 | 1056 |
+
+All three generators share a place between arrays whose blocks don't overlap, and keep apart
+those that do, an array whose address is still held among them. None shares on the last use
+alone: without blocks the frame is as large as with all three alive. The check flags an expected
+size that is off by 16.
+
+Limits: arrays of one size whose addresses are passed to other functions, in one program. Smaller
+locals may be kept in registers or shared by other rules. The sizes are those of kit 0.3.2. x86
+was not measured.
+
+## File and socket calls against stand-ins
+
+```sh
+python3 -B macos/observe/doubles.py
+```
+
+A small program makes `openat`, `read`, `write`, `lseek`, `fstat`, `close`, `socket`, `bind`, `listen`, `accept`,
+`connect`, `sendto`, `recvfrom` and `shutdown` through the gate with the stub that the compiler writes. It is
+linked with `shim.c` and `gate.s` as `link.sh` builds them, and with a stand-in for each libSystem function.
+A stand-in records its arguments and whether the stack is aligned to 16 bytes, then overwrites x1 to x17, the
+vector registers that C may change and the flags. Each call succeeds once and fails once. The check compares
+the arguments, the result or the Linux error number, the memory written and every register that Linux keeps.
+It has to refuse a runtime that drops a call, one that goes around libSystem, one that calls another function
+and a gate that leaves a register unrestored. It passed on macOS 27.3, M2 Max, with Apple clang 21.
+
+Not covered: what the real functions do, other calls and other arguments of these, x18, threads, signals, and
+the runtime that `rattle-native` carries, which is built from the same two files with a startup of its own. It
+is a test of one build, not a proof.
+
+## layouts
+
+The shim writes AArch64 Linux's `struct stat` (128 bytes) and `struct epoll_event` (16 bytes) itself.
+
+    python3 -B macos/observe/layouts.py
+
+On a Mac it builds [layouts.c](layouts.c) against the shim and checks, on a file, a directory, a link,
+a fifo, a socket and a device: every field of `struct stat` at the offset and width that
+[layouts-linux.txt](layouts-linux.txt) gives, the bytes between them zero and none written past them;
+`struct epoll_event`; the epoll flags, the flags of `fstatat`, the file types and the device numbers;
+`maxevents` -1, 0, 1, the largest and one over. It then changes three conversions in copies of the shim,
+one at a time, and each is found by its field. On AArch64 Linux the same command checks that the headers
+and the kernel still give the saved lines.
+
+Assumed: that the Mac's `stat`, `fstatat`, `poll` and `kevent` say what is so. Limits: `statx` is not
+checked; `EPOLLERR` is compared by number only; Linux refuses the largest `maxevents` with `EFAULT` for
+a buffer near the top of user space, as on the stack, and the shim does not; these runs are of the C
+shim, not of a compiled Rattle program, and are tests, not proofs.
