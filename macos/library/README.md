@@ -71,6 +71,7 @@ Limits:
 - A host has room for one static library: its parts are at fixed distances, which `link-flags` states. The parts of a dynamic one are at such distances within it.
 - A Rattle panic ends the host, unless the library was built with `--contain`.
 - The exports can't call foreign functions.
+- A Mac caller packs stack arguments by their size, and the exports' code reads them in multiples of 8 bytes. An export with an argument that the two would put in different places, such as a tenth `u16` behind a ninth `u8`, is refused by name. `test_arguments.py` checks both sides.
 - An export can't have the name of a function that the library's runtime calls, such as `write`. The build refuses it ([checks](../checks/COLLISIONS.md)).
 - The declarations take scalars, pointers, references, C-layout structs and slices. They are read off the sources' text, so a type behind an alias or a macro is not found.
 - `--compile-with "CMD"` runs any command that takes `MANIFEST -o FILE` as the compiler.
@@ -82,3 +83,6 @@ Test: `python3 macos/library/test_instances.py --image MY_IMAGE` uses one static
 
 `python3 macos/library/test_starts.py --image MY_IMAGE` starts one linked and two loaded copies of [`counter.rt`](instances/counter.rt) 300 times, and 100 times after the host has reserved 40 GiB of address space that nothing touches. Each start has its own totals, and the host's own mappings keep their contents and rights. A refused stack ends the process with SIGTRAP and no message. The run on record: macOS 27.3 on arm64, Apple clang 21.0.0, 300 of 300 and 100 of 100 starts.
 
+`python3 macos/library/test_stacks.py --image MY_IMAGE` watches what [`stacks.rt`](stacks/stacks.rt) asks of macOS. The library never names a place: it takes the address that macOS gives. Before it is used, the runtime checks that the call didn't fail and that the mapping starts a page and ends below 2^47, without an addition that could wrap ([`placed.h`](../../rattle/compiler/backend/aarch64/macos/placed.h)). The test puts that check through its edges, refuses a bound that wraps, and gives the library a mapping that doesn't start a page and one that is too high, which it refuses. The stacks it got were aligned to the page, ended below 2^47 and had a 1 MiB guard, also when the test added a hint on ground that was taken. A thread stack that would wrap or can't be had is capped at 2^48 and refused by macOS, and the process ends.
+
+Limits: these are observations of one Mac. The theorem's model is of Linux, where `mmap` gives an error or a page-aligned range that was free. That macOS does the same is assumed, and no theorem covers a library's start or the Mac runtime.

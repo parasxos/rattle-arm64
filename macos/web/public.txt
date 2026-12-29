@@ -30,5 +30,8 @@ slots.html
 slots.css
 slots.js
 slots.png
+slots.mp4
 host.html
 feed.xml
+sitemap.xml
+indexnow.txt
