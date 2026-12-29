@@ -126,9 +126,11 @@ both writable and executable and no text relocation. A C program linked against 
 from five threads, and another loads it with `dlopen` and `dlsym`. The shared object without the
 Rattle link must not work.
 
-Limits: not yet run on Linux, only the library's compile step has been tried, on a Mac. The library
-can't be unloaded, the file holds one Rattle library, and there is no static archive. No proof is
-checked.
+It passed on an ARM Linux machine of GitHub at the baseline, dev and O3 levels
+([run 52349776217](https://github.com/parasxos/rattle-arm64/actions/runs/52349776217)).
+
+Limits: the library can't be unloaded, the file holds one Rattle library, and there is no static
+archive. No proof is checked.
 
 ## The C calling convention
 
@@ -142,9 +144,11 @@ floating-point structs, large and odd structs, `u128`, `bool`, slices and the pr
 The reference is the same C program with every function written in C, and the output must be equal
 at the baseline, dev and `-O3 --no-fallback` levels. A copy that swaps two struct fields must differ.
 
-Limits: not yet run on Linux, only the compile and link steps have been tried, on a Mac. No
-callbacks through function pointers, variadic functions or unwinding, and one thread. No proof is
-checked.
+It passed on an ARM Linux machine of GitHub, 18 lines equal at each level
+([run 52349776217](https://github.com/parasxos/rattle-arm64/actions/runs/52349776217)).
+
+Limits: Linux only so far. No callbacks through function pointers, variadic functions or unwinding, and
+one thread. No proof is checked.
 
 ## A static Linux program built on a Mac
 
@@ -165,3 +169,82 @@ compiler of kit 0.3.2 and Linux 7.0.14 with 4,096-byte pages. It leaves a folder
 
 Limits: programs without C or Rust functions. No proof is checked, and no theorem covers the
 executable.
+
+## What a driver session does again after an edit
+
+```sh
+python3 -B linux-arm64/session.py
+```
+
+The session is that of the compiler's driver, one per crate, which the Mac kit has no program to hold.
+Upstream's `compiler/driver/tests/reruns` moves three crates from one version to an edited one in the same
+sessions and prints the functions that it checked and compiled again. The script runs it on the ten edits of
+`tests/programs/separate/edits.sh`, holds the lists against [session-expected.json](session-expected.json) and
+requires the session's objects to equal those of a fresh process on the edited sources.
+
+A changed body is checked and compiled again alone. A new private field reaches the crates above: after one in
+`Tally` it compiles `b::baseline` again, and after one in `Pair` three functions of `c`. A changed proof or
+comment does nothing again. A changed inline body of `a::max` compiles `a::max` alone, and the objects still
+equal a fresh build's. A list that leaves out `b::baseline` is flagged. Linux ARM64 with Bazel, in the
+container described above. It is a test of these edits, not a proof.
+
+
+## The same files with 4, 16 and 64 KiB pages
+
+[pages/check.py](pages/check.py) builds the five programs that `page_sizes.sh` names (`hello`, `mutex` for threads,
+`deep` and `stacks.rt` for stacks, `remap.rt` for remapping), runs them on the runner's own
+4 KiB kernel, and then runs those files in QEMU under pinned kernels with 4, 16 and 64 KiB pages, with
+[page_sizes.sh](../rattle/compiler/backend/aarch64/link/tests/page_sizes.sh), each with three stack limits. It passes if every run
+exits with 0 and prints the same on each kernel. A kernel package whose SHA-256 differs is refused. Control: a C program linked
+for 4 KiB pages only has to run with 4 KiB and be refused with the larger sizes.
+
+```sh
+gh workflow run linux-arm64.yml -f jobs=pages
+```
+
+[record.json](pages/record.json) is the one of GitHub run 52405684493 (29 December 2026, the checkout of `a3a11ebd97`,
+the compiler of `7114c55084af`):
+
+| kernel | pages | CPU | runs that exited with 0 and printed the same | the control |
+| --- | --- | --- | --- | --- |
+| 7.0.0-1020-azure, the runner's own | 4 KiB | hardware (Neoverse N2), in a virtual machine | 15 of 15 | runs |
+| 6.8.0-149-generic | 4 KiB | emulated by QEMU | 15 of 15 | runs |
+| 6.12.122+deb13-arm64-16k | 16 KiB | emulated by QEMU | 15 of 15 | segmentation fault |
+| 6.8.0-149-generic-64k | 64 KiB | emulated by QEMU | 15 of 15 | segmentation fault |
+
+All four ran the same five files. No 16 KiB kernel ran on a hardware CPU, and no run was on a machine without a
+hypervisor.
+
+The record has the files' hashes, each kernel's release and page size, and each run's status and output. Limits: only the
+first run is on a hardware CPU, and that one is in the runner's virtual machine. The QEMU runs emulate the CPU. It runs these
+programs, not the whole test set, and it is a test, not a proof.
+
+## What a clean and a seeded build cost
+
+[ci/cost.sh](ci/cost.sh) runs the clean build (stages 0 to 3 of `bootstrap.sh` and the library, no proofs) and then the build
+from the Mac's saved MIR, on one machine, each under [ci/measure.py](ci/measure.py): wall time, peak memory, peak disk use and
+the machine. The second compares its compiler with the first's.
+
+```sh
+gh workflow run linux-arm64.yml -f jobs=cost
+```
+
+Limits: seeding covers less than the clean build does, so their times don't compare as two ways to the same result. Memory is
+a sum of resident sets sampled twice a second, and disk is the growth of the file system's used space. The clean build runs
+first, on an idle machine; the seeded one runs after it.
+
+## A program proved on a Mac, run on Linux
+
+[mac-verdict/check.py](mac-verdict/check.py) proves [macos/clamp](../macos/clamp) on a Mac with the hosted compiler, whose
+verdict writes the program's MIR and its ARM64 Linux executable. A receipt names the hashes of the compiler, the MIR and the
+executable. A Linux container gets the files, [receive.py](mac-verdict/receive.py) checks the two hashes and runs the program.
+Controls: a changed byte in the MIR or the executable is refused there, and a copy that promises too much gets neither an
+executable nor a receipt.
+
+```sh
+python3 -B linux-arm64/mac-verdict/check.py KIT --container NAME [--cache DIR]
+```
+
+`KIT` has `bin/rattle-host` and `share/rattle`. Limits: the proof is about the MIR under the ARM64 Linux model, not about the
+executable. The receipt isn't signed, and the Linux side can't check which compiler made the files: it finds a change on the
+way, not a forgery. The Linux host is a container on the same Mac. A first run proves the standard library, which takes long.

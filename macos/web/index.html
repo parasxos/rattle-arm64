@@ -6,6 +6,7 @@
   <title>Rattle ARM64 · Native compilers for Apple Silicon and Linux</title>
   <meta name="description" content="Build native programs on Apple Silicon and ARM64 Linux. Run a small Rattle function as WebAssembly in Bit Loom or contribute a hardware comparison.">
   <link rel="canonical" href="https://parasxos.github.io/rattle-arm64/">
+  <link rel="alternate" type="application/atom+xml" title="Rattle ARM64 experiments" href="https://parasxos.github.io/rattle-arm64/feed.xml">
   <link rel="icon" type="image/svg+xml" href="rattle.svg">
   <link rel="preload" href="space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
@@ -28,14 +29,14 @@
     <a href="#demo">Demo</a>
     <a href="#install">Install</a>
     <a href="#contribute">Contribute</a>
-    <a href="https://github.com/parasxos/rattle-arm64">GitHub <span aria-hidden="true">↗</span></a>
+    <a href="https://github.com/parasxos/rattle-arm64">Star on GitHub <span aria-hidden="true">↗</span></a>
   </nav>
 </header>
 <main id="main">
   <div class="wrap hero">
     <div>
       <h1>Rattle<br>ARM64</h1>
-      <p>Native compilers for Apple Silicon and Linux. Rattle pairs Rust-like systems code with <a href="proof.html">proofs you can check</a>.</p>
+      <p>Compile Rust-like code for Apple Silicon and ARM64&nbsp;Linux. <a href="proof.html">See the proof for one Linux program.</a></p>
       <div class="actions">
         <a class="button" href="#demo">Try in browser <span aria-hidden="true">↓</span></a>
         <a class="link" href="#install">Install Rattle</a>
@@ -191,7 +192,7 @@ rattle-mac "$sample" -o "$(mktemp -d)/hello" --run</code></pre>
         </table>
         </div>
         <h3>Try your compiler</h3>
-        <p><a href="https://github.com/parasxos/rattle-arm64/blob/main/community/maximum/README.md#try-another-compiler">Run seven cases with one command</a> and share the instructions that choose the result. A branchless answer counts too.</p>
+        <p><a href="https://github.com/parasxos/rattle-arm64/blob/main/community/maximum/README.md#try-another-compiler">Run seven cases with one command</a> and see which input wins. <a href="https://github.com/parasxos/rattle-arm64/issues/82">Our GCC and Clang builds picked the second 7</a>. Can you find one that picks the first?</p>
         <div class="actions">
           <a class="button" href="https://github.com/parasxos/rattle-arm64/issues/new?template=result.yml&amp;title=%5BResult%5D%20Unsigned%20maximum">Share a result <span aria-hidden="true">↗</span></a>
           <a class="link" href="https://github.com/parasxos/rattle-arm64/blob/main/CONTRIBUTING.md">More ways to help</a>
@@ -208,7 +209,9 @@ rattle-mac "$sample" -o "$(mktemp -d)/hello" --run</code></pre>
   </div>
   <nav aria-label="Project">
     <a href="https://github.com/parasxos/rattle-arm64/tree/main/community">Experiments</a>
+    <a href="slots.html">Eight bytes too far</a>
     <a href="meetup.html">Meetup kit</a>
+    <a href="feed.xml">Experiment feed</a>
     <a href="https://github.com/parasxos/rattle-arm64/blob/main/PLATFORMS.md">Documentation</a>
     <a href="https://github.com/parasxos/rattle-arm64/blob/main/LICENSE">Apache 2.0</a>
     <a href="https://github.com/parasxos/rattle-arm64/blob/main/NOTICE">Notices</a>

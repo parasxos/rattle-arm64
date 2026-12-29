@@ -21,6 +21,34 @@ without an argument, as Qubitpage does.
 The two levels differ from each other in one program, `library/net/empty`, whose
 result depends on timing. At O3 its five `bare` runs all happened to pass.
 
+## Both sides from one commit
+
+The numbers above set a Mac beside the frozen results of the set. For a paired
+comparison, both sides build the programs of one commit with compilers of one
+source revision. The workflow [linux-arm64.yml](../../.github/workflows/linux-arm64.yml)
+does the x86-64 side on a GitHub machine with its choice `inventory` and keeps
+the results as `intel-inventory`. The Mac side is the same three commands with
+`levels.py` and the Mac compiler of that revision. Then
+[pair.py](pair.py) `MAC INTEL pairs.tsv` writes each program's inputs, endings
+and output digests of both sides, and why a side didn't build one. It refuses
+other sources or other input bytes, and it plants one changed output to see that
+it is reported.
+
+Run on 29 December 2026 with both compilers of revision `7114c55084af`, x86-64
+Linux 7.0.0 on a GitHub machine
+([run 52372936067](https://github.com/parasxos/rattle-arm64/actions/runs/52372936067))
+and the Mac of the numbers above. Both sides built all 469 programs at both
+levels, strict O3 refused none, and no program differed between its five runs.
+[results/pairs.tsv](results/pairs.tsv) has every program:
+
+| Same on both, of 469 | baseline | O3 |
+|---|---:|---:|
+| `declared` | 464 | 464 |
+| `bare` | 467 | 467 |
+
+The five that differ are the known ones, explained below, and the table names
+the reason of each. The set leaves 42 programs out, which the table lists too.
+
 ## The panic conversion
 
 Normalized differs from raw in one rule: exit status 101 counts as `SIGILL`. The

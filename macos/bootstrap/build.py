@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,10 @@ from cache import Cache, location
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import cross
+try:
+    from host import table as host_table
+except ImportError:  # a package of the build script alone has no table of the Mac's calls
+    host_table = None
 
 LIBS = "core,os,access,heap,global,alloc,std"
 KINDS = ("interface", "codegen-interface", "object")
@@ -59,8 +64,13 @@ def schedule(units, compile_unit, jobs):
         raise failure
 
 
-def compile_project(compiler, library, source, work, image, *, linux=False, cache=None, jobs=1):
-    """Use the exact library objects belonging to this compiler generation."""
+def compile_project(compiler, library, source, work, image, *, linux=False, cache=None, jobs=1,
+                    assembly=None):
+    """Use the exact library objects belonging to this compiler generation.
+
+    With `assembly`, a program that calls C functions is linked there for Apple's tools, as the
+    kit's linker takes none. Returns the file that was written.
+    """
     units = cross.project(source)
     files = {name: library / name for name in LIBS.split(",")}
     common = ("--library-crates", LIBS)
@@ -105,10 +115,22 @@ def compile_project(compiler, library, source, work, image, *, linux=False, cach
             compile_unit(*unit)
     else:
         schedule(units, compile_unit, jobs)
-    target = [] if linux else ["--target", "aarch64-macos"]
-    run(compiler, "link", *common, "--crate-name", units[-1][0], "--output", image,
-        "--unproved", *target, *(p.with_suffix(".object") for p in files.values()),
-        cwd=source.parent)
+    def link_to(output, target):
+        try:
+            return run(compiler, "link", *common, "--crate-name", units[-1][0], "--output", output,
+                       "--unproved", *target, *(p.with_suffix(".object") for p in files.values()),
+                       cwd=source.parent, stderr=subprocess.PIPE)
+        except subprocess.CalledProcessError as error:
+            return subprocess.CompletedProcess(error.cmd, error.returncode, stderr=error.stderr)
+
+    mac = ["--target", "aarch64-macos"]
+    linked = link_to(image, [] if linux else mac)
+    if linked.returncode and assembly and FOREIGN.search(linked.stderr):
+        image, linked = assembly, link_to(assembly, mac)
+    sys.stderr.buffer.write(linked.stderr)
+    sys.stderr.flush()
+    linked.check_returncode()
+    return image
 
 
 def link(image, output):
@@ -140,6 +162,11 @@ def publish(artifact, output):
             os.link(copy, output)
 
 
+# The link's one refusal of a program that calls C functions, which only Apple's tools link. Nothing
+# else tells it apart; macos/declared/check.py fails if these words change.
+FOREIGN = re.compile(rb"^error: the program calls foreign code through `[^`\n]+`, so it needs an `--image`$", re.M)
+C_FUNCTIONS = "note: the kit's linker takes no C functions, so Apple's tools link this program"
+
 FALLBACK = "note: no kit linker here, so Apple's tools compile and link the runtime's C and assembly sources"
 
 
@@ -150,7 +177,7 @@ def describe(writer, files):
 
 
 def build(prefix, source, output, emit_asm=False, cache_dir=None, apple_link=False, record=None,
-          jobs=1):
+          jobs=1, any_call=False):
     linux = on_linux()
     if not linux:
         require_mac()
@@ -160,6 +187,11 @@ def build(prefix, source, output, emit_asm=False, cache_dir=None, apple_link=Fal
         raise ValueError(f"choose a new output file, found {output}")
     if source.suffix not in (".rt", ".crates"):
         raise ValueError("expected a .rt or .crates source")
+    if host_table and not (linux or any_call):
+        refused = host_table.refused(source)
+        if refused:
+            raise ValueError("no Mac file, by macos/host/table.tsv:\n" + "\n".join(refused)
+                             + "\n--any-call builds it as it is; such a call ends the program")
     directory = location(cache_dir, source, prefix) if cache_dir else None
     with tempfile.TemporaryDirectory(dir=directory or output.parent) as tmp:
         work = Path(tmp).resolve()
@@ -180,8 +212,12 @@ def build(prefix, source, output, emit_asm=False, cache_dir=None, apple_link=Fal
                   and b"--image" in linker.read_bytes())
         if linux or native:
             image = work / "image.elf"
-        compile_project(compiler, library, source, work, image, linux=linux or native, cache=cache,
-                        jobs=jobs)
+        written = compile_project(compiler, library, source, work, image, linux=linux or native,
+                                  cache=cache, jobs=jobs,
+                                  assembly=work / "image.s" if native else None)
+        declared = written != image
+        if declared:
+            image, native = written, False
         if record:
             files = {"compiler": compiler, "image": image}
             files.update({"library/" + f: library / f for f in LIB_FILES if f.endswith(".object")})
@@ -202,7 +238,7 @@ def build(prefix, source, output, emit_asm=False, cache_dir=None, apple_link=Fal
                 run(linker, "--image", image, "-o", artifact)
             else:
                 if not apple_link:
-                    print(FALLBACK, file=sys.stderr, flush=True)
+                    print(C_FUNCTIONS if declared else FALLBACK, file=sys.stderr, flush=True)
                 link(image, artifact)
         if cache:
             cache.check()
@@ -225,6 +261,8 @@ def main():
     parser.add_argument("--record", type=Path, help="write the writer and its inputs to a new JSON file")
     parser.add_argument("--jobs", type=int, default=1,
                         help="compile this many independent crates at once (default 1)")
+    parser.add_argument("--any-call", action="store_true",
+                        help="build a program that names a call outside macos/host/table.tsv")
     parser.add_argument("--run", action="store_true", help="execute a trusted program after linking")
     args = parser.parse_args()
     if args.run and args.emit_asm:
@@ -236,7 +274,8 @@ def main():
         if args.cache and args.source.is_symlink():
             raise ValueError("expected a regular project file")
         build(args.prefix.resolve(strict=True), args.source.resolve(strict=True),
-              output, args.emit_asm, args.cache, args.apple_link, args.record and args.record.absolute(), args.jobs)
+              output, args.emit_asm, args.cache, args.apple_link, args.record and args.record.absolute(), args.jobs,
+              args.any_call)
         if args.run:
             return subprocess.run([output]).returncode
     except subprocess.CalledProcessError as error:

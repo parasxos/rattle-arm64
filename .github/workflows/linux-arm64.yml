@@ -8,7 +8,7 @@ on:
       jobs:
         description: Which jobs to run beside the build
         type: choice
-        options: [all, checks, proofs, soak, seeded, intel, checker]
+        options: [all, checks, proofs, soak, seeded, intel, inventory, checker, pages, cost, mir, clamp]
         default: all
       base:
         description: For intel, the commit to compare with (default is the parent of the checkout)
@@ -19,12 +19,12 @@ permissions:
 
 env:
   SOURCE: 7114c55084afe0d55b4663c2658c347ab14217e5
-  MAC_PIN: fe9fb0118f18c8af98eec09eb77947422e989c67e73320ec287e9dc25fd51c51
-  SEED_PIN: 5668fd4db81a929496d27ec33a2cbb8107fc42d6bf71aa1348f838829fe63dfc
+  MAC_PIN: 954a0ce8745786fdef915510ea3834417545808badbab694aef9ae2d10ba52db
+  SEED_PIN: 18d6f30712c2b7e197c36c64d3bd5d47dda019977761a0de6d99730c9a9e99c6
 
 jobs:
   build:
-    if: inputs.jobs != 'intel' && inputs.jobs != 'checker'
+    if: inputs.jobs != 'intel' && inputs.jobs != 'inventory' && inputs.jobs != 'checker' && inputs.jobs != 'mir'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 355
     env:
@@ -77,7 +77,7 @@ jobs:
   # The Mac's half of JI08: the saved MIR, written by the Mac compiler that Homebrew installs.
   seed:
     needs: build
-    if: inputs.jobs == 'all' || inputs.jobs == 'seeded'
+    if: inputs.jobs == 'all' || inputs.jobs == 'seeded' || inputs.jobs == 'cost'
     runs-on: macos-26
     timeout-minutes: 120
     env:
@@ -195,6 +195,7 @@ jobs:
   # JI08: a compiler from the Mac's saved MIR, compared with the one that `build` made.
   seeded:
     needs: [build, seed]
+    if: inputs.jobs == 'all' || inputs.jobs == 'seeded'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 355
     steps:
@@ -303,15 +304,138 @@ jobs:
             ${{ runner.temp }}/logs/
           retention-days: 30
 
-  # The x86-64 compiler of the checkout and of the base, stages 0 to 3 of bootstrap.sh with no proofs.
+  # JI09: the clean build and the seeded one, one after the other on one runner, each measured.
+  cost:
+    needs: seed
+    if: inputs.jobs == 'cost'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            linux-arm64/ci
+            macos
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE }}
+          path: source
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: linux-arm64-mac-seed
+          path: ${{ runner.temp }}/mac-seed
+      - name: JI09, both builds
+        run: |
+          set -eu
+          command -v gawk
+          rustup toolchain install nightly-2026-08-15 --profile minimal -c clippy -c rustfmt -t aarch64-unknown-linux-musl
+          bash linux-arm64/ci/step.sh cost bash linux-arm64/ci/cost.sh source "$RUNNER_TEMP/mac-seed/mac" "$RUNNER_TEMP/cost"
+      - name: Publish the outcome
+        if: "!cancelled()"
+        run: |
+          { echo '```'; cat "$RUNNER_TEMP/report.txt"; cat "$RUNNER_TEMP/cost/clean.json" "$RUNNER_TEMP/cost/seeded.json"; grep -E 'equal|compiler' "$RUNNER_TEMP/logs/cost.log" | tail -8; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: linux-arm64-cost
+          path: |
+            ${{ runner.temp }}/report.txt
+            ${{ runner.temp }}/logs/
+            ${{ runner.temp }}/cost/*.json
+          retention-days: 30
+
+  # ME03, the Linux half of macos/clamp. It keeps no proof cache, so each build proves the standard library.
+  clamp:
+    needs: build
+    if: inputs.jobs == 'all' || inputs.jobs == 'clamp'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/compiler
+          key: linux-arm64-${{ env.SOURCE }}-${{ hashFiles('linux-arm64/ci/build.sh') }}
+          fail-on-cache-miss: true
+      - name: Stage the logic and library sources of the pinned revision
+        run: |
+          set -euo pipefail
+          mkdir "$RUNNER_TEMP/source"
+          git archive "$SOURCE" rattle antt x86-model | tar -xf - -C "$RUNNER_TEMP/source"
+          python3 -B linux-arm64/clamp/share.py "$RUNNER_TEMP/source" "$RUNNER_TEMP/compiler/generated" "$RUNNER_TEMP/share"
+      - name: ME03, prove, run and refuse the clamp program
+        run: >
+          bash linux-arm64/ci/step.sh clamp python3 -B linux-arm64/clamp/check.py
+          --rattle "$RUNNER_TEMP/compiler/rattle" --share "$RUNNER_TEMP/share"
+      - name: Publish the outcome
+        if: "!cancelled()"
+        run: |
+          { echo '```'; cat "$RUNNER_TEMP/report.txt"; cat "$RUNNER_TEMP/logs/clamp.log" | grep -E '^(proved|refused|PASS|clamp:)'; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: linux-arm64-clamp
+          path: |
+            ${{ runner.temp }}/report.txt
+            ${{ runner.temp }}/logs/
+          retention-days: 30
+
+  # QU04 and JI12: the same files under kernels with 4, 16 and 64 KiB pages.
+  pages:
+    needs: build
+    if: inputs.jobs == 'pages'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/compiler
+          key: linux-arm64-${{ env.SOURCE }}-${{ hashFiles('linux-arm64/ci/build.sh') }}
+          fail-on-cache-miss: true
+      - name: Run the programs on this kernel and on the pinned ones
+        run: |
+          set -eu
+          sudo apt-get update -q
+          sudo apt-get install -y -q qemu-system-arm cpio
+          qemu-system-aarch64 --version | head -1
+          git archive "$SOURCE" rattle/library | tar -xf - -C "$RUNNER_TEMP"
+          bash linux-arm64/ci/step.sh pages python3 -B linux-arm64/pages/check.py \
+            --rattle "$RUNNER_TEMP/compiler/rattle" --sources "$RUNNER_TEMP/rattle/library" --out "$RUNNER_TEMP/pages"
+      - name: Publish the outcome
+        if: "!cancelled()"
+        run: |
+          { echo '```'; cat "$RUNNER_TEMP/report.txt"; cat "$RUNNER_TEMP/logs/pages.log"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: linux-arm64-pages
+          path: |
+            ${{ runner.temp }}/report.txt
+            ${{ runner.temp }}/logs/
+            ${{ runner.temp }}/pages/record.json
+            ${{ runner.temp }}/pages/files/
+            ${{ runner.temp }}/pages/qemu*/*.log
+          retention-days: 30
+
+  # The x86-64 compiler of the checkout and of the base, stages 0 to 3 of bootstrap.sh with no proofs. For
+  # `inventory` it is the compiler of the pinned revision alone.
   intel-build:
-    if: inputs.jobs == 'intel'
+    if: inputs.jobs == 'intel' || inputs.jobs == 'inventory' || inputs.jobs == 'mir'
     runs-on: ubuntu-24.04
     timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
-        side: [checkout, base]
+        side: ${{ fromJSON(inputs.jobs == 'inventory' && '["pinned"]' || inputs.jobs == 'mir' && '["pinned"]' || '["checkout", "base"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -319,7 +443,7 @@ jobs:
           fetch-depth: 0
       - id: source
         env:
-          WANTED: ${{ matrix.side == 'checkout' && github.sha || inputs.base || format('{0}^', github.sha) }}
+          WANTED: ${{ matrix.side == 'pinned' && env.SOURCE || matrix.side == 'checkout' && github.sha || inputs.base || format('{0}^', github.sha) }}
         run: echo "sha=$(git rev-parse --verify "$WANTED^{commit}")" >> "$GITHUB_OUTPUT"
       - id: built
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
@@ -349,6 +473,7 @@ jobs:
           retention-days: 30
 
   intel:
+    if: inputs.jobs == 'intel'
     needs: intel-build
     runs-on: ubuntu-24.04
     timeout-minutes: 355
@@ -393,6 +518,36 @@ jobs:
             ${{ runner.temp }}/logs/
           retention-days: 30
 
+  # What the programs of the common set do on x86-64 Linux, to set beside the same on a Mac.
+  inventory:
+    if: inputs.jobs == 'inventory'
+    needs: intel-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: intel-pinned
+          path: ${{ runner.temp }}/pinned
+      - name: Build and run the common set at baseline and O3
+        run: |
+          set -eu
+          chmod +x "$RUNNER_TEMP/pinned/rattle"
+          python3 -B arm64-evidence/common/corpus.py check rattle
+          python3 -B macos/levels/levels.py build "$RUNNER_TEMP/pinned/rattle" "$RUNNER_TEMP/common" --jobs 4 --disk 3
+          python3 -B macos/levels/levels.py run "$RUNNER_TEMP/common" --disk 3
+          python3 -B macos/levels/levels.py collect "$RUNNER_TEMP/common" "$RUNNER_TEMP/results"
+          uname -srm | tee "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: intel-inventory
+          path: ${{ runner.temp }}/results/
+          retention-days: 30
+
   # JI26, the Linux half: AnTT's unit tests of the checkout.
   checker:
     if: inputs.jobs == 'checker'
@@ -421,4 +576,71 @@ jobs:
             ${{ runner.temp }}/report.txt
             ${{ runner.temp }}/logs/
             ${{ runner.temp }}/antt-unit-*/log
+          retention-days: 30
+
+  # The verdict's MIR of five programs, from the compilers of SOURCE that the other jobs built, to compare with
+  # a Mac's (arm64-evidence/verdict-mir).
+  mir:
+    if: inputs.jobs == 'mir'
+    needs: intel-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE }}
+          path: source
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: intel-pinned
+          path: ${{ runner.temp }}/compiler
+      - name: Prove the programs and keep their MIR
+        run: |
+          set -eu
+          chmod +x "$RUNNER_TEMP/compiler/rattle"
+          python3 -B arm64-evidence/verdict-mir/mir.py logic source "$RUNNER_TEMP/logic"
+          python3 -B arm64-evidence/verdict-mir/mir.py run source "$RUNNER_TEMP/compiler/rattle" "$RUNNER_TEMP/logic" "$RUNNER_TEMP/mir"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: mir-x86-64
+          path: |
+            ${{ runner.temp }}/mir/*.mir
+            ${{ runner.temp }}/mir/record.json
+          retention-days: 30
+
+  mir-arm:
+    if: inputs.jobs == 'mir'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE }}
+          path: source
+      - uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        with:
+          path: ${{ runner.temp }}/compiler
+          key: linux-arm64-${{ env.SOURCE }}-${{ hashFiles('linux-arm64/ci/build.sh') }}
+          fail-on-cache-miss: true
+      - name: Prove the programs and keep their MIR
+        run: |
+          set -eu
+          python3 -B arm64-evidence/verdict-mir/mir.py logic source "$RUNNER_TEMP/logic"
+          python3 -B arm64-evidence/verdict-mir/mir.py run source "$RUNNER_TEMP/compiler/rattle" "$RUNNER_TEMP/logic" "$RUNNER_TEMP/mir"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: "!cancelled()"
+        with:
+          name: mir-arm64
+          path: |
+            ${{ runner.temp }}/mir/*.mir
+            ${{ runner.temp }}/mir/record.json
           retention-days: 30

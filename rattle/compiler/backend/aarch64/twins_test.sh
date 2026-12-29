@@ -49,3 +49,12 @@ diff -u "$TEST_TMPDIR/in_suites" "$TEST_TMPDIR/are_tests" || {
   echo "proofs that twins.bzl names and :proved doesn't run: $(cat "${10}")" >&2
   exit 1
 }
+
+# SHARED COPY DIFF: arm64's compare.rt is x86-64's but for the lines in compare.diff, so a change of
+# x86-64's file that the copy doesn't take shows here. Sorted, since two versions of diff may pair equal
+# lines differently.
+sort "${13}" > "$TEST_TMPDIR/listed"
+diff "${11}" "${12}" | grep '^[<>]' | sort | diff -u "$TEST_TMPDIR/listed" - || {
+  echo "aarch64/codegen/src/compare.rt differs from codegen/src/compare.rt in other lines than compare.diff lists" >&2
+  exit 1
+}
