@@ -410,6 +410,10 @@ pub fn assembly(elf: &[u8]) -> Result<String, String> {
     let table = part(elf, symbols, bytes)?;
     let names = strings(elf)?;
     let is_library = is_library(table, names)?;
+    if is_library {
+        // `macos/library/build.py` reads this: the exports take a Mac caller's stack arguments.
+        out.push_str("// stacks: darwin\n");
+    }
     out.push_str(".section __RTEXT,__text,regular,pure_instructions\n.p2align 2\n");
     let mut imported = Vec::new();
     let sites = put_text(
@@ -451,11 +455,19 @@ pub fn assembly(elf: &[u8]) -> Result<String, String> {
     Ok(out)
 }
 
-/// Replaces the AArch64 Linux executable at `path` with its assembly for macOS.
+/// Replaces the AArch64 Linux executable at `path` with what a Mac takes: its assembly, or with a
+/// runtime template the signed executable.
 #[unconfined]
-pub fn rewrite(path: &str) -> Result<(), String> {
-    let text = assembly(&crate::disk::read(path)?)?;
-    crate::disk::write(path, text.as_bytes())
+pub fn rewrite(path: &str, runtime: Option<&str>) -> Result<(), String> {
+    let image = crate::disk::read(path)?;
+    let Some(runtime) = runtime else {
+        let text = assembly(&image)?;
+        return crate::disk::write(path, text.as_bytes());
+    };
+    let template = crate::disk::read(runtime)?;
+    let file = macho_writer::executable(&template, &image).map_err(|why| format!("error: {why}"))?;
+    // The file at `path` is executable already, and `write` keeps that.
+    crate::disk::write(path, &file)
 }
 
 /// The C names that `assembly` calls for the executable `elf`, one for each `bl _name` that

@@ -126,9 +126,11 @@ both writable and executable and no text relocation. A C program linked against 
 from five threads, and another loads it with `dlopen` and `dlsym`. The shared object without the
 Rattle link must not work.
 
-Limits: not yet run on Linux, only the library's compile step has been tried, on a Mac. The library
-can't be unloaded, the file holds one Rattle library, and there is no static archive. No proof is
-checked.
+It passed on an ARM Linux machine of GitHub at the baseline, dev and O3 levels
+([run 52349776217](https://github.com/parasxos/rattle-arm64/actions/runs/52349776217)).
+
+Limits: the library can't be unloaded, the file holds one Rattle library, and there is no static
+archive. No proof is checked.
 
 ## The C calling convention
 
@@ -142,9 +144,11 @@ floating-point structs, large and odd structs, `u128`, `bool`, slices and the pr
 The reference is the same C program with every function written in C, and the output must be equal
 at the baseline, dev and `-O3 --no-fallback` levels. A copy that swaps two struct fields must differ.
 
-Limits: not yet run on Linux, only the compile and link steps have been tried, on a Mac. No
-callbacks through function pointers, variadic functions or unwinding, and one thread. No proof is
-checked.
+It passed on an ARM Linux machine of GitHub, 18 lines equal at each level
+([run 52349776217](https://github.com/parasxos/rattle-arm64/actions/runs/52349776217)).
+
+Limits: Linux only so far. No callbacks through function pointers, variadic functions or unwinding, and
+one thread. No proof is checked.
 
 ## A static Linux program built on a Mac
 
@@ -197,7 +201,20 @@ for 4 KiB pages only has to run with 4 KiB and be refused with the larger sizes.
 gh workflow run linux-arm64.yml -f jobs=pages
 ```
 
-`record.json` has the files' hashes, each kernel's release and page size, and each run's status and output. Limits: only the
+[record.json](pages/record.json) is the one of GitHub run 52405684493 (29 December 2026, the checkout of `a3a11ebd97`,
+the compiler of `7114c55084af`):
+
+| kernel | pages | CPU | runs that exited with 0 and printed the same | the control |
+| --- | --- | --- | --- | --- |
+| 7.0.0-1020-azure, the runner's own | 4 KiB | hardware (Neoverse N2), in a virtual machine | 15 of 15 | runs |
+| 6.8.0-149-generic | 4 KiB | emulated by QEMU | 15 of 15 | runs |
+| 6.12.122+deb13-arm64-16k | 16 KiB | emulated by QEMU | 15 of 15 | segmentation fault |
+| 6.8.0-149-generic-64k | 64 KiB | emulated by QEMU | 15 of 15 | segmentation fault |
+
+All four ran the same five files. No 16 KiB kernel ran on a hardware CPU, and no run was on a machine without a
+hypervisor.
+
+The record has the files' hashes, each kernel's release and page size, and each run's status and output. Limits: only the
 first run is on a hardware CPU, and that one is in the runner's virtual machine. The QEMU runs emulate the CPU. It runs these
 programs, not the whole test set, and it is a test, not a proof.
 
