@@ -453,7 +453,9 @@ def begin(work, before, **storage):
     run = Run(work, **storage)
     if not run.start():
         raise RuntimeError("the hosts do not start")
-    run.ask("settle")
+    status, problem = run.ask("settle")
+    if status != ACKED:
+        raise RuntimeError(f"the hosts do not settle: {problem}")
     run.store("switch", "000")
     before(run)
     return run
