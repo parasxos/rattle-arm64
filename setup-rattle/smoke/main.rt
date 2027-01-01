@@ -1,0 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+#[total]
+fn answer() -> u8
+    ensures { result ≡ 42 }
+{
+    42
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    answer()
+}
+
+#[test]
+fn check_answer() {
+    assert_eq!(answer(), 42);
+}
