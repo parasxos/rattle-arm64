@@ -35,24 +35,18 @@ the copy's MOV source from X0 to X1, or the claimed byte to 43 each gave
 `TypeMismatch` at `Quick.trial`. Separately, the signed program exited
 with 42 and no output.
 
-## What remains open
+## From the call to the exit request
 
-This checks one concrete call and the exact code that implements it.
-It trusts the installed tools, the interpretation of the packed fields,
-the file and symbol extraction in [check.py](check.py) and the existing
-[comparison](../../validate.py) of both functions across the link. It
-does not establish the compiler's internal object history, reachability
-of the call in startup, or execution by macOS.
+[Follow the call from startup](../../proofs/quick/README.md) to check the
+same signed program through the request to exit with 42. A separate
+instrumented replay captures four linker inputs, including the byte
+specialization. The resulting image must match the installed build exactly.
+This assumes the installed tools, the field interpretation, file and symbol
+extraction and the modeled replies from macOS.
 
-The [general Mac theorem](../../../rattle/compiler/backend/aarch64/proofs/refinement/macquick/README.md)
-still takes `HasQuickForm`. In particular,
-[is_linked](../../../rattle/compiler/backend/build/specializing/lemmas/Joining.antt)
-passes the result of `items_are_built_fast` straight to `fast_build`.
-Its caller gets a Linux compilation result. The
-[link contract](../../../rattle/compiler/backend/aarch64/link/src/lib.rt)
-also supplies `IsLinkedBody`, but
-[IsLinkOf](../../../rattle/compiler/backend/aarch64/codegen/specs/Internal/Pieces.antt)
-retains only the static PIE and Linux loading facts alongside `can_link`.
-A general proof must retain `AreBuiltFast`, `CanLink` and `IsLinkedBody`
-for the same objects and bytes up to the successful Quick attempt.
-The conditional theorem remains withheld after any reported retry.
+The [single attempt proof](../../../rattle/compiler/backend/aarch64/proofs/refinement/macquick/README.md)
+derives `HasQuickForm` from the successful Quick stage's contracts.
+The full compiler's generated obligations remain unchecked. A 0.4.2
+receipt does not record the original internal objects. An identical
+replay cannot supply that missing history. A retry through another
+generator gets no Quick claim.

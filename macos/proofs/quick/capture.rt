@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+// Diagnostic code appended to a disposable copy of the release linker.
+// Reconstruct this small image from the serialized objects before letting
+// the original link continue on the untouched in-memory list.
+#[unconfined]
+fn capture(objects: &[Object], pool: &Pool) {
+    let mut copies = Vec::new();
+    for object in objects {
+        let path = format!("input-{}.object", copies.len());
+        let mut bytes = object.to_chunks(pool).expect("small object").concat();
+        std::fs::write(&path, &bytes).expect("write object");
+        let copy = Object::from_bytes(&bytes, pool).expect("read object");
+        copies.push(copy);
+        bytes[0] ^= 1;
+        assert!(Object::from_bytes(&bytes, pool).is_none());
+    }
+    let layout = Layout::new_in(&copies, pool).expect("small layout");
+    assert!(reach::is_small(&layout));
+    let image = write(&copies, &layout, pool).expect("link the recovered objects");
+    std::fs::write("relinked.elf", &image.to_vec()).expect("write the linked image");
+    eprintln!("Inputs {}", copies.len());
+}

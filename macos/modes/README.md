@@ -74,7 +74,8 @@ when a retry produced transformed MIR. O3 retries keep their own rules.
 
 [One linked Quick example](quick/README.md) checks the generic call in
 both MIR files and the specialized byte function in the signed file
-with AnTT. The general `HasQuickForm` premise remains open.
+with AnTT. [Follow its replay objects to the exit request](../proofs/quick/README.md)
+for the scope of the file check and the remaining compiler assumptions.
 
 `--strict` includes the same report. It asks Quick or O3 for
 `--no-fallback` and also refuses a detected baseline function even if the
@@ -154,6 +155,8 @@ verdict MIR and optimization hints for [a separate replay](replay.rt).
 It compares the compiler's guest data and code through the end of guest
 text, excluding the relocated syscall stubs. It checks each reused
 object, interface and copied source against the generation manifest.
+It reads the specializing crate from `$GEN/../sources` when available,
+otherwise from the checkout. Both paths require the recorded digests.
 Only a temporary copy of the specializing crate and a small diagnostic
 program are compiled. The latter runs one worker and logs the item ID
 when O3 succeeds or Quick accepts or declines. The replay has no proof.

@@ -1,0 +1,51 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Both Quick images use the same startup sequence, at different addresses.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.MacFile use field, little
+from Rattle.macho_writer.specs.MacFileEntry use section_from
+from Rattle.macho_writer.specs.Runtime use block, darwin
+from Rattle.macho_writer.specs.Startup use frame, sp0, startup, thread
+from A64.Base use load
+from A64.State use State
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌≤◌
+from native.Bool use eqb
+from native.List use take, drop
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub Layout : Type 0
+Layout =
+    let span = O.code + 40 * O.calls in
+    (section_from O.command 1 0 ≡ some (O.main, span, O.offset))
+    × (span ≤ field O.command 48 8)
+    × (field O.command 48 8 ≤ field O.command 32 8)
+    × (O.offset + field O.command 48 8 ≤ O.file_size)
+    × (O.main % 16384 ≡ 0)
+    × (O.call ≡ O.base + O.entry + 0x5c8)
+    × (O.call + 12 ≡ O.site)
+    × (O.site + 4 ≤ O.main + O.code)
+    × (O.main + O.code + 160 ≡ O.stub)
+    × (O.stub + 40 ≤ O.main + span)
+
+pub placed : Layout
+unfolding section_from little
+placed = (refl, omega, omega, omega, refl, refl, refl, omega, refl, omega)
+
+abbrev pub start : State → (State → Option ℕ) → Option ℕ
+start s k =
+    startup O.sysinfo s
+      (λ a. cond (eqb a.sp sp0 && eqb (a.x 27) 0x1fc004010)
+        (block run_word O.call [ O.start_bl ] a k) none)
+
+abbrev pub finish : State → Option ℕ
+finish s =
+    cond (eqb s.sp sp0)
+      (block run_word (O.call + 4) O.exit s
+        (λ a. block (darwin thread) O.stub (take 2 O.words) a
+        (λ b. block run_word (O.stub + 8) (drop 2 O.words) b
+        (λ g. cond (eqb g.pc O.rat_gate && eqb (g.x 8) 94 && eqb (g.x 16) frame
+             && eqb (g.x 0) (s.x 9) && eqb (load 8 frame g.bytes) (s.x 9))
+          (some (g.x 0)) none)))) none

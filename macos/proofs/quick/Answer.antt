@@ -1,0 +1,81 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- A Quick build of the baseline constant keeps the original function.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.Shared use Layout, placed, start, finish
+from Rattle.macho_writer.specs.Pack use Bytes, item, le
+from Rattle.macho_writer.specs.Runtime use Gate, connected, block
+from Rattle.a64_assembler.specs.Instructions use MovZero, X9, Ret
+from Rattle.a64_assembler.specs.Encoding use encode, encode_word, word
+from A64.Base use load, stored
+from A64.State use State
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌+◌
+from Prim.Native.String use String
+from RattleDenotation.Denotation use reserving
+from RattleDenotation.Operations use for_frame
+from RattleDenotation.Platform use SystemCall
+from RattleDenotation.Program use enter
+from RattleGuarantees.Crates use CrateCode, link
+from RattleGuarantees.Guarantee use main_call
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use Function, int, u8, u32, constant, assign, operand, copy, return,
+    skip, non_null, usize, unit, raw_pointer, ◌⨾◌
+from RattleLanguage.Target use aarch64
+from RattleLanguage.Value use int as number
+from RattleTrees.Proofs.Tree use pure-bind
+from RattleTrees.Tree use pure
+from native.List use take, drop
+from std.Bool use true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some
+from std.Path use refl, ◌≡◌
+from text.TextBytes use bytes
+
+abbrev pub main : ℕ
+main = 12930405624297993497
+
+abbrev pub original : ℕ → Function
+original n = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = []; result = int u8;
+  variables = [ int u8, non_null, non_null, usize, int u32, unit, raw_pointer, non_null, non_null ];
+  body = assign 0 (operand (constant (int u8) n)) ⨾ return (copy 0) ⨾ skip;
+}
+
+abbrev pub crate : List (ℕ × Function) → CrateCode
+crate fs = record { types = []; impls = []; functions = fs; statics = []; thread_locals = [] }
+
+abbrev pub Returns : List CrateCode → ℕ → Type 0
+Returns cs n = (calls : String → Option SystemCall)
+    → enter (link aarch64 (record { max_type_depth = 128 }) calls cs) (main_call main)
+      ≡ reserving true for_frame (pure (number u8 (pos n)))
+
+abbrev pub Translation : CrateCode → CrateCode → ℕ → Type 0
+Translation app core n =
+    let body = item main (bytes "app::main") (original n) in
+    (app ≡ crate [ (main, original n) ]) × (core ≡ crate [])
+    × (O.before ≡ le 4 128 ++ le 8 main ++ [ 2, 1 ] ++ body ++ [ 0, 0, 0 ]
+       ++ [ 1 ] ++ le 8 9 ++ [ 0, 52, 63, 40, 19, 211, 129, 182, 175 ] ++ le 8 0)
+    × (O.after ≡ [ 3, 0, 0, 1 ] ++ body ++ [ 0, 0, 0 ])
+    × Returns [ app, core ] n × Returns [ crate [], app, core ] n
+
+pub translated : Translation (crate [ (main, original 42) ]) (crate []) 42
+translated = (refl, refl, refl, refl, λ calls. simp pure-bind, λ calls. simp pure-bind)
+
+abbrev pub File : Bytes → ℕ → Type 0
+File obj n =
+    (take 29 obj ≡ [ 1, 0 ] ++ le 8 main ++ [ 9 ] ++ bytes "app::main" ++ [ 0, 0, 0, 0, 0 ] ++ le 4 8)
+    × (take 8 (drop 29 obj) ≡ encode (MovZero X9 n 0) ++ encode Ret)
+    × (take 8 (drop 29 obj) ≡ word O.mov ++ word O.ret)
+    × (O.base + O.entry ≡ O.main + 16)
+    × ((s : State) → start s (λ a. block run_word O.main [ O.mov, O.ret ] a finish) ≡ some n)
+
+pub file : File O.captured 42
+unfolding encode encode_word A64.Insn.Atomic.first load stored
+file = (refl, refl, refl, refl, λ s. refl)
+
+abbrev pub Joined : CrateCode → CrateCode → Bytes → ℕ → Type 0
+Joined app core obj n = Translation app core n × Layout × Gate O.rat_gate × File obj n
+
+pub joined : Joined (crate [ (main, original 42) ]) (crate []) O.captured 42
+joined = (translated, placed, connected, file)

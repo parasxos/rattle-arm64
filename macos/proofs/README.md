@@ -196,6 +196,7 @@ explicit host replies. The examples share a model. Each has its own file.
 | What changes | Build | Steps | What the checker follows |
 | --- | --- | ---: | --- |
 | [One constant](constant/check.txt) | Baseline | 220 | The verified MIR literal reaches the exit request as 42 |
+| [Same constant and a generic call](quick/README.md) | Quick | 230 and 242 | Decode and link the four replay objects in each example, then follow the signed file to the exit request |
 | [The same constant](optimized/README.md) | O3 | 210 | The optimizer returns 42 directly and the signed file matches the public command |
 | [Two calls](branch/README.md) | Quick | 263 | The same branch returns 17 and 25, which the caller adds |
 | [One write](output/README.md) | O3 | 270 | A full write returns success. A short, empty or failed write requests exit 1 |

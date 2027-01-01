@@ -58,8 +58,8 @@ def guest(path, size):
     return result
 
 
-def trace(kit, generation, work, receipt):
-    """Build only a diagnostic entry point and a logged specializing object."""
+def trace(kit, generation, work, receipt, *, sources=None, traced_link=None):
+    """Log specialization and optionally capture the inputs to the link."""
     from mode import first_quick
     compiler = kit / "bin/rattle-host"
     if not first_quick(receipt) or digest(compiler) != receipt["inputs"]["compiler"]:
@@ -83,7 +83,10 @@ def trace(kit, generation, work, receipt):
 
     src = "compiler/backend/build/specializing/src"
     folder = work / "specializing/src"
-    shutil.copytree(HERE.parents[1] / "rattle" / src, folder)
+    if sources is None:
+        frozen = generation.parent / "sources"
+        sources = frozen if (frozen / src).is_dir() else HERE.parents[1] / "rattle"
+    shutil.copytree(sources / src, folder)
     for path in folder.rglob("*.rt"):
         if digest(path) != record["sources"][src + "/" + str(path.relative_to(folder))]:
             raise ValueError(f"source differs from release: {path.name}")
@@ -92,7 +95,10 @@ def trace(kit, generation, work, receipt):
     def run(*cmd, **opts):
         return subprocess.run(cmd, check=True, cwd=work, stdin=subprocess.DEVNULL, **opts)
 
-    for name, source in [("specializing", folder / "lib.rt"), ("replay", HERE / "replay.rt")]:
+    scripts = {"specializing": folder / "lib.rt", "replay": HERE / "replay.rt"}
+    if traced_link is not None:
+        scripts["link"] = traced_link(work, record)
+    for name, source in scripts.items():
         flags = []
         for dep in graph[name]:
             flags.extend(["--interface", verified(dep + ".interface"),
@@ -104,7 +110,7 @@ def trace(kit, generation, work, receipt):
     for name in reversed(graph):
         if name in needed:
             needed.update(graph[name])
-    objects = [name + ".object" if name in ("specializing", "replay") else verified(name + ".object")
+    objects = [name + ".object" if name in scripts else verified(name + ".object")
                for name in graph if name in needed]
     run(compiler, "link", "--library-crates", LIBS, "--crate-name", "replay",
         "--unproved", "--output", "tool.elf", *objects)
