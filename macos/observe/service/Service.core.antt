@@ -1,0 +1,156 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Project to recvfrom, write and process exit. Logs and streams grow at
+-- their right ends. Bytes are opaque natural labels. Only equality matters.
+Nat : Type 0
+Nat = "Prim.Native.Nat.ℕ"
+
+data Bytes : Type 0 where
+  nil : Bytes
+  put : Bytes → Nat → Bytes
+
+data Payload : Type 0 where
+  one : Nat → Payload
+  two : Nat → Nat → Payload
+
+size : Payload → Nat
+size = elim Payload {0} (λ _. Nat) (λ _. \nat 1) (λ _ _. \nat 2)
+
+add : Bytes → Payload → Bytes
+add = λ b. elim Payload {0} (λ _. Bytes) (λ x. put b x) (λ x y. put (put b x) y)
+
+data Event : Type 0 where
+  ask : Nat → Nat → Nat → Event
+  packet : Payload → Event
+  shutdown : Event
+  receiveError : Nat → Event
+  send : Nat → Payload → Event
+  wrote : Nat → Event
+  writeError : Nat → Event
+  exit : Nat → Event
+
+data Log : Type 0 where
+  start : Log
+  step : Log → Event → Log
+
+-- This projection sees only the returned payload, including any truncation.
+collect : Bytes → Event → Bytes
+collect = λ b. elim Event {0} (λ _. Bytes)
+  (λ _ _ _. b) (add b) b (λ _. b) (λ _ _. b) (λ _. b) (λ _. b) (λ _. b)
+
+input : Log → Bytes
+input = elim Log {0} (λ _. Bytes) nil (λ _ ih e. collect ih e)
+
+data Reason : Type 0 where
+  clean : Reason
+  failedRead : Reason
+  failedWrite : Payload → Reason
+
+status : Reason → Nat
+status = elim Reason {0} (λ _. Nat) (\nat 0) (\nat 1) (λ _. \nat 2)
+
+data Phase : Type 0 where
+  idle : Phase
+  receiving : Phase
+  pending : Payload → Phase
+  writing : Payload → Phase
+  leaving : Reason → Phase
+  stopped : Reason → Phase
+
+-- All finite executions, including cuts inside a call. No step from stopped.
+-- The output index is what the sink accepted, independent of input above.
+data Run : Log → Phase → Bytes → Type 0 where
+  initial : Run start idle nil
+  request : (t : Log) (b : Bytes) → Run t idle b
+    → Run (step t (ask (\nat 0) (\nat 2) (\nat 0))) receiving b
+  receive : (t : Log) (b : Bytes) (p : Payload) → Run t receiving b
+    → Run (step t (packet p)) (pending p) b
+  finish : (t : Log) (b : Bytes) → Run t receiving b
+    → Run (step t shutdown) (leaving clean) b
+  lost : (t : Log) (b : Bytes) (e : Nat) → Run t receiving b
+    → Run (step t (receiveError e)) (leaving failedRead) b
+  offer : (t : Log) (b : Bytes) (p : Payload) → Run t (pending p) b
+    → Run (step t (send (\nat 1) p)) (writing p) b
+  full : (t : Log) (b : Bytes) (p : Payload) → Run t (writing p) b
+    → Run (step t (wrote (size p))) idle (add b p)
+  short : (t : Log) (b : Bytes) (x y : Nat) → Run t (writing (two x y)) b
+    → Run (step t (wrote (\nat 1))) (pending (one y)) (put b x)
+  stalled : (t : Log) (b : Bytes) (p : Payload) → Run t (writing p) b
+    → Run (step t (wrote (\nat 0))) (leaving (failedWrite p)) b
+  refused : (t : Log) (b : Bytes) (p : Payload) (e : Nat) → Run t (writing p) b
+    → Run (step t (writeError e)) (leaving (failedWrite p)) b
+  end : (t : Log) (b : Bytes) (r : Reason) → Run t (leaving r) b
+    → Run (step t (exit (status r))) (stopped r) b
+
+-- Add only bytes still owed. A failed write freezes the unaccepted suffix.
+remainder : Bytes → Reason → Bytes
+remainder = λ b. elim Reason {0} (λ _. Bytes) b b (add b)
+
+account : Bytes → Phase → Bytes
+account = λ b. elim Phase {0} (λ _. Bytes) b b (add b) (add b) (remainder b) (remainder b)
+
+data Same : Bytes → Bytes → Type 0 where
+  same : (b : Bytes) → Same b b
+
+extend : (a b : Bytes) → Same a b → (p : Payload) → Same (add a p) (add b p)
+extend = elim Same {0} (λ a b _. (p : Payload) → Same (add a p) (add b p))
+  (λ b p. same (add b p))
+
+-- No bound on the number of datagrams or on the length of the prefix.
+safety : (t : Log) (q : Phase) (b : Bytes) → Run t q b → Same (input t) (account b q)
+safety = elim Run {0} (λ t q b _. Same (input t) (account b q))
+  (same nil)
+  (λ _ _ _ ih. ih)
+  (λ t b p _ ih. extend (input t) b ih p)
+  (λ _ _ _ ih. ih)
+  (λ _ _ _ _ ih. ih)
+  (λ _ _ _ _ ih. ih)
+  (λ _ _ _ _ ih. ih)
+  (λ _ _ _ _ _ ih. ih)
+  (λ _ _ _ _ ih. ih)
+  (λ _ _ _ _ _ ih. ih)
+  (λ _ _ _ _ ih. ih)
+
+drained : (t : Log) (b : Bytes) → Run t (stopped clean) b → Same (input t) b
+drained = λ t b. safety t (stopped clean) b
+
+unwritten : (t : Log) (b : Bytes) (p : Payload) → Run t (stopped (failedWrite p)) b
+  → Same (input t) (add b p)
+unwritten = λ t b p. safety t (stopped (failedWrite p)) b
+
+-- Even when just the complete log is supplied, take any number of steps
+-- back. Recover a valid run and the byte invariant at the chosen cut.
+before : Log → Log
+before = elim Log {0} (λ _. Log) start (λ t _ _. t)
+
+data Prefix : Log → Log → Type 0 where
+  here : (t : Log) → Prefix t t
+  earlier : (s t : Log) → Prefix s t → Prefix (before s) t
+
+Checked : Log → Type 0
+Checked = λ t. {phase : Phase; output : Bytes; run : Run t phase output;
+  balanced : Same (input t) (account output phase)}
+
+check : (t : Log) (q : Phase) (b : Bytes) → Run t q b → Checked t
+check = λ t q b h. record {phase = q; output = b; run = h; balanced = safety t q b h}
+
+previous : (t : Log) (q : Phase) (b : Bytes) → Run t q b → Checked (before t)
+previous = elim Run {0} (λ t _ _ _. Checked (before t))
+  (check start idle nil initial)
+  (λ t b h _. check t idle b h)
+  (λ t b _ h _. check t receiving b h)
+  (λ t b h _. check t receiving b h)
+  (λ t b _ h _. check t receiving b h)
+  (λ t b p h _. check t (pending p) b h)
+  (λ t b p h _. check t (writing p) b h)
+  (λ t b x y h _. check t (writing (two x y)) b h)
+  (λ t b p h _. check t (writing p) b h)
+  (λ t b p _ h _. check t (writing p) b h)
+  (λ t b r h _. check t (leaving r) b h)
+
+back : (s : Log) → Checked s → Checked (before s)
+back = λ s c. previous s c.phase c.output c.run
+
+prefixes : (s t : Log) → Prefix s t → (q : Phase) (b : Bytes) → Run t q b → Checked s
+prefixes = elim Prefix {0} (λ s t _. (q : Phase) (b : Bytes) → Run t q b → Checked s)
+  (λ t. check t)
+  (λ s _ _ ih q b h. back s (ih q b h))

@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: Apache-2.0
+#![targets("aarch64-linux")]
+use std::os::linux;
+
+// Relay each received prefix. A zero length datagram requests shutdown.
+#[unconfined]
+fn main() -> u8 {
+    loop {
+        let mut payload = [0u8; 2];
+        let mut address = [0u8; 128];
+        let mut length = [128u8, 0, 0, 0];
+        let n = linux::recvfrom(0, &mut payload, 0, &mut address, &mut length);
+        if n == 0 {
+            return 0;
+        }
+        if n == 1 {
+            if linux::write(1, &payload.split_at(1).0) != 1 {
+                return 2;
+            }
+        } else if n == 2 {
+            let sent = linux::write(1, &payload);
+            if sent == 1 {
+                if linux::write(1, &payload.split_at(1).1) != 1 {
+                    return 2;
+                }
+            } else if sent != 2 {
+                return 2;
+            }
+        } else {
+            return 1;
+        }
+    }
+}
