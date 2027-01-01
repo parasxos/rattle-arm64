@@ -67,6 +67,11 @@ should return `None`.
 two-crate example both programs printed 10. Only one default build
 requested a proof check. Each trial keeps the other installation in place.
 
+[What changes after twenty edits?](measured.md#twenty-edits-to-a-dependency)
+On one M2 Max the default build reached 10 sooner with MPE. With checks
+off on both kits, Rattle ARM64 had the shorter median after editing a
+dependency.
+
 | What you tried | Limit |
 | --- | --- |
 | Checked build | The verdict covers program MIR. It gives no theorem about the running Mac process. |

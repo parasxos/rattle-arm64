@@ -33,6 +33,41 @@ We kept the flat fixture unchanged. The checked results cover Rattle's
 intermediate representation (MIR). A Mac process theorem would have
 to cover more, including the generated instructions and runtime.
 
+## Twenty edits to a dependency
+
+For the edit loop we picked the build, the slower of the two steps in
+the first experiment. We changed the dependency this time and left the
+caller alone. Both kits printed every expected result, from 15 to 110.
+
+| Unchecked build and run | Rattle ARM64 0.4.2 | MPE 2026.12.30 |
+| --- | ---: | ---: |
+| Median | 3.901 s | 4.943 s |
+| 95th percentile | 4.499 s | 5.702 s |
+| Median build alone | 3.410 s | 4.574 s |
+| Median run alone | 0.447 s | 0.372 s |
+
+The target for this sample was a 20% lower median with no increase at
+the 95th percentile. We measured a 21.1% lower median. MPE had a shorter
+median for running the executable alone. The total is measured per edit.
+Adding the two individual medians gives a different number.
+
+To repeat, use the same paths as below and a fresh results directory.
+
+```sh
+python3 -B edits.py --ours "$OUR" --mpe "$MPE" edit-results
+```
+
+[All 20 pairs and the initial builds](edits-20270101.json) came from
+the same Mac on 1 January. The initial one minute load average was 11.65.
+Other jobs were active. The warmup compiled the original project and
+printed 10. We excluded it, kept each kit's own cache, and changed only
+the multiplier in `multiply.rt` from 2 through 22. We removed the prior
+executable before each build and alternated which kit went first. We
+required the exact output, empty stderr and exit zero. The 95th percentile
+is the 19th of 20 sorted times. Neither compiler checked proofs in this
+experiment. The default checked build and a checked dependency edit
+remain separate questions.
+
 ## Other observations
 
 | Frozen input | Rattle ARM64 | MPE |

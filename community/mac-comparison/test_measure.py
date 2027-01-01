@@ -7,6 +7,7 @@ import unittest
 
 from freeze import CASES, HERE, verify
 from measure import classify, split_stats
+from edits import summary
 
 
 class Measurements(unittest.TestCase):
@@ -29,6 +30,16 @@ class Measurements(unittest.TestCase):
         text, stats = split_stats(before + trailer)
         self.assertEqual(text, before)
         self.assertEqual(stats[3], "256")
+
+    def test_edits(self):
+        report = json.loads((HERE / "edits-20270101.json").read_text())
+        rows = report["runs"]
+        self.assertEqual(summary(rows), report["summary"])
+        with self.assertRaises(ValueError):
+            summary(rows[:-1])
+        rows[-1]["run"]["stdout_sha256"] = rows[-3]["run"]["stdout_sha256"]
+        with self.assertRaises(ValueError):
+            summary(rows)
 
     def test_record(self):
         report = json.loads((HERE / "measured-20270101.json").read_text())

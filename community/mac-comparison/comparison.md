@@ -44,6 +44,9 @@ a mismatch or an incomplete trial. Exit 2 means invalid inputs.
 
 `python3 -B test_compare.py` runs the protocol tests with stand-in drivers.
 
+[Compare first build, warm edit and twenty changes](measured.md) for a
+second experiment with separate home directories and explicit proof modes.
+
 ## One run on 1 January 2027
 
 On the [pinned M2 Max](pins.json) both programs printed `10` and exited
