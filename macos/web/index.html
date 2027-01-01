@@ -163,6 +163,11 @@ rattle-mac "$sample" -o "$(mktemp -d)/hello" --run</code></pre>
         <p>Look for <code>Program MIR checked</code> and <code>Hello from ARM64</code>. The default proof checks the program’s intermediate representation. It does not cover the running Mac process.</p>
         <p><a href="https://github.com/parasxos/rattle-arm64/tree/main/community/by-example#one-guest-and-no-chairs">One guest and no chairs</a> · Change one comparison and see which inputs Rattle finds to reject the edit.</p>
       </details>
+      <details>
+        <summary>Fix a broken promise in VS Code</summary>
+        <p><a download href="rattle-arm64-0.1.0.vsix">Download the extension</a> · <a href="rattle-arm64-0.1.0.vsix.sha256">SHA256</a> · <a href="https://github.com/parasxos/rattle-arm64/tree/main/macos/editor">Source and instructions</a></p>
+        <p>Choose <strong>Install from VSIX</strong> in Extensions. Open an empty folder you trust. Run <strong>Rattle: Create Contract Exercise</strong> in the Command Palette, then <strong>Rattle: Check Contracts</strong>. The function promises 42 and returns 43. Fix the return value and check again.</p>
+      </details>
       <div class="links">
         <a href="https://github.com/parasxos/rattle-arm64/blob/main/macos/package/dev/README.md">Mac guide</a>
         <a href="https://github.com/parasxos/rattle-arm64/releases/tag/v0.4.2">What’s in 0.4.2</a>

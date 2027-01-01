@@ -27,7 +27,7 @@ Look for `Program MIR checked` and `Hello from ARM64`. [Version 0.4.2](https://g
 
 [What did you build?](https://github.com/parasxos/rattle-arm64/issues/new?template=build.yml) A working command or the first error helps us reproduce your result.
 
-[Run it in GitHub Actions](setup-rattle/README.md) · [Run `rattle-mac test` in a Maraca starter](community/maraca/README.md) · [Call Rattle from Python on Linux](community/fibonacci/README.md)
+[Download the VS Code extension](https://parasxos.github.io/rattle-arm64/rattle-arm64-0.1.0.vsix) · [Fix a contract](macos/editor/README.md) · [Run it in GitHub Actions](setup-rattle/README.md) · [Run `rattle-mac test` in a Maraca starter](community/maraca/README.md) · [Call Rattle from Python on Linux](community/fibonacci/README.md)
 
 | Platform | Start here | Try next |
 | --- | --- | --- |
