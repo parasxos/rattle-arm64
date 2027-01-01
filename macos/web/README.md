@@ -1,4 +1,6 @@
-# Bit Loom
+# Browser examples
+
+## Bit Loom
 
 [Open the live demo](https://parasxos.github.io/rattle-arm64/#demo) or open `index.html` in a browser with WebAssembly enabled. No server, npm
 dependencies or network connection are required. Edit the expression in
@@ -44,10 +46,77 @@ including line numbers. Editing clears the selection report and invalidates the
 compiled module until the next successful build. This language subset has one
 expression, so all rows trace back to the same source span.
 
+## Run a whole program
+
+[Open the Rattle playground](https://parasxos.github.io/rattle-arm64/editor.html).
+Run the program, change five to six and run again. The helper computes the
+area of a square. The grid draws whatever small integer the program prints.
+Use `tiles(true)` to see the compiler's type diagnostic.
+
+**Compile and run** (Command or Control + Enter) downloads 9.4 MB of compiler
+and library data on first use. Later runs reuse those assets in the tab. A worker
+checks the source, generates WebAssembly and runs the result. Editing clears
+the previous result and interrupts a running worker. Save the current file
+with **Save app.rt**. The browser sends no source, output or diagnostics.
+Use one file. See the [compiler's limits](../mir/README.md#the-compiler-in-a-browser).
+The playground skips proofs. Bit Loom stays a separate offline example.
+
+On 1 January 2027 the staged page ran locally in Chrome 159 and Safari
+27.3 on Apple Silicon. Both compiled the edit to six and printed 36,
+showed distinct type and syntax diagnostics, then printed 25 on recovery.
+The Safari WebDriver session activated the buttons through the DOM after
+the page module loaded. The Chrome test runs on every Pages build.
+
+### Serve the editor
+
+Use a fresh directory. An HTTP origin on localhost or HTTPS is required
+for workers and Web Crypto. The offline meetup archive links to the hosted
+editor and avoids bundling the compiler.
+
+```sh
+site="$(mktemp -d)"
+python3 -B macos/web/editor-assets.py "$site"
+cp macos/web/{style.css,rattle.svg,space-grotesk.woff2} "$site"
+node macos/web/test-editor.mjs "$site"
+python3 -m http.server 8000 --bind 127.0.0.1 --directory "$site"
+```
+
+Open [the local editor](http://127.0.0.1:8000/editor.html). The Chrome test starts
+a separate loopback server and a temporary profile. Set `CHROME` to the browser
+executable if it is outside the standard Mac location. Pages uses the same
+staging script and checks each deployed file against the build.
+
+### Refresh the compiler
+
+[The manifest](editor.json) records the source revision, compiler seed
+identity, compressed length, SHA256 and each embedded file's length.
+[The notices archive](editor-notices.zip) contains the project license and
+the license and attribution files from the release source. The compiler
+payload consists of a gzip stream containing the front end and the
+interfaces, code generation interfaces and MIR of seven library crates
+in [worker input order](../mir/front/session.mjs). No Mac executable
+travels to the browser.
+
+Use a full clean source checkout and the 0.4.2 Homebrew kit on Apple Silicon.
+Use Node 20.19 or newer, Python 3.13 or newer and a new build folder. The
+first command group builds the assets from the checkout using the kit's
+installed compiler. The final command regenerates the manifest, notices
+and payload. Run the staging and Chrome checks above before publishing.
+
+```sh
+export RATTLE_KIT="$(brew --prefix rattle-arm64)/libexec"
+build="$(mktemp -d)"
+export RATTLE_MIR_CACHE="$build/cache"
+node --stack-size=8000 --max-old-space-size=4096 --input-type=module \
+  -e "import { build } from './macos/mir/front/testing.mjs'; build(process.argv[1])" "$build"
+python3 -B macos/web/editor-assets.py "$build" --pack "$RATTLE_KIT"
+```
+
 ## Page assets
 
 The homepage and Bit Loom share this directory. The [Pages workflow](../../.github/workflows/wasm.yml)
-publishes the files in [the public list](public.txt) from `main`.
+publishes the files in [the public list](public.txt) and the separate
+[editor stage](editor-assets.py) from `main`.
 
 The self-hosted Latin variable font is [Space Grotesk](https://github.com/floriankarsten/space-grotesk)
 from [Fontsource 6.0.1](https://www.npmjs.com/package/@fontsource-variable/space-grotesk/v/6.0.1).

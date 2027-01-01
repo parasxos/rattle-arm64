@@ -1,0 +1,40 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+main { padding: clamp(2rem,4vw,4rem) 0 }
+h1 { font-size: clamp(2.2rem,6.1vw,5rem); line-height: 1.04 }
+main > p { max-width: 76ch; margin-block: 1.2rem }
+.bench { display: grid; grid-template-columns: 55% 45%; border-radius: .65rem; overflow: hidden }
+.file { background: #101725; color: white }
+.bar, .controls { display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: 0 1.4rem; min-height: 3.6rem }
+.bar { border-bottom: 1px solid #ffffff3d }
+.file .bar { color: #d7e3ff }
+.file button { background: transparent; padding: .65rem 0 }
+.file button:focus-visible { outline-color: var(--gold); outline-offset: 0 }
+.file button:disabled { opacity: .58; cursor: default }
+#source { padding: 1.25rem 1.4rem; min-height: 14rem; font-size: clamp(1rem,1.35vw,1.22rem); line-height: 1.54; white-space: pre }
+#source:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px }
+.controls { flex-wrap: wrap; padding-bottom: 1.2rem; gap: 1rem }
+.controls span { font-size: .9rem; color: #d7e3ff; margin-left: auto }
+#run { background: var(--gold); color: var(--ink); padding: .7rem 1rem }
+#run:focus-visible { outline-offset: 3px }
+.result { background: var(--blue); color: white; min-width: 0; padding-bottom: 1.3rem }
+.result strong { font-family: var(--display) }
+#state { font-size: .92rem }
+#prompt { margin: 1.5rem; max-width: 28ch }
+#prompt::after { content: ""; display: block; width: 10rem; height: 10rem; margin-top: 1.4rem; background: radial-gradient(circle,#fff8 2px,transparent 2.5px) -.5rem -.5rem / 1rem 1rem }
+#output { margin: 1.35rem 1.4rem; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22rem; overflow: auto; line-height: 1.55; font-size: 1rem }
+#output:focus-visible { outline-color: var(--gold) }
+#output:empty, #tiles:empty { display: none }
+#output.count { margin-bottom: 0; font: 650 4rem/1 var(--display); letter-spacing: -.05em; white-space: normal }
+#tiles { margin: 1.2rem 1.4rem 0; width: min(13rem,70%); display: grid; gap: 4px }
+#tiles i { display: block; aspect-ratio: 1; background: var(--gold); border-radius: 9% }
+.scope, details { color: var(--grey); font-size: 1rem; max-width: 78ch }
+details a { display: inline-block; margin: 0 1.5rem .7rem 0; color: var(--blue) }
+@media (max-width: 840px) {
+  .bench { grid-template-columns: minmax(0,1fr) }
+  .bar, #source, .controls { padding-inline: .85rem }
+  .controls { gap: .8rem }
+  #source { font-size: 1rem }
+  #prompt::after { display: none }
+  .controls span { font-size: .83rem }
+  .result { min-height: 8rem }
+}

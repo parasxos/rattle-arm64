@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rattle playground · Rattle ARM64</title>
+  <meta name="description" content="Edit a Rattle program, compile it locally to WebAssembly, and see the output or compiler diagnostics. No installation.">
+  <link rel="canonical" href="https://parasxos.github.io/rattle-arm64/editor.html">
+  <link rel="icon" type="image/svg+xml" href="rattle.svg">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="editor.css">
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="index.html"><img src="rattle.svg" width="36" height="36" alt="">Rattle ARM64</a>
+  <nav><a href="index.html#demo">Bit Loom</a><a href="index.html#install">Install on Mac</a></nav>
+</header>
+<main class="wrap">
+  <h1>Rattle playground</h1>
+  <p>Run the program. Change <code>5</code> to <code>6</code> and run it again. How many tiles did you add?</p>
+  <div class="bench">
+    <div class="file">
+      <div class="bar"><label for="source">app.rt</label><button id="save" type="button" disabled>Save app.rt</button></div>
+      <textarea id="source" rows="10" aria-keyshortcuts="Control+Enter Meta+Enter" wrap="off" spellcheck="false" autocorrect="off" autocapitalize="off" autocomplete="off">#![dialect(Rust)]
+
+fn tiles(side: u32) -> u32 {
+    side * side
+}
+
+fn main() {
+    let side = 5;
+    println!("{}", tiles(side));
+}</textarea>
+      <div class="controls">
+        <button id="run" type="button" disabled>Compile and run</button>
+        <button id="stop" type="button" disabled>Stop</button>
+        <span title="This build skips proofs">Unproved</span>
+      </div>
+    </div>
+    <div class="result">
+      <div class="bar"><strong>Output</strong><span id="state" role="status">Ready</span></div>
+      <p id="prompt">The first run downloads the compiler and library. Your code stays in this tab.</p>
+      <pre id="output" tabindex="0" aria-label="Program output and diagnostics"></pre>
+      <div id="tiles" aria-hidden="true"></div>
+    </div>
+  </div>
+  <p class="scope">This browser build uses WebAssembly. It checks syntax and types and skips proofs. For a type error, try <code>tiles(true)</code>.</p>
+  <details>
+    <summary>What can I run?</summary>
+    <p>Use a single file with a <code>main</code> function. Functions, loops and collections work. Threads, foreign calls and some system calls are unsupported. Files live in memory. Stop interrupts the worker. Runs stop after 90 seconds or 65,536 characters of output.</p>
+    <a href="https://github.com/parasxos/rattle-arm64/tree/main/macos/mir">Compiler source and limits</a>
+    <a href="editor.json">Build details</a>
+    <a href="editor-notices.zip">Licenses and notices</a>
+  </details>
+</main>
+<script type="module" src="editor.mjs"></script>
+<noscript>Enable JavaScript and WebAssembly to run the compiler.</noscript>
+</body>
+</html>

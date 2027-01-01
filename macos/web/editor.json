@@ -1,0 +1,98 @@
+{
+  "source": "ab2a87c972922460e5a6c2f5a37164330fc10bf5",
+  "kit_source": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "host_sha256": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+  "notices_sha256": "4de8c118facc8252ea8d2b6d466eefe3412f5e4602e548d9b9a942caa2b1f82c",
+  "bytes": 9398689,
+  "sha256": "d6b29307e3832fad22df0eae972f021dec67b2f3ca34643e06ed6100b49b731a",
+  "files": [
+    [
+      "front.wasm",
+      21236183
+    ],
+    [
+      "core.interface",
+      1107253
+    ],
+    [
+      "core.rtc",
+      517507
+    ],
+    [
+      "core.mir",
+      3246731
+    ],
+    [
+      "os.interface",
+      4186
+    ],
+    [
+      "os.rtc",
+      1263
+    ],
+    [
+      "os.mir",
+      11306
+    ],
+    [
+      "access.interface",
+      7519
+    ],
+    [
+      "access.rtc",
+      780
+    ],
+    [
+      "access.mir",
+      58
+    ],
+    [
+      "global.interface",
+      1897
+    ],
+    [
+      "global.rtc",
+      534
+    ],
+    [
+      "global.mir",
+      185
+    ],
+    [
+      "alloc.interface",
+      169999
+    ],
+    [
+      "alloc.rtc",
+      25524
+    ],
+    [
+      "alloc.mir",
+      178594
+    ],
+    [
+      "heap.interface",
+      3966
+    ],
+    [
+      "heap.rtc",
+      1729
+    ],
+    [
+      "heap.mir",
+      81430
+    ],
+    [
+      "std.interface",
+      956203
+    ],
+    [
+      "std.rtc",
+      292443
+    ],
+    [
+      "std.mir",
+      2921069
+    ]
+  ]
+}
