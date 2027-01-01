@@ -1,0 +1,13 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Rattle.app.crate.given use declared_bytes-given
+from Rattle.app.specs use chunks
+from std.List use ◌++◌
+from std.Path use ◌≡◌
+
+abbrev pub declared_bytes {𝓁} : declared_bytes-given {𝓁, _}
+declared_bytes = record {
+  loop-tail = λ now. now.out ++ chunks now.tail.now ≡ chunks now.xs.now;
+}

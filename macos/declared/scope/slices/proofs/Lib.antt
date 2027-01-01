@@ -1,0 +1,32 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget, ⊤
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto
+from std.List use append-nil, append_assoc
+
+from Rattle.app.specs use chunks
+from Prim.Native.Nat use ℕ, ◌%◌, ◌<◌, ◌/◌
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Path use refl, ◌≡◌
+
+pub ruleset default_tactic = (auto, append-nil, append_assoc)
+
+-- Every valid input byte is recoverable, including zero and the last
+-- byte of an odd slice. Chunk tags are 0, 1 or 2 in bits 16 and up.
+abbrev pub Bytes : List ℕ → Type 0
+Bytes [] = ⊤
+Bytes (a ∷ rest) = (a < 256) × Bytes rest
+
+abbrev pub decode : List ℕ → List ℕ
+decode [] = []
+decode (w ∷ rest) =
+    cond (ltb w 65536) [] (cond (ltb w 131072) [ w / 256 % 256 ]
+      ((w / 256 % 256) ∷ (w % 256) ∷ decode rest))
+
+pub round_trip : (xs : List ℕ) → Bytes xs → decode (chunks xs) ≡ xs
+round_trip [] _ = refl
+round_trip (a ∷ []) ok = grind_qf only ok.0
+round_trip (a ∷ b ∷ rest) ok = grind_qf only (ok.0, ok.1.0, round_trip rest ok.1.1)

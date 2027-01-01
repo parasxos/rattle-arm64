@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: Apache-2.0
+unsafe extern "C" {
+    pub safe fn declared_chunk(n: u8, a: u8, b: u8) -> u64
+        requires { n ≤ 2 }
+        ensures { result ≡ specs.word n a b };
+}
+
+/// Each call transports at most two bytes by value. Finish with a short
+/// chunk, including a zero length one after an even number of bytes.
+pub fn declared_bytes(xs: &[u8]) -> Vec<u64>
+    ensures { result ≡ specs.chunks xs.now }
+{
+    let mut out = Vec::new();
+    let mut tail = xs;
+    while let [a, b, after @ ..] = tail {
+        out.push(declared_chunk(2, *a, *b));
+        tail = after;
+    }
+    if let [a] = tail {
+        out.push(declared_chunk(1, *a, 0));
+    } else {
+        out.push(declared_chunk(0, 0, 0));
+    }
+    out
+}
+
+#[unconfined]
+fn main() {
+    println!("{:?}", declared_bytes(b""));
+    println!("{:?}", declared_bytes(b"\0\xff"));
+    println!("{:?}", declared_bytes(b"A\0\xff\x80Z"));
+}

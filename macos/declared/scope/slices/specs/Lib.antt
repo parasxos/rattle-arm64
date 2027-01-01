@@ -1,0 +1,13 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ, ◌+◌, ◌*◌
+from native.Bool use ltb
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+
+abbrev pub word : ℕ → ℕ → ℕ → ℕ
+word n a b = n * 65536 + cond (ltb 0 n) (a * 256) 0 + cond (ltb 1 n) b 0
+
+abbrev pub chunks : List ℕ → List ℕ
+chunks [] = [ 0 ]
+chunks (a ∷ []) = [ 65536 + a * 256 ]
+chunks (a ∷ b ∷ rest) = (131072 + a * 256 + b) ∷ chunks rest

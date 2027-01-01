@@ -1,0 +1,120 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- One real call site, its adapter, inline stub, stack switch and C function.
+use Rattle.linked.specs.Observed as O
+from A64.Base use load, stored, wrap
+from A64.State use State, Outcome, jump, advance, set_gpr_zr, store_bytes, stepped, trapped, faulted
+from A64.Step use decode, run_word
+from Prim.Native.Nat use ℕ, bit_and, ◌+◌, ◌-◌
+from native.Bool use eqb
+from native.List use take, drop, get_or
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+-- The local steps cover exactly the four words outside the decoder.
+pub missing : (decode 0xd53bd070 ≡ none) × (decode 0x927df210 ≡ none)
+    × (decode 0xf81f0ff0 ≡ none) × (decode 0xf84107f0 ≡ none)
+unfolding A64.Insn.Atomic.first A64.Insn.Vector.decode_shift
+    A64.Insn.Vector.decode_permute A64.Insn.Vector.decode_floats
+    A64.Insn.Vector.decode_narrow A64.Insn.Permute.decode
+missing = (refl, refl, refl, refl)
+
+-- STR X16, [SP, #-16]! and LDR X16, [SP], #16 on the host stack.
+-- The fixed host SP below is aligned and at least 16.
+abbrev push : State → State
+push s = record (store_bytes 8 (s.sp - 16) (s.x 16) s) { sp = s.sp - 16 }
+
+abbrev pop : State → State
+pop s = record (set_gpr_zr 16 (load 8 s.sp s.bytes) s) { sp = wrap (s.sp + 16) }
+
+-- The other two local steps follow macos/proofs/Runtime.antt.
+-- TPIDRRO_EL0 is 0x300000005 in this thread. Clear its low three bits.
+abbrev step : ℕ → State → Outcome
+step w s =
+    cond (eqb w 0xd53bd070) (stepped (advance (set_gpr_zr 16 0x300000005 s)))
+      (cond (eqb w 0x927df210)
+        (stepped (advance (set_gpr_zr 16 (bit_and (s.x 16) 0xfffffffffffffff8) s)))
+        (cond (eqb w 0xf81f0ff0) (stepped (advance (push s)))
+          (cond (eqb w 0xf84107f0) (stepped (advance (pop s))) (run_word w s))))
+
+-- Check the actual PC before every instruction, including the first one
+-- after each branch. A trap, a decoder refusal or a different PC fails.
+abbrev block : ℕ → List ℕ → State → (State → Option ℕ) → Option ℕ
+block _ [] s k = k s
+block pc (w ∷ rest) s k =
+    cond (eqb s.pc pc) (elim (step w s) [
+      | stepped next ↦ block (pc + 4) rest next k
+      | trapped _ _ ↦ none
+      | faulted _ ↦ none
+    ]) none
+
+abbrev bit : Bool → ℕ
+bit b = cond b 1 0
+
+-- Guest SP, limit, saved frame pointer, thread key, frame and host SP.
+abbrev setup : Bool → Bool → State → State
+setup x y s =
+    let thread = store_bytes 8 O.key 16 (store_bytes 8 0x300000010 0x300004000 s) in
+    let stack = store_bytes 8 0x3000042a0 0x300008000 thread in
+    let frame = set_gpr_zr 29 0x200001000 (set_gpr_zr 27 0x1ff800010 stack) in
+    record (set_gpr_zr 0 (bit x) (set_gpr_zr 1 (bit y) frame)) { pc = O.caller; sp = 0x200000000 }
+
+abbrev returned : State → Option ℕ
+returned s =
+    cond (eqb s.pc (O.caller + 4) && eqb s.sp 0x200000000 && eqb (s.x 29) 0x200001000)
+      (some (s.x 9)) none
+
+abbrev provider : Bool → Bool → State → Option ℕ
+provider x y s =
+    cond (eqb (s.x 0) (bit x) && eqb (s.x 1) (bit y) && eqb s.sp 0x300007ff0
+          && eqb (s.x 30) (O.gate + 44))
+      (block O.provider O.code s
+        (λ a. block (O.gate + 44) O.resume a
+        (λ b. block (O.adapter + 104) (drop 26 O.body) b returned)))
+      none
+
+-- The frame fits, so B.GE must skip the overflow path at word 5.
+abbrev pub invoke : ℕ → Bool → Bool → State → Option ℕ
+invoke bl x y s =
+    block O.caller [ O.call ] (setup x y s)
+      (λ a. block O.adapter (take 5 O.body) a
+      (λ b. block (O.adapter + 24) (take 20 (drop 6 O.body)) b
+      (λ c. block O.stub [ O.jump ] c
+      (λ d. block O.gate (O.switch ++ [ bl ]) d (provider x y)))))
+
+abbrev pub Contract : ℕ → Type 0
+Contract bl = (x y : Bool) (s : State) → invoke bl x y s ≡ some (bit (x && y))
+
+pub linked : Contract O.branch
+unfolding A64.Insn.Atomic.first load stored A64.Insn.Vector.decode_shift
+    A64.Insn.Vector.decode_permute A64.Insn.Vector.decode_floats
+    A64.Insn.Vector.decode_narrow A64.Insn.Permute.decode
+linked false false s = refl
+linked false true s = refl
+linked true false s = refl
+linked true true s = refl
+
+pub refused : (s : State) → invoke O.changed true true s ≡ none
+unfolding A64.Insn.Atomic.first load stored A64.Insn.Vector.decode_shift
+    A64.Insn.Vector.decode_permute A64.Insn.Vector.decode_floats
+    A64.Insn.Vector.decode_narrow A64.Insn.Permute.decode
+refused s = refl
+
+-- Check the C leaf separately on arbitrary memory, flags, stack and
+-- other registers. Its only changes are X0 and the jump to X30.
+abbrev leaf : State → Outcome
+leaf s = elim (run_word (get_or O.code 0 0) s) [
+  | stepped t ↦ run_word (get_or O.code 1 0) t
+  | trapped cause t ↦ trapped cause t
+  | faulted cause ↦ faulted cause
+]
+
+pub effect : (x y : Bool) (s : State) →
+    let c = record (set_gpr_zr 0 (bit x) (set_gpr_zr 1 (bit y) s)) { pc = O.provider } in
+    leaf c ≡ stepped (jump (s.x 30) (set_gpr_zr 0 (bit (x && y)) c))
+unfolding A64.Insn.Atomic.first
+effect false false s = refl
+effect false true s = refl
+effect true false s = refl
+effect true true s = refl

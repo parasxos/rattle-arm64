@@ -116,6 +116,113 @@ the Rattle caller. Direct C slice parameters remain unsupported.
 An integer address grants no permission to read memory. There is no proof
 of a C dereference, pointer lifetime in C, or the linked executable.
 
+### Passing the bytes by value
+
+```sh
+python3 -B macos/declared/released.py "$KIT" --case slices
+```
+
+[declared_bytes](scope/slices/src/main.rt) admits a safe `&[u8]` of any
+length at the Rattle boundary. The adapter copies each pair in order to
+`declared_chunk(n: u8, a: u8, b: u8) -> u64`, then sends the final single
+byte or an empty chunk. The last call therefore has count 1 or 0. Unused
+positions are zero. No address crosses this boundary. The [C side](scope/slices/chunk.c)
+makes its own two-byte array and passes a pointer and count to `encode`.
+Only the leading `n` bytes belong to the slice. Applications that need
+pointer identity, shared storage or a single C call on a long slice
+cannot use this representation.
+
+The sole foreign assumption in this verdict is that `declared_chunk`
+is safe when `n ≤ 2` and returns a valid word with the
+[specified value](scope/slices/specs/Lib.antt) on return. Bits 16 and up
+hold the count. Bits 8 through 15 hold the first byte if present, and
+the low eight bits hold the second if present. Absent bytes contribute
+zero. We assume C respects the declared effects, does not exit and
+retains no borrowed data. There is no termination guarantee.
+
+The conditional MIR verdict checks the count and the entire result
+sequence against the input. The [loop invariant](scope/slices/proofs/Invariants.antt)
+equates the accumulated words followed by the remaining encoding to the
+encoding of the original slice. [round_trip](scope/slices/proofs/Lib.antt)
+proves by induction that decoding these words recovers every input byte.
+Swapping two arguments in the full chunk fails the invariant before the
+verdict. The C prototype and all 30 adapter words are checked separately.
+The count, first and second bytes go through X0, X1 and X2, zero extended
+from eight bits, and X0 returns to X9.
+
+| Input bytes in hex | Observed words |
+| --- | --- |
+| Empty | `[0]` |
+| `00 ff` | `[131327, 0]` |
+| `41 00 ff 80 5a` | `[147712, 196480, 88576]` |
+
+Direct `extern "C"` slice declarations still fail on 0.4.2. The checked
+adapter is specific to this operation. The C implementation and linked
+machine code of `declared_chunk` are outside the slice proof.
+
+### A linked Boolean call
+
+```sh
+python3 -B macos/declared/released.py "$KIT" --case linked
+```
+
+This separate check repeats the original four-function conditional
+verdict. [boundary.py](boundary.py) requires its exact declaration of
+`declared_both(bool, bool) -> bool` with result `left && right`. The two
+Booleans are canonical 0 or 1. Clang checks [the provider](callee.c)
+against the prototype from that verdict. In the signed Mach-O file the
+checker reads the symbol addresses with `nm` independently of the direct
+branches, finds the adapter by its 31 words, and requires one incoming
+`BL`. The final `BL` must resolve directly to `_declared_both` in this
+file. This example uses no dyld import slot for that call.
+
+[Boundary.linked](Boundary.antt) runs the extracted words in the A64
+model for all four pairs, starting at that caller's `BL`. Every step
+checks the PC, including entry to C and both returns. There are 49
+steps, including 30 of the 31 adapter instructions. The stack check
+skips its overflow branch. The inline stub changes to the host stack.
+At C entry X0 and X1 must still hold the arguments, SP must be aligned
+at `0x300007ff0` and X30 must point back into the stub. The proof follows
+the actual C code and the two frame restorations to the next caller
+instruction, checking the restored SP, X29 and the answer in X9.
+
+`Boundary.effect` independently checks the C leaf's two words,
+`and w0, w0, w1` and `ret`. For arbitrary remaining state it changes
+only X0 and PC, returning conjunction and jumping to X30. In a separate
+signed copy the last `BL` targets the real `_declared_eight` instead.
+The checker reads the changed word back without running that copy.
+`Boundary.refused` proves that this loses the expected C entry PC on the
+true, true case. Substituting that word for the original one in the
+kernel's contract check must give `TypeMismatch` at `Boundary.trial`.
+
+In the 1 January 2027 run the signed file had SHA256
+`e684288a914144fb2bebd53638423082a2a0bd6d3d4e3cbd809f4bd74a155d07`.
+The caller at `0x101044a1c` entered the adapter at `0x101044bf0`. The
+last branch word `0x97bedacf` reached `_declared_both` at `0x10000534c`.
+The control word `0x97bedad1` targeted `0x100005354`. The checker reads
+these values anew on every run. The installed `antt-core` accepted
+`Boundary.missing`, `effect`, `linked`, `refused` and the positive trial
+without axioms. The changed trial failed at the expected type check.
+
+The model has zero slide, flat memory, guest SP `0x200000000`, stack
+limit `0x1ff800010`, X29 `0x200001000`, thread key offset 16, frame
+`0x300004000` and host stack top `0x300008000`. The rest of the starting
+state is arbitrary. Four exact words are outside the decoder, as
+`Boundary.missing` checks. Local steps model reading TPIDRRO_EL0 as
+`0x300000005`, masking its low three bits, pushing X16 on the host stack
+and popping it. These steps, the layout and symbol extraction, instruction
+placement, native extensions and toolchain are trusted.
+
+The machine check covers this linked Boolean call only. It excludes
+other signatures, noncanonical argument words, alternative providers,
+dynamic interposition, callbacks, multiple threads and effects on memory
+or the system by the provider. The MIR verdict still assumes the four
+C contracts listed above. It trusts the external implementations,
+including normal C ABI behavior. This proof connects one site to its
+observed code under the stated model. It does not derive the call
+state from startup, verify Clang, prove Darwin execution or establish a
+theorem about the whole executable.
+
 ## Fixed calls through Clang
 
 For more than eight arguments, floats or structs by value, [values.py](values.py) generates an
@@ -221,6 +328,6 @@ driver: it hands the function the real lists, and it links what the function adm
 `mmap`, `munmap` and `pthread_create` are the calls that the runtime wraps in barriers. The list isn't
 proved complete for other C functions that map memory or start threads.
 
-Limits: one thread and no `-O3`. No theorem covers the build, the adapters, the link or the program, and
-a contract in the list is an assumption that nothing checks, here or against C. A library can't declare
-C functions.
+The general admission check allows one thread and excludes `-O3`. Its contract leaves the build, adapters,
+link and C implementations outside the theorem. [The linked Boolean call](#a-linked-boolean-call) has a
+separate check for one adapter and one provider. A library can't declare C functions.

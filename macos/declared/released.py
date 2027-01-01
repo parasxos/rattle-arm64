@@ -118,9 +118,15 @@ def check(kit, case, work):
 
     project = work / "project"
     bridge = case in ("bridge", "wrong-slice")
-    shutil.copytree(HERE / ("scope/bridge" if bridge else "assuming"), project)
+    slices = case in ("slices", "swapped")
+    fixture = "scope/slices" if slices else "scope/bridge" if bridge else "assuming"
+    shutil.copytree(HERE / fixture, project)
     source = project / "src/main.rt"
-    if case == "wrong-slice":
+    if case == "swapped":
+        before = source.read_text()
+        need(before.count("declared_chunk(2, *a, *b)") == 1, "changed chunk call")
+        source.write_text(before.replace("declared_chunk(2, *a, *b)", "declared_chunk(2, *b, *a)"))
+    elif case == "wrong-slice":
         # The returned pointer and the call can agree while the pointer comes from another slice.
         before = source.read_text()
         need(before.count("xs.as_ptr()") == 1, "changed bridge")
@@ -134,6 +140,12 @@ def check(kit, case, work):
     record = work / "assuming.out.axioms"
     said = done.stderr
     need("Proof cache hit logic checked by packing" in said and said.count(" proved by packing") == 7, said)
+    if case == "swapped":
+        need(done.returncode == 1 and "Rattle theorem app" in said and "Rattle verdict app" not in said
+             and "goal loop-tail-preserved" in said and "declared_bytes-loop-tail-preserved-goal" in said
+             and not image.exists() and not record.exists(), said)
+        print("control: swapped bytes refused when preserving the chunk invariant")
+        return
     if case == "wrong-slice":
         need(done.returncode == 1 and "Rattle theorem app" in said and "Rattle verdict app" not in said
              and "(src.bridge).body ≡ relay" in said and "none (some (p.address, length xs))" in said
@@ -149,23 +161,32 @@ def check(kit, case, work):
     axioms = record.read_text()
     need(axioms.startswith(CONDITIONAL) and axioms in said and "Proof cache reused 7 of 7 crates" in said, said)
     print(axioms, end="")
-    if bridge:
+    if bridge or slices:
         proofs = work / "app.theorem.cache/Rattle-app-crate-proofs.oantt"
         prefix = b"--@ interface "
         interface, = (line.removeprefix(prefix) for line in proofs.read_bytes().splitlines() if line.startswith(prefix))
         names = {item["spelling"] for item in json.loads(interface)["exports"] if item["pub"]}
+    if slices:
+        need("round_trip" in names, "missing byte recovery proof")
+        need("pub safe fn declared_chunk(n: u8, a: u8, b: u8) -> u64\n"
+             "        requires { n ≤ 2 }\n        ensures { result ≡ specs.word n a b };" in axioms,
+             "changed chunk contract")
+        print("checked chunk sequence and byte recovery for every byte slice")
+    if bridge:
         need({"shape", "arguments"} <= names, "missing slice proofs")
         need("pub safe fn declared_pair(address: usize, length: usize) -> usize" in axioms
              and "ensures { result ≡ address - length };" in axioms, "changed foreign contract")
         print("checked shape and arguments against generated bridge MIR")
     pair = case == "pair" or bridge
     header = work / "signatures.h"
-    adapters = bodies(axioms, {"declared_pair"} if pair else ORIGINAL, header)
-    if not pair:
+    symbols = {"declared_chunk"} if slices else {"declared_pair"} if pair else ORIGINAL
+    adapters = bodies(axioms, symbols, header)
+    if symbols == ORIGINAL:
         need(adapters == words.BODIES, "the resolved signatures disagree with the original adapter listing")
+    provider = "scope/slices/chunk.c" if slices else "scope/pair.c" if pair else "callee.c"
     callee = work / "callee.o"
     subprocess.run(["xcrun", "clang", "-arch", "arm64", "-mmacosx-version-min=26.0", "-O1", "-Wall", "-Werror",
-                    "-include", header, "-c", HERE / ("scope/pair.c" if pair else "callee.c"), "-o", callee], check=True)
+                    "-include", header, "-c", HERE / provider, "-o", callee], check=True)
     program = work / "program"
     link = kit / "libexec/rattle/compiler/backend/aarch64/macos/link.sh"
     subprocess.run(["/bin/sh", link, image, program], check=True,
@@ -174,9 +195,14 @@ def check(kit, case, work):
     places, found = words.compare(program, expected)
     for name, (args, reply) in adapters.items():
         print(f"{name}, {len(expected[name])} words match", args, "bl " + name, reply, sep="\n    ")
+    if case == "linked":
+        import boundary
+        boundary.check(kit, work, program, axioms, places, found["declared_both"])
     child = subprocess.Popen([program], stdout=subprocess.PIPE, text=True, process_group=0)
     output = child.communicate(timeout=30)[0].splitlines()
     wanted = ["true true false"] if pair else [str(child.pid), "1004000000197", "true false false false", "12345678"]
+    if slices:
+        wanted = ["[0]", "[131327, 0]", "[147712, 196480, 88576]"]
     need((child.returncode, output) == (0, wanted), f"status {child.returncode}, expected {wanted}, got {output}")
     print("observed", *output)
     # A wrong argument source must be visible even when C has no access to the pointed-to bytes.
@@ -198,16 +224,18 @@ def check(kit, case, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kit", type=Path)
-    parser.add_argument("--case", choices=("original", "pair", "bytes", "bridge"))
+    parser.add_argument("--case", choices=("original", "pair", "bytes", "bridge", "slices", "linked"))
     parser.add_argument("--one", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     kit = args.kit.resolve(strict=True)
     if args.one:
         return one(kit, args.one)
     release(kit)
-    cases = [args.case] if args.case else ["original", "pair", "bytes", "bridge"]
+    cases = [args.case] if args.case else ["original", "pair", "bytes", "bridge", "slices"]
     if "bridge" in cases:
         cases.append("wrong-slice")
+    if "slices" in cases:
+        cases.append("swapped")
     for case in cases:
         with tempfile.TemporaryDirectory(prefix="declared-") as tmp:
             check(kit, case, Path(tmp).resolve())
