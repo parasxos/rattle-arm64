@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 
-from changes import delta
+from changes import capture, delta
 
 
 class Revisions(unittest.TestCase):
@@ -23,6 +23,28 @@ class Revisions(unittest.TestCase):
     def diff(self):
         return delta(self.old, self.new, {'run --fast': ['F'], 'feature proof': ['F', 'P'],
                                          'run stop': ['S']}, ['F', 'S'])
+
+    def test_generic_help_cannot_establish_a_test_subcommand(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            help_file = folder / 'rattle-mac test.txt'
+            pins = dict(date='2027-01-01', host='arm64', sdk='27.3')
+            for port in ('ours', 'mpe'):
+                pins[port] = dict(version='1', source='a' * 40, sha256='b' * 64, formula='sample')
+            dirs = dict(ours=folder, mpe=folder)
+            help_file.write_text('usage: rattle-mac [-h] [-o OUTPUT] source\n')
+            with self.assertRaisesRegex(ValueError, 'expected test help'):
+                capture(pins, dirs)
+            help_file.write_text('usage: rattle-mac test [-h] [--list]\n')
+            self.assertIn('rattle-mac test', capture(pins, dirs)['ours']['help'])
+
+    def test_help_referral_belongs_to_child(self):
+        help_text = self.new['ours']['help']
+        help_text['run'] += '\nUse run test --help for options.'
+        help_text['run test'] = 'usage: run test [--help] [--list]'
+        keys = [entry['key'] for entry in self.diff()['changes']]
+        self.assertIn('run test --help', keys)
+        self.assertNotIn('run --help', keys)
 
     def test_release_number_alone(self):
         self.assertEqual(self.diff()['changes'], [])

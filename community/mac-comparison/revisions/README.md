@@ -38,3 +38,32 @@ open. `add` contains proposed rows for newly differing, unmapped peer
 observations. Verify those with a common input before changing a plan.
 A different version number alone reopens nothing. All four input digests
 are recorded in the report. Outputs cannot replace an existing file.
+
+## A command that seemed to work on both versions
+
+On 1 January 2027, both Mac releases returned zero for
+`rattle-mac test --help`. The 0.4.1 driver had printed help for building a
+file. Only 0.4.2 described a test command.
+
+The input was the [first build](../first-build.md) after correcting the expectation
+to 42. The first line of `main.rt` was the Apache 2.0 SPDX comment followed
+by a blank line. From that project directory run
+
+```sh
+"$OLD/bin/rattle-mac" test app.crates --list
+"$NEW/bin/rattle-mac" test app.crates --list
+```
+
+The [record](upgrade-20270101.json) includes the pins, inputs, help digests
+and results. The older command came from the six package files
+pinned by its formula. The newer one was the installed Homebrew kit.
+Both used the same Python and Bash. The older parser refused the arguments
+with status 2. The newer one listed `app::check_answer`. Listing a test
+runs neither that test nor a proof.
+
+The two measured MPE 2026.12.30 interfaces stayed fixed. All seven current
+help texts matched the earlier capture. The change applied to starter and
+project testing. The parent command's new reference to `test --help`
+does not add a flag to the project builder. The reader now refuses the
+generic help response in the test slot. Retain the original response with
+the refusal record and use `[absent]` only after a behavior check.

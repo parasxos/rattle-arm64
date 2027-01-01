@@ -38,6 +38,9 @@ def capture(pins, folders):
             text = file.read_text(encoding='utf-8')
             if not text.strip():
                 raise ValueError(f'{file}: empty help output')
+            if (file.stem == 'rattle-mac test' and text.strip() != '[absent]'
+                    and not re.search(r'(?m)^usage: rattle-mac test(?:\s|$)', text)):
+                raise ValueError(f'{file}: expected test help, got a different command')
             texts[file.stem] = text
         if not texts:
             raise ValueError(f'{folder}: no recorded help')
@@ -56,6 +59,12 @@ def surface(record):
         if text.strip() == '[absent]':
             continue
         found[cmd] = True
+        # A parent can point to another command's help. Its flags
+        # belong to that command even when they occur in this text.
+        for child in record['help']:
+            if child.startswith(cmd + ' '):
+                text = re.sub(r'(?<![\w-])' + re.escape(child)
+                              + r'(?:\s+--[a-zA-Z0-9][\w-]*)+', '', text)
         for flag in re.findall(r'(?<![\w-])--[a-zA-Z0-9][\w-]*', text):
             found[f'{cmd} {flag}'] = True
         for choices in re.findall(r'\{([\w-]+(?:,[\w-]+)+)\}', text):
