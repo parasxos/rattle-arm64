@@ -17,6 +17,8 @@ pub mod Moved
 
 pub mod NoBuffer
 
+pub mod Outputs
+
 pub mod Reports
 
 pub mod Schedules

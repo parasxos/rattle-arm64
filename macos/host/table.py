@@ -121,11 +121,11 @@ def wrappers():
 
 
 def moved():
-    """The names that a Mac proof chain may move: Trusted.antt's plain_calls, and the two with buffers."""
+    """The names that a Mac proof chain may move: Trusted.antt's plain_calls, and those with buffers."""
     text = (ROOT / TRUSTED).read_text()
     listed = text.split("\nplain_calls = [", 1)[1].split("]", 1)[0]
     return {**{name: f"plain, {n} arguments" for name, n in re.findall(r'\("(\w+)", (\d+)\)', listed)},
-            "read": "is_read", "write": "is_write"}
+            "read": "is_read", "write": "is_write", "getrandom": "is_output", "clock_gettime": "is_output"}
 
 
 def derive(shim_folder=None):

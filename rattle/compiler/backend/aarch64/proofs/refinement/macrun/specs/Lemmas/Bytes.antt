@@ -10,7 +10,7 @@ from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<�
 from Rattle.link.specs.Internal.Sections use locals_end
 from Rattle.link.specs.Types.SectionSizes use Sizes
 from Rattle.macrun.specs.Trusted use
-    MacIoStep, MacIoSteps, MacStep, is_moved, is_plain, is_read, is_report, is_write
+    MacIoStep, MacIoSteps, MacStep, is_moved, is_write
 from RattleFunction.Processor use Processor
 from RattleLanguage.Bytes use end_of, in_range, range
 from RattleMemory.Memory use ThreadId
@@ -253,8 +253,7 @@ mod _ {processor : Processor} {host : Host processor} {now : Process processor} 
             (asking (sent_from (seen_by now.memory id) it)))
   write_turns at_entry writes =
       let sent = sent_from (seen_by now.memory id) it in
-      let moved : is_moved it ≡ true =
-        ap (λ (flag : Bool). flag || is_read it || is_report it || is_plain it) writes in
+      let moved : is_moved it ≡ true = grind_qf only (writes) in
       let held = with_task now id (in_kernel registers (transfers it) (holding sent)) in
       let found : held.tasks id ≡ in_kernel registers (transfers it) (holding sent) =
         grind_qf in

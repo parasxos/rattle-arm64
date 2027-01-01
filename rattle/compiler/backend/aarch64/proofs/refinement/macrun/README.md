@@ -172,7 +172,35 @@ The stack's top is the 4 KiB boundary next above the argument strings' end, 12 K
 | reads a size | tells it | `rat_linux_call`, 163, 179 | always |
 | claims the stack | grants, refuses | `rat_linux_call`, 135 | always |
 
-`write` and `read` are served by `MacIoStep`. Every other call is off the list, wakes among them.
+`MacIoStep` also serves `write`, `read`, reports and the calls listed below. Wakes remain off the list.
+
+## Entropy and clock outputs
+
+`specs/Lemmas/Outputs.antt` builds one chain of five turns from an entered call, with
+no intervening turns. Given a `Reply` and the guest row, `output_turns` proves that the
+trace gains the request and its reply. The calling thread sees the supplied bytes at
+the start of the destination. Every other byte is unchanged. The proof bounds the
+store itself, including on an error, so rewriting a guard byte with its old value is
+also outside the modelled store.
+
+* Call 278 lends `getrandom` its full count. The shim passes at most 256 bytes to
+  `getentropy` and returns that count on success. A zero count uses the guest's
+  empty buffer address 1. Flags above 3 give −22 without writing a byte.
+* Call 113 takes clock 0 or 1. A successful `clock_gettime` gives 0 and fills a
+  16 byte timespec. Other clocks stop at the shim's unsupported call branch.
+
+A host error may supply a prefix within the same bound, including no bytes.
+The stronger bounds describe the chains constructed from `Reply`. The general
+`MacIoStep` relation alone uses the full guest loan and the Linux reply row.
+The shim and the host's actual effects are premises. No property of the entropy
+or of the time is claimed.
+
+The full test targets above include the register examples in `Descriptors.antt`.
+For a narrow check of the turns and output proofs with the Mac kit, run from here.
+The second command must fail at `past_output`.
+
+    python3 -B check_outputs.py --kit "$KIT"
+    python3 -B check_outputs.py --kit "$KIT" --plant
 
 ## Calls with no buffer
 
@@ -266,10 +294,9 @@ program terminates. A program linked for libc's `exit` in place of `exit_group` 
 
 ## Not claimed
 
-In the Mac theorem, any input or output but `write`, `read` and the calls with no
-buffer, the exit status, termination, any call off the list, a real sleep
-in a wait, and anything after a thread gets past a call off the list. A trap ends the process by a
-signal. Whether the runtime's unmaps in a threaded program have the listed shape is not checked.
+In the Mac theorem, any input or output beyond the listed calls, the exit status, termination,
+any call off the list, a real sleep in a wait, and anything after a thread gets past a call off
+the list. A trap ends the process by a signal. Whether the runtime's unmaps in a threaded program have the listed shape is not checked.
 
 ## Instructions and traps
 

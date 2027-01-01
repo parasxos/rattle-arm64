@@ -252,8 +252,24 @@ is_plain it =
     && is_empty it.sent
     && is_empty it.filled
 
+-- Output only. The guest lends the full getrandom count even when the shim
+-- limits getentropy to 256 bytes. An empty loan uses the guest sentinel 1.
+-- The two supported clocks each take one 16 byte timespec.
+abbrev pub output_form : String → List ℕ → List Range → Bool
+output_form name (count ∷ _ ∷ []) (part ∷ []) =
+    same_name name "getrandom" && eqb count part.size
+    && (not (eqb count 0) || eqb part.start 1)
+output_form name (clock ∷ []) (part ∷ []) =
+    same_name name "clock_gettime" && leb clock 1 && eqb part.size 16
+output_form _ _ _ = false
+
+abbrev pub is_output : Transfer → Bool
+is_output it =
+    output_form it.name it.arguments it.filled && is_empty it.sent
+    && eqb it.unshown 0 && not (is_some it.lent)
+
 abbrev pub is_moved : Transfer → Bool
-is_moved it = is_write it || is_read it || is_report it || is_plain it
+is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it
 
 -- A Mac turn never drops a call half way.
 abbrev pub is_under_way : Phase → Bool

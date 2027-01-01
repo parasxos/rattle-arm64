@@ -9,6 +9,7 @@ from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from Rattle.linux.specs.Lemmas.Services use argument_register, services
 from Rattle.macrun.specs.Lemmas.NoBuffer use call
+from Rattle.macrun.specs.Lemmas.Outputs use clock_gettime, getentropy, transfer
 from Rattle.macrun.specs.Trusted use MacIoStep, is_moved, plain_calls
 from RattleDenotation.Platform use SystemCall, SystemRequest
 from RattleIntegers.Integer use negsuc, pos, ℤ
@@ -162,6 +163,23 @@ pub reads_epoll_create1 : read_call 20 [ 0 ]
     ≡ some (finds_transfer λ _. some (call "epoll_create1" [ 0 ]))
 unfolding services Gpr-number call_table
 reads_epoll_create1 = refl
+
+-- The register points to the whole guest loan. getentropy sees only the
+-- first 256 bytes. For a clock the address follows the clock number.
+pub reads_getrandom : read_call 278 [ 4096, 257, 3 ]
+    ≡ some (finds_transfer λ _. some (transfer (getentropy 4096 257 3)))
+unfolding services Gpr-number call_table
+reads_getrandom = refl
+
+pub reads_empty_getrandom : read_call 278 [ 1, 0, 0 ]
+    ≡ some (finds_transfer λ _. some (transfer (getentropy 1 0 0)))
+unfolding services Gpr-number call_table
+reads_empty_getrandom = refl
+
+pub reads_clock_gettime : read_call 113 [ 1, 4096 ]
+    ≡ some (finds_transfer λ _. some (transfer (clock_gettime 1 4096)))
+unfolding services Gpr-number call_table
+reads_clock_gettime = refl
 
 -- `F_GETLK` writes the lock that it finds: the gate reads it, and it isn't a turn of a Mac chain.
 pub lock_query_is_not_listed :

@@ -1,0 +1,233 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Guest output calls. The reply supplies the bytes, never a claim about their values.
+-- The shim passes at most 256 bytes to getentropy, even for a larger guest loan.
+
+from Prim.Native.Nat use min, suc, zero, ℕ, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.macrun.specs.Trusted use MacIoStep, MacIoSteps, is_moved, is_output
+from RattleDenotation.Platform use Event, Exchange, replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Bytes use Range, in_range, range
+from RattleLanguage.Options use all, is_some
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use fits
+from RattleLinux.Proofs use call_table
+from RattleLinux.SystemCalls use exit_group, linux_calls
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use
+    Buffered, CanAct, IsWithin, Store, after_action, assigned, patched, seen_by, stores, through
+from RattleThreads.Kernel use
+    Transfer, filled_with, fits_buffers, kernel_writes, plainly, request_for, transfers
+from RattleThreads.Machine use
+    Host, KernelStep, Phase, Process, Task, answered, asking, copying, entered, holding, in_kernel,
+    other_step, with_action, with_task
+from native.Bool use eqb, leb, ltb
+from native.List use get_or, length
+from std.Bool use Bool, cond, false, false≢true, true, ◌&&◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use get_or as or_else, none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub data Output : Type 0 where
+  getentropy : (start count flags : ℕ) → Output
+  clock_gettime : (clock start : ℕ) → Output
+
+abbrev pub room : Output → Range
+room (getentropy start count _) = range start count
+room (clock_gettime _ start) = range start 16
+
+abbrev pub limit : Output → ℕ
+limit (getentropy _ count flags) = cond (leb flags 3) (min count 256) 0
+limit (clock_gettime _ _) = 16
+
+abbrev pub transfer : Output → Transfer
+transfer out = record {
+  name = elim out [ getentropy _ _ _ ↦ "getrandom" | clock_gettime _ _ ↦ "clock_gettime" ];
+  arguments = elim out [ getentropy _ count flags ↦ [ count, flags ] | clock_gettime clock _ ↦ [ clock ] ];
+  sent = []; unshown = 0; filled = [ room out ]; lent = none; shown = plainly;
+}
+
+-- A successful reply supplies the whole Darwin output. An error may still
+-- have overwritten a prefix. Bad flags are rejected before the host call.
+abbrev pub matches : Output → ℕ → ℤ → Bool
+matches (getentropy _ count flags) size (pos result) =
+    leb flags 3 && eqb size (min count 256) && eqb result size
+matches (getentropy _ count flags) size (negsuc err) =
+    cond (leb flags 3) (leb size (min count 256)) (eqb err 21 && eqb size 0)
+matches (clock_gettime _ _) size (pos result) = eqb size 16 && eqb result 0
+matches (clock_gettime _ _) size (negsuc _) = leb size 16
+
+abbrev pub exchange : Output → List ℕ → ℤ → Exchange
+exchange out bytes result = record {
+  request = request_for (transfer out) []; received = [ bytes ]; result = result;
+}
+
+abbrev pub Reply : Output → List ℕ → ℤ → Type 0
+Reply out bytes result =
+    let it = transfer out in
+    let row = or_else (linux_calls it.name) exit_group in
+    (is_output it ≡ true)
+    × (matches out (length bytes) result ≡ true)
+    × (fits_buffers it.filled [ bytes ] ≡ true)
+    × (fits i64 result ≡ true)
+    × (linux_calls it.name ≡ some row)
+    × ((before : List Event) → row.allows before (exchange out bytes result) ≡ true)
+
+pub bounded : (out : Output) (size : ℕ) (result : ℤ)
+    → matches out size result ≡ true → size ≤ limit out
+bounded (getentropy _ count flags) size (pos result) ok = grind_qf
+bounded (getentropy _ count flags) size (negsuc err) ok = grind_qf
+bounded (clock_gettime _ _) size (pos result) ok = grind_qf
+bounded (clock_gettime _ _) size (negsuc err) ok = grind_qf
+
+-- One store of exactly the supplied prefix. No store outside it, even of the old byte.
+abbrev pub piece : Output → List ℕ → Store
+piece out bytes = record {
+  patch = λ at. cond (in_range (range (room out).start (length bytes)) at)
+      (some (get_or bytes (at - (room out).start) 0)) none;
+  is_unordered = false;
+}
+
+pub within : (out : Output) (bytes : List ℕ) (size : ℕ)
+    → length bytes ≤ size
+    → IsWithin (piece out bytes).patch (in_range (range (room out).start size))
+within out bytes size bound at writes = grind_qf
+
+pub outside_refused : (out : Output) (bytes : List ℕ) (result : ℤ)
+    → matches out (length bytes) result ≡ true
+    → (at : ℕ) → in_range (range (room out).start (limit out)) at ≡ false
+    → is_some ((piece out bytes).patch at) ≡ true → ⊥
+outside_refused out bytes result ok at outside writes =
+    false≢true (sym outside ∙ within out bytes _ (bounded out _ result ok) at writes)
+
+small : (bytes : List ℕ) (index : ℕ) → all (λ n. ltb n 256) bytes ≡ true
+    → get_or bytes index 0 < 256
+small [] _ _ = omega
+small (_ ∷ _) zero ok = grind_qf
+small (_ ∷ rest) (suc index) ok = small rest index (grind_qf only ok)
+
+can_store : (memory : Buffered) (id : ThreadId) (out : Output) (bytes : List ℕ)
+    → fits_buffers [ room out ] [ bytes ] ≡ true
+    → CanAct memory id (stores (piece out bytes))
+can_store memory id out bytes fit = record {
+  finds = λ _ _ impossible. absurd (false≢true (ap is_some impossible));
+  writes_bytes = λ at value writes.
+      grind_qf only (writes, small bytes (at - (room out).start) (grind_qf only fit));
+  is_drained = λ impossible. absurd impossible;
+}
+
+through_last : (before : List Store) (last : Store) (ram : ℕ → ℕ) (at : ℕ)
+    → through (before ++ [ last ]) ram at ≡ patched last.patch (through before ram) at
+through_last [] _ _ _ = refl
+through_last (first ∷ rest) last ram at = through_last rest last (patched first.patch ram) at
+
+pub stored : (memory : Buffered) (id : ThreadId) (out : Output) (bytes : List ℕ) (at : ℕ)
+    → seen_by (after_action memory id (stores (piece out bytes))) id at
+      ≡ filled_with [ room out ] [ bytes ] (seen_by memory id) at
+stored memory id out bytes at =
+    let same : eqb id id ≡ true = grind_qf in
+    rw same (through_last (memory.buffers id) (piece out bytes) memory.ram at ∙ grind_qf)
+
+-- An empty reply leaves every byte as it was. This applies both to a
+-- request for zero bytes and to an error that supplied no output.
+pub empty_store : (memory : Buffered) (id : ThreadId) (out : Output) (at : ℕ)
+    → seen_by (after_action memory id (stores (piece out []))) id at ≡ seen_by memory id at
+empty_store memory id out at = stored memory id out [] at ∙ grind_qf
+
+-- One possible chain with no intervening turns. It appends the two events
+-- and the thread sees just the supplied prefix overwritten, even on failure.
+pub output_turns : {processor : Processor} (host : Host processor) (now : Process processor)
+    (id : ThreadId) (registers : processor.Registers) (out : Output) (bytes : List ℕ) (result : ℤ)
+    → Reply out bytes result
+    → host.system_calls (transfer out).name ≡ linux_calls (transfer out).name
+    → now.tasks id ≡ in_kernel registers (transfers (transfer out)) entered
+    → now.ended ≡ none
+    → (last : Process processor)
+        × MacIoSteps host now [ other_step, other_step, other_step, other_step, other_step ] last
+        × (last.trace ≡ now.trace ++ [ requested id (request_for (transfer out) []),
+            replied id (exchange out bytes result) ])
+        × (last.tasks id ≡ in_kernel registers (transfers (transfer out)) (answered result))
+        × ((at : ℕ) → seen_by last.memory id at
+            ≡ filled_with [ room out ] [ bytes ] (seen_by now.memory id) at)
+        × ((at : ℕ) → in_range (range (room out).start (limit out)) at ≡ false
+            → seen_by last.memory id at ≡ seen_by now.memory id at)
+output_turns {processor} host now id registers out bytes result
+    (listed, matches_reply, fit, small_result, row, allowed) host_row started running =
+    let it = transfer out in
+    let moved : is_moved it ≡ true = grind_qf only listed in
+    let task : Phase → Task processor = λ phase. in_kernel registers (transfers it) phase in
+    let one = with_task now id (task (holding [])) in
+    let two = with_task (record one { trace = one.trace ++ [ requested id (request_for it []) ] })
+      id (task (asking [])) in
+    let wanted = filled_with [ room out ] [ bytes ] (seen_by now.memory id) in
+    let event = exchange out bytes result in
+    let three = with_task (record two { trace = two.trace ++ [ replied id event ] })
+      id (task (copying wanted result)) in
+    let action = stores (piece out bytes) in
+    let four = with_task (with_action three id action) id (task (copying wanted result)) in
+    let five = with_task four id (task (answered result)) in
+    let first : MacIoStep host now id other_step one =
+      MacIoStep.moves started moved refl KernelStep.gathers in
+    let second : MacIoStep host one id other_step two =
+      MacIoStep.moves (here now.tasks id _) moved refl KernelStep.sends in
+    let third : MacIoStep host two id other_step three =
+      MacIoStep.moves (here one.tasks id _) moved refl
+        (KernelStep.replies (or_else (linux_calls it.name) exit_group) [ bytes ] result event
+          refl (host_row ∙ row) (allowed two.trace) small_result fit) in
+    let writes : IsWithin (piece out bytes).patch (kernel_writes (transfers it)) =
+      λ at has. grind_qf only (within out bytes (room out).size (grind_qf only fit) at has) in
+    let fourth : MacIoStep host three id other_step four =
+      MacIoStep.moves (here two.tasks id _) moved refl
+        (KernelStep.copies action (can_store now.memory id out bytes fit)
+          (λ _ impossible. absurd (false≢true impossible)) writes) in
+    let copied = stored now.memory id out bytes in
+    let fifth : MacIoStep host four id other_step five =
+      MacIoStep.moves (here three.tasks id _) moved refl (KernelStep.has_copied (λ at _. copied at)) in
+    (five,
+      MacIoSteps.then_steps id running first
+        (MacIoSteps.then_steps id running second
+          (MacIoSteps.then_steps id running third
+            (MacIoSteps.then_steps id running fourth
+              (MacIoSteps.then_steps id running fifth MacIoSteps.stays)))),
+      append_assoc now.trace [ requested id (request_for it []) ] [ replied id event ],
+      here four.tasks id _, copied,
+      λ at outside. copied at ∙ (grind_qf only (outside, bounded out _ result matches_reply)))
+  where
+    here : {A : Type 0} → (table : ThreadId → A) → (id : ThreadId) → (new : A)
+        → assigned table id new id ≡ new
+    here table thread new = grind_qf
+
+-- Examples of both host outcomes, a zero count, and rejection before a host call.
+pub entropy_bytes : Reply (getentropy 4096 2 0) [ 17, 91 ] (pos 2)
+unfolding call_table
+entropy_bytes = (refl, refl, refl, refl, refl, λ _. refl)
+
+pub empty_entropy : Reply (getentropy 1 0 0) [] (pos 0)
+unfolding call_table
+empty_entropy = (refl, refl, refl, refl, refl, λ _. refl)
+
+pub entropy_error : Reply (getentropy 4096 4 1) [] (negsuc 4)
+unfolding call_table
+entropy_error = (refl, refl, refl, refl, refl, λ _. refl)
+
+pub bad_flags : Reply (getentropy 4096 4 4) [] (negsuc 21)
+unfolding call_table
+bad_flags = (refl, refl, refl, refl, refl, λ _. refl)
+
+pub clock_bytes : Reply (clock_gettime 0 4096)
+    [ 1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0 ] (pos 0)
+unfolding call_table
+clock_bytes = (refl, refl, refl, refl, refl, λ _. refl)
+
+pub clock_error : Reply (clock_gettime 1 4096) [] (negsuc 21)
+unfolding call_table
+clock_error = (refl, refl, refl, refl, refl, λ _. refl)
+
+pub limits :
+    (matches (getentropy 4096 257 3) 256 (pos 256) ≡ true)
+    × (matches (getentropy 4096 257 3) 257 (pos 257) ≡ false)
+    × (matches (clock_gettime 0 4096) 15 (pos 0) ≡ false)
+    × (is_moved (transfer (clock_gettime 2 4096)) ≡ false)
+    × (matches (getentropy 4096 4 4) 1 (negsuc 21) ≡ false)
+limits = (refl, refl, refl, refl, refl)
