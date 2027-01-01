@@ -1,0 +1,69 @@
+name: Time the first checked Mac build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/mac-first.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  first:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: '1'
+      HOMEBREW_NO_ANALYTICS: '1'
+      HOMEBREW_NO_INSTALL_CLEANUP: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: macos/package/dev
+      - name: Fetch, install and run hello with the public 0.4.2 proofs
+        run: |
+          set -eu
+          test "$(uname -m)" = arm64
+          test "$(sw_vers -productVersion | cut -d. -f1)" -ge 26
+          xcrun --find clang
+          brew --version
+          python3 -IB - <<'PY'
+          import json, subprocess, time
+
+          def read(*cmd):
+              return subprocess.check_output(cmd, text=True).strip()
+
+          def received():
+              # Count every incoming byte on the default interface, including
+              # unrelated runner traffic. The cache file count is separate.
+              route = read('/sbin/route', '-n', 'get', 'default')
+              name = next(line.split()[-1] for line in route.splitlines()
+                          if line.strip().startswith('interface:'))
+              lines = read('/usr/sbin/netstat', '-ibn', '-I', name).splitlines()
+              row, = [line.split() for line in lines[1:] if '<Link#' in line]
+              return name, int(row[-5])
+
+          def counter():
+              try:
+                  return received()
+              except (OSError, ValueError, IndexError, StopIteration, subprocess.CalledProcessError):
+                  return None
+
+          before = counter()
+          start = time.monotonic()
+          subprocess.run(['brew', 'tap', 'parasxos/tap'], check=True)
+          repo = read('brew', '--repository', 'parasxos/tap')
+          pin = '0e910d7d09197437dfda7b296394e79f55ab779c'
+          subprocess.run(['git', '-C', repo, 'fetch', 'origin', pin], check=True)
+          subprocess.run(['git', '-C', repo, 'checkout', '--detach', pin], check=True)
+          tap = time.monotonic() - start
+          result = json.loads(read('python3', '-IB', 'macos/package/dev/first_result.py', '--install'))
+          after = counter()
+          if result['version'] != '0.4.2' or result['source'] != '5682cfff3f6e0c4182c35f7bc048be98712c1c17':
+              raise SystemExit('unexpected release')
+          result.update(tap_seconds=round(tap, 3),
+                        with_tap_seconds=round(tap + result['install_to_result_seconds'], 3),
+                        interface_received_bytes=after[1]-before[1] if before and after and before[0] == after[0] and after[1] >= before[1] else None)
+          print(json.dumps(result, indent=2))
+          PY
