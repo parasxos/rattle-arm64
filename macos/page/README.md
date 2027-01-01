@@ -81,6 +81,51 @@ your files can: run an editor that can't read this database or your page. The
 compiler runs unconfined on the editor's source, and `include_str!` there can
 read any file you can.
 
+## Preview and undo a project change
+
+Use the ticket from the editor's build above. Stop the page and its watcher
+before running these owner commands. Use the same compiler, project and
+database as the page. Supply `--db FILE` if you chose a different database.
+
+```sh
+python3 -B macos/page/change.py --native "$RATTLE_PREFIX" app.crates preview "$ticket"
+python3 -B macos/page/change.py --native "$RATTLE_PREFIX" app.crates apply "$ticket"
+python3 -B macos/page/change.py --native "$RATTLE_PREFIX" app.crates status "$ticket"
+python3 -B macos/page/change.py --native "$RATTLE_PREFIX" app.crates undo "$ticket"
+```
+
+Preview shows the source diff and whether the data and the result of `view`
+change. Use `--action NAME` to compare another action or `--show-state` to
+include the private data before and after migration. Both programs run
+confined. The original program must recover the original data exactly.
+Apply uses the staged executable and recorded sources even if the editor
+has saved again. If the owner changed code or data, stage again.
+
+Undo restores the previous executable and reverses the migration. Later
+inputs survive only if migrating the result forward reproduces the complete
+current data. A failed check, a newer activation or an overlapping save
+stops undo. A separate save merges into the restored files and makes
+`files_match` false until the watcher builds it.
+
+The program, data and file plan commit together. Files are exchanged one at
+a time. After an interruption, `status` or reopening the page finishes the
+writes. Check `pending`, `files_match` and any `problem` for saves that raced
+the exchange. Repeating the same command and ticket cannot switch twice.
+The command handles edits to existing local Rattle source and manifest files
+that the page recorded in full. Keep one owner and use a volume supporting
+file exchange. The build remains unproved.
+
+External effects stay committed. With `--effects FILE` the command reads
+status counts from the project's separate [keyed store](../keyed/README.md).
+It never dispatches, retracts or retries a receipt. The counts cover that
+whole store, including effects unrelated to the change.
+
+With `RATTLE_PREFIX` set, `python3 -B macos/page/test_change.py` builds two
+versions of [the recovery project](../recovery/app), checks exact undo,
+kills a worker after its first file exchange and resumes it. It also checks
+later inputs, conflicting and independent saves, journal replay and a receipt
+written to a local file.
+
 ## A trial of several editors, gated on a proof
 
 A project with a `proof.crates` manifest gets a trial: each editor build is
