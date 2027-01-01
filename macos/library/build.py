@@ -11,6 +11,9 @@ With `--contain` the host gets `bool try_<function>(..., result *)` in place of 
 
 With `--explicit-start` the library starts when the host calls `void <name>_start(void)`, and not as
 it loads. An earlier call of a function ends the host.
+
+With `--isolated` each function gets the library's name as a prefix and the archive can share a host
+with other such archives. This includes `--explicit-start`.
 """
 import argparse
 import os
@@ -132,7 +135,7 @@ def check_stack(name, parameters, records):
             mac, linux = mac + size, linux + -(-size // 8) * 8
 
 
-def declarations(sources):
+def declarations(sources, prefix=""):
     """The C header's lines and the Rust bindings of the public constants, `#[repr(C)]` structs and
     exported functions of the sources, and the names of those functions."""
     texts = read(sources)
@@ -169,6 +172,7 @@ def declarations(sources):
                     raw_parameters.append(f"{label}: {spelled}")
                     parameters.append(f"{label}: {spelled}")
                     arguments.append(label)
+            name = prefix + name
             names.append(name)
             returned = returned.strip()
             result = c_type(returned, structs) if returned else "void"
@@ -253,6 +257,78 @@ def plain_text_section(path):
     path.write_bytes(data)
 
 
+def long_calls(assembly, exports, output):
+    """Bridge the 128 MiB branch limit in both directions. Each library's data
+    alone can reserve 256 MiB. Keep every guest instruction at its old offset."""
+    text = assembly.read_text()
+    entry = [".section __TEXT,__text,regular,pure_instructions", ".p2align 2"]
+    for name in exports:
+        label = f".globl _{name}\n_{name}:"
+        if text.count(label) != 1:
+            raise ValueError(f"expected one entry for {name}")
+        text = text.replace(label, f"L_guest_{name}:")
+        entry += [label, f"adrp x17, L_guest_{name}@PAGE", f"add x17, x17, L_guest_{name}@PAGEOFF", "br x17"]
+    # On a system call the frame is in x16. The stub saves its return address
+    # before the jump to the gate. Both paths can use x17 as scratch.
+    target = r"^(bl?) _(\w+)$"
+    leave = [".section __RTEXT,__text,regular,pure_instructions"]
+    for name in sorted({name for _, name in re.findall(target, text, re.M)}):
+        leave += [f"L_leave_{name}:", f"adrp x17, _{name}@GOTPAGE",
+                  f"ldr x17, [x17, _{name}@GOTPAGEOFF]", "br x17"]
+    text = re.sub(target, r"\1 L_leave_\2", text, flags=re.M)
+    output.write_text("\n".join([text, *leave, *entry, ""]))
+    return output
+
+
+def isolate(objects, name, exports, flags):
+    """Give each archive its own three adjacent segments and its own copy of the runtime.
+
+    Change names only. A partial link can reorder the image and break the PC-relative
+    instructions in it. The relocation records still refer to the same symbol indices.
+    """
+    segments = {part: f"{part}_{name}" for part in macho.PROTECTION}
+    defined = set().union(*(macho.names("-gUj", obj) for obj in objects))
+    renamed = {symbol: f"_rat_{name}${symbol}" for symbol in defined}
+    for export in exports:
+        original = "_" + export.removeprefix(name + "_")
+        if original not in defined:
+            raise ValueError(f"missing library export {original}")
+        renamed[original] = "_" + export
+    renamed[f"_{name}_start"] = f"_{name}_start"
+    for part, section in (("__RTEXT", "__text"), ("__RDATA", "__data")):
+        renamed[f"section$start${part}${section}"] = f"section$start${segments[part]}${section}"
+    for obj in objects:
+        data = bytearray(obj.read_bytes())
+        at = 32
+        for _ in range(struct.unpack_from("<I", data, 16)[0]):
+            command, size = struct.unpack_from("<II", data, at)
+            if command == 0x19:  # LC_SEGMENT_64
+                for i in range(struct.unpack_from("<I", data, at + 64)[0]):
+                    field = at + 72 + 80 * i + 16
+                    part = data[field:field + 16].rstrip(b"\0").decode()
+                    if part in segments:
+                        struct.pack_into("16s", data, field, segments[part].encode())
+            if command == 2:  # LC_SYMTAB, nlist_64 entries followed by the string table
+                symbols, count, strings, length = struct.unpack_from("<4I", data, at + 8)
+                if strings + length != len(data):
+                    raise ValueError(f"{obj.name}: expected a trailing string table")
+                for symbol in range(symbols, symbols + count * 16, 16):
+                    if not data[symbol + 4] & 1:  # N_EXT
+                        continue
+                    start = strings + struct.unpack_from("<I", data, symbol)[0]
+                    old = data[start:data.index(0, start)].decode()
+                    if old in renamed:
+                        struct.pack_into("<I", data, symbol, len(data) - strings)
+                        data.extend(renamed[old].encode() + b"\0")
+                data.extend(b"\0" * (-len(data) % 8))
+                struct.pack_into("<I", data, at + 20, len(data) - strings)
+            at += size
+        obj.write_bytes(data)
+    for part, new in segments.items():
+        flags = [flag.replace(f",{part},", f",{new},") for flag in flags]
+    return flags
+
+
 def check_names(image, *others):
     """Refuse exports that would take the place of a function of the library's runtime, or of one that
     it calls. The linker says nothing of the second, nor of the first in a static library."""
@@ -288,7 +364,7 @@ def check(manifest, prefix, work):
 
 
 def library(manifest, compile_command, assembly, name, output, dylib=False, contain=False,
-            explicit_start=False, checker=None):
+            explicit_start=False, checker=None, isolated=False):
     if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
         raise ValueError("the library's name takes lower case letters, digits and _")
     if output.exists():
@@ -296,7 +372,13 @@ def library(manifest, compile_command, assembly, name, output, dylib=False, cont
     units = cross.project(manifest)
     roots = [manifest.parent / root for _, root, _ in units]
     sources = sorted({path for root in roots for path in root.parent.rglob("*.rt")} | set(roots))
-    header, bindings, names = declarations(sources)
+    if isolated:
+        if len(name) > 8:
+            raise ValueError("isolated library names take at most 8 characters to fit Mach-O segment names")
+        if contain:
+            raise ValueError("--isolated does not support --contain")
+        explicit_start = True
+    header, bindings, names = declarations(sources, name + "_" if isolated else "")
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
         if checker is not None:
@@ -333,6 +415,8 @@ def library(manifest, compile_command, assembly, name, output, dylib=False, cont
             assembly = redirect(assembly, "pthread_key_create", "rat_contain_key", work / "contained.s")
             shim.append("-DRAT_CONTAIN")
             more.append((RUNTIME / "contain.s", []))
+        if isolated:
+            assembly = long_calls(assembly, [n.removeprefix(name + "_") for n in names], work / "long.s")
         if explicit_start:
             if f"{name}_start" in names:
                 raise ValueError(f"{name}_start is already exported, choose a different library name")
@@ -360,6 +444,9 @@ def library(manifest, compile_command, assembly, name, output, dylib=False, cont
             subprocess.run([*clang, *extra, source, "-o", objects[-1]], check=True)
         check_names(*objects)
         plain_text_section(objects[0])
+        if isolated:
+            flags = isolate(objects, name, names[:-1], flags)
+            check_names(*objects)
         output.mkdir()
         subprocess.run(["/usr/bin/xcrun", "ar", "rcs", output / f"lib{name}.a", *objects], check=True)
         (output / f"{name}.h").write_text(declared)
@@ -410,12 +497,15 @@ def main():
                         help="let a panic fail the call and retire the library, and not end the host")
     parser.add_argument("--explicit-start", action="store_true",
                         help="start the library when the host asks, and not as it loads")
+    parser.add_argument("--isolated", action="store_true",
+                        help="prefix exports and isolate the runtime for linking multiple archives")
     parser.add_argument("--check-with", type=Path, metavar="PREFIX",
                         help="an installed kit, which checks the crates' proofs before they are compiled")
     args = parser.parse_args()
     checker = args.check_with and args.check_with.resolve()
     run(parser, args, lambda *made: library(*made, dylib=args.dylib, contain=args.contain,
-                                            explicit_start=args.explicit_start, checker=checker))
+                                            explicit_start=args.explicit_start, checker=checker,
+                                            isolated=args.isolated))
 
 
 if __name__ == "__main__":

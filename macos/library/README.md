@@ -50,6 +50,38 @@ For a separate app that loads a second library by path, run
 It checks both install names and both startup symbols, moves the apps and
 libraries, and runs each client from two directories.
 
+### Link two archives and load two dylibs
+
+Use a preview with `--isolated` in `rattle-mac staticlib --help`. From this checkout:
+
+```sh
+for name in blue gold; do
+    rattle-mac staticlib macos/library/two/tally/tally.crates --name "$name" \
+      --isolated --dylib --unproved -o "$name"
+done
+clang macos/library/instances/isolated.c -Iblue -Igold blue/libblue.a gold/libgold.a \
+  $(cat blue/link-flags gold/link-flags) -o host
+./host race blue/libblue.dylib gold/libgold.dylib
+```
+
+The [host](instances/isolated.c) calls `blue_start()` before `blue_tally()` and
+`gold_start()` before `gold_tally()`. It also looks up the same names on each
+dylib's own handle. All four keep their own totals, thread locals and runtime.
+Each archive needs its own `link-flags` to set the permissions of its segments.
+Names take at most eight characters to fit the segment names. Only functions
+get a prefix. Keep type and constant names distinct if you include both headers.
+This option requires an explicit start even without `--dylib` and cannot be
+combined with `build.py --contain`.
+
+`python3 -B macos/library/test_isolated.py --kit PREFIX` runs ten races with
+eight threads. It checks the totals and the sums recorded by thread local
+destructors, then closes each dylib and checks the remaining libraries again.
+Join every thread that used a dylib before closing its handle. A successful
+`dlclose` does not establish that the loader unmapped it or reclaimed its keys.
+A callback during a start may start another library. Reentering the same
+start on that thread aborts the process with `rattle library: recursive start`.
+The test uses a five second timeout to catch a deadlock.
+
 ## With a checkout
 
 ```console
@@ -67,7 +99,7 @@ The library starts when the host loads. Its runtime is the one of Rattle's hoste
 
 With `--explicit-start` it starts when the host calls `void LIBRARY_start(void)`. Only the first such call does anything, on any thread. A call of another function before it ends the host with SIGILL and doesn't enter the library's functions.
 
-A host can load several dynamic libraries beside one static one, each with its own state, heap and thread locals. A second copy of the same one has to be a file of its own.
+A host can load several dynamic libraries beside its archives, each with its own state, heap and thread locals. A second copy of the same one has to be a file of its own.
 
 ## Calls from Python
 
@@ -124,7 +156,7 @@ It doesn't write the MIR of the whole library as one verified file, and it says 
 
 Limits:
 
-- A host has room for one static library, since each has a runtime of the same names.
+- Only one archive can use the default runtime names. Use `--isolated` and a distinct `--name` for each additional archive.
 - The code counts on the distances between the library's three parts. The build makes each part as long as the distance to the next, and Apple's linker places them one after the other. If a linker does not, the library says so as it starts and ends the host.
 - A Rattle panic ends the host, unless the library was built with `--contain`.
 - The exports can't call foreign functions.

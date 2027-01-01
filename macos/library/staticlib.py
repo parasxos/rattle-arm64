@@ -55,6 +55,8 @@ def main():
     parser.add_argument("--name", help="library name, required with --dylib")
     parser.add_argument("--dylib", action="store_true",
                         help="also emit a relocatable dylib. Call NAME_start before using either library")
+    parser.add_argument("--isolated", action="store_true",
+                        help="prefix exports with NAME for linking multiple archives. Call NAME_start first")
     parser.add_argument("--unproved", action="store_true", required=True,
                         help="required for archive output, which has no machine-code proof")
     parser.add_argument("--check-contracts", action="store_true",
@@ -63,6 +65,8 @@ def main():
     if args.name is None:
         if args.dylib:
             parser.error("--dylib needs --name for its startup symbol")
+        if args.isolated:
+            parser.error("--isolated needs --name for its symbols and segments")
         args.name = "rattle_exports"
     try:
         manifest = args.manifest.resolve(strict=True)
@@ -81,7 +85,7 @@ def main():
             subprocess.run(command, cwd=work, check=True, stdin=subprocess.DEVNULL)
             built = work / "built"
             library(manifest, [], work / "image.s", args.name, built,
-                    dylib=args.dylib, explicit_start=args.dylib)
+                    dylib=args.dylib, explicit_start=args.dylib, isolated=args.isolated)
             built.rename(out)
     except subprocess.CalledProcessError as error:
         parser.exit(1, f"staticlib: {error.cmd[0]} failed with status {error.returncode}\n")

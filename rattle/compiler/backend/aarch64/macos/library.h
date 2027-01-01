@@ -63,6 +63,14 @@ static void start_library(void) {
 /* The runtime makes its key last, and until then stops every call that comes in. */
 void rat_start(void) {
     static pthread_once_t once = PTHREAD_ONCE_INIT;
+    /* Do not wait on our own pthread_once. A different library has its own guard. */
+    static _Thread_local int starting;
+    if (starting) {
+        fprintf(stderr, "rattle library: recursive start\n");
+        abort();
+    }
+    starting = 1;
     pthread_once(&once, start_library);
+    starting = 0;
 }
 #endif
