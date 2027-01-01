@@ -1,0 +1,98 @@
+{
+  "original": {
+    "build": {
+      "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+      "writer": "rattle-native",
+      "file_check": true,
+      "compiled_by": "rattle-host verdict -O3 --whole-program",
+      "verified": "the program's MIR, under the ARM64 Linux model",
+      "coverage": "mac_fair_built_beside applies under premises that report.py names.",
+      "fallbacks": [],
+      "level": "o3",
+      "settings": [
+        "-O3",
+        "--whole-program"
+      ],
+      "attempt": 1,
+      "retries": [],
+      "thread_starts": [],
+      "inputs": {
+        "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+        "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+        "verdict.mir": "3d0e030fca8bf6df267657977b001207b475a4bb42f165b4c0c72516c292709e",
+        "image": "16f19510044a57488d48f96da9b2c5b20b4cf8a2fc8362d6de0e5ca4debceeb0",
+        "transformed.mir": "f024a1b9c566e4ad7b4cc01f0537599439d65d124c1ebb4783cefe0732d8ed4f",
+        "source/app": "87de67ec4018d5a612d591efa0c20ceee7b6e20996b859194ba3912ddae5d439",
+        "output": "3db4ae9f6ee0e2e31e018721e2e36964a654bc45a00ab3aec60ff58936ac6269",
+        "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032"
+      }
+    },
+    "verdict_modules": {
+      "Program": "cdb982b333a01507781a5982d5f46598dc281057b356ecef6cdccd810f288ca0",
+      "Quoted-app": "c156c52666c25e4b09a88f10a26099916405b8b3a5b66b22c0af7a4d12e2a331",
+      "Quoted-core": "a26e93e30857fc9bd54e91b43faded101b964a2075b97ef33e88a51798487751"
+    },
+    "observed_exit": 42
+  },
+  "control": {
+    "build": {
+      "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+      "writer": "rattle-native",
+      "file_check": true,
+      "compiled_by": "rattle-host verdict -O3 --whole-program",
+      "verified": "the program's MIR, under the ARM64 Linux model",
+      "coverage": "mac_fair_built_beside applies under premises that report.py names.",
+      "fallbacks": [],
+      "level": "o3",
+      "settings": [
+        "-O3",
+        "--whole-program"
+      ],
+      "attempt": 1,
+      "retries": [],
+      "thread_starts": [],
+      "inputs": {
+        "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+        "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+        "verdict.mir": "5dc478dee95656b2d43b5eeb4ef2d97d982d484db3e689f830364ce1f77b8f66",
+        "image": "21a89b3c86811f48c3d60c364f227adb548f2e9dc870fc99410ca8f4d61ec057",
+        "transformed.mir": "0777d636cbd331b2b661df1a00aba48992abcf9ef470d3aa7cbd78a6c8907f43",
+        "source/app": "8af06ae9962cdcd593deda2e4ee6dd71cc800029cabba0f245c89bc8e56e7397",
+        "output": "d19922f256d0e06cae1dde0a7fe7148a0d20f7adbe6e7e55381223d2588240b8",
+        "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032"
+      }
+    },
+    "verdict_modules": {
+      "Program": "48a660142b0af978121f470c71f0abdd65ec1f672df1c6cb181de4c70a43a840",
+      "Quoted-app": "767cd774ecc987b85e826ca31c7939026978f3933ddc9b961a954902509cfa84",
+      "Quoted-core": "a26e93e30857fc9bd54e91b43faded101b964a2075b97ef33e88a51798487751"
+    },
+    "observed_exit": 43
+  },
+  "kernel": "new",
+  "checker_sha256": "c0f6ce1cc5b3f9bc7f0ae5441d4507d3ed4e3f6d1649f8fc44dc797253da5ec1",
+  "relation": {
+    "root": "Optimised.agrees",
+    "checked": "checked: 8017 items",
+    "dependencies": "-- it rests on 1061 other items; items that took an answer from native code: 260; axioms: none"
+  },
+  "control_encoding": {
+    "root": "Optimised.files",
+    "checked": "checked: 8016 items",
+    "dependencies": "-- it rests on 120 other items; items that took an answer from native code: 32; axioms: none"
+  },
+  "control_result": {
+    "root": "Rattle-relation-specs.different_returns",
+    "checked": "checked: 8016 items",
+    "dependencies": "-- it rests on 1014 other items; items that took an answer from native code: 228; axioms: none"
+  },
+  "disproof": {
+    "root": "Optimised.rejects",
+    "checked": "checked: 8017 items",
+    "dependencies": "-- it rests on 1064 other items; items that took an answer from native code: 261; axioms: none"
+  },
+  "refused": {
+    "Optimised.agrees": "TypeMismatch",
+    "Optimised.files": "TypeMismatch"
+  }
+}

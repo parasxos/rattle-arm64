@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+#[inline(never)]
+#[total]
+fn same<T>(it: T) -> T
+    ensures { result ≡ it }
+{
+    it
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    same(42u8)
+}

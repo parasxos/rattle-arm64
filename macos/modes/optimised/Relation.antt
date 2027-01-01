@@ -1,0 +1,201 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- One generic call, before and after O3. Function, enter and link are the
+-- verdict's MIR syntax, denotation and linker. No guest instructions here.
+
+pub mod Pack
+from Pack use Bytes, concat, item, le
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from RattleDenotation.Context use Context
+from RattleDenotation.Denotation use
+    and_then, finish_with, or_fault, reserving, returned_value, run_body
+from RattleDenotation.Operations use Call, Op, Invocation, call as invoke, reserve, for_frame, for_tables
+from RattleDenotation.Platform use SystemCall
+from RattleDenotation.Program use Program, enter
+from RattleGuarantees.Crates use CrateCode, link
+from RattleGuarantees.Guarantee use main_call
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use
+    Function, Ty, int, u8, u32, constant, generic, type_term, assign, operand, copy, return,
+    skip, non_null, usize, unit, raw_pointer, call, function, known, local_types, ◌⨾◌
+from RattleLanguage.Target use aarch64
+from RattleLanguage.Types use scalar
+from RattleLanguage.Value use Value, int as number
+from RattleTrees.Proofs.Tree use pure-bind, node-bind, trigger-bind, root-node
+from RattleTrees.Tree use Tree, Node, root, node, pure, op, ◌⊕◌, ◌>>=◌
+from native.Bool use eqb
+from native.List use get_elem?, length
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inr, inl
+from std.Option use Option, some, none
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from text.TextBytes use bytes
+
+abbrev pub original : ℕ
+original = 8127712164107708784
+
+abbrev pub main : ℕ
+main = 12930405624297993497
+
+abbrev pub instance_id : ℕ
+instance_id = 14325943224937459540
+
+abbrev pub locals : List Ty
+locals = [ non_null, non_null, usize, int u32, unit, raw_pointer, non_null, non_null ]
+
+abbrev pub same : Function
+same = record {
+  generics = record { parameter_count = 1; terms = [] };
+  parameters = [ generic 0 ]; result = generic 0; variables = generic 0 ∷ locals;
+  body = assign 1 (operand (copy 0)) ⨾ return (copy 1) ⨾ skip;
+}
+
+abbrev pub made : Function
+made = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = [ int u8 ]; result = int u8; variables = [];
+  body = return (copy 0) ⨾ skip;
+}
+
+abbrev pub given : Function
+given = record {
+  generics = record { parameter_count = 0; terms = [ type_term (int u8) ] };
+  parameters = []; result = int u8; variables = int u8 ∷ locals;
+  body = call 0 (function original [ known 0 ]) [ constant (int u8) 42 ] ⨾ return (copy 0) ⨾ skip;
+}
+
+abbrev pub after : ℕ → Function
+after n = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = []; result = int u8; variables = [ int u8 ];
+  body = call 0 (function instance_id []) [ constant (int u8) n ] ⨾ return (copy 0) ⨾ skip;
+}
+
+abbrev pub crate : List (ℕ × Function) → CrateCode
+crate fs = record { types = []; impls = []; functions = fs; statics = []; thread_locals = [] }
+
+abbrev pub source : CrateCode
+source = crate [ (original, same), (main, given) ]
+
+abbrev pub target : ℕ → List CrateCode
+target n = [ crate [ (main, after n), (instance_id, made) ], crate [], crate [] ]
+
+-- All these crates have empty declaration tables. Use exactly the functions
+-- fed to link below. The MIR file retains names that the denotation omits.
+abbrev pub name_of : ℕ → Bytes
+name_of id = bytes (cond (eqb id original) "app::same"
+    (cond (eqb id main) "app::main" "app::same#a55e4460fcbcbfd2"))
+
+abbrev pub packed_crate : CrateCode → Bytes
+packed_crate c = [ length c.functions ]
+    ++ concat (λ f. item f.0 (name_of f.0) f.1) c.functions ++ [ 0 ]
+
+abbrev pub payload : List CrateCode → Bytes
+payload cs = length cs ∷ concat packed_crate cs
+
+-- The verdict also writes its limits, main ID and one rope containing
+-- a checksummed empty list of hints. The caller strips each file checksum.
+abbrev pub verdict : List CrateCode → Bytes
+verdict cs = le 4 128 ++ le 8 main ++ payload cs
+    ++ [ 1 ] ++ le 8 9 ++ [ 0, 52, 63, 40, 19, 211, 129, 182, 175 ] ++ le 8 0
+
+abbrev pub Files : CrateCode → CrateCode → Bytes → Bytes → ℕ → Type 0
+Files app core before optimized n =
+    (app ≡ source) × (core ≡ crate [])
+    × (before ≡ verdict [ app, core ]) × (optimized ≡ payload (target n))
+
+pub files : (n : ℕ) → Files source (crate []) (verdict [ source, crate [] ]) (payload (target n)) n
+files _ = (refl, refl, refl, refl)
+
+abbrev pub byte : ℕ → Value
+byte n = number u8 (pos n)
+
+abbrev pub generic_call : Invocation
+generic_call = invoke (record { id = original; generic_args = [ scalar (int u8) ] })
+    [ byte 42 ] (scalar (int u8))
+
+abbrev pub specific_call : ℕ → Invocation
+specific_call n = invoke (record { id = instance_id; generic_args = [] }) [ byte n ] (scalar (int u8))
+
+abbrev pub Trace : Type 0
+Trace = Tree (Op ⊕ Call) Value
+
+abbrev pub start : Bool → Trace → Trace
+start tables t = reserving true for_frame (reserving tables for_tables t)
+
+-- The only operation after the prologue is the direct call. It returns v.
+-- Giving v to the caller's continuation also returns v, with no other effect.
+abbrev pub Returns : Program → Bool → Invocation → Value → Type 0
+Returns p tables it v = (k : Value → Trace)
+    × (enter p (main_call main) ≡ start tables (node (op (inr it) k)))
+    × (enter p it ≡ start tables (pure v))
+    × (k v ≡ pure v)
+
+abbrev pub resume : Context → Function → Value → Trace
+resume ctx f v = finish_with ctx (local_types f) (get_elem? []) 0 v
+    >>= and_then (run_body ctx (local_types f) (return (copy 0) ⨾ skip))
+    >>= λ flow. or_fault (returned_value ctx f.result flow)
+
+abbrev pub Calls : Type 0
+Calls = String → Option SystemCall
+
+mod _ (calls : Calls) where
+  abbrev pub program : List CrateCode → Program
+  program = link aarch64 (record { max_type_depth = 128 }) calls
+
+  pub before_returns : Returns (program [ source, crate [] ]) true generic_call (byte 42)
+  before_returns =
+      let ctx : Context = record {
+        declarations = (program [ source, crate [] ]).declarations;
+        environment = [ some (scalar (int u8)) ];
+      } in
+      (resume ctx given, simp (pure-bind, trigger-bind, node-bind), simp pure-bind, simp pure-bind)
+
+  abbrev pub next : ℕ → Value → Trace
+  next n = resume (record { declarations = (program (target n)).declarations; environment = [] }) (after n)
+
+  pub after_returns : Returns (program (target 42)) false (specific_call 42) (byte 42)
+  after_returns = (next 42, simp (pure-bind, trigger-bind, node-bind), simp pure-bind, simp pure-bind)
+
+  pub different_returns : Returns (program (target 43)) false (specific_call 43) (byte 43)
+  different_returns = (next 43, simp (pure-bind, trigger-bind, node-bind), simp pure-bind, simp pure-bind)
+
+-- The input evidence has to type check separately, even in the negative trial.
+abbrev pub Agrees : (app core : CrateCode) (before optimized : Bytes) (n : ℕ)
+    → Files app core before optimized n → Type 0
+Agrees app core _ _ n _ = (calls : Calls)
+    → Returns (program calls [ app, core ]) true generic_call (byte 42)
+      × Returns (program calls (target n)) false (specific_call 42) (byte 42)
+
+pub agrees : Agrees source (crate []) (verdict [ source, crate [] ]) (payload (target 42)) 42 (files 42)
+agrees calls = (before_returns calls, after_returns calls)
+
+-- The argument immediately after the frame reservation distinguishes
+-- the two trees, irrespective of how either continuation behaves.
+abbrev arg_of : Node (Op ⊕ Call) Value Trace → ℕ
+arg_of (op (inr (invoke _ (number u8 (pos n) ∷ []) _)) _) = n
+arg_of _ = 0
+
+abbrev after_frame : Node (Op ⊕ Call) Value Trace → ℕ
+after_frame (op (inl (reserve for_frame)) k) = arg_of (root (k tt))
+after_frame _ = 0
+
+first_arg : (n : ℕ) (k : Value → Trace)
+    → after_frame (root (start false (node (op (inr (specific_call n)) k)))) ≡ n
+first_arg n k = rw (root-node _, root-node _) refl
+
+abbrev pub Disagrees : (app core : CrateCode) (before optimized : Bytes) (n : ℕ)
+    → Files app core before optimized n → Type 0
+Disagrees app core before optimized n f = ¬ Agrees app core before optimized n f
+
+pub rejects : Disagrees source (crate []) (verdict [ source, crate [] ]) (payload (target 43)) 43 (files 43)
+rejects bad =
+    let calls : Calls = λ _. none in
+    let wrong = (bad calls).1 in
+    let equation = sym (different_returns calls).1 ∙ wrong.1 in
+    let impossible : 43 ≡ 42 =
+        sym (first_arg 43 (different_returns calls).0)
+        ∙ ap (λ t. after_frame (root t)) equation
+        ∙ first_arg 42 wrong.0 in
+    omega

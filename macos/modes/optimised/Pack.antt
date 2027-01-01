@@ -1,0 +1,71 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- A second spelling of just these MIR constructors, in the kit's byte format.
+-- All indices and counts are below 255. Unsupported cases have a non-byte
+-- so cannot accidentally certify an input made of bytes.
+
+from Prim.Native.Nat use ℕ, zero, suc, ◌+◌, ◌%◌, ◌/◌
+from RattleLanguage.Syntax use
+    Function, Ty, Term, GenericArg, Operand, Statement, Body, int, u8, u32, constant, generic,
+    type_term, assign, operand, copy, return, skip, non_null, usize, unit, raw_pointer, call,
+    function, known, seq
+from native.List use length
+from std.List use List, [], ◌∷◌, ◌++◌
+
+abbrev pub Bytes : Type 0
+Bytes = List ℕ
+
+abbrev pub le : ℕ → ℕ → Bytes
+le zero _ = []
+le (suc k) n = (n % 256) ∷ le k (n / 256)
+
+abbrev pub counted : Bytes → Bytes
+counted xs = le 4 (length xs) ++ xs
+
+abbrev pub concat : {A : Type 0} → (A → Bytes) → List A → Bytes
+concat _ [] = []
+concat emit (x ∷ xs) = emit x ++ concat emit xs
+
+-- The packing used inside functions has a separate case for empty lists.
+abbrev pub packed : {A : Type 0} → (A → Bytes) → List A → Bytes
+packed _ [] = [ 0 ]
+packed emit (x ∷ xs) = (length xs + 2) ∷ counted (emit x ++ concat emit xs)
+
+abbrev pub ty : Ty → Bytes
+ty unit = [ 0 ]
+ty usize = [ 2 ]
+ty raw_pointer = [ 4 ]
+ty non_null = [ 5 ]
+ty (int u8) = [ 6, 0 ]
+ty (int u32) = [ 6, 2 ]
+ty (generic i) = [ 9, i ]
+ty _ = [ 256 ]
+
+abbrev pub term : Term → Bytes
+term (type_term t) = 0 ∷ ty t
+term _ = [ 256 ]
+
+abbrev pub arg : GenericArg → Bytes
+arg (known i) = [ 0, i ]
+arg _ = [ 256 ]
+
+abbrev pub value : Operand → Bytes
+value (copy i) = [ 0, i ]
+value (constant t n) = [ 1 ] ++ ty t ++ le 8 n
+
+abbrev pub statement : Statement → Bytes
+statement (assign i (operand x)) = [ 0, i, 0 ] ++ value x
+statement (call i (function id args) xs) =
+    [ 4, i, 0 ] ++ le 8 id ++ packed arg args ++ packed value xs
+statement (return x) = 13 ∷ value x
+statement _ = [ 256 ]
+
+abbrev pub statements : Body → List Statement
+statements skip = []
+statements (seq first rest) = first ∷ statements rest
+
+-- Entry is absent in all four functions.
+abbrev pub item : ℕ → Bytes → Function → Bytes
+item id name f =
+    le 8 id ++ (length name ∷ name) ++ counted (
+      [ f.generics.parameter_count ] ++ packed term f.generics.terms ++ packed ty f.parameters
+      ++ ty f.result ++ packed ty f.variables ++ [ 0 ] ++ packed statement (statements f.body))
