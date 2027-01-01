@@ -8,6 +8,8 @@
 
 For a browser instead, use rattle-live new --web counter, cd counter,
 then rattle-live web. Open the private address it prints. Saving runs code.
+For a timed drawing with two views, use rattle-live new --canvas track,
+cd track, then rattle-live web --tick 0.2 --confine.
 
 With no arguments, watch main.rt and open the AppKit score keeper. Click
 Win, Lose or Reset to run that action and reveal its branch. Close the window

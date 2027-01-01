@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+use crate::page::Ui;
+use crate::{button, circle, rect, text};
+
+pub fn track(ui: &mut Ui, position: u64) {
+    // Change the radius while this view is open.
+    fn radius() -> u64 {
+        5
+    }
+
+    rect!(ui, 0, 0, 320, 60);
+    circle!(ui, 10 + position, 30, radius());
+    button!(ui, "Show details", "details");
+}
+
+pub fn details(ui: &mut Ui, position: u64) {
+    let speed = motion::speed();
+    text!(ui, &format!("Position {position} of 300"));
+    text!(ui, &format!("Speed {speed} per tick"));
+    button!(ui, "Show track", "track");
+}

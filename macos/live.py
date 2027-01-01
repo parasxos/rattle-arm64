@@ -332,6 +332,16 @@ def fingerprint(source, llvm=False):
     return digest.hexdigest()
 
 
+class BuildError(ValueError):
+    """Keep the first compiler location as well as the final build status."""
+
+    def __init__(self, status, stderr):
+        if len(stderr) > 4096:
+            stderr = stderr[:2048] + b"\n...\n" + stderr[-2048:]
+        self.detail = stderr.decode("utf-8", "replace").rstrip()
+        super().__init__(f"build failed with status {status}\n{self.detail}".rstrip())
+
+
 def build(args, digest, commit=None):
     source = args.source
     event("building", path=str(source), source=digest)
@@ -350,11 +360,10 @@ def build(args, digest, commit=None):
             if option:
                 cmd.extend(["--" + key, option])
         result = run("build", cmd, b"", args.build_timeout)
-        if result.status:
-            detail = result.stderr[-2048:].decode("utf-8", "replace")
-            raise ValueError(f"build failed with status {result.status} {detail}".rstrip())
         if digest != fingerprint(source, args.llvm):
             raise ValueError("source changed during build")
+        if result.status:
+            raise BuildError(result.status, result.stderr)
         return (commit or install)(args, binary, digest)
 
 
@@ -403,11 +412,12 @@ def main():
     parser.add_argument("--session", default="main", type=identifier, help="independent state and version history")
     parser.add_argument("--editor", type=identifier, help="stage builds and restrict operations to this editor")
     sub = parser.add_subparsers(dest="mode", required=True)
-    new = sub.add_parser("new", help="create a score keeper in a new directory")
+    new = sub.add_parser("new", help="create a live project in a new directory")
     new.add_argument("directory", type=Path)
     template = new.add_mutually_exclusive_group()
     template.add_argument("--llvm", action="store_true", help="use the pure u32 step template")
     template.add_argument("--web", action="store_true", help="create a live page with source marks")
+    template.add_argument("--canvas", action="store_true", help="create a timed page with two views")
     sub.add_parser("load", help="activate a trusted native executable").add_argument("binary", type=Path)
     for mode in ("build", "watch"):
         cmd = sub.add_parser(mode, help="build once" if mode == "build" else "rebuild on source changes")
@@ -450,18 +460,23 @@ def main():
     try:
         if args.mode == "new":
             args.directory.mkdir(mode=0o700)
-            if args.web:
-                for path in ("app.crates", "main.rt", "widgets/lib.rt", "page/lib.rt"):
+            if args.web or args.canvas:
+                root = HERE / "page" / ("canvas" if args.canvas else "demo")
+                files = (("app.crates", "src/main.rt", "src/display.rt", "motion/lib.rt") if args.canvas
+                         else ("app.crates", "main.rt", "widgets/lib.rt", "page/lib.rt"))
+                for path in files:
                     output = args.directory / path
                     output.parent.mkdir(exist_ok=True)
-                    shutil.copyfile(HERE / "page/demo" / path, output)
+                    shutil.copyfile(root / path, output)
+                if args.canvas:
+                    shutil.copyfile(HERE / "page/demo/page/lib.rt", args.directory / "src/page.rt")
             else:
                 source = "step.rt" if args.llvm else "main.rt"
                 shutil.copyfile(HERE / "live" / source, args.directory / "main.rt")
                 if args.llvm:
                     (args.directory / "main.state.json").write_text(encode({"schema": "u32"}) + "\n")
             (args.directory / ".gitignore").write_text(".rattle-live.sqlite*\n")
-            event("created", path=str(args.directory / ("app.crates" if args.web else "main.rt")))
+            event("created", path=str(args.directory / ("app.crates" if args.web or args.canvas else "main.rt")))
         elif args.mode == "load":
             print(encode(install(args, args.binary)), flush=True)
         elif args.mode == "build":

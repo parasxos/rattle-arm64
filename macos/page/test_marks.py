@@ -34,6 +34,24 @@ def place(mark):
     return (mark["file"], mark["line"]) if mark else None
 
 
+class Diagnostics(unittest.TestCase):
+    source = Path("/some project/demo.crates")
+    texts = {"demo.crates": "wrong", "a/lib.rt": "first", "b/lib.rt": "second"}
+
+    def test_exact_path_of_rejected_edit(self):
+        error = serve.live.BuildError(1, b"error: failed\n --> b/lib.rt:1:2\n" + b"x" * 8000)
+        self.assertEqual(serve.diagnostic(error, self.texts, self.source), {
+            "file": "b/lib.rt", "text": "second", "line": 1, "column": 2, "message": "failed"})
+        for place in ("lib.rt:1:2", "../a/lib.rt:1:2", "b/lib.rt:2:2"):
+            error = serve.live.BuildError(1, f"error: failed\n --> {place}".encode())
+            self.assertIsNone(serve.diagnostic(error, self.texts, self.source))
+
+    def test_manifest_location(self):
+        error = serve.live.BuildError(1, f"build: {self.source}:1: missing path".encode())
+        self.assertEqual(serve.diagnostic(error, self.texts, self.source), {
+            "file": "demo.crates", "text": "wrong", "line": 1, "column": None, "message": "missing path"})
+
+
 @unittest.skipUnless(PREFIX, "set RATTLE_PREFIX to a Rattle installation")
 class Marks(unittest.TestCase):
     def setUp(self):

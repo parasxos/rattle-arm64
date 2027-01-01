@@ -43,6 +43,36 @@ window on an existing live session without starting a watcher. For a CLI
 only session, run `rattle-live watch --installed main.rt` and send actions
 from the same directory using `rattle-live send win`.
 
+## Edit a timed drawing
+
+[Create a local preview](../PREVIEW.md) with the 0.4.2 compiler. Use only
+trusted code. Saving a file can run it without proof checking.
+
+```sh
+rattle-live new --canvas track
+cd track
+rattle-live web --tick 0.2 --confine
+```
+
+Open the private address. While the dot moves, change the nested
+`radius()` inside `track()` in `src/display.rt` from 5 to 9. Save.
+The dot grows and the tick count continues. Pause, click the dot to see
+its source, then resume and click **Show details**.
+
+In the other crate, replace the 7 in `motion/lib.rt` with
+`missing_speed()`. Save. The page shows the file, line, column and
+rejected text. The running version keeps moving at 7 per tick.
+Replace `missing_speed()` with 3 and save. The error clears and the
+speed changes. **Show track** returns to the drawing.
+
+For your own app, run `rattle-live web --tick 0.2 --confine my.crates`.
+Keep both crates under the manifest directory. The generated
+`src/main.rt` shows how to accept `migrate`, `tick`, `view` and your
+own actions. Send one JSON state on stdout for each action except
+`view`, which prints the [page elements](../../../page/README.md).
+The selected view is part of the state. Each tick starts a process,
+so the interval is approximate.
+
 ## Try a live page
 
 The 0.4.2 release predates the web host. [Create a local preview](../PREVIEW.md)
@@ -148,7 +178,12 @@ Chrome. Set `CHROME` to the browser executable if installed elsewhere.
 
 ```sh
 python3 -IB macos/package/dev/live/web_smoke.py "$PREFIX"
+python3 -IB macos/package/dev/live/web_smoke.py --canvas "$PREFIX"
 ```
+
+The second check renames the manifest and dependency directory, edits
+the nested function, breaks and repairs the dependency, and compares
+every tick in the journal to the expected position across both swaps.
 
 On Macs configured for Safari automation, exercise the same source button,
 edit, reload and undo in a separate Safari window. The count should move

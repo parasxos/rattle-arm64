@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+#![dialect(Rust)]
+
+// Change the speed while the timer runs.
+pub fn speed() -> u64 {
+    7
+}
+
+pub fn advance(position: u64) -> u64 {
+    (position + speed()) % 300
+}

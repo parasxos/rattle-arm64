@@ -1,0 +1,3 @@
+# rattle-live new --canvas also supplies src/page.rt, the shared page module.
+motion motion/lib.rt std
+app src/main.rt std motion

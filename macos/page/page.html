@@ -5,9 +5,19 @@
 body { font: 15px system-ui; margin: 2em; }
 button { font: inherit; margin: 0 .4em .4em 0; padding: .3em .9em; }
 #status, .where { color: #666; } pre { background: #f4f4f4; padding: .6em; } #problem { color: #b00; white-space: pre-wrap; }
+#drawing[hidden] { display: none; }
+#diagnostic { border-left: 4px solid #b00; padding: .5em 1em; margin: .8em 0; }
+#diagnostic pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+#notice { color: #b00; }
 </style>
 <div id="status">connecting</div>
+<div id="notice"></div>
 <div id="problem"></div>
+<section id="diagnostic" hidden>
+  <strong id="location"></strong>
+  <pre id="rejected"></pre>
+  <details><summary>Compiler output</summary><pre id="compiler"></pre></details>
+</section>
 <button id="pause" hidden></button>
 <svg id="drawing" viewBox="0 0 320 60" width="640" height="120" hidden></svg>
 <div id="view"></div>
@@ -46,7 +56,7 @@ async function inspect(item, version) {
 let listed = "";
 function owner(path, body) {
   api(path, body).then(data => {
-    document.getElementById("problem").textContent = data.problem || "";
+    document.getElementById("notice").textContent = "";
     if (data.kept) document.getElementById("granted").textContent = "written: " + (data.kept.join(", ") || "nothing");
     document.getElementById("granted").hidden = false;
     if (data.view) draw(data);
@@ -95,12 +105,23 @@ function trialLine(data) {
     box.append(" ", button("Activate the proved trial", "approve-trial",
       () => owner("/api/trial", {revision: trial.revision})));
 }
+function showBuild(data) {
+  const fault = data.diagnostic;
+  document.getElementById("problem").textContent = fault ? fault.message : data.problem || "";
+  document.getElementById("diagnostic").hidden = !fault;
+  if (!fault) return;
+  const where = fault.file + ":" + fault.line + (fault.column ? ":" + fault.column : "");
+  document.getElementById("location").textContent = where;
+  document.getElementById("rejected").textContent = fault.text;
+  document.getElementById("compiler").textContent = data.problem;
+}
 function draw(data) {
   if (!data.view) { fail({message: data.problem}); return; }
   editorList(data);
   trialLine(data);
-  document.getElementById("status").textContent = "version " + data.version;
-  if (data.problem) document.getElementById("problem").textContent = data.problem;
+  document.getElementById("status").textContent =
+    (data.diagnostic ? "Build failed. Still running " : "") + "version " + data.version;
+  showBuild(data);
   const pause = document.getElementById("pause");
   pause.hidden = !data.timed;
   pause.textContent = data.paused ? "Resume" : "Pause";
@@ -113,6 +134,7 @@ function draw(data) {
   if (!data.timed) document.getElementById("source").hidden = true;
   const drawing = document.getElementById("drawing");
   drawing.replaceChildren();
+  drawing.setAttribute("hidden", "");
   for (const [index, item] of data.view.elements.entries()) {
     const node = document.createElement(item.kind === "button" ? "button" : "div");
     node.textContent = item.text;
@@ -150,14 +172,14 @@ function draw(data) {
     view.append(row);
   }
 }
-function fail(error) { document.getElementById("problem").textContent = error.message; }
+function fail(error) { document.getElementById("notice").textContent = error.message; }
 function act(action) { api("/api/action", {action}).then(draw, fail); }
 async function begin() {
   try { session = (await api("/api/session", {})).session; } catch (error) { fail(error); }
   poll();
 }
 async function poll() {
-  try { draw(await api("/api/state")); } catch (error) { fail(error); }
+  try { draw(await api("/api/state")); } catch (error) { showBuild({problem: error.message}); }
   setTimeout(poll, 100);
 }
 addEventListener("pagehide", () => fetch("/api/leave", {method: "POST", keepalive: true, body: "{}",

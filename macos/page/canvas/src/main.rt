@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+// Both views use the same JSON state [ticks, position, showing_details].
+#![dialect(Rust)]
+
+mod page;
+mod display;
+
+fn main() -> u8 {
+    let action = std::env::args().nth(1).unwrap();
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    let state = if line.trim() == "null" { "[0,0,0]" } else { line.trim() };
+    let mut fields = state.strip_prefix("[").unwrap().strip_suffix("]").unwrap().split(',');
+    let mut ticks = fields.next().unwrap().parse::<u64>().unwrap();
+    let mut position = fields.next().unwrap().parse::<u64>().unwrap();
+    let mut details = fields.next().unwrap().parse::<u64>().unwrap();
+
+    match action.as_str() {
+        "migrate" => {}
+        "tick" => {
+            ticks = ticks.saturating_add(1);
+            position = motion::advance(position);
+        }
+        "details" => details = 1,
+        "track" => details = 0,
+        "view" => {
+            let mut ui = page::Ui::new();
+            text!(ui, &format!("Tick {ticks}"));
+            if details == 1 {
+                within!(ui, "details", display::details(&mut ui, position));
+            } else {
+                within!(ui, "track", display::track(&mut ui, position));
+            }
+            ui.print();
+            return 0;
+        }
+        _ => return 2,
+    }
+    println!("[{ticks},{position},{details}]");
+    0
+}

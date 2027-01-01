@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hmac
 import json
 from pathlib import Path
+import re
 import secrets
 from socketserver import TCPServer
 import sys
@@ -35,6 +36,25 @@ HIDDEN = "[private]"
 JOURNAL = 10000  # steps kept for replay
 
 
+def diagnostic(error, texts, source):
+    """Resolve the compiler's first error against the rejected edit only."""
+    location = re.search(r"^error: (.+)\n[ \t]*--> (.+):(\d+):(\d+)$", error.detail, re.M)
+    if location:
+        message, path, line, column = location.groups()
+    else:
+        # A manifest refusal comes from the driver, with an absolute path.
+        location = re.search(rf"^build: {re.escape(str(source))}:(\d+): (.+)$", error.detail, re.M)
+        if not location:
+            return None
+        line, message = location.groups()
+        path, column = source.name, None
+    # Never open a path from stderr or match by basename across crates.
+    lines = texts.get(path, "").splitlines()
+    if 1 <= int(line) <= len(lines):
+        return dict(file=path, line=int(line), column=int(column) if column else None,
+                    text=lines[int(line) - 1], message=message)
+
+
 class App:
     """The live database of macos/live.py plus the watcher that fills it."""
 
@@ -48,6 +68,7 @@ class App:
         self.trial = Composer(self)
         self.viewers = {}  # session -> [fields disclosed to it, last heard from]
         self.native, self.problem, self.stop = str(native), None, threading.Event()
+        self.diagnostic = None
         try:
             self.editors.finish_keep()
         except live.ERRORS as error:
@@ -81,10 +102,12 @@ class App:
                         db.execute("INSERT INTO watched VALUES (?,?)", (compiler, digest))
 
                     live.build(self.arguments("build", within=note), digest, self.commit)
-                    self.problem = None
+                    self.problem = self.diagnostic = None
                 seen = digest
             except live.ERRORS as error:
                 self.problem = str(error)
+                self.diagnostic = (diagnostic(error, texts, self.source)
+                                   if isinstance(error, live.BuildError) else None)
                 if isinstance(error, live.sqlite3.Error):
                     attempted = None  # The storage failed, not the edit. Try that again.
             self.stop.wait(0.3)
@@ -220,6 +243,7 @@ class App:
                                           live.confined(self.database)))
         return {"version": status["version"], "source": status["source"],
                 "state": status["state"], "view": view, "problem": self.problem,
+                "diagnostic": self.diagnostic,
                 "timed": self.tick is not None, "paused": self.paused,
                 "editors": sorted(self.editors.tokens), "proposals": self.editors.proposals(),
                 "trial": self.trial.report()}
