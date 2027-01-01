@@ -188,6 +188,17 @@ class Recorded(unittest.TestCase):
     def test_a_missing_test_is_noticed(self):
         self.assertTrue(self.edited("quick", lambda lines: lines.pop(5))[0])
 
+    def test_a_duplicate_test_is_noticed(self):
+        self.assertTrue(self.edited("baseline", lambda lines: lines.append(lines[1]))[0])
+
+    def test_a_pass_cannot_hide_a_missing_run_or_exclusion(self):
+        for old, new in (("3/3", "0/0"), ("pass", "excluded"), ("pass", "skipped"), ("3/3\t0", "3/3\t1")):
+            with self.subTest(change=new):
+                def change(lines):
+                    at = next(n for n, it in enumerate(lines) if it.startswith("main:unit\tpass"))
+                    lines[at] = lines[at].replace(old, new, 1)
+                self.assertTrue(self.edited("baseline", change)[0])
+
     def test_a_pass_with_another_status_is_noticed(self):
         def change(lines):
             at = next(n for n, it in enumerate(lines) if it.startswith("main:unit\tpass\t0"))

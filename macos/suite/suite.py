@@ -546,7 +546,10 @@ def check(args):
     suite = declared_in(about["sources"])
     reasons, used, summary = explained(args.reasons), set(), {}
     for mode in MODES:
-        rows = {it["test"]: it for it in table(args.results / f"{mode}.tsv")}
+        entries = table(args.results / f"{mode}.tsv")
+        rows = {it["test"]: it for it in entries}
+        if len(entries) != len(rows):
+            wrong.append(f"{mode}: duplicate test")
         wanted = [it for it, test in suite.tests.items() if test["excluded"] or mode in test["modes"]]
         if list(rows) != wanted:
             wrong.append(f"{mode}: the tests aren't those of the BUILD files")
@@ -554,13 +557,16 @@ def check(args):
         kinds = collections.Counter()
         for name, row in rows.items():
             test, outcome = suite.tests.get(name), row["outcome"]
-            if test and left_out(test, about) != row["excluded_because"]:
+            if outcome not in ("pass", "fail", "not built", "excluded"):
+                wrong.append(f"{mode} {name}: unknown outcome {outcome}")
+            if (outcome == "excluded") != (row["excluded_because"] != "-") or (
+                    test and left_out(test, about) != row["excluded_because"]):
                 wrong.append(f"{mode} {name}: it is left out for another reason, or not at all")
-            if outcome == "pass" and test and wrongly_passed(suite, test, row):
+            if outcome == "pass" and test and (test["excluded"] or wrongly_passed(suite, test, row, about["runs"])):
                 wrong.append(f"{mode} {name}: it passed with another status or output than declared")
             if outcome in ("fail", "not built"):
                 reason = reasons.get((name, mode))
-                if reason is None:
+                if not reason or not reason["reason"].strip():
                     wrong.append(f"{mode} {name}: {outcome} without a reason")
                 else:
                     used.add((name, mode))
@@ -586,13 +592,13 @@ def left_out(test, about):
     return test["excluded"] or (LIMIT if refuses else "-")
 
 
-def wrongly_passed(suite, test, row):
+def wrongly_passed(suite, test, row, runs):
     rule = test["rule"]
     output = rule.get("output")
     expect = suite.fixture(test["package"], output).read_bytes() if output else b""
     digest = corpus.digest(expect) if expect else "-"
-    done = row["passed"].partition("/")
-    return (int(row["status"]), row["stdout_sha256"], done[0]) != (rule["status"], digest, done[2])
+    return (row["status"], row["stdout_bytes"], row["stdout_sha256"], row["passed"]) != (
+        str(rule["status"]), str(len(expect)), digest, f"{runs}/{runs}")
 
 
 def peer(args):
