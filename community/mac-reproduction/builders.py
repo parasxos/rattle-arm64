@@ -17,7 +17,7 @@ from check import COMMIT, HERE, digest, require
 
 TAP = HERE.parent / "mac-comparison/pins.json"
 SIGNED = ("bin/rattle-native", "bin/rattle-bootstrap", "bin/rattle-host",
-          "bin/antt-core", "share/rattle/host/rattle-emit")
+          "bin/antt-core", "share/rattle/host/rattle-emit", "share/rattle/host/rattle-mac-check")
 
 
 def read(path):

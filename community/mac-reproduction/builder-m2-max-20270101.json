@@ -4,7 +4,8 @@
     "bin/rattle-bootstrap",
     "bin/rattle-host",
     "bin/antt-core",
-    "share/rattle/host/rattle-emit"
+    "share/rattle/host/rattle-emit",
+    "share/rattle/host/rattle-mac-check"
   ],
   "archives": {
     "rattle-driver-0.4.2.tar.gz": "e8c566c05e4c79d7f18f7224ccfaeab45a4de533f7110dbdc85914dd0cbd7ea3",

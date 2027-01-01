@@ -51,3 +51,15 @@ want to share a result, copy only the four result lines and their kit
 headings in order. Add the versions you used, any help for each kit, and
 your actual next choice (`arm64`, `mpe`, `neither` or `tie`). If you have
 not decided, leave it unanswered. Keep names, paths, logs and code private.
+
+## Separate checks for a Mac or an outside project
+
+For the hardware check alone, use the [installed Mac test](../../macos/package/dev/INSTALL-TEST.md#compare-the-same-work-across-macs).
+It times a checked hello, checks a library and clicks a counter. It uses
+the Homebrew installation. The temporary kit above stays separate.
+The [full rebuild comparison](../mac-reproduction/README.md#compare-a-second-mac-with-the-m2-max)
+requires the same tool versions as the reference Mac.
+
+For a project with its own tests, see the [Maraca example](../maraca/README.md).
+Keep the project's revision and the kit version with the result. A project
+build or a hardware measurement counts separately from a compiler choice.

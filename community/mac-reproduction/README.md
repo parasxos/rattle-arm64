@@ -136,6 +136,9 @@ external tool links and Homebrew wrappers outside `libexec`. It does
 not check the proofs again or establish that a second build from source
 produces the same release.
 
+The [Mac export replay](verdict/README.md#replay-the-releases-mac-exports) uses
+the same frozen build to check the writer and four related compiler crates.
+
 ## Compare a second Mac with the M2 Max
 
 The [first receipt](builder-m2-max-20270101.json) came from one M2 Max.
@@ -161,7 +164,8 @@ these commands on that machine using the same Python, Rust and Apple tools.
 [The reader](builders.py) ties the formula digest and all seven resource
 pins to the distribution record. It records the six rebuilt resources
 separately. The proof download is outside this build. It verifies the
-five ad hoc signatures in the rebuilt kit and compares the command,
+six ad hoc signatures in the rebuilt kit, including the native file
+checker in `share/rattle/host/rattle-mac-check`. It compares the command,
 library and host files before Homebrew wraps them. The file inventory
 covers names and contents, excluding timestamps. The published host
 still differs because the earlier build used a different path.
