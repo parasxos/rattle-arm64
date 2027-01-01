@@ -16,8 +16,6 @@ from Rattle.codegen.specs.Internal.Parts use OwnsData
 from Rattle.codegen.specs.Internal.Pieces use IsLinkOf
 from Rattle.codegen.specs.Lemmas.Parts.Items.Adding use part_of_prefix
 from Rattle.codegen.specs.Program use code_of
-from Rattle.link.specs.Memory use IsLinkedBody
-from Rattle.link.specs.Stubs use as_linked
 from Rattle.macquick.specs.Quick use HasQuickForm
 from Rattle.object.specs.Object use Definition
 from Rattle.specialized.specs.Internal.Shares use HasShare, Share
@@ -49,8 +47,7 @@ in_whole {whole = whole} part has =
       are_linked = (part_of_prefix has.definitions inner.after whole rest).0;
     }
 
--- At link_beside, retain link::link's body together with link_with's IsLinkOf.
--- At executable_beside, apply this to the Fit and OwnsData for the very same link.
+-- The body travels with the link. The verdict supplies Fit and OwnsData for this code.
 pub quick_of_parts :
     {limits : CompilationConfig} {config : RuntimeConfig} {main : ℕ}
     {parts : List Part} {shares : List Share} {pieces : List Piece}
@@ -60,14 +57,13 @@ pub quick_of_parts :
     → LacksAll more (shown_in (versions_of shares))
     → (link : IsLinkOf limits config pieces (direct ++ more) (copies_in (versions_of shares))
         main code)
-    → IsLinkedBody (as_linked link.objects) code.bytes
     → (foreign : Foreign) → HoldsForeign config.uses_avx512 foreign more → IsTame foreign
     → (crates : List Crate) (known : Known) (keeps is_whole : ℕ → Bool)
     → Fit limits crates main shares code.origins known keeps is_whole
     → OwnsData (declarations_of crates) code.locals code.holders
     → HasQuickForm foreign limits config (map code_of crates) main code.bytes
 quick_of_parts {limits} {config} {main} {shares = shares} {direct = direct} {more} {code}
-      joined workers lacks link body foreign holds tame crates known keeps is_whole fit locals =
+      joined workers lacks link foreign holds tame crates known keeps is_whole fit locals =
     let parts = joined.is_code workers in
     record {
       objects = link.objects;
@@ -91,5 +87,5 @@ quick_of_parts {limits} {config} {main} {shares = shares} {direct = direct} {mor
                 }))
             link.starts link.with_runtime (rw link.has_locals at locals);
       can_link = link.can_link;
-      linked = body;
+      linked = link.body;
     }

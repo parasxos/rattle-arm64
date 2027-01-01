@@ -23,8 +23,9 @@ Its inputs are the following results inside the compiler.
 
 * The workers supply `Every IsPart`. The join supplies `AreJoined` and the identifier check
   supplies `LacksAll`.
-* [`link_with`](../../../codegen/src/linked.rt) supplies `IsLinkOf`, including `CanLink`.
-  [`link::link`](../../../link/src/lib.rt) supplies `IsLinkedBody` for those objects and bytes.
+* [`link_with`](../../../codegen/src/linked.rt) supplies [`IsLinkOf`](../../../codegen/specs/Internal/Pieces.antt).
+  Its [return proof](../../../codegen/proofs/Answers/Linked.antt) keeps both `CanLink` and
+  [`link::link`](../../../link/src/lib.rt)'s `IsLinkedBody` for the same objects and bytes.
 * The verdict supplies `Fit` and `OwnsData` for the same origins, locals and holders.
   As in the Linux proof, the foreign code must meet `HoldsForeign` and `IsTame`.
 
@@ -33,13 +34,13 @@ origins of the compiled pieces. It applies `items_are_built_fast` to derive `Are
 and keeps that result with the objects and file. The source here is the crates supplied to
 the specializer.
 
-The public build contract still returns too little to call this lemma. `link_with` drops
-the body when constructing [`IsLinkOf`](../../../codegen/specs/Internal/Pieces.antt).
-[`Fitting.is_built`](../../../../build/specializing/lemmas/Fitting.antt) uses the verdict
-internally, and [`Joining.is_linked`](../../../../build/specializing/lemmas/Joining.antt)
-passes the object proof to the Linux theorem. The driver would need to retain these results
-for the successful attempt. A request for Quick or bytes returned by a later generator
-provide no such evidence.
+The public build contract still returns too little to call this lemma.
+[`Joining.is_linked`](../../../../build/specializing/lemmas/Joining.antt) passes
+`AreBuiltFast` to the Linux theorem and drops the link witness.
+[`Fitting.is_built`](../../../../build/specializing/lemmas/Fitting.antt) supplies `Fit` and
+`OwnsData` internally. To expose the Mac form, the driver would need to carry the resulting
+object proof and its link through the verdict for the successful attempt. A request for
+Quick or bytes returned by a later generator provide no such evidence.
 
 For a small check of the composition with the Mac kit, run this from the checkout.
 
@@ -53,8 +54,10 @@ The check takes the join proof, record fields and lemma signatures from source. 
 uninspected types and predicates, keeps only the fields used from `StartsListed` and `Beside`,
 and takes `items_are_built_fast` and `holds_among_more` as parameters. It checks the proof
 against those interfaces. The Bazel test above checks the imports and concrete definitions.
+The generated return proof for `link_with` is checked by the AArch64 `codegen_test`.
 Adding `--plant objects`, `--plant bytes` or `--plant fit` must give a type error by changing
-the object list, the output bytes or the verdict predicates.
+the object list, the output bytes or the verdict predicates. With `--plant body`, the checker
+must reject a link whose body describes an empty object list instead of the linked objects.
 
 ## The optimizing generator's builds
 

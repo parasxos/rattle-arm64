@@ -146,6 +146,7 @@ linked-link_with-returns known = elim known.match-outcome.branch [
                 at (rw known.in_ok-objects.is at known.with_runtime-objects.ensures.value);
           has_locals = known.thread_locals-locals.ensures.value;
           can_link = linked.succeeds.0 (search rules);
+          body = linked.body;
           is_static = linked.format;
           loads = linked.loads;
         }))

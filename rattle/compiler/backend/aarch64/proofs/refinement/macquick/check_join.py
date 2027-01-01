@@ -111,7 +111,14 @@ mod _ (Definition Crate Origin Piece Object Share Part Known Symbol
     # Keep both AreJoined declarations distinct in the one test module.
     inner += record(pieces, "AreJoined").replace("AreJoined", "JoinedPieces")
     inner += section("codegen/specs/Internal/Copies.antt", "pub record StartsListed", "  pub declared")
-    inner += record(pieces, "IsLinkOf").replace("AreJoined", "JoinedPieces")
+    link = record(pieces, "IsLinkOf").replace("AreJoined", "JoinedPieces")
+    if plant == "body":
+        # A link whose body describes other objects cannot certify this build.
+        field = "pub body : IsLinkedBody (as_linked objects) it.bytes"
+        if link.count(field) != 1:
+            raise ValueError("cannot plant body")
+        link = link.replace(field, "pub body : IsLinkedBody (as_linked []) it.bytes")
+    inner += link
     inner += record("aarch64/proofs/refinement/macquick/specs/Quick.antt", "HasQuickForm")
     # Only the foreign projection of beside_of is used.
     inner += section("aarch64/proofs/beside/specs/Beside.antt", "pub record Beside ", "  pub is_tame")
@@ -128,7 +135,7 @@ mod _ (Definition Crate Origin Piece Object Share Part Known Symbol
     proof = proof[proof.index("in_whole :"):]
     if proof.count("pub quick_of_parts :") != 1:
         raise ValueError("expected one quick_of_parts theorem")
-    if plant:
+    if plant and plant != "body":
         old, new = {
             "objects": ("objects = link.objects;", "objects = [];"),
             "bytes": ("main code.bytes\nquick_of_parts", "main []\nquick_of_parts"),
@@ -144,7 +151,7 @@ mod _ (Definition Crate Origin Piece Object Share Part Known Symbol
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kit", required=True, type=Path)
-    parser.add_argument("--plant", choices=("objects", "bytes", "fit"))
+    parser.add_argument("--plant", choices=("objects", "bytes", "fit", "body"))
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         (Path(work) / "Join.antt").write_text(project(args.plant))

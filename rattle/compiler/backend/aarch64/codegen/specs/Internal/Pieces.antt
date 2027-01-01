@@ -150,6 +150,7 @@ pub record IsLinkOf (limits : CompilationConfig) (config : RuntimeConfig) (piece
   pub with_runtime : WithRuntime starts.ids it.holders every_call limits own entry config objects
   pub has_locals : it.locals ≡ local_ids (definitions_of objects)
   pub can_link : CanLink (as_linked objects)
+  pub body : IsLinkedBody (as_linked objects) it.bytes
   pub is_static : IsStaticPie it.bytes
   pub loads : WhenLoaded it.bytes (HasProgram (as_linked objects))
 
