@@ -4,6 +4,7 @@
 -- image's code is one function of two words: an `svc`, which the file answers by a stub after the
 -- code, and a word of zeros.
 use Rattle.macho_writer.specs.MachO as M
+use Rattle.macho_writer.specs.MacFileEntry as E
 from Rattle.macho_writer.specs.MacFile use
     HasCommands, HoldsImage, IsAnswered, IsCodeSection, IsImage, IsMacFile, IsRun, IsSvc, IsSymbolTable, LeavesNoCall,
     Load, Program, adrp_word, branch_word, field, loads_from, little, section_at, stub_words,
@@ -80,14 +81,20 @@ mac_segment address offset rights = record {
   flags = 0;
 }
 
-abbrev pub commands : List M.Command
-commands =
+abbrev pub commands_for : (entry bytes : ℕ) → List M.Command
+commands_for entry bytes =
     [ M.segment 1 (mac_segment 0 0 5) [], M.segment 2 (mac_segment 16384 16384 1) [],
-      M.segment 3 (mac_segment 32768 32768 5) [], M.segment 4 (mac_segment 49152 49152 3) [],
-      M.main 1024 0 ]
+      M.segment E.rtext (mac_segment 32768 32768 5)
+          [ record { name = E.text; segment_name = E.rtext; address = 32768; size = bytes;
+                     offset = 32768; align = 2; flags = 0x80000400 } ],
+      M.segment 4 (mac_segment 49152 49152 3) [],
+      M.main entry 0 ]
+
+abbrev pub commands : List M.Command
+commands = commands_for 1024 48
 
 abbrev pub front : List ℕ
-front = M.header_bytes commands 0x200085 ++ replicate 16040 0
+front = M.header_bytes commands 0x200085 ++ replicate 15960 0
 
 -- The guest's part of the file: the image with the call answered.
 abbrev pub guest : (second : ℕ) → List ℕ
@@ -105,15 +112,15 @@ plan = record {
   entry_offset = 1024;
 }
 
-front_header : length (M.header_bytes commands 0x200085) ≡ 344
+front_header : length (M.header_bytes commands 0x200085) ≡ 424
 unfolding M.header_bytes M.header_fields M.commands_bytes M.command_bytes M.kind M.body
-    M.segment_fields M.fields M.all_sections M.digits M.commands_size M.command_size
+    M.segment_fields M.section_fields M.fields M.all_sections M.digits M.commands_size M.command_size
 front_header = refl
 
 front_length : length front ≡ 16384
 front_length =
-    length-append (M.header_bytes commands 0x200085) (replicate 16040 0)
-    ∙ omega only (front_header, length-replicate {A = ℕ} 16040 0)
+    length-append (M.header_bytes commands 0x200085) (replicate 15960 0)
+    ∙ omega only (front_header, length-replicate {A = ℕ} 15960 0)
 
 headers_length : length headers ≡ 448
 unfolding M.fields M.digits
@@ -154,7 +161,7 @@ planned : (second size : ℕ) → size ≡ 65536 → M.plan size (mac second) �
 unfolding M.plan M.values M.number M.planned M.items M.item M.segment_of M.main_of M.segments
     M.entries M.start M.with_header M.all_mappable M.mappable M.can_read M.can_write M.can_execute
     M.header_bytes M.header_fields M.commands_bytes M.command_bytes M.kind M.body
-    M.segment_fields M.fields M.all_sections M.digits M.commands_size M.command_size
+    M.segment_fields M.section_fields M.fields M.all_sections M.digits M.commands_size M.command_size
 planned second size is = rw (← (sym is)) refl
 
 -- ## It holds
@@ -528,3 +535,56 @@ left_out_refused claimed =
     let (n, _, listed, _) = found in
     let impossible : none ≡ some _ = listed in
     grind_qf only (impossible)
+
+-- ## Loader entry and text
+
+pub intended : E.Checked holds_of 1024 32768 8 48
+unfolding holds_of has_commands E.section_from little M.header_bytes M.header_fields
+    M.commands_bytes M.command_bytes M.kind M.body M.segment_fields M.section_fields M.fields
+    M.all_sections M.digits M.commands_size M.command_size
+intended = record {
+  entry = refl;
+  address = refl;
+  linked = refl;
+  declared = refl;
+  nonempty = omega;
+  code_words = refl;
+  words = refl;
+  includes_code = omega;
+  fits = omega;
+}
+
+-- Both controls leave the segment mapping valid. Change one number in the
+-- encoded commands and require exactly the same plan and section as before.
+abbrev pub trial_file : (entry bytes : ℕ) → List ℕ
+trial_file entry bytes =
+    (M.header_bytes (commands_for entry bytes) 0x200085 ++ replicate 15960 0) ++ guest 0
+
+abbrev pub Trial : (entry bytes : ℕ) → Type 0
+Trial entry bytes =
+    (M.plan 65536 (trial_file entry bytes) ≡ some plan)
+    × (E.section (trial_file entry bytes) ≡ some (32768, 48, 32768))
+
+pub original : Trial 1024 48
+unfolding holds_of has_commands
+original = (planned 0 65536 refl, intended.declared)
+
+pub displaced : ¬ Trial 1028 48
+unfolding M.plan M.values M.number M.planned M.items M.item M.segment_of M.main_of M.segments
+    M.entries M.start M.with_header M.all_mappable M.mappable M.can_read M.can_write M.can_execute
+    M.header_bytes M.header_fields M.commands_bytes M.command_bytes M.kind M.body
+    M.segment_fields M.section_fields M.fields M.all_sections M.digits M.commands_size M.command_size
+displaced claimed =
+    let actual : M.plan 65536 (trial_file 1028 48) ≡ some (record plan { entry_offset = 1028 }) =
+      refl in
+    let bad : some (record plan { entry_offset = 1028 }) ≡ some plan = sym actual ∙ claimed.0 in
+    grind_qf only bad
+
+pub truncated : ¬ Trial 1024 44
+unfolding E.section_from little M.header_bytes M.header_fields M.commands_bytes M.command_bytes
+    M.kind M.body M.segment_fields M.section_fields M.fields M.all_sections M.digits
+    M.commands_size M.command_size
+truncated claimed =
+    let actual : E.section (trial_file 1024 44) ≡ some (32768, 44, 32768) = refl in
+    let bad : some (32768, 44, 32768) ≡ some (32768, 48, 32768) = sym actual ∙ claimed.1 in
+    grind_qf only bad

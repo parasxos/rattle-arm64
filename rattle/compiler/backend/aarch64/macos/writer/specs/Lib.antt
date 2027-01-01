@@ -3,6 +3,7 @@
 pub mod Left
 pub mod Allows
 pub mod MacFile
+pub mod MacFileEntry
 pub mod MacFileCases
 pub mod MacFileLoads
 pub mod MachO

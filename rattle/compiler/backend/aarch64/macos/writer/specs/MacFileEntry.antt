@@ -1,0 +1,111 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The reader's IsMacFile plus the entry and text required by a particular link.
+-- The loader maps segments. It ignores section headers, so read __RTEXT,__text
+-- separately from the same command stream. The writer emits one section there.
+use Rattle.macho_writer.specs.MachO as M
+from Rattle.macho_writer.specs.MacFile use IsMacFile, field
+from Rattle.macho_writer.specs.MacFileLoads use code_is_image, read_in, takes_mappable
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
+from RattleLanguage.Bytes use in_range, range
+from RattleLemmas.Quantifiers use All
+from std.Logic use ◌⊎◌
+from native.Bool use eqb, ltb, ltb-eq-true_iff
+from native.List use get_elem?, length
+from std.Bool use cond, not, true, ◌&&◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use refl, sym, ◌∙◌, ◌≡◌
+
+abbrev pub rtext : ℕ
+rtext = 0x54584554525f5f
+
+abbrev pub text : ℕ
+text = 0x747865745f5f
+
+-- Virtual address, size and file offset of the section, in that order.
+unfoldable pub section_from : (file : List ℕ) (count at : ℕ) → Option (ℕ × ℕ × ℕ)
+section_from file zero at = none
+section_from file (suc count) at =
+    let size = field file (at + 4) 4 in
+    cond (eqb (field file at 4) M.is_segment && eqb (field file (at + 8) 16) rtext)
+      (cond (eqb size 152 && eqb (field file (at + 64) 4) 1
+              && eqb (field file (at + 72) 16) text && eqb (field file (at + 88) 16) rtext
+              && eqb (field file (at + 24) 8) (field file (at + 104) 8)
+              && eqb (field file (at + 40) 8) (field file (at + 120) 4)
+              && eqb (field file (at + 60) 4) 5)
+        (some (field file (at + 104) 8, field file (at + 112) 8, field file (at + 120) 4))
+        none)
+      (section_from file count (at + size))
+
+abbrev pub section : List ℕ → Option (ℕ × ℕ × ℕ)
+section file = section_from file (field file 16 4) 32
+
+-- The intended unslid runtime PC and guest address come from the link, as do
+-- the byte counts before and after any inline stubs. Padding is not text.
+pub record Checked {file image : List ℕ} (f : IsMacFile file image)
+    (pc first code bytes : ℕ) : Type 0 where
+  pub entry : f.commands.plan.text.address + f.commands.plan.entry_offset ≡ pc
+  pub address : f.commands.execute.address ≡ first
+  pub linked : f.program.code ≡ code
+  pub declared : section file ≡ some (first, bytes, f.commands.execute.offset)
+  pub nonempty : 0 < code
+  pub code_words : code % 4 ≡ 0
+  pub words : bytes % 4 ≡ 0
+  pub includes_code : code ≤ bytes
+  pub fits : bytes ≤ f.commands.execute.file_size
+
+-- The load, independently of any given text limit, bounds the file offsets.
+backed_by_file : (size low : ℕ) (before after : List M.Segment) (s : M.Segment)
+    → M.all_mappable size low (before ++ s ∷ after) ≡ true
+    → s.offset + s.file_size ≤ size
+unfolding M.all_mappable M.mappable
+backed_by_file size low [] after s all = grind_qf only all
+backed_by_file size low (t ∷ before) after s all =
+    backed_by_file size (t.address + t.size) before after s (grind_qf only all)
+
+pub entry_at : {file image : List ℕ} {f : IsMacFile file image}
+    {pc first code bytes : ℕ} → Checked f pc first code bytes → (slide : ℕ)
+    → M.entry_of slide f.commands.plan ≡ pc + slide
+unfolding M.entry_of
+entry_at checked slide = omega only checked.entry
+
+-- Every byte through the last word, including branch patches and inline stubs,
+-- is inside the executable mapping and comes from the file, never zero fill.
+pub text_at : {file image : List ℕ} {f : IsMacFile file image}
+    {pc first code bytes : ℕ} → Checked f pc first code bytes → (slide n : ℕ) → n < bytes
+    → (in_range (M.placed slide f.commands.execute) (first + slide + n) ≡ true)
+      × (f.commands.execute.offset + n < length file)
+      × (M.contents file slide f.commands.plan.segments (first + slide + n)
+        ≡ get_elem? file (f.commands.execute.offset + n))
+unfolding M.byte_of M.can_read M.can_write in_range M.placed range
+text_at {file} {image} {f} checked slide n inside =
+    let c = f.commands in
+    let s = c.execute in
+    let listed : c.plan.segments ≡ (c.before ++ [ c.read ]) ++ s ∷ (c.write ∷ c.after) =
+      c.listed ∙ sym (append_assoc c.before [ c.read ] (s ∷ c.write ∷ c.after)) in
+    let ordered = rw (listed) at (takes_mappable file c.plan c.takes) in
+    let limit =
+      backed_by_file (length file) 0 (c.before ++ [ c.read ]) (c.write ∷ c.after) s ordered in
+    let mapped : n < s.size =
+      omega only (inside, checked.fits, c.is_execute.has_size, c.is_execute.has_file_size) in
+    let found =
+      read_in file slide (length file) 0 (c.before ++ [ c.read ]) (c.write ∷ c.after) s n
+        ordered mapped in
+    let rights : M.can_read s && not (M.can_write s) ≡ true =
+      grind_qf only c.is_execute.has_rights in
+    let backed : ltb n s.file_size ≡ true =
+      (ltb-eq-true_iff n s.file_size).1 (omega only (inside, checked.fits)) in
+    (grind_qf only (mapped, checked.address), omega only (inside, checked.fits, limit),
+      rw (listed, ← checked.address) (found ∙ rw (rights, backed) refl))
+
+-- The independent code length bounds this comparison. The call sites keep their IsAnswered obligations.
+pub linked_at : {file image : List ℕ} {f : IsMacFile file image}
+    {pc first code bytes : ℕ} → Checked f pc first code bytes → (slide n : ℕ) → n < code
+    → All (λ call. (n < call.site) ⊎ (call.site + 4 ≤ n)) f.holds.calls
+    → M.contents file slide f.commands.plan.segments (first + slide + n)
+      ≡ get_elem? image (f.program.execute.address + n)
+linked_at {file} {image} {f} {pc} {first} checked slide n inside outside =
+    let at : first + slide + n ≡ f.base + slide + f.program.execute.address + n =
+      omega only (checked.address, f.commands.is_execute.at_address) in
+    rw at (code_is_image f slide n (omega only (inside, checked.linked)) outside)

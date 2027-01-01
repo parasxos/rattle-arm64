@@ -7,6 +7,50 @@ source, the driver execution, the macOS translation, linker, shim and final
 Mach-O remain outside this proof. Read the
 [original theorem and its assumptions](../../rattle/compiler/backend/aarch64/proofs/cat/README.md).
 
+## Mach-O entry and guest text
+
+With the Apple Silicon kit installed, run from the checkout root.
+
+```sh
+python3 -B macos/proofs/entry.py --kit "$(brew --prefix rattle-arm64)/libexec"
+```
+
+This separate check elaborates the writer's file model and examples with
+`rattle-host`. It rechecks their dependencies and the named roots with
+`antt-core --kernel new`, enabling the native number and text extensions.
+No executable under test runs.
+
+[Checked](../../rattle/compiler/backend/aarch64/macos/writer/specs/MacFileEntry.antt)
+extends an [IsMacFile](../../rattle/compiler/backend/aarch64/macos/writer/specs/MacFile.antt)
+witness with four independent expectations from a link. Supply the unslid
+runtime PC, guest text address, linked code length and complete section
+length including any inline stubs. The last two lengths exclude segment
+padding. The additional check reads the first `__RTEXT` command and requires
+its single `__text` section to start at the executable segment's address and
+file offset. It checks the exact length and that it fits.
+
+The [loader model](../../arm64-evidence/wc/src/MachO.antt) maps ordered,
+nonoverlapping segments on 16 KiB pages. It takes one aligned `LC_MAIN`
+offset relative to the segment holding the header and moves every segment
+by the same slide. For every slide, `entry_at` gives the resulting runtime
+PC. For every byte in the complete section, `text_at` proves that its
+address is in the executable mapping and reads the corresponding byte
+within the file. Over the linked code, `linked_at` recovers the image byte
+outside the listed calls. The reader accounts for those calls separately.
+
+The [fixture](../../rattle/compiler/backend/aarch64/macos/writer/specs/MacFileCases.antt)
+has PC 1024 and guest text at 32768, with 8 bytes of code and a 40 byte
+stub. The two controls change one encoded field each. Moving the entry
+to 1028 keeps it aligned. Cutting the section to 44 bytes leaves the
+segment intact. AnTT proves both fail the original claim. The standalone
+kernel must also reject the unchanged proof at `Entry.trial` with a type
+mismatch in each case.
+
+The existing Rattle reader establishes `IsMacFile` alone. This command
+checks the extra facts for the example. It does not derive the intended
+values from arbitrary builds, prove the runtime's jump to the guest, or
+make a claim about dyld, signing or actual execution.
+
 ## Build on Apple Silicon
 
 Use a trusted checkout, Python 3, Xcode command line tools and the Rust
