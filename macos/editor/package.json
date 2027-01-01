@@ -1,0 +1,35 @@
+{
+  "name": "rattle-arm64",
+  "displayName": "Rattle for Apple Silicon",
+  "description": "Check Rattle contracts, find declarations, select a test and launch LLDB with the installed Mac kit.",
+  "publisher": "parasxos",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "engines": { "vscode": "^1.85.0" },
+  "main": "./extension.js",
+  "categories": ["Programming Languages", "Testing", "Debuggers"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": { "supported": false }
+  },
+  "activationEvents": ["onLanguage:rattle", "onLanguage:rattle-antt"],
+  "contributes": {
+    "languages": [
+      { "id": "rattle", "aliases": ["Rattle"], "extensions": [".rt"] },
+      { "id": "rattle-antt", "aliases": ["AnTT"], "extensions": [".antt"] }
+    ],
+    "commands": [
+      { "command": "rattle.exercise", "title": "Rattle: Create Contract Exercise" },
+      { "command": "rattle.check", "title": "Rattle: Check Contracts" },
+      { "command": "rattle.test", "title": "Rattle: Run One Test (Unproved)" },
+      { "command": "rattle.debug", "title": "Rattle: Check and Launch LLDB" }
+    ],
+    "menus": {
+      "editor/context": [
+        { "command": "rattle.check", "when": "editorLangId == rattle || editorLangId == rattle-antt", "group": "rattle@1" },
+        { "command": "rattle.test", "when": "editorLangId == rattle", "group": "rattle@2" },
+        { "command": "rattle.debug", "when": "editorLangId == rattle", "group": "rattle@3" }
+      ]
+    }
+  }
+}

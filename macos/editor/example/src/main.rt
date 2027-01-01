@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+mod result;
+
+#[unconfined]
+fn main() {
+    println!("{}", result::answer());
+}
+
+#[test]
+fn exact_answer() {
+    assert_eq!(result::answer(), 42);
+}
+
+#[test]
+fn positive_answer() {
+    assert!(result::answer() > 0);
+}
