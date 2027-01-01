@@ -1,0 +1,47 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- A finite projection of overlap.rt. Positions count guest instructions in
+-- replay order. The extractor checks that there are no other overlapping
+-- accesses in these allocation lifetimes. No event here models a scheduler.
+Nat : Type 0
+Nat = "Prim.Native.Nat.ℕ"
+
+data Less : "Prim.Native.Nat.Ordering" → Type 0 where
+  earlier : Less "Prim.Native.Nat.lt"
+
+Before : Nat → Nat → Type 0
+Before = λ a b. Less ("Prim.Native.Nat.compare" a b)
+
+-- Thread, position, opcode, address, width, value.
+data Access : Type 0 where
+  read : Nat → Nat → Nat → Nat → Nat → Nat → Access
+  write : Nat → Nat → Nat → Nat → Nat → Nat → Access
+
+-- The two pairs of STP/LDP and the single STR/LDR of the job copy.
+data CopyWords : Nat → Nat → Type 0 where
+  first : CopyWords (\nat 2835352585) (\nat 2839546921)
+  second : CopyWords (\nat 2835432464) (\nat 2839626800)
+  tail : CopyWords (\nat 4177526793) (\nat 4181721129)
+
+-- Allocation return, parent write, clone position, runtime barrier,
+-- first child step, child read and deallocation. Check one word at a time.
+data Transfer : Nat → Access → Nat → Nat → Nat → Access → Nat → Type 0 where
+  transferred : (alloc w clone child r free address value put get : Nat)
+    → CopyWords put get → Before alloc w → Before w clone → Before clone child
+    → Before child r → Before r free
+    → Transfer alloc (write (\nat 1) w put address (\nat 8) value)
+        clone (\nat 3573758911) child (read (\nat 2) r get address (\nat 8) value) free
+
+-- The two result stores are STR and STUR. The flag swap is SWPAL W9,W9,[X0]
+-- (0xb8e98009), and the join loads with LDAR W9,[X0] (0x88dffc09).
+-- Both halves of the swap have one position. Both loads see the same result.
+data Joined : Access → Access → Access → Access → Access → Access → Access → Type 0 where
+  joined : (w w2 s a r r2 result flag value : Nat)
+    → Before w w2 → Before w2 s → Before s a → Before a r → Before r r2
+    → Joined
+        (write (\nat 2) w  (\nat 3103784969) result (\nat 4) value)
+        (write (\nat 2) w2 (\nat 3089088515) result (\nat 4) value)
+        (read  (\nat 2) s  (\nat 3102310409) flag   (\nat 4) (\nat 0))
+        (write (\nat 2) s  (\nat 3102310409) flag   (\nat 4) (\nat 1))
+        (read  (\nat 1) a  (\nat 2296380425) flag   (\nat 4) (\nat 1))
+        (read  (\nat 1) r  (\nat 3107979305) result (\nat 4) value)
+        (read  (\nat 1) r2 (\nat 3093282851) result (\nat 4) value)
