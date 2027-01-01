@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+#![dialect(Rust)]
+
+// Instrument public u64 operations only. Each argument is evaluated once.
+macro_rules! observed {
+    ($n:ident, $left:expr, $method:ident, $right:expr) => {{
+        let a: u64 = $left;
+        let b: u64 = $right;
+        let result = a.$method(b);
+        $n += 1;
+        eprintln!("op\t{}\t{}\t{}\t{}\t{a}\t{b}\t{result}", $n, file!(), line!(), column!());
+        result
+    }};
+}
+
+// Each pair adds two points.
+pub fn award(count: u64, step: u64) -> u64 {
+    let mut n = 0u64;
+    let pairs = observed!(n, step, wrapping_div, 2);
+    let points = observed!(n, pairs, saturating_mul, 2);
+    let next = observed!(n, count, saturating_add, points);
+    eprintln!("end\t{n}");
+    next
+}

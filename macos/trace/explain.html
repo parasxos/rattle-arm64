@@ -1,0 +1,82 @@
+<style>
+.value { display:block; font-size:1.3rem; padding:.25em .6em; background:#eef7ff; color:#16508a;
+         border:1px solid #9cc0df; border-radius:.4em; cursor:pointer }
+#why { border:1px solid #8296ab; border-radius:12px; padding:1.5em; max-width:min(36em,85vw) }
+#why::backdrop { background:#20395360 }
+#why pre { white-space:pre-wrap; overflow-wrap:anywhere }
+#why select { font:1em monospace }
+#why [role=status] { min-height:1.5em; font-weight:600 }
+</style>
+<dialog id="why" aria-labelledby="heading">
+  <h2 id="heading">Comparing the last action</h2>
+  <div id="difference" hidden>
+    <p id="comparison"></p>
+    <pre id="operands"></pre>
+    <div id="span"></div>
+    <pre><mark id="expression"></mark></pre>
+    <label>Try <select id="method"></select></label>
+    <button id="run">Run trial</button>
+  </div>
+  <p role="status" id="outcome"></p>
+  <button id="back">Return to live app</button>
+</dialog>
+<script>
+{
+  const get = id => document.getElementById(id);
+  const dialog = get("why");
+  const equation = op => op.left + "." + op.method + "(" + op.right + ") = " + op.result;
+  const normal = draw;
+  draw = function(data) {
+    normal(data);
+    if (!data.view) return;
+    data.view.elements.forEach((item, index) => {
+      if (!item.step) return;
+      const row = get("source-" + index)?.parentElement;
+      if (!row || row.firstChild.classList.contains("value")) return;
+      const value = button(item.text, "value-" + index, () => compare(item.step, index));
+      value.className = "value";
+      value.title = "Find the first difference from the previous build";
+      row.firstChild.replaceWith(value);
+    });
+  };
+  let selection;
+  dialog.onclose = () => { selection = null; };
+  get("back").onclick = () => dialog.close();
+  async function compare(step, index, method) {
+    const request = selection = {step, index, method};
+    if (!method) {
+      get("heading").textContent = "Comparing the last action";
+      get("difference").hidden = true;
+      dialog.showModal();
+    }
+    get("outcome").textContent = method ? "Building a temporary copy…" : "Replaying both versions…";
+    get("run").disabled = true;
+    try {
+      const result = await api("/api/explain", request);
+      if (request !== selection) return;
+      if (method) {
+        get("outcome").textContent = "Trial showed " + result.display +
+          (result.matched ? ". Matches the previous build." : ". Still differs from the previous build.");
+        return;
+      }
+      const op = result.current;
+      get("heading").textContent = "First difference at operation " + result.ordinal;
+      get("comparison").textContent = "Live " + result.label + " (v" + result.version +
+        ") · Previous " + result.reference + " (v" + result.priorVersion + ")";
+      get("operands").textContent = "Live      " + equation(op) + "\nPrevious  " + equation(result.previous);
+      get("span").textContent = op.file + ", line " + op.line + ", columns " + op.column + " to " + (op.end-1);
+      get("expression").textContent = op.expression;
+      const picker = get("method");
+      picker.replaceChildren(...result.methods.filter(m => m !== op.method).map(m => new Option(m, m)));
+      if (result.previous.method !== op.method) picker.value = result.previous.method;
+      get("run").onclick = () => compare(step, index, picker.value);
+      get("difference").hidden = false;
+      get("outcome").textContent = "A trial leaves your live state unchanged.";
+    } catch (error) {
+      if (request === selection) get("outcome").textContent = error.message;
+    } finally {
+      if (request === selection) get("run").disabled = false;
+    }
+  }
+}
+</script>

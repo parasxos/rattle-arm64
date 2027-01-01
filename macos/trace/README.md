@@ -4,6 +4,59 @@ The native probe maps a recorded instruction to a C source line using Apple
 debug information. For Rattle guest code, supply a function association and
 two builds with matching machine bytes. These routes give different evidence.
 
+## From a wrong value to a trial
+
+Use an Apple Silicon Mac, the installed kit and this checkout. The command
+starts a private [live page](../page) with a temporary copy of the counter.
+
+```sh
+export RATTLE_PREFIX=/opt/homebrew/opt/rattle-arm64/libexec
+python3 -IB macos/trace/explain.py --native "$RATTLE_PREFIX" --demo --save trial.jsonl
+```
+
+Open the printed address. Keep it private. Click **Add 10** twice, then
+click **count 14**. The first marked operation divided 10 by 2 in both
+builds. The next one added 2 to 5 where the previous build multiplied
+5 by 2. The page shows both sets of operands and the exact call in
+`award.rt`. Choose `saturating_mul` and **Run trial**. Both builds
+replay the last click from 7, so the trial should show 17. **Return to
+live app** leaves the count at 14. Another click takes it to 21.
+
+The trial builds one method edit in a fresh copy of the recorded source.
+It checks all marked operations, the selected label and the whole output
+state against the previous version. It never installs the trial or writes
+back to the project. A concurrent change invalidates the selection. Stop
+with Ctrl+C.
+
+Omit `--save` to skip export. A new file receives one JSON line per
+completed trial with version and journal numbers, operation number, line,
+columns, operator names and match flag. Positions start at one and the
+end column is exclusive. No input, operands, labels, output values, paths,
+source text, tokens or action names go into that file. The temporary live
+database does hold state and source in clear. Treat it as private.
+
+For another trusted project, replace `--demo` with its manifest. This
+starts a fresh live session. Build the reference first, then save an edit
+and click an action. Follow [award.rt](award.rt) for the observation
+format. Use one ordered sequence of public `u64` operations per action,
+simple variable names or numbers and the single line macro spelling
+shown there. Reserve stderr for those operations and the final count.
+The last result must end the selected public text element as a decimal
+word in the same position in both views. The owner sees marked operands
+in the browser. Keep private data out of marks.
+
+Only the four methods in [explain.py](explain.py) are supported. The
+first observed difference may follow an unmarked cause. The preceding
+build is a comparison supplied by the developer. Agreement on one input
+does not establish correctness. The program runs under the Mac sandbox.
+The compiler runs unconfined and builds without proof checking.
+
+Run the counter check with headless Chrome from the checkout root.
+
+```sh
+RATTLE_PREFIX=/opt/homebrew/opt/rattle-arm64/libexec python3 -IB macos/trace/test_explain.py
+```
+
 ## Send web clicks to an editor
 
 Use the [local Mac preview](../package/dev/PREVIEW.md). The published 0.4.2
