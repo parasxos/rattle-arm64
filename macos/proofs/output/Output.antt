@@ -1,0 +1,88 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- A single write to stdout in the signed O3 build of main.rt.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.MacFile use stub_words
+from Rattle.macho_writer.specs.Runtime use Gate, block, connected, darwin
+from A64.Base use load, stored
+from A64.State use State, set_gpr_zr, store_bytes
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌
+from native.Bool use eqb, ltb
+from native.List use take, drop
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub thread : ℕ
+thread = 0x300000000
+
+abbrev pub frame : ℕ
+frame = 0x300004000
+
+-- Start at BL main. The stream state is the word from __RDATA.
+abbrev pub initial : State → State
+initial s =
+    let a = store_bytes 4 O.stream O.pending s in
+    let b = store_bytes 8 O.key 16 (store_bytes 8 (thread + 16) frame a) in
+    record (set_gpr_zr 27 0x1fc004010 b) { pc = O.call; sp = 0x1ffffffc0 }
+
+-- Both calls must reach _rat_gate with the request and its saved X0 intact.
+abbrev pub gate : (pc : ℕ) → List ℕ → ℕ → State → (State → Option ℕ) → Option ℕ
+gate pc words number s k =
+    block (darwin thread) pc (take 2 words) s
+      (λ a. block run_word (pc + 8) (drop 2 words) a
+      (λ b. cond (eqb b.pc O.rat_gate && eqb (b.x 8) number && eqb (b.x 16) frame
+                  && eqb (load 8 frame b.bytes) (b.x 0)) (k b) none))
+
+-- The sink sees the accepted prefix and the final exit_group argument.
+abbrev pub Sink : Type 0
+Sink = List ℕ → ℕ → Option ℕ
+
+-- Return from _write. Follow the empty stream path in leave_main,
+-- reload the saved result, run CMP and CSET and return to _start.
+abbrev pub finish : List ℕ → Sink → State → Option ℕ
+finish output sink s =
+    block run_word (O.write + 12) (drop 3 O.wrapper) s
+      (λ a. block run_word (O.main + 0x58) O.after a
+      (λ b. block run_word (O.main + 0x190) O.flush b
+      (λ c. block run_word (O.main + 0x120) O.returning c
+      (λ d. block run_word (O.call + 4) O.exit d
+      (λ e. gate O.stub O.words 94 e
+      (λ g. cond (eqb g.sp 0x1ffffffc0) (sink output (g.x 0)) none))))))
+
+-- The host accepts a prefix on success and no bytes on a negative result.
+-- Resume with X0 set to that result and PC from the stub's frame store.
+abbrev pub reply : ℕ → Sink → State → Option ℕ
+reply result sink s =
+    let request = [ s.bytes (s.x 1), s.bytes (s.x 1 + 1) ] in
+    let count = cond (ltb result (2 ^ 63)) result 0 in
+    cond (eqb (s.x 0) 1 && eqb (s.x 2) 2)
+      (finish (take count request) sink
+        (record (set_gpr_zr 0 result s) { pc = load 8 (frame + 152) s.bytes })) none
+
+abbrev pub run : ℕ → State → Sink → Option ℕ
+run result s sink =
+    block run_word O.call [ O.bl ] (initial s)
+      (λ a. block run_word O.main O.head a
+      (λ b. block run_word (O.main + 16) O.before b
+      (λ c. block run_word O.write (take 3 O.wrapper) c
+      (λ d. gate O.write_stub O.write_words 64 d (reply result sink)))))
+
+abbrev pub Outcome : ℕ → List ℕ → ℕ → Type 0
+Outcome result output status =
+    (s : State) (sink : Sink) → run result s sink ≡ sink output status
+
+abbrev pub Claim : ℕ → Type 0
+Claim first =
+    Gate O.rat_gate
+    × (O.write_words ≡ stub_words O.write_stub (O.write + 12) O.rat_gate O.key)
+    × (O.pending ≡ 0)
+    × Outcome 2 [ first, 10 ] 0
+    × Outcome 1 [ first ] 1
+    × Outcome 0 [] 1
+    × Outcome (2 ^ 64 - 9) [] 1
+
+pub checked : Claim 65
+unfolding A64.Insn.Atomic.first load stored
+checked = (connected, refl, refl, λ s sink. refl, λ s sink. refl, λ s sink. refl, λ s sink. refl)

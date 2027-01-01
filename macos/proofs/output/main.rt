@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+use std::os::linux;
+
+#[unconfined]
+fn main() -> u8 {
+    let line = [65u8, 10u8];
+    if linux::write(1, &line) == 2 { 0 } else { 1 }
+}

@@ -1,0 +1,27 @@
+{
+  "attempt": 1,
+  "compiled_by": "rattle-host verdict -O3 --whole-program",
+  "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "coverage": "mac_fair_built_beside applies under premises that report.py names.",
+  "fallbacks": [],
+  "file_check": true,
+  "inputs": {
+    "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+    "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+    "image": "6ffcc0d8bd44593bcbe0c27fbcf84212646af974b1cf931b3560b844cdae19d2",
+    "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+    "output": "52a5bfa742f707813aa70e4428bf038be5655e20c340fe626ee12be28fd2effb",
+    "source/app": "1a6214abcdd7e9f681614a7d7104368420d249c9c23d7525361528c6e55a33b8",
+    "transformed.mir": "7479d64d2e15eb43f1bc43042d18116763510c1207d8f3b14391255fc1b06438",
+    "verdict.mir": "9780ecb7d8b0679f38da1b8c91113ce2ab07adb9109d32424073c2fcb8c361e7"
+  },
+  "level": "o3",
+  "retries": [],
+  "settings": [
+    "-O3",
+    "--whole-program"
+  ],
+  "thread_starts": [],
+  "verified": "the program's MIR, under the ARM64 Linux model",
+  "writer": "rattle-native"
+}
