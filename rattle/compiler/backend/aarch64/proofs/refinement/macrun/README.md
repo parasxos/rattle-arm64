@@ -298,6 +298,24 @@ exclusion lemma in `Calls` that imports the full event model. These are
 source projections. This command does not check the instruction decoder,
 linker or a complete process.
 
+## Input ranges and optional arguments
+
+The focused check includes `Lemmas/Inputs.antt` and the input ranges in
+`Lemmas/Address.antt`. It includes the failed connection through the thread
+turns. The separate register result in `macrun_theorem` needs the processor
+definitions and is outside this check.
+
+| Guest request | Bytes read from the guest |
+| --- | --- |
+| Disable SO_LINGER | One nonnull 8 byte option |
+| Set file times by descriptor with AT_EMPTY_PATH | Empty path plus a 32 byte pair, or the path alone for null times |
+| Block SIGHUP with SIG_BLOCK | One 8 byte mask and a null old mask |
+
+For the admitted input shapes, no byte is writable and an extra reply buffer
+is rejected. The signal row is private to the library. These examples check
+guest requests and their transfers, without extending the public host profile
+or assuming a successful Darwin call.
+
 ## Calls with no buffer
 
 Beside `write`, `read` and a report, `MacIoStep` takes the calls that read and write no byte of the

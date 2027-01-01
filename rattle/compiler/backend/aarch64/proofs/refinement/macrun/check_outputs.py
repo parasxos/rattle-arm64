@@ -51,7 +51,7 @@ def main():
         calls = "\n".join(line for line in lines if not line.startswith(
             "from Rattle.macrun.specs.Lemmas.Events ")) + "\n"
         (specs / "Lemmas/Calls.antt").write_text(calls)
-        for name in ("Inputs", "NoBuffer", "Moved", "Sleep"):
+        for name in ("Address", "Inputs", "Moved", "NoBuffer", "Sleep"):
             rel = f"Lemmas/{name}.antt"
             shutil.copyfile(HERE / "specs" / rel, specs / rel)
         outputs = (HERE / "specs/Lemmas/Outputs.antt").read_text()
