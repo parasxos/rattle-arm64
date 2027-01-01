@@ -187,8 +187,21 @@ state from `LC_MAIN`, establish a concrete
 [MacLaunch](../../rattle/compiler/backend/aarch64/proofs/refinement/macrun_theorem/README.md),
 or prove the operating system carries out the exit request.
 
-The [branch and local call example](branch/README.md) checks both outcomes
-of a linked conditional branch, both returns and a changed destination.
+## Follow a signed program from the launcher
+
+Each example starts at `_rat_enter` with its recorded register and memory
+premises. The checker follows the instructions to the exit request under
+explicit host replies. The examples share a model. Each has its own file.
+
+| What changes | Build | Steps | What the checker follows |
+| --- | --- | ---: | --- |
+| [One constant](constant/check.txt) | Baseline | 220 | The verified MIR literal reaches the exit request as 42 |
+| [Two calls](branch/README.md) | Quick | 263 | The same branch returns 17 and 25, which the caller adds |
+| [One write](output/README.md) | O3 | 270 | A full write returns success. A short, empty or failed write requests exit 1 |
+
+The write example emitted both bytes on a pipe. With a read only stream,
+the same signed program emitted nothing and returned 1. The short and
+zero length results are modeled replies.
 
 ## Build on Apple Silicon
 
