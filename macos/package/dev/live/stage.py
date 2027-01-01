@@ -19,6 +19,7 @@ FILES = (
         "program.mjs", "read.mjs", "wasm.mjs", "host.mjs", "standalone.mjs", "standalone.html")),
     "macos/bootstrap/explain.py",
     "macos/dialect/differential.py",
+    "macos/modes/mode.py", "macos/llvm/main.c",
     "macos/library/build.py", "macos/library/staticlib.py",
     "macos/manifest/manifest_build.py", "macos/manifest/crates.py", "macos/manifest/foreign.py",
     "macos/hosted/native.py", "macos/hosted/hosted.c", "macos/hosted/layout.py", "macos/hosted/mixed.py",

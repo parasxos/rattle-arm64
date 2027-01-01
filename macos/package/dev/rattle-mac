@@ -53,8 +53,10 @@ case "${1-}" in
     --install-proofs)
         shift
         exec python3 -IB "$host/install_proofs.py" "$@" ;;
-    test|staticlib|manifest|project|report)
-        if [ "$1" = report ]; then
+    test|staticlib|manifest|project|report|mode)
+        if [ "$1" = mode ]; then
+            runner="$bin/../share/rattle/macos/modes/mode.py"
+        elif [ "$1" = report ]; then
             runner="$host/tests/report.py"
         elif [ "$1" = project ]; then
             runner="$bin/../share/rattle/macos/bootstrap/project.py"
@@ -78,6 +80,9 @@ case "${1-}" in
         echo 'Use --version [--json] for the release, SDK and compiler paths.'
         if [ -f "$bin/../share/rattle/macos/bootstrap/project.py" ]; then
             echo 'Use rattle-mac project --help for jobs, work, store and library selection.'
+        fi
+        if [ -f "$bin/../share/rattle/macos/modes/mode.py" ]; then
+            echo 'Use rattle-mac mode --help to choose code generation and print a build record.'
         fi
         if [ -f "$dialect" ]; then
             echo 'Use rattle-mac compare-rust --unproved main.rs to compare a run with rustc.'
