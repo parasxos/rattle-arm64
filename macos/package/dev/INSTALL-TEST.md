@@ -128,3 +128,37 @@ the tap and makes the same checks. It [passed on GitHub's runner](https://github
 
 On macOS 27.3, `brew upgrade parasxos/tap/rattle-arm64` put 0.4.2 in place of 0.4.1 from the public tap, on
 31 December 2026. The checked `hello.rt` printed `Hello from ARM64`, and `rattle-mac test` ran a file with one test.
+
+## Time a first checked result
+
+With an existing Homebrew installation of Rattle, run this from a checkout.
+
+```sh
+python3 -IB macos/package/dev/first_result.py
+```
+
+The [timer](first_result.py) runs the installed hello example with an empty
+home directory. It keeps the packaged library records, drops personal Rattle
+settings and requires the default MIR check, executable and exact output.
+The build time starts at the installed command and stops after hello exits.
+A build that skips the check gets no timing result.
+
+On a separate Mac with Homebrew and developer tools already present, add
+`--install` to fetch and install Rattle. This leaves it installed. The timer
+refuses that option if Rattle is already present. The fetch uses a new
+Homebrew download cache. Total time includes fetching, installation, locating
+the kit and the first checked result. A fetch can include Homebrew work
+and installation can still need the network. The cache byte count is the
+size of regular files left in its downloads directory. Actual network
+traffic is unknown. A build alone leaves install and transfer fields null.
+
+The goals on a base M series Mac are under 300 seconds overall and under
+30 seconds for the checked command. The JSON includes the chip, macOS
+version, load, installed version and source revision so a busy Max model
+can be kept separate. Results stay on the Mac.
+
+On 1 January 2027 the installed 0.4.2 example took 89.359 seconds on a
+busy M2 Max with macOS 27.3. The starting one minute load average was
+31.09. All seven library records were reused. The kit contained
+774,628,677 bytes of regular files. This missed 30 seconds in that run.
+Install time, network traffic and the base Mac result remain unmeasured.
