@@ -58,9 +58,59 @@ in the reader's notes had fewer crates.
   return `Some` of an empty vector for an empty list. This source
   observation gives no general equivalence of the two builds.
 
+## Replay the release's Mac exports
+
+The [1 January record](exports-20270101.json) comes from an M2 Max with
+the 0.4.2 Homebrew kit and the [frozen rebuild](../REBUILD.md). It checks
+five compiler crates at `5682cfff3`. Gen2 itself still says `proved: false`.
+
+Keep the rebuild directory with its clean `src` checkout and `gen2/objects`.
+Run this from the repository with several GB of temporary space.
+
+```sh
+kit="$(brew --prefix rattle-arm64)/libexec"
+out=/private/tmp/rattle-0.4.2-rebuild
+work=$(mktemp -d)
+"$kit/tools/python3" -IB community/mac-reproduction/verdict/exports.py \
+  --kit "$kit" --rebuild "$out" --work "$work"
+echo "$work/exports.json"
+```
+
+[The replay](exports.py) verifies the installed hashes and graph comparison
+first. It follows the Mac generation's dependencies. It loads the seven
+standard interfaces for the writer and uses the direct interfaces for the
+other crates. Both the language and code generation interfaces must agree
+byte for byte with gen2 for all 23 compiler crates. A different receipt,
+a changed definition of the compiler graph or a different interface stops
+the run before it can report success.
+
+| Input or step | What ran on this Mac |
+| --- | --- |
+| Standard library | Reused the kit's seven sliced library records and packaged logic. The record lists the omitted modules. |
+| Extended logic | Rechecked the 42 installed libraries with seven compiler libraries from the release, including the ARM64 copies of Function and Tables. |
+| Compiler dependencies | Fresh interfaces and contracts for 23 crates. The ARM64 object specifications override the shared ones. Eighteen dependencies supply contracts only. |
+| Five selected crates | Fresh theorem and typing steps for the Mach-O writer, admission, adapters, Mac adapters and hosted routines. The record lists the theorem modules and their exports, including split modules, with 468 exported names in total. |
+| Separate kernel replay | Rechecked the release's Mac file example from the writer contracts. No results from the archived Linux run enter this check. |
+
+The separate replay loads 106 modules. It checks `holds_of`,
+`changed_refused`, `left_out_refused` and the trial with the new kernel
+and native natural numbers, characters and strings. All four report no
+axioms. The trial reuses the same proof with a different type, changing
+the first byte of the second word from 0 to 1. The kernel refused it with
+`TypeMismatch` at `Writer.trial`. A timeout or a missing module would fail
+the run. This axiom count applies only to these four terms.
+
+The record includes tool hashes, the library package digest and the
+extended logic manifest hash. The fresh compiler commands used two threads
+per step. The address space limit was unlimited. The stack soft limit was
+8,372,224 bytes. Peak resident sizes are per process from macOS
+`/usr/bin/time -l`. The largest was 1,439,596,544 bytes for the types contracts.
+These figures vary between machines and exclude unpacking.
+
+
 ## Which Mac exports have a proof?
 
-The [archived backend run](../../../arm64-evidence/proof-run/run.tsv)
+For comparison, the [archived backend run](../../../arm64-evidence/proof-run/run.tsv)
 at `78d511692` records passing tests for `admission`, `adapters`,
 `mac_adapters` and `hosted`. The comparison checks those rows and that
 the four crate directories are unchanged through 0.4.2.
@@ -74,7 +124,7 @@ the four crate directories are unchanged through 0.4.2.
   name agree on bytes. [List extraction](../../../rattle/compiler/backend/aarch64/admission/src/lists.rt)
   and reading branch names from the linked image remain assumptions.
 * `mac_adapters::add` and `adapters::add_darwin` are partial under
-  `never_panics`. The tests give no functional contract for Darwin
+  `never_panics`. These proofs give no functional contract for Darwin
   calling conventions or `hosted::named_stubs`. The CLI's
   `hosted::mac_executable` has an unrestricted effects row.
 * The [0.4.2 writer proof](../../../macos/native/README.md#what-is-proved-of-the-written-file)
