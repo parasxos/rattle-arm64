@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+use std::alloc::Heap;
+
+#[global_allocator]
+static HEAP: Heap = Heap;
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RangeFilter {
+    pub low: u8,
+    pub high: u8,
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn count_between(bytes: &[u8], range: RangeFilter) -> u32 {
+    let mut count = 0u32;
+    for &byte in bytes {
+        if byte >= range.low && byte <= range.high {
+            count = count.wrapping_add(1);
+        }
+    }
+    count
+}
