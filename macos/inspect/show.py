@@ -69,6 +69,10 @@ def disassembly(elf, program, name):
     _, addr, size = next(item for item in validate.symbols(elf) if item[0] == name)
     segments, _ = macho.layout(program, 2)
     start = segments["__RRO"][0] + addr
+    return instructions(program, start, size)
+
+
+def instructions(program, start, size):
     command = ["xcrun", "llvm-objdump", "-d", f"--start-address={start}",
                f"--stop-address={start + size}", program]
     result = compare.run("disassemble", command, b"", 60)

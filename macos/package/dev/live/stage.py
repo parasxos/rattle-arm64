@@ -23,6 +23,7 @@ FILES = (
     "macos/library/build.py", "macos/library/staticlib.py",
     "macos/manifest/manifest_build.py", "macos/manifest/crates.py", "macos/manifest/foreign.py",
     "macos/hosted/native.py", "macos/hosted/hosted.c", "macos/hosted/layout.py", "macos/hosted/mixed.py",
+    "macos/inspect/function.py", "macos/inspect/mir.mjs",
     "macos/inspect/show.py", "macos/optimizer/mir_replay.py", "macos/optimizer/capture.py",
     "macos/rebuild/inputs.py", "macos/llvm/run.py", "macos/bootstrap/handoff.py",
     "rattle/compiler/cli/src/macos.rt",

@@ -4,6 +4,7 @@
 
   rattle-trace app main.rt
   rattle-trace source main.rt main
+  rattle-trace inspect app.crates app::main
   rattle-trace build "$(rattle-trace --sample)" first
   rattle-trace record first run.json 7
   rattle-trace element first run.json award
@@ -27,6 +28,10 @@ if sys.argv[1:2] == ["--version"]:
     report = Path(__file__).resolve().parents[1] / "share/rattle/identity.py"
     os.execv(sys.executable, [sys.executable, "-IB", report, *sys.argv[2:]])
 folder = Path(__file__).resolve().parents[1] / "share/rattle/macos/trace"
+if sys.argv[1:2] == ["inspect"]:
+    sys.path.insert(0, str(folder.parent / "inspect"))
+    import function
+    sys.exit(function.main(sys.argv[2:], Path(__file__).resolve().with_name("rattle-mac")))
 if sys.argv[1:2] == ["app"]:
     sys.path.insert(0, str(folder.parent / "live"))
     import app
