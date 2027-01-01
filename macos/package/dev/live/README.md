@@ -45,7 +45,8 @@ from the same directory using `rattle-live send win`.
 
 ## Try a live page
 
-This needs a kit built with the web host. The 0.4.2 release predates it.
+The 0.4.2 release predates the web host. [Create a local preview](../PREVIEW.md)
+to use the following commands with your installed compiler.
 
 ```sh
 rattle-live new --web count-page

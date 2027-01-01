@@ -11,6 +11,8 @@ rattle-mac "$sample" -o "$(mktemp -d)/hello" --run
 
 Look for `Hello from ARM64`. Run `brew list --versions rattle-arm64` to see which version you installed.
 
+[Try the latest Mac tools alongside 0.4.2](PREVIEW.md). Edit a live app in Safari and keep your score when the code changes.
+
 | Version | What the command above checks |
 | --- | --- |
 | [0.3.2](https://github.com/parasxos/rattle-arm64/blob/v0.3.2/macos/package/dev/README.md) | It builds and runs the example. Add `--prove` to check the program's intermediate representation (MIR). |
