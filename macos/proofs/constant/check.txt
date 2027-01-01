@@ -1,0 +1,49 @@
+Rattle theorem app
+Rattle verdict app
+Rattle verdict app, baseline
+Proof cache reused 1 of 1 crates, 4 steps (core by packing)
+Program MIR checked. No Mac process theorem covers the executable.
+checked MIR SHA256 bae12c16d3b4ab99b072ccfcfe08872b0250c0a6838b1c6bea1f4b05ea5f0a62
+image SHA256 0fbb6fed5d17b782b1ec933f5b9da984112190b5e82b2b2200cb2a67f23e0f6c
+Mach-O SHA256 eb502f1690882b85538d40c343ae2a79e16592898348dae004130868ab984e3e
+rattle-emit SHA256 ca036c7df5fdde39c0f10d909c497360aa1342b36259a1d8bcdd518ff8a2287c
+kept MIR reproduced 9628 guest words including 22 translated calls
+rattle-mac-check accepted the baseline image and file
+refused changed file: Mach-O SHA256 differs from the checked baseline build
+rattle-mac-check: the written file's segments differ from the image
+enter 0x100005658
+start 0x100005668
+meta 0x100007620
+distance 0x10040
+base 0x100010000
+entry 0x10040
+site 0x10002028c
+patch 0x14002521
+stub 0x100029710
+gate_delta 0xffffdde4
+key_delta 0x4f38
+key 0x10000c558
+rat_gate 0x100005404
+rat_resume 0x10000559c
+trampoline [ 0x9100001f, 0xd280001d, 0xd280001e, 0xd61f0020 ]
+launcher [ 0xf0000050, 0x91000210, 0xd0000011, 0xf9431231, 0x8b110201, 0xd61f0020 ]
+words [ 0xd53bd070, 0x927df210, 0xf0ffff11, 0xf942ae31, 0xf8716a10, 0xf9000200, 0xf0ffffb1, 0x910a4231, 0xf9004e11, 0x17ff6f34 ]
+call 0x100020280
+bl 0x97ffff60
+main 0x100020000
+head [ 0xa9bf7bfd, 0x910003fd, 0xd10143a9, 0xeb1b013f, 0x5400004a ]
+stack 0x9100013f
+mov 0xd2800549
+tail [ 0xf81e83a9, 0xf85e83a9, 0x910003bf, 0xa8c17bfd, 0xd65f03c0 ]
+exit [ 0xaa0903e0, 0xd2800bc8, 0x14002521 ]
+antt-core SHA256 c0f6ce1cc5b3f9bc7f0ae5441d4507d3ed4e3f6d1649f8fc44dc797253da5ec1
+kernel: new
+"modules": 125 modules checked; not checked: 0 files with statements alone, 0 second files with the same items; not read: 0 other files
+checked: 9221 items
+native extensions enabled: nat, char, string; items that took an answer from native code: 1682
+"Constant.trial" : "Rattle-macho_writer-specs.Constant.Claim" (\nat 3531605321) (\nat 42)
+-- it rests on 1973 other items; items that took an answer from native code: 468; axioms: none
+passed
+refused 0xd2800569 in place of 0xd2800549 at Constant.trial (TypeMismatch)
+antt-core: "trial.core.antt": "Constant.trial": 1:1: TypeMismatch: in the check of `Constant.trial`: the kernel refuses this (TypeMismatch)
+observed exit 42, no output. No Mac process theorem.

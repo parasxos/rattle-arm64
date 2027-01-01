@@ -1,0 +1,25 @@
+{
+  "attempt": 1,
+  "compiled_by": "rattle-host verdict --baseline",
+  "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "coverage": "No Mac process theorem covers the executable.",
+  "fallbacks": [],
+  "file_check": true,
+  "inputs": {
+    "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+    "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+    "image": "0fbb6fed5d17b782b1ec933f5b9da984112190b5e82b2b2200cb2a67f23e0f6c",
+    "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+    "output": "eb502f1690882b85538d40c343ae2a79e16592898348dae004130868ab984e3e",
+    "source/app": "b6abbeb27850a21ab9afd75d26d0bddb5ef04f0500c15375a414fd66ee9ae158",
+    "verdict.mir": "bae12c16d3b4ab99b072ccfcfe08872b0250c0a6838b1c6bea1f4b05ea5f0a62"
+  },
+  "level": "baseline",
+  "retries": [],
+  "settings": [
+    "--baseline"
+  ],
+  "thread_starts": [],
+  "verified": "the program's MIR, under the ARM64 Linux model",
+  "writer": "rattle-native"
+}

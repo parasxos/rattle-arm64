@@ -98,6 +98,55 @@ its low three bits cleared. Everything else in the state is unchanged.
 This is control flow in A64's flat memory. It establishes no access
 permissions, valid thread frame, gate behavior or execution on macOS.
 
+## A checked baseline program returning 42
+
+With the Apple Silicon 0.4.2 kit and its installed library proof records,
+run from the checkout root.
+
+```sh
+python3 -B macos/proofs/constant.py --kit "$(brew --prefix rattle-arm64)/libexec"
+```
+
+[The whole application](constant/main.rt) is a total function that returns
+42. Its only dependency is core. The [build record](constant/record.json)
+pins the source, compiler, verdict MIR, ELF, linker, file reader and Mach-O.
+The Mach-O SHA256 is
+`eb502f1690882b85538d40c343ae2a79e16592898348dae004130868ab984e3e`.
+Add `--match FILE` to require that digest of another file before building.
+Only the freshly built executable runs.
+
+[The check](constant.py) requires a fresh application verdict under the
+ARM64 Linux model. It compares all the recorded hashes, feeds the saved
+MIR alone to [the baseline emitter](../package/dev/host/emit.rt) and
+compares its guest text with the ELF. Each of the 9,628 words must agree,
+with 22 system calls rendered as branches and return labels. The kit's
+file reader must accept the Mach-O beside that ELF.
+
+[Constant.answer](Constant.antt) combines three facts about the extracted
+words. The first two use [Runtime](Runtime.antt) with the same assumptions
+as above. The launcher reaches the guest entry, and the exit patch and
+stub reach the named gate. The third starts at the call to `main` in
+`_start`, at slide zero with SP `0x200000000` and X27 `0x1ff800010`.
+For arbitrary remaining state and TPIDRRO_EL0, 26 steps in flat memory
+reach `_rat_gate` with X8 equal to 94 (`exit_group`) and X0 equal to 42.
+The return address passes through the stack. Each branch has to reach
+the next block without resetting the PC.
+
+[The core term](constant/answer.core.antt) names the actual MOV word and
+the expected status. Change one bit in the executable to load 43. The
+digest comparison and file reader must both refuse it. Substituting that
+word in the claim with the proof unchanged must give a type mismatch.
+[Recorded output](constant/check.txt) includes the words, kernel summary,
+root and refusals. The observed exit was 42 with no output.
+
+**The process theorem remains open.** The comparison trusts the tools and
+extraction. It supplies no proof connecting the verdict MIR through the
+baseline generator to these bytes. Neither a concrete
+[MacLaunch](../../rattle/compiler/backend/aarch64/proofs/refinement/macrun_theorem/README.md)
+nor a proof that startup reaches this call with this stack follows from
+the launcher PC. The gate, shim and operating system still have to carry
+out the request. The kernel result ends at the gate.
+
 ## Build on Apple Silicon
 
 Use a trusted checkout, Python 3, Xcode command line tools and the Rust

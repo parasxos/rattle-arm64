@@ -13,6 +13,9 @@ import tempfile
 import entry
 from install import ROOT, native, rejected
 
+sys.path.insert(0, str(ROOT / "arm64-evidence/wc/relax"))
+import holds
+
 ARCH = entry.COMPILER / "backend/aarch64"
 PREFIX = entry.PREFIX + "Runtime."
 ROOTS = [PREFIX + name for name in
@@ -49,18 +52,21 @@ def processor(work):
 
 def observed(kit, work):
     """Read the actual emitted words. Read symbol values independently of the branch targets."""
-    sys.path.insert(0, str(ROOT / "arm64-evidence/wc/relax"))
-    import holds
     builder = holds.installed(kit)
     elf, program = work / "hello.elf", work / "hello"
     builder.compile_project(kit / "bin/rattle-bootstrap", kit / "lib", ROOT / "macos/hello.rt",
                             work, elf, linux=True)
     subprocess.run([kit / "bin/rattle-native", "--image", elf, "-o", program, "--checked"], check=True)
+    return module(work, extract(elf, program))
+
+
+def extract(elf, program, *, constant=False):
+    """Use the first system call for hello, or the final call of _start for the constant."""
     image, data = elf.read_bytes(), program.read_bytes()
     print("image SHA256", hashlib.sha256(image).hexdigest())
     print("Mach-O SHA256", hashlib.sha256(data).hexdigest())
     _, _, segments = holds.check(image, data, native=True)
-    loads, size, _, entry_address = holds.image_of(image)
+    loads, size, functions, entry_address = holds.image_of(image)
     symbols = subprocess.check_output(["/usr/bin/nm", "-n", program], text=True)
     names = {row[2]: int(row[0], 16) for line in symbols.splitlines()
              if len(row := line.split()) == 3 and row[1] in ("T", "S", "D")}
@@ -94,22 +100,36 @@ def observed(kit, work):
     meta, = locations
     distance, gate_delta, key_delta = read(meta, "<QII")
     code = segments["__RTEXT"]
-    for n in range(0, size, 4):
-        site = code["address"] + n
-        patch, = read(site, "<I")
-        if patch != holds.number(image, loads[1]["offset"] + n, 4):
-            break
-    else:
+    # Both segments are contiguous, as holds.check just checked.
+    sites = [n for n in range(0, size, 4)
+             if holds.number(data, code["offset"] + n, 4) != holds.number(image, loads[1]["offset"] + n, 4)]
+    if not sites:
         raise ValueError("the file has no patched system call")
-    # This fixture has inline stubs in site order. Use the independent code end.
-    stub = code["address"] + size
-    if "__RSTUBS" in segments or size + 40 > code["file"]:
+    index, extra = 0, {}
+    if constant:
+        # In this baseline image main is first. _start ends with BL main,
+        # MOV X0, X9, MOV X8, #94, SVC. The proof checks the actual path.
+        end, = [end for first, end in functions if loads[1]["address"] + first == entry_address]
+        index = sites.index(end - 4)
+        main = code["address"]
+        call = main + end - 16
+        extra = dict(call=call, bl=read(call, "<I")[0], main=main, head=read(main, "<5I"),
+                     stack=read(main + 24, "<I")[0], mov=read(main + 28, "<I")[0],
+                     tail=read(main + 32, "<5I"), exit=read(call + 4, "<3I"))
+    site = code["address"] + sites[index]
+    patch, = read(site, "<I")
+    # These fixtures have inline stubs in site order. Use the independent code end.
+    stub = code["address"] + size + 40 * index
+    if "__RSTUBS" in segments or size + 40 * (index + 1) > code["file"]:
         raise ValueError("this example needs inline stubs")
     words = read(stub, "<10I")
-    fields = dict(enter=enter, start=start, meta=meta, distance=distance, base=segments["__RRO"]["address"],
-                  entry=entry_address, site=site, patch=patch, stub=stub, gate_delta=gate_delta,
-                  key_delta=key_delta, key=names["_rat_key_offset"], rat_gate=names["_rat_gate"],
-                  rat_resume=names["_rat_resume"], trampoline=trampoline, launcher=launcher, words=words)
+    return dict(enter=enter, start=start, meta=meta, distance=distance, base=segments["__RRO"]["address"],
+                entry=entry_address, site=site, patch=patch, stub=stub, gate_delta=gate_delta,
+                key_delta=key_delta, key=names["_rat_key_offset"], rat_gate=names["_rat_gate"],
+                rat_resume=names["_rat_resume"], trampoline=trampoline, launcher=launcher, words=words, **extra)
+
+
+def module(work, fields):
     source = work / "Observed.antt"
     with source.open("w") as out:
         print("from Prim.Native.Nat use ℕ\nfrom std.List use List, [], ◌∷◌", file=out)

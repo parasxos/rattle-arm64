@@ -1,0 +1,47 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- One path in the baseline build of constant/main.rt. Begin at the call
+-- in _start. This does not claim that startup reaches that instruction.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.Runtime use Gate, at, block, connected, darwin, enter
+from A64.Base use load, stored
+from A64.State use State, set_gpr_zr
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
+from native.Bool use eqb
+from native.List use take, drop
+from std.Bool use cond
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+-- Follow the BL, the successful stack check and return, then the
+-- exit_group patch and all ten words of its stub, passing the full state.
+abbrev pub status : ℕ → State → ℕ → Option ℕ
+status mov s tpidrro =
+    block run_word O.call [ O.bl ] s
+      (λ a. block run_word O.main O.head a
+      (λ b. block run_word (O.main + 24) (O.stack ∷ mov ∷ O.tail) b
+      (λ c. block run_word (O.call + 4) O.exit c
+      (λ d. block (darwin tpidrro) O.stub (take 2 O.words) d
+      (λ e. block run_word (O.stub + 8) (drop 2 O.words) e
+      (λ g. cond (eqb g.pc O.rat_gate) (cond (eqb (g.x 8) 94) (some (g.x 0)) none) none))))))
+
+-- One unslid placement and a concrete stack with space for main.
+abbrev pub initial : State → State
+initial s = record (set_gpr_zr 27 0x1ff800010 s) { pc = O.call; sp = 0x200000000 }
+
+-- Independent observations of the same words. No reachability from
+-- O.entry to O.call is asserted here. Expose the MOV for substitution.
+abbrev pub Claim : ℕ → ℕ → Type 0
+Claim mov result =
+    ((s : State) (slide : ℕ) → slide % 16384 ≡ 0 → slide < 2 ^ 45
+      → s.x 1 ≡ O.start + slide → load 8 (O.meta + slide) s.bytes ≡ O.distance
+      → at (O.enter + slide) (O.trampoline ++ O.launcher) (record s { pc = O.enter + slide })
+        ≡ some (O.base + O.entry + slide))
+    × Gate O.rat_gate
+    × ((s : State) (tpidrro : ℕ) → status mov (initial s) tpidrro ≡ some result)
+
+pub answer : Claim O.mov 42
+unfolding A64.Insn.Atomic.first load stored
+answer = (enter, connected, λ s tpidrro. refl)
