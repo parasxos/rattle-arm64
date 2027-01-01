@@ -132,4 +132,3 @@ if __name__ == "__main__":
         print(len(table), "installed files matched, logical inventory", hashlib.sha256(data).hexdigest())
     except (OSError, KeyError, ValueError, tarfile.TarError, zlib.error) as error:
         raise SystemExit(f"installed: {error}")
-

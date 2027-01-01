@@ -48,10 +48,17 @@ SDKROOT="$(xcrun --show-sdk-path)" python3.15 -IB community/mac-reproduction/che
 ```
 
 For an actual rebuild, use a separate full, clean checkout of `v0.4.2`
-on macOS 26 or newer. The exact binaries for Python, Rust and the Apple
-compiler and signing tools remain unpinned. Matching these records cannot
-establish seed provenance, rebuild the CLI or establish library or
-executable equality.
+on macOS 26 or newer. Compare the [candidate tool binaries](TOOLCHAIN.md) in the same shell
+you will use for the build.
+
+```sh
+python3.15 -IB community/mac-reproduction/toolchain.py
+```
+
+The Python, Rust and Apple tool hashes identify a candidate environment
+on the trial Mac. We still lack the original build machine's full record.
+Matching the tools alone cannot establish seed provenance or reproduce
+the compiler and libraries.
 
 ## Compare the installed files to the release staging directory
 
