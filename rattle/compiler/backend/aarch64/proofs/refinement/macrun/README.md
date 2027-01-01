@@ -319,6 +319,14 @@ exclusion lemma in `Calls` that imports the full event model. These are
 source projections. This command does not check the instruction decoder,
 linker or a complete process.
 
+`OpenFile` and `Receive` are checked by the same command. These controls
+must fail at `wrong_openat` and `wrong_receive` respectively. The first
+supplies a file creation mode on a read only open. The second moves the
+address length input away from its output location.
+
+    python3 -B check_outputs.py --kit "$KIT" --plant-openat
+    python3 -B check_outputs.py --kit "$KIT" --plant-receive
+
 ## Input ranges and optional arguments
 
 The focused check includes `Lemmas/Inputs.antt` and the input ranges in

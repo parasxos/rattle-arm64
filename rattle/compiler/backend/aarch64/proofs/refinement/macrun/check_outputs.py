@@ -5,6 +5,8 @@
 The optional --plant asks for a write one byte past the entropy output and must fail.
 --plant-position advances the pwrite cursor and must fail at effects.
 --plant-sendto claims an invalid destination length, result or retry and must fail.
+--plant-openat supplies a creation mode to a read-only open and must fail.
+--plant-receive shifts the source-length input by one byte and must fail.
 --plant-command grants a setter write access and must fail at malformed_setter.
 """
 import argparse
@@ -25,6 +27,8 @@ def main():
     parser.add_argument("--plant-position", action="store_true")
     parser.add_argument("--plant-sendto", choices=("length", "result", "retry"))
     parser.add_argument("--plant-command", action="store_true")
+    parser.add_argument("--plant-openat", action="store_true")
+    parser.add_argument("--plant-receive", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
@@ -87,6 +91,17 @@ pub malformed_setter :
 malformed_setter = refl
 """
         (specs / "Lemmas/Commands.antt").write_text(commands)
+        for name, mutant, claim in (
+            ("OpenFile", "openat" if args.plant_openat else "",
+             "is_moved (record opening { arguments = [ 0xFFFF_FF9C, 0x100, 420 ]; }) ≡ true"),
+            ("Receive", "receive" if args.plant_receive else "",
+             "is_moved (record example { sent = [ range 0x1_0000_3001 4 ]; }) ≡ true"),
+        ):
+            rel = f"Lemmas/{name}.antt"
+            source = (HERE / "specs" / rel).read_text()
+            if mutant:
+                source += f"\npub wrong_{mutant} : {claim}\nwrong_{mutant} = refl\n"
+            (specs / rel).write_text(source)
         modules = sorted((specs / "Lemmas").glob("*.antt"))
         (specs / "Lemmas.antt").write_text("".join(f"pub mod {p.stem}\n" for p in modules))
         print("Mac trace modules:", ", ".join(p.stem for p in modules), flush=True)
