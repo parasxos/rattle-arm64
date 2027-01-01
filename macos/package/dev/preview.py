@@ -25,6 +25,12 @@ INVENTORIES = {
 }
 
 
+# Only the Quick coverage message and record changed. Replacing the driver
+# would also change the library proof cache key (it includes host/*.py).
+QUICK_REPORT = ("10fa292b021513e7a2f55d73b189b9e18ef40434aab2ec532309c8364b649fbc",
+                "864a4b80ff0b8e9f4be7d41d8352ff7f50cd11708165f2715dabedcadcc7d913")
+
+
 def copy_inputs(kit, root):
     for name, pin in INVENTORIES.items():
         listing = kit / name
@@ -70,7 +76,12 @@ def preview(kit, dest):
             if target.startswith("tests/"):
                 (host / target).parent.mkdir(exist_ok=True)
                 shutil.copyfile(bundle.REPO / source, host / target)
-            elif identity.digest(bundle.REPO / source) != identity.digest(host / target):
+                continue
+            old, new = identity.digest(host / target), identity.digest(bundle.REPO / source)
+            if target == "build.py" and (old, new) == QUICK_REPORT:
+                (host / "tests").mkdir(exist_ok=True)
+                shutil.copyfile(HERE / "preview_quick.py", host / "tests/preview_quick.py")
+            elif old != new:
                 raise ValueError(f"{source} needs a new compiler kit")
         shutil.copyfile(HERE / "rattle-mac", root / "bin/rattle-mac")
         (root / "bin/rattle-mac").chmod(0o755)

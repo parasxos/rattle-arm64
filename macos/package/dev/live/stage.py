@@ -24,6 +24,8 @@ FILES = (
         "demo.crates", "example/main.rt", "example/proofs/Lib.antt")),
     "macos/darwin-clocks/REFERENCE.md",
     "macos/bootstrap/explain.py",
+    "macos/native/replay.py", "macos/native/report.py",
+    "arm64-evidence/wc/relax/holds.py", "community/mac-reproduction/0.4.2-delivery.json",
     "macos/dialect/differential.py",
     "macos/modes/mode.py", "macos/llvm/main.c",
     "macos/library/build.py", "macos/library/staticlib.py",

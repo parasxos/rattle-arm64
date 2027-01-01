@@ -53,8 +53,10 @@ case "${1-}" in
     --install-proofs)
         shift
         exec python3 -IB "$host/install_proofs.py" "$@" ;;
-    test|staticlib|manifest|project|report|mode)
-        if [ "$1" = mode ]; then
+    test|staticlib|manifest|project|report|mode|replay)
+        if [ "$1" = replay ]; then
+            runner="$bin/../share/rattle/macos/native/replay.py"
+        elif [ "$1" = mode ]; then
             runner="$bin/../share/rattle/macos/modes/mode.py"
         elif [ "$1" = report ]; then
             runner="$host/tests/report.py"
@@ -80,6 +82,9 @@ case "${1-}" in
         echo 'Use --version [--json] for the release, SDK and compiler paths.'
         if [ -f "$bin/../share/rattle/macos/bootstrap/project.py" ]; then
             echo 'Use rattle-mac project --help for jobs, work, store and library selection.'
+        fi
+        if [ -f "$bin/../share/rattle/macos/native/replay.py" ]; then
+            echo 'Use rattle-mac replay --help to check a 0.4.2 build record and its files.'
         fi
         if [ -f "$bin/../share/rattle/macos/modes/mode.py" ]; then
             echo 'Use rattle-mac mode --help to choose code generation and print a build record.'
@@ -135,6 +140,9 @@ hosted() {
     if [ ! -f "$helper" ]; then
         echo "This installation lacks the hosted compiler." >&2
         exit 2
+    fi
+    if [ -n "$quick" ] && [ -f "$host/tests/preview_quick.py" ]; then
+        helper="$host/tests/preview_quick.py"
     fi
     exec python3 -IB "$helper" "$@"
 }

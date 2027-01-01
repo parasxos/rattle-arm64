@@ -54,3 +54,60 @@ on process launch, waiting, signal masks, interrupted sleeps and entropy.
 ```sh
 cat "$(rattle-live --prefix)/share/rattle/macos/darwin-clocks/REFERENCE.md"
 ```
+
+## Replay a checked build
+
+From the checkout root in the preview shell, with the 0.4.2 library proof
+records installed, build the [app returning 42](../../proofs/constant/main.rt).
+The default build checks the application and reuses the core library record.
+Use a new folder for the files.
+
+```sh
+out=$(mktemp -d)
+rattle-mac macos/proofs/constant/app.crates -o "$out/app" \
+  --record "$out/build.json" --keep-image "$out/image.elf" --keep-mir "$out/app.mir"
+rattle-mac replay "$out/build.json" "$out/app" \
+  --image "$out/image.elf" --mir "$out/app.mir" -o "$out/receipt.json"
+rattle-mac replay "$out/receipt.json" "$out/app" \
+  --image "$out/image.elf" --mir "$out/app.mir"
+```
+
+[Replay](../../native/replay.py) extends the original JSON under `replay`.
+It accepts either record and recomputes all the replay fields. Start from
+a trusted record or give `--expect SHA256` with its independently obtained
+digest. The records are unsigned. The application never runs during replay.
+
+* The command pins the [0.4.2 delivery manifest](../../../community/mac-reproduction/0.4.2-delivery.json)
+  from the trusted checkout. It checks the source revision, compiler,
+  native linker and file reader against the manifest and the record.
+  It hashes the MIR, image and executable, then links the image again
+  with `--checked`. The reader must accept the new file and its SHA256
+  must match the recorded executable.
+* The [image comparison](../../../arm64-evidence/wc/relax/holds.py)
+  checks the mapped guest data, launcher target, text and stub patterns.
+  Replay compares each stub's key load and final branch against the
+  symbols from Apple's `nm`. For this app the check covered 9,628 guest
+  words and 22 static system call sites. Only calls inside the image's
+  function symbols count. The record lists unslid site and stub addresses.
+* The MIR verdict belongs to the build. Replay does not check the
+  application proof again, reproduce the compiler or establish its
+  provenance. No proof connects this baseline MIR to the image. Actual
+  startup, gate behavior, return and macOS execution remain open. See
+  the [separate kernel check of one path](../../proofs/README.md#a-checked-baseline-program-returning-42).
+
+The preview keeps 0.4.2's hosted driver because its digest is part of
+the library proof cache key. Baseline and O3 use that driver directly.
+The [Quick wrapper](preview_quick.py) uses the same driver with a
+conservative message and record on every attempt. The release driver
+could otherwise retain a Quick claim after retrying at baseline.
+The checkout supplies the launcher and replay command. Homebrew 0.4.2
+alone does not include replay.
+
+To test refusals in a separate disposable preview, run this from the
+checkout root. It tests a changed file, a matching change to the record,
+and a substituted file reader with matching changes to the record and
+manifest.
+
+```sh
+python3 -IB macos/native/check_replay.py --kit "$(brew --prefix rattle-arm64)/libexec"
+```
