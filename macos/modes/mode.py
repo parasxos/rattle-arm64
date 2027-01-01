@@ -128,8 +128,18 @@ def classify(name, code, address, level, notes, generic=()):
     return level, "function", None
 
 
+def first_quick(receipt):
+    """A Quick retry can change generators even with nonempty transformed MIR."""
+    return (receipt["level"] == "quick" and receipt.get("attempt") == 1
+            and receipt.get("retries") == []
+            and not any(note.startswith("the specialized program failed")
+                        for note in receipt["fallbacks"]))
+
+
 def function_report(image, binary, receipt, strict, mir=None):
     """Read the exact pre-link image recorded for this signed output."""
+    if receipt["level"] == "quick" and not first_quick(receipt):
+        raise ValueError("cannot attribute functions after a Quick retry")
     sys.path.insert(0, str(MAC))
     import validate
     for key, path in (("image", image), ("output", binary)):
@@ -296,6 +306,11 @@ def run(args):
             if not args.unproved:
                 if receipt["level"] != level or receipt["writer"] != "rattle-native":
                     raise ValueError("unexpected generator or linker in the build record")
+                if level == "quick" and not first_quick(receipt):
+                    # Kits before this change also printed the requested level's
+                    # conditional theorem in their record after a change of generator.
+                    info.update(requested=level, generator="unconfirmed")
+                    receipt["coverage"] = "No generator theorem is reported after a Quick retry."
                 info.update(linker=receipt["writer"], proof=receipt["verified"], record=receipt)
                 if args.functions or args.strict:
                     rows = function_report(image, binary, receipt, args.strict, mir)

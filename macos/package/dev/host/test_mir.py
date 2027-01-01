@@ -12,6 +12,7 @@ from unittest.mock import patch
 
 sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve().parents[3])]
 import build
+import elf
 import proof
 
 
@@ -56,6 +57,33 @@ class LinkBoundary(unittest.TestCase):
                     build.compile_graph(source, output, [("app", source, [])], True)
             self.assertEqual(linked, change == "assembly")
             self.assertFalse(output.exists())
+
+    def test_quick_retry_with_transformed_mir(self):
+        lost = "the specialized program failed a check, so nothing is optimized: injected"
+
+        def verify(compiler, share, graph, work, **kwargs):
+            (work / "program.mir").write_bytes(b"accepted")
+            (work / "image.elf").write_bytes(b"baseline")
+            (work / proof.TRANSFORMED).write_bytes(b"nonempty")
+            kwargs["notes"].append(lost)
+            return b"accepted"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            work = Path(tmp)
+            tool = work / "tool"
+            tool.touch()
+            app = work / "app"
+            app.write_bytes(b"linked")
+            said = io.StringIO()
+            with patch.object(proof, "verify", verify), patch.object(elf, "thread_starts", return_value=[]), \
+                    patch.object(build, "COMPILER", tool), patch.object(build, "NATIVE", tool), \
+                    patch.object(subprocess, "run"), redirect_stderr(said):
+                receipt = build.link_verdict(work, app, [], {}, False, {}, None, "quick", False)
+            self.assertEqual(receipt["attempt"], 2)
+            self.assertEqual(receipt["retries"], [lost])
+            self.assertIn(proof.TRANSFORMED, receipt["inputs"])
+            self.assertIn(receipt["coverage"], said.getvalue())
+            self.assertNotIn("mac_follows_quick", said.getvalue())
 
     def test_changed_mir(self):
         self.exercise("verdict", "program.mir changed before linking")

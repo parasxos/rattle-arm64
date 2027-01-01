@@ -347,7 +347,7 @@ python3 -B macos/native/reported_quick.py "$HOSTED_PREFIX" --retrying RATTLE_HOS
 For `rattle-mac --prove --quick --record FILE`, `report.py` gives the MIR check
 and the cover of the loaded program as two lines. The first is the verdict's, about
 the MIR under the ARM64 Linux model. The second names `mac_follows_quick` only if
-the bytes are the successful try's, no thread starts, no foreign object is linked,
+the first try succeeded, the bytes match it, no thread starts, no foreign object is linked,
 and the verdict had its level's own settings. Even then it is named with its
 condition, that the bytes have a `HasQuickForm`, which no driver proves: it is not a
 statement that this program is covered. A report can't see the other premises
@@ -361,6 +361,6 @@ and link of the successful try are what `HasQuickForm` asks for.
 
 Limits: threads are read from the image's branches to the runtime's thread
 routine. A foreign object is known only when it is named with `--object`; other
-bytes than the record's get no claim anyway. The retry is injected. A retried Quick build leaves
-the library unoptimized and writes no transformed MIR, so it is bound by its image
-and never reported as covered.
+bytes than the record's get no claim anyway. The injected retry left the library unoptimized and wrote no transformed MIR.
+The report withholds Quick coverage after any recorded retry, including a
+switch to the baseline generator with nonempty transformed MIR.

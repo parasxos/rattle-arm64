@@ -1,0 +1,24 @@
+{
+  "attempt": 1,
+  "compiled_by": "rattle-host verdict",
+  "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "coverage": "mac_follows_quick applies to these Quick objects only if they have a HasQuickForm.",
+  "fallbacks": [],
+  "file_check": true,
+  "inputs": {
+    "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+    "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+    "image": "5e0665be4f357f8d8357defe4a789c13cf59b558b2c4e783f5f90c0c3ca0f81f",
+    "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+    "output": "63ac3675df4755ae483cc43060a11736ed1acbd928e9c3f354d3606328679750",
+    "source/app": "35b500d483e4ffba20a3ddd3d102425b76472f48d95bb5dee594b34232c1e783",
+    "transformed.mir": "403d8c67687993a0d76d4a9462134591f117f48b51432224eaa56338d7f3916e",
+    "verdict.mir": "0f1ca9284d015d4bff17087343b4e55e5d4781a660ce27f2e32416f2db806cf1"
+  },
+  "level": "quick",
+  "retries": [],
+  "settings": [],
+  "thread_starts": [],
+  "verified": "the program's MIR, under the ARM64 Linux model",
+  "writer": "rattle-native"
+}

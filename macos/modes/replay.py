@@ -60,8 +60,9 @@ def guest(path, size):
 
 def trace(kit, generation, work, receipt):
     """Build only a diagnostic entry point and a logged specializing object."""
+    from mode import first_quick
     compiler = kit / "bin/rattle-host"
-    if digest(compiler) != receipt["inputs"]["compiler"] or receipt["retries"]:
+    if not first_quick(receipt) or digest(compiler) != receipt["inputs"]["compiler"]:
         raise ValueError("replay needs the same compiler and a first attempt success")
     manifest = generation / "generation.json"
     record = json.loads(manifest.read_text())

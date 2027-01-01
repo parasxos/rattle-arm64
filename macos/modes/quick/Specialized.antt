@@ -1,0 +1,82 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The words of the checked Quick fixture, after native linking.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.Runtime use Gate, block, connected, darwin
+from A64.Base use load, stored
+from A64.State use State, set_gpr_zr
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from native.Bits use zero-bit_or
+from native.Bool use eqb
+from native.List use take, drop
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+-- The fixture's packed MIR, following macos/mir/read.mjs. A single
+-- parameter, argument and result of type term 0. Assign local 0 to
+-- local 1, then return local 1.
+abbrev pub generic : List ℕ
+generic =
+    [ 1, 0, 2, 2, 0, 0, 0, 9, 0, 9, 0 ] ++
+    [ 10, 11, 0, 0, 0, 9, 0, 5, 5, 2, 6, 2, 0, 4, 5, 5, 0 ] ++
+    [ 3, 8, 0, 0, 0, 0, 1, 0, 0, 0, 13, 0, 1 ]
+
+-- Term 0 of main is u8. Call the declared function with Known 0 and
+-- one literal byte, storing the result in local 0. Return that local.
+abbrev pub caller : List ℕ → ℕ → List ℕ
+caller callee byte =
+    [ 0, 2, 3, 0, 0, 0, 0, 6, 0, 0, 6, 0 ] ++
+    [ 10, 11, 0, 0, 0, 6, 0, 5, 5, 2, 6, 2, 0, 4, 5, 5, 0 ] ++
+    [ 3, 37, 0, 0, 0, 4, 0, 0 ] ++ callee ++ [ 2, 2, 0, 0, 0, 0, 0 ] ++
+    [ 2, 11, 0, 0, 0, 1, 6, 0, byte, 0, 0, 0, 0, 0, 0, 0, 13, 0, 0 ]
+
+-- Require this exact application crate in both files. The transformed
+-- list also starts with an empty crate. Ignore the trailers after the lists.
+abbrev pub Application : ℕ → Type 0
+Application byte =
+    let id = [ 216, 104, 128, 192, 145, 52, 35, 171 ] in
+    let main = [ 25, 181, 254, 53, 104, 7, 114, 179 ] in
+    let items = [ 2 ] ++ id ++
+          [ 13, 97, 112, 112, 58, 58, 105, 100, 101, 110, 116, 105, 116, 121, 41, 0, 0, 0 ] ++
+          generic ++ main ++ [ 9, 97, 112, 112, 58, 58, 109, 97, 105, 110, 71, 0, 0, 0 ] ++
+          caller id byte ++ [ 0 ] in
+    (take 177 O.verdict ≡ [ 128, 0, 0, 0 ] ++ main ++ [ 2 ] ++ items ++ [ 0, 0 ]) ×
+    (take 167 O.transformed ≡ [ 3, 0, 0 ] ++ items ++ [ 0, 0 ])
+
+-- Enter the u8 instance with the return address of its actual caller.
+abbrev pub Copy : ℕ → Type 0
+Copy move = (s : State) → s.x 0 < 256 →
+    block run_word O.instance [ O.extend, move, O.ret ]
+      (record (set_gpr_zr 30 (O.main + 28) s) { pc = O.instance })
+      (λ t. cond (eqb t.pc (O.main + 28)) (some (t.x 9)) none)
+    ≡ some (s.x 0)
+
+pub identity : Copy O.move
+unfolding A64.Insn.Atomic.first
+identity s byte = grind_qf only (byte, zero-bit_or (s.x 0))
+
+-- Start at the call in _start. Follow both calls and both returns, then
+-- the exit_group patch and the inline stub. The stack check skips a word.
+abbrev pub status : ℕ → ℕ → State → ℕ → Option ℕ
+status bl move s tpidrro =
+    block run_word O.call [ O.start_bl ] s
+      (λ a. block run_word O.main O.head a
+      (λ b. block run_word (O.main + 20) [ O.argument, bl ] b
+      (λ c. block run_word O.instance [ O.extend, move, O.ret ] c
+      (λ d. block run_word (O.main + 28) O.tail d
+      (λ e. block run_word (O.call + 4) O.exit e
+      (λ f. block (darwin tpidrro) O.stub (take 2 O.words) f
+      (λ g. block run_word (O.stub + 8) (drop 2 O.words) g
+      (λ h. cond (eqb h.pc O.rat_gate) (cond (eqb (h.x 8) 94) (some (h.x 0)) none) none))))))))
+
+abbrev pub Claim : ℕ → ℕ → ℕ → Type 0
+Claim bl move byte = Application byte × Copy move × Gate O.rat_gate × ((s : State) (tpidrro : ℕ) →
+    status bl move (record (set_gpr_zr 27 0x1ff800010 s) { pc = O.call; sp = 0x200000000 })
+      tpidrro ≡ some byte)
+
+pub linked : Claim O.bl O.move 42
+unfolding A64.Insn.Atomic.first load stored
+linked = ((refl, refl), identity, connected, λ s tpidrro. refl)

@@ -56,6 +56,12 @@ NO_MIR = hashlib.sha256(b"").hexdigest()
 
 def loaded(record, reasons):
     """The line of a Quick or O3 build that says what covers the loaded program."""
+    # Old drivers retained the requested level and its coverage on a retry,
+    # even when the compiler switched to baseline and wrote transformed MIR.
+    if record["level"] == "quick" and (
+            record.get("attempt") != 1 or record.get("retries") != []
+            or any(note.startswith("the specialized program failed") for note in record["fallbacks"])):
+        reasons = reasons + ["no confirmed first Quick attempt"]
     if record["level"] in SETTINGS and record["settings"] != SETTINGS[record["level"]]:
         reasons = reasons + [f"other layout or settings: {' '.join(record['settings'])}"]
     if record["inputs"].get("transformed.mir") in (None, NO_MIR):
@@ -101,7 +107,7 @@ def report(record, executable, objects=(), mir=None):
     lines.append(f"MIR check: passed for MIR {inputs['verdict.mir']}, under the ARM64 Linux model")
     line = loaded(record, reasons)
     if record["level"] == "quick":
-        return lines + [line, TRUSTED]
+        return lines + [line] + ([] if "not covered" in line else [TRUSTED])
     named = [] if "not covered" in line else [NAMED["o3"]]
     return lines + [line, *named, TRUSTED_O3]
 

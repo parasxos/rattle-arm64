@@ -66,6 +66,16 @@ its image address, size in bytes, generator and role. A function left to
 baseline has the compiler's reason when available. Read `record.retries`
 for whole program changes, such as giving up on specialization.
 
+Quick can retry with the baseline generator. After any reported Quick
+retry the JSON keeps the requested level, marks the generator unconfirmed
+and withholds the conditional Quick theorem. Function attribution and
+logged replay refuse such builds before publication. This also applies
+when a retry produced transformed MIR. O3 retries keep their own rules.
+
+[One linked Quick example](quick/README.md) checks the generic call in
+both MIR files and the specialized byte function in the signed file
+with AnTT. The general `HasQuickForm` premise remains open.
+
 `--strict` includes the same report. It asks Quick or O3 for
 `--no-fallback` and also refuses a detected baseline function even if the
 compiler gave no reason. The output path stays empty on refusal.

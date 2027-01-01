@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+#[total]
+#[inline(never)]
+fn identity<T>(value: T) -> T
+    ensures { result ≡ value }
+{
+    value
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    identity(42u8)
+}

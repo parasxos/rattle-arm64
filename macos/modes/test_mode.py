@@ -1,12 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check choices without building a compiler."""
+import hashlib
 import itertools
+import json
+import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import mode
 import replay
@@ -92,6 +97,52 @@ class Choices(unittest.TestCase):
                             ([row(4)], lines[:2]), ([row(4)], lines + ["Quick 11 true"])):
             with self.assertRaises(ValueError):
                 replay.apply(rows, trace)
+
+    def test_quick_retry(self):
+        # Even with matching output and a nonempty transformed MIR, an old
+        # receipt may just repeat the requested generator after a retry.
+        sys.path.insert(0, str(mode.MAC / "native"))
+        import report
+        good = json.loads((mode.MAC / "modes/quick/record.json").read_bytes())
+        self.assertTrue(mode.first_quick(good))
+        self.assertIn("mac_follows_quick", report.loaded(good, []))
+        lost = "the specialized program failed a check, so nothing is optimized: injected"
+        retry = dict(good, attempt=2, retries=[lost], fallbacks=[lost])
+        for record in (retry, dict(good, attempt=2), dict(good, retries=[lost]),
+                       dict(good, fallbacks=[lost])):
+            self.assertFalse(mode.first_quick(record))
+            self.assertIn("not covered", report.loaded(record, []))
+            with self.assertRaisesRegex(ValueError, "after a Quick retry"):
+                mode.function_report(None, None, record, False)
+            with self.assertRaisesRegex(ValueError, "first attempt"):
+                replay.trace(Path(), None, None, record)
+        self.assertIn("mac_fair_built_beside", report.loaded(
+            dict(retry, level="o3", settings=["-O3", "--whole-program"]), []))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            kit = Path(tmp)
+            (kit / "bin").mkdir()
+            (kit / "bin/rattle-mac").touch()
+            source = kit / "example.rt"
+            source.touch()
+            args = SimpleNamespace(kit=kit, output=kit / "app", source=source,
+                                   generator=["quick"], unproved=False, strict=False,
+                                   functions=False, replay_generation=None, crate=[])
+
+            def legacy(command, **kwargs):
+                command[command.index("-o") + 1].write_bytes(b"baseline")
+                retry["inputs"]["output"] = hashlib.sha256(b"baseline").hexdigest()
+                command[command.index("--record") + 1].write_text(json.dumps(retry))
+
+            with patch.dict(os.environ), patch.object(mode.subprocess, "run", legacy), \
+                    patch.object(mode.platform, "system", return_value="Darwin"), \
+                    patch.object(mode.platform, "machine", return_value="arm64"), \
+                    patch.object(mode.platform, "mac_ver", return_value=("26.0",)):
+                info = mode.run(args)
+            self.assertEqual(info["generator"], "unconfirmed")
+            self.assertEqual(info["requested"], "quick")
+            self.assertNotIn("mac_follows_quick", info["record"]["coverage"])
+            self.assertNotIn("HasQuickForm", "\n".join(report.report(retry, args.output)))
 
     def test_graph(self):
         crates = [("core", None, ()), ("helper", None, ("core",)), ("app", None, ("core", "helper"))]

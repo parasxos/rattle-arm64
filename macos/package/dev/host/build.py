@@ -91,7 +91,12 @@ def link_verdict(work, program, crates, checked, fixture, projects, cache, level
     checked[work / "program.mir"] = hashlib.sha256(mir).digest()
     checked[work / "image.elf"] = digest(work / "image.elf")
     require_unchanged(checked, "during proof check")
-    print(f"Program MIR checked. {COVERAGE[level]}", file=sys.stderr, flush=True)
+    # Quick can switch to baseline. The requested level alone does not
+    # identify the generator of the successful try.
+    retries = [note for note in notes if note.startswith(RETRIES)]
+    coverage = ("No generator theorem is reported after a Quick retry."
+                if level == "quick" and retries else COVERAGE[level])
+    print(f"Program MIR checked. {coverage}", file=sys.stderr, flush=True)
     for note in notes:
         print(f"fallback: {note}", file=sys.stderr)
     from elf import thread_starts
@@ -112,14 +117,12 @@ def link_verdict(work, program, crates, checked, fixture, projects, cache, level
     files["output"] = program
     if file_check:
         files["checker"] = CHECKER
-    # Only the try that succeeded wrote the image, so the record is that try's.
-    retries = [note for note in notes if note.startswith(RETRIES)]
     # A kit names the revision that its compiler was built from in SOURCE.
     revision = PREFIX / "SOURCE"
     return {"compiler_revision": revision.read_text().strip() if revision.is_file() else None,
             "writer": "rattle-native", "file_check": bool(file_check), "compiled_by": " ".join(["rattle-host verdict", *LEVELS[level]]),
             "verified": "the program's MIR, under the ARM64 Linux model",
-            "coverage": COVERAGE[level], "fallbacks": notes,
+            "coverage": coverage, "fallbacks": notes,
             "level": level, "settings": [str(f) for f in settings],
             "attempt": len(retries) + 1, "retries": retries, "thread_starts": threads,
             "inputs": {name: digest(path).hex() for name, path in files.items()}}
