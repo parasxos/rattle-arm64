@@ -1,0 +1,100 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Resume a refused connect at the instruction after the svc. The two words
+-- of Closing suffice here. No instruction at the return address is run.
+
+from A64Processor.Registers use Registers
+from Prim.Native.Nat use ℕ, ◌-◌, ◌^◌
+from Rattle.linux.specs.Lemmas.Clock use is_at_clock, is_kept_dup
+from Rattle.linux.specs.Lemmas.Follows.Scene use linux_host
+from Rattle.linux.specs.Lemmas.Services use Resumes, register
+from Rattle.macrun.specs.Lemmas.Address use
+    address, connecting, exchange, failed_connect, guest, refused, valid
+from Rattle.macrun.specs.Trusted use MacIoSteps
+from Rattle.macrun_theorem.specs.Lemmas.Closing use loading, with_x
+from Rattle.x86_processor.specs.Instruction use Host
+from Rattle.x86_processor.specs.Processor use Abi, x86
+from RattleDenotation.Platform use replied, requested
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use seen_by
+from RattleThreads.Kernel use bytes_in, transfers
+from RattleThreads.Machine use Process, entered, in_kernel, other_step, ready
+from X86.State.Regs use Gpr, Gpr-number
+from native.Bool use eqb
+from std.Bool use cond, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use none
+from std.Path use refl, ◌≡◌
+
+abbrev pub words : (first index : ℕ) → ℕ
+words first index =
+    cond (eqb index 0) first (cond (eqb index 1) 8192
+      (cond (eqb index 2) 16 (cond (eqb index 8) 203 0)))
+
+abbrev pub before : Registers
+before = with_x 4096 (words 7) (λ _. grind) omega
+
+abbrev pub after : Registers
+after = with_x 4100 (words (2 ^ 64 - 111)) (λ _. grind) omega
+
+kept : (name : Gpr) → (name ≡ Gpr.x0 → ⊥) → register after name ≡ register before name
+unfolding Gpr-number
+kept Gpr.x0 elsewhere = absurd (elsewhere refl)
+kept Gpr.x1 _ = refl
+kept Gpr.x2 _ = refl
+kept Gpr.x3 _ = refl
+kept Gpr.x4 _ = refl
+kept Gpr.x5 _ = refl
+kept Gpr.x6 _ = refl
+kept Gpr.x7 _ = refl
+kept Gpr.x8 _ = refl
+kept Gpr.x9 _ = refl
+kept Gpr.x10 _ = refl
+kept Gpr.x11 _ = refl
+kept Gpr.x12 _ = refl
+kept Gpr.x13 _ = refl
+kept Gpr.x14 _ = refl
+kept Gpr.x15 _ = refl
+kept Gpr.x16 _ = refl
+kept Gpr.x17 _ = refl
+kept Gpr.x18 _ = refl
+kept Gpr.x19 _ = refl
+kept Gpr.x20 _ = refl
+kept Gpr.x21 _ = refl
+kept Gpr.x22 _ = refl
+kept Gpr.x23 _ = refl
+kept Gpr.x24 _ = refl
+kept Gpr.x25 _ = refl
+kept Gpr.x26 _ = refl
+kept Gpr.x27 _ = refl
+kept Gpr.x28 _ = refl
+kept Gpr.x29 _ = refl
+kept Gpr.x30 _ = refl
+
+pub back : Resumes before refused after
+unfolding Gpr-number
+back = record {
+  is_next = refl;
+  has_result = refl;
+  keeps_others = λ name elsewhere _ _ _. kept name elsewhere;
+  keeps_stack = refl;
+  keeps_vectors = refl;
+}
+
+pub resumed : (chip : Host) (abi : Abi) (now : Process (x86 chip abi)) (id : ThreadId)
+    (body : List ℕ)
+    → let it = address connecting 7 8192 in
+      let event = exchange it body refused in
+      valid body ≡ true
+      → bytes_in (seen_by now.memory id) 8192 16 ≡ guest body
+      → now.tasks id ≡ in_kernel before (transfers it) entered
+      → now.ended ≡ none
+      → (last : Process (x86 chip abi))
+          × MacIoSteps (linux_host chip abi loading) now
+              [ other_step, other_step, other_step, other_step, other_step ] last
+          × (last.trace ≡ now.trace ++ [ requested id event.request, replied id event ])
+          × (last.tasks id ≡ ready after)
+          × (last.memory ≡ now.memory)
+unfolding is_at_clock is_kept_dup Gpr-number
+resumed chip abi now id body ok seen started running =
+    failed_connect (linux_host chip abi loading) now id before after body ok seen refl started running back

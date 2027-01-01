@@ -245,6 +245,28 @@ does not derive an elapsed time, the value of the remaining interval, signal
 delivery or actual host behaviour. Other errors and a null first pointer are
 outside these cases.
 
+## IPv4 inputs to bind and connect
+
+For calls 200 and 203, `specs/Lemmas/Address.antt` follows a nonnull guest
+address of exactly 16 bytes. The trace shows the descriptor, presence bit,
+length and original address. The model of `rat_net_address` in `net.h`
+turns the Linux family bytes `2, 0` into Darwin length and family `16, 2`,
+and passes 16 as the separate length. The port, four address bytes and
+eight padding bytes stay in order. `unchanged` proves that any matching
+Darwin image must have this exact suffix. `changed_destination` rejects
+a one byte change in the address.
+
+`address_turns` constructs four turns with the guest reply row and unchanged
+memory. `macrun_theorem/specs/Lemmas/Connecting.antt` adds a fifth turn for
+a refused connection. With the example registers of call 203, the same
+thread returns to user code at 4100 with −111 in `x0`. The return witness
+uses the guest error for Darwin `ECONNREFUSED` from `linux-error.h`.
+
+The transfer test checks the shape of the loan. The byte conversion needs
+the IPv4 input premise. The proof starts at an entered call, assumes the
+host response and models the translation. It does not verify the C code,
+establish a network outcome or execute the instruction after the call.
+
 ## Sending to a socket
 
 For call 206, `specs/Lemmas/SendTo.antt` builds four turns from an entered

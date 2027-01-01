@@ -10,6 +10,7 @@ from Prim.Native.String use String
 from Rattle.linux.specs.Lemmas.Services use argument_register, services
 from Rattle.macrun.specs.Lemmas.Commands use descriptor
 from Rattle.macrun.specs.Trusted use copy_out, nonblocking, query_lock, set_lock
+from Rattle.macrun.specs.Lemmas.Address use address, binding, connecting
 from Rattle.macrun.specs.Lemmas.NoBuffer use call
 from Rattle.macrun.specs.Lemmas.Outputs use clock_gettime, getentropy, transfer
 from Rattle.macrun.specs.Lemmas.Positional use pread, pwrite
@@ -144,6 +145,16 @@ abbrev pub read_call : (number : ℕ) (words : List ℕ) → Option Service
 read_call number words =
     bind (find (λ (row : ℕ × Option Service). eqb row.0 number)
       (services λ register. word_at words (Gpr-number register) 0)) (λ row. row.1)
+
+pub reads_bind : read_call 200 [ 7, 8192, 16 ]
+    ≡ some (finds_transfer λ _. some (address binding 7 8192))
+unfolding services Gpr-number call_table
+reads_bind = refl
+
+pub reads_connect : read_call 203 [ 7, 8192, 16 ]
+    ≡ some (finds_transfer λ _. some (address connecting 7 8192))
+unfolding services Gpr-number call_table
+reads_connect = refl
 
 -- The fifth register names the destination, independently of the payload.
 pub reads_sendto : read_call 206 [ 7, 4096, 5, 0x4000, 8192, 16 ]

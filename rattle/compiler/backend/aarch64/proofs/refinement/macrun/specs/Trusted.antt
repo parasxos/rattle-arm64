@@ -374,9 +374,22 @@ named_command _ _ = false
 abbrev pub is_command : Transfer → Bool
 is_command it = eqb it.unshown 0 && not (is_some it.lent) && named_command it it.arguments
 
+-- Guest bind and connect with one nonnull sockaddr of exactly 16 bytes.
+-- The family and address bytes are inspected by the IPv4 projection.
+abbrev pub address_form : List ℕ → List Range → Bool
+address_form (_ ∷ present ∷ size ∷ []) (dest ∷ []) =
+    eqb present 1 && eqb size 16 && eqb dest.size 16 && not (eqb dest.start 0)
+address_form _ _ = false
+
+abbrev pub is_address : Transfer → Bool
+is_address it =
+    (same_name it.name "bind" || same_name it.name "connect")
+    && address_form it.arguments it.sent
+    && eqb it.unshown 0 && is_empty it.filled && not (is_some it.lent)
+
 abbrev pub is_moved : Transfer → Bool
 is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it
-    || is_sendto it || is_sleep it || is_command it || is_positional it
+    || is_address it || is_sendto it || is_sleep it || is_command it || is_positional it
 
 -- A Mac turn never drops a call half way.
 abbrev pub is_under_way : Phase → Bool

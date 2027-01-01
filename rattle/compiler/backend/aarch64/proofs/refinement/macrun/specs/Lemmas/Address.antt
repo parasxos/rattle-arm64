@@ -1,0 +1,203 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Guest calls 200 and 203. Model the exact size IPv4 branch of rat_net_address
+-- in macos/net.h. Darwin takes ss_len separately and again in the header.
+
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from Rattle.macrun.specs.Lemmas.Calls use joined
+from Rattle.macrun.specs.Trusted use MacIoStep, MacIoSteps, MacStep, is_address, is_moved
+from RattleDenotation.Platform use Event, Exchange, replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Bytes use range
+from RattleLanguage.Options use all
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use fits
+from RattleLinux.Proofs use call_table
+from RattleLinux.SystemCalls use exit_group, linux_calls
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use assigned, seen_by
+from RattleThreads.Kernel use
+    Transfer, bytes_in, plainly, request_for, transfers
+from RattleThreads.Machine use
+    Host, KernelStep, Phase, Process, Task, UserStep, answered, asking, copying, entered, holding,
+    in_kernel, other_step, ready, with_task
+from native.Bool use eqb, ltb
+from native.List use drop, get_or as byte_at, length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option, get_or, none, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+pub data Operation : Type 0 where
+  binding connecting : Operation
+
+abbrev pub name : Operation → String
+name binding = "bind"
+name connecting = "connect"
+
+abbrev pub address : Operation → (fd start : ℕ) → Transfer
+address op fd start = record {
+  name = name op;
+  arguments = [ fd, 1, 16 ];
+  sent = [ range start 16 ]; unshown = 0; filled = []; lent = none; shown = plainly;
+}
+
+-- The port, four address bytes and eight padding bytes retain their order.
+abbrev pub valid : List ℕ → Bool
+valid body = eqb (length body) 14 && all (λ n. ltb n 256) body
+
+abbrev pub guest : List ℕ → List ℕ
+guest body = 2 ∷ 0 ∷ body
+
+abbrev pub darwin : List ℕ → Option (ℕ × List ℕ)
+darwin (lo ∷ hi ∷ body) =
+    cond (eqb lo 2 && eqb hi 0 && valid body) (some (16, 16 ∷ 2 ∷ body)) none
+darwin _ = none
+
+pub converted : (body : List ℕ) → valid body ≡ true
+    → darwin (guest body) ≡ some (16, 16 ∷ 2 ∷ body)
+converted body ok = rw ok refl
+
+pub unchanged : (body : List ℕ) (size : ℕ) (bytes : List ℕ)
+    → valid body ≡ true → darwin (guest body) ≡ some (size, bytes)
+    → (size ≡ 16) × (bytes ≡ 16 ∷ 2 ∷ body) × (drop 2 bytes ≡ body)
+unchanged body size bytes ok gives =
+    let same : ◌≡◌ {A = ℕ × List ℕ} (size, bytes) (16, 16 ∷ 2 ∷ body) =
+      some-injective _ _ (sym gives ∙ converted body ok) in
+    (ap (λ pair. pair.0) same, ap (λ pair. pair.1) same, ap (λ pair. drop 2 pair.1) same)
+
+-- Darwin ECONNREFUSED (61) maps to guest -111 in macos/linux-error.h.
+abbrev pub refused : ℤ
+refused = negsuc 110
+
+abbrev pub exchange : Transfer → List ℕ → ℤ → Exchange
+exchange it body result = record {
+  request = request_for it [ guest body ]; received = []; result = result;
+}
+
+abbrev pub CanReply : Operation → ℤ → Type 0
+CanReply op result =
+    let row = get_or (linux_calls (name op)) exit_group in
+    (linux_calls (name op) ≡ some row)
+    × (fits i64 result ≡ true)
+    × ((before : List Event) (fd start : ℕ) (body : List ℕ)
+        → row.allows before (exchange (address op fd start) body result) ≡ true)
+
+pub success : (op : Operation) → CanReply op (pos 0)
+unfolding call_table
+success binding = (refl, refl, λ _ _ _ _. refl)
+success connecting = (refl, refl, λ _ _ _ _. refl)
+
+pub refusal : CanReply connecting refused
+unfolding call_table
+refusal = (refl, refl, λ _ _ _ _. refl)
+
+pub admitted : (op : Operation) (fd start : ℕ) → eqb start 0 ≡ false
+    → is_address (address op fd start) ≡ true
+admitted binding _ start nonnull = rw nonnull refl
+admitted connecting _ start nonnull = rw nonnull refl
+
+pub address_turns : {processor : Processor} (host : Host processor) (now : Process processor)
+    (id : ThreadId) (registers : processor.Registers) (op : Operation) (fd start : ℕ)
+    (body : List ℕ) (result : ℤ)
+    → let it = address op fd start in
+      let event = exchange it body result in
+      eqb start 0 ≡ false
+      → valid body ≡ true
+      → bytes_in (seen_by now.memory id) start 16 ≡ guest body
+      → CanReply op result
+      → host.system_calls (name op) ≡ linux_calls (name op)
+      → now.tasks id ≡ in_kernel registers (transfers it) entered
+      → now.ended ≡ none
+      → (last : Process processor)
+          × MacIoSteps host now [ other_step, other_step, other_step, other_step ] last
+          × (last.trace ≡ now.trace ++ [ requested id event.request, replied id event ])
+          × (last.tasks id ≡ in_kernel registers (transfers it) (answered result))
+          × (last.memory ≡ now.memory)
+          × (last.ended ≡ none)
+          × (darwin (bytes_in (seen_by now.memory id) start 16) ≡ some (16, 16 ∷ 2 ∷ body))
+address_turns {processor} host now id registers op fd start body result
+    nonnull ok seen (row, fits_result, allowed) host_row started running =
+    let it = address op fd start in
+    let memory = seen_by now.memory id in
+    let sent : List (List ℕ) = [ guest body ] in
+    let event = exchange it body result in
+    let listed = admitted op fd start nonnull in
+    let moved : is_moved it ≡ true = grind_qf only listed in
+    let task : Phase → Task processor = λ phase. in_kernel registers (transfers it) phase in
+    let one = with_task now id (task (holding sent)) in
+    let two = with_task (record one { trace = one.trace ++ [ requested id event.request ] })
+      id (task (asking sent)) in
+    let three = with_task (record two { trace = two.trace ++ [ replied id event ] })
+      id (task (copying memory result)) in
+    let four = with_task three id (task (answered result)) in
+    let first : MacIoStep host now id other_step one =
+      subst (λ bytes. MacIoStep host now id other_step (with_task now id (task (holding [ bytes ]))))
+        seen (MacIoStep.moves started moved refl KernelStep.gathers) in
+    let second : MacIoStep host one id other_step two =
+      MacIoStep.moves (here now.tasks id _) moved refl KernelStep.sends in
+    let third : MacIoStep host two id other_step three =
+      MacIoStep.moves (here one.tasks id _) moved refl
+        (KernelStep.replies (get_or (linux_calls (name op)) exit_group) [] result event refl
+          (host_row ∙ row) (allowed two.trace fd start body) fits_result refl) in
+    let fourth : MacIoStep host three id other_step four =
+      MacIoStep.moves (here two.tasks id _) moved refl (KernelStep.has_copied (λ _ _. refl)) in
+    (four,
+      MacIoSteps.then_steps id running first
+        (MacIoSteps.then_steps id running second
+          (MacIoSteps.then_steps id running third
+            (MacIoSteps.then_steps id running fourth MacIoSteps.stays))),
+      append_assoc now.trace [ requested id event.request ] [ replied id event ],
+      here three.tasks id _, refl, running, ap darwin seen ∙ converted body ok)
+  where
+    here : {A : Type 0} → (table : ThreadId → A) → (id : ThreadId) → (new : A)
+        → assigned table id new id ≡ new
+    here table thread new = grind_qf
+
+-- One port, address and padding. Changing just the last address byte is observable.
+abbrev pub example : List ℕ
+example = [ 0, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+pub changed_destination :
+    darwin (guest example) ≡ some (16, [ 16, 2, 0, 7, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0 ]) → ⊥
+changed_destination changed =
+    let tail = (unchanged example _ _ refl changed).2 in
+    let bad : ◌≡◌ {A = ℕ} 2 1 = ap (λ bytes. byte_at bytes 5 0) tail in
+    absurd omega
+
+pub limits :
+    (is_moved (address binding 7 8192) ≡ true)
+    × (is_moved (address connecting 7 8192) ≡ true)
+    × (is_moved (address binding 7 0) ≡ false)
+    × (is_moved (record (address connecting 7 8192) { arguments = [ 7, 1, 15 ] }) ≡ false)
+    × (darwin (guest []) ≡ none)
+    × (darwin (0 ∷ 2 ∷ example) ≡ none)
+limits = (refl, refl, refl, refl, refl, refl)
+
+-- Once a register return is provided, the fifth turn puts this same thread
+-- back in user code. Connecting supplies the AArch64 return for ECONNREFUSED.
+pub failed_connect : {processor : Processor} (host : Host processor) (now : Process processor)
+    (id : ThreadId) (before after : processor.Registers) (body : List ℕ)
+    → let it = address connecting 7 8192 in
+      let event = exchange it body refused in
+      valid body ≡ true
+      → bytes_in (seen_by now.memory id) 8192 16 ≡ guest body
+      → host.system_calls "connect" ≡ linux_calls "connect"
+      → now.tasks id ≡ in_kernel before (transfers it) entered
+      → now.ended ≡ none
+      → host.kernel.Resumes before refused after
+      → (last : Process processor)
+          × MacIoSteps host now [ other_step, other_step, other_step, other_step, other_step ] last
+          × (last.trace ≡ now.trace ++ [ requested id event.request, replied id event ])
+          × (last.tasks id ≡ ready after)
+          × (last.memory ≡ now.memory)
+failed_connect host now id before after body ok seen row at running back =
+    let (answered_at, turns, events, task, memory, alive, _) =
+      address_turns host now id before connecting 7 8192 body refused refl ok seen refusal row at running in
+    let last = with_task answered_at id (ready after) in
+    let step : MacIoStep host answered_at id other_step last =
+      MacIoStep.plain (MacStep.runs task (UserStep.resumes back)) in
+    (last, joined host turns (MacIoSteps.then_steps id alive step MacIoSteps.stays),
+      events, grind_qf, memory)

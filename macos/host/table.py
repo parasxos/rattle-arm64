@@ -127,7 +127,8 @@ def moved():
     commands = {name: "is_command" for name in re.findall(r'argument_of "((?:fcntl|ioctl)_\w+)"', text)}
     return {**commands, **{name: f"plain, {n} arguments" for name, n in re.findall(r'\("(\w+)", (\d+)\)', listed)},
             "read": "is_read", "write": "is_write", "getrandom": "is_output", "clock_gettime": "is_output",
-            "pread64": "is_positional", "pwrite64": "is_positional", "nanosleep": "is_sleep", "sendto": "is_sendto"}
+            "pread64": "is_positional", "pwrite64": "is_positional", "nanosleep": "is_sleep", "sendto": "is_sendto",
+            "bind": "is_address", "connect": "is_address"}
 
 
 def derive(shim_folder=None):
