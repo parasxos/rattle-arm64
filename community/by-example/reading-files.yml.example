@@ -3,6 +3,15 @@
 name: Reading files on Apple Silicon
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Mac kit for this run
+        required: true
+        type: choice
+        default: '0.4.2'
+        options:
+          - '0.4.2'
+          - '0.4.1'
   push:
     branches: [main]
     paths:
@@ -14,6 +23,7 @@ permissions:
 
 jobs:
   mac:
+    name: Reading files on ${{ inputs.version || '0.4.2' }}
     runs-on: macos-26
     timeout-minutes: 20
     steps:
@@ -31,7 +41,7 @@ jobs:
       - id: setup
         uses: parasxos/rattle-arm64/setup-rattle@08824bea167d949a89223fe11c8e8b83d2649232
         with:
-          version: '0.4.2'
+          version: ${{ inputs.version || '0.4.2' }}
           proof: unproved
       - name: Check the six runtime cases without proofs
         env:

@@ -114,3 +114,30 @@ For a recurring check in the guide repository, the maintainer can copy
 lesson JSON changes on main, or by manual request. The compiler stays
 off PATH. We ran the command locally on `9134a74ce0c3`. The workflow
 has not run in the guide repository.
+
+### Compare two kits on the same lesson
+
+For a guide repository that has installed the workflow, select the same
+trusted branch in Actions for both runs. Choose 0.4.1 and then 0.4.2.
+Check that the full revision printed after `Reading files at` matches.
+Each run uses a clean Mac and the same pinned setup action. Pushes
+continue to use 0.4.2.
+
+To repeat the older build, choose 0.4.1 again. From that repository the
+equivalent command is
+
+```sh
+gh workflow run reading-files.yml --ref main -f version=0.4.1
+```
+
+This changes one run. The workflow on the branch and the compiler on a
+developer's Mac stay as they were. Version 0.4.2 adds `rattle-mac test`.
+The lesson uses only the build command common to both releases.
+
+On 1 January 2027 we ran the six cases locally on guide revision
+`9134a74ce0c38f2eff424023d7138f126b6b898f`. We selected a private copy
+of the 0.4.1 release staging directory, the installed 0.4.2 Homebrew kit,
+then the 0.4.1 copy again with `--driver`. Each build used `--unproved`.
+The three logs matched byte for byte, including the missing file,
+invalid UTF-8 and missing argument diagnostics. The hosted setup and a
+run by the guide maintainer are still untested.
