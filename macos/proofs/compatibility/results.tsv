@@ -1,0 +1,15 @@
+file	SHA256	allow	show	expected	macOS new	Linux new	Linux proved
+antt/fixtures/accept/core/NamesThatNeedQuotesReadBack.core.antt	705217ad285a52fe1db1974a5d472899e5866e57a543d2889e5e673dc397f18e	-	keep	accepted with axioms none	accepted with axioms none	accepted with axioms none	accepted with axioms none
+antt/fixtures/accept/theory/P3ThreeFieldsOfThreeNames.core.antt	3415d2b631690003857016a2ff0a4f6d0f8c9b8954a5f4ab7e60f65b1c6c9b5e	-	row	accepted with axioms none	accepted with axioms none	accepted with axioms none	accepted with axioms none
+antt/fixtures/reject/theory/P3AQuotedNameIsTheNameItQuotes.core.antt	8beb766a1c5f4857927771ad81e8fb40dafce3a680cb010a1d3db1f5e402ec96	-	-	InvalidRecordType claim	InvalidRecordType claim	InvalidRecordType claim	InvalidRecordType claim
+antt/fixtures/accept/core/DigitsWithALeadingZeroAreANameInQuotes.core.antt	913374c53fa9e7b1891fd160d7504f6ae7308a26ae8d517be715c3def6f96edc	-	the-number	accepted with axioms none	accepted with axioms none	accepted with axioms none	accepted with axioms none
+antt/fixtures/reject/core/AProjectionWithALeadingZeroAtTheNumber.core.antt	7c6a41b2550ba4751297e3ebbf6851eb6fd41f53428e500750d2fd56beb03a53	-	-	Parse	Parse	Parse	Parse
+antt/fixtures/accept/core/ANumberTooLargeToReadTwin.core.antt	0b2f1910c984309451162b699578e8cbf7f99c00b3f04e44c8f29c2b83fefd70	-	t	accepted with axioms none	accepted with axioms none	accepted with axioms none	accepted with axioms none
+antt/fixtures/reject/core/ANumberTooLargeToRead.core.antt	1b59a9082ff9395b61105267c54826a4b3ba8630782a2370bbfae699c2dfe143	-	-	Parse	Parse	Parse	Parse
+antt/fixtures/accept/axioms/ADataDeclarationOverAnAxiom.core.antt	be2322fac712a6ff8573084ec7143719b0d9e3c0d1eefeb94a6bec0b3d2aa87a	T,t,n	held	accepted with axioms T, t	accepted with axioms T, t	accepted with axioms T, t	accepted with axioms T, t
+antt/fixtures/accept/axioms/ADataDeclarationOverAnAxiom.core.antt	be2322fac712a6ff8573084ec7143719b0d9e3c0d1eefeb94a6bec0b3d2aa87a	T,t,n	stuck	accepted with axioms n	accepted with axioms n	accepted with axioms n	accepted with axioms n
+antt/fixtures/accept/axioms/ADataDeclarationOverAnAxiom.core.antt	be2322fac712a6ff8573084ec7143719b0d9e3c0d1eefeb94a6bec0b3d2aa87a	T,t	-	missing n	missing n	missing n	missing n
+antt/fixtures/accept/axioms/ADataDeclarationOverAnAxiom.core.antt	be2322fac712a6ff8573084ec7143719b0d9e3c0d1eefeb94a6bec0b3d2aa87a	-	-	missing T, n, t	missing T, n, t	missing T, n, t	missing T, n, t
+antt/fixtures/reject/axioms/TwoAxiomsOfOneTypeAreNotEqual.core.antt	25d5373ab68d746ed7c72eb5729054bee141dddbe75740b010279a9c37957aa5	a,b	-	BoundaryMismatch claim	BoundaryMismatch claim	BoundaryMismatch claim	BoundaryMismatch claim
+antt/crates/antt/tests/data/derived_plain.printed.txt	93b800e5c0800ea735c57d8f890ac3092da6ffd651ce582b962e9b719d0bcc37	-	s.R.y	accepted with axioms none	accepted with axioms none	accepted with axioms none	accepted with axioms none
+antt/crates/antt/tests/data/derived_blocks.printed.txt	5abe1b34dde3b035fcb1725e86db8a92277d7ab020cef8fa3a50a7918c2c5c29	-	s.D.rec_below	accepted with axioms none	accepted with axioms none	accepted with axioms none	accepted with axioms none
