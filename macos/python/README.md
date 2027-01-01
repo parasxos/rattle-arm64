@@ -81,8 +81,11 @@ library proof stops the build before any wheel is written. The
 Code generation runs separately on the same snapshot with proofs off.
 No theorem covers the dylib, its C interface or Python calls.
 
-To test a second Mac, copy [this script](test_library_wheel.py) alongside
-the wheel. Its consumer mode installs into a temporary directory, checks
+To prepare the example and its test together, run
+`python3 -IB macos/python/test_library_wheel.py --export trial` from the
+checkout. Copy the new `trial` directory to a second Mac and run the
+command below inside it. The [consumer](test_library_wheel.py) installs
+into a temporary directory, checks
 the type stub and proof record and calls the library. Running the script
 without arguments in the checkout also builds the wheel and checks that
 a false postcondition blocks packaging.

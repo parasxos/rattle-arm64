@@ -80,6 +80,13 @@ Run `python3.13 -B setup-rattle/test_release_check.py` for fixture tests of
 the receipt. [The cache tests](test_cache.py) also remove and alter records
 using the driver's own validation code.
 
+[Check Mac consumers](../.github/workflows/mac-consumers.yml) calls this job
+on a [core example](smoke/main.rt) with one active test. It also builds
+the standalone Swift package and transfers an example wheel and its test
+to a fresh runner. The recipient checks both file digests and installs the
+wheel offline without checking out the repository or installing Rattle.
+Run the workflow manually to repeat those checks.
+
 On 1 January 2027 the pinned compiler on macOS 27.3 rejected the control
 with proof reuse off. The failed goal required zero and reported a result
 of eight. No executable was produced. This ran only the negative control.

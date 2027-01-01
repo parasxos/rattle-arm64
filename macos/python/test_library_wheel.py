@@ -73,8 +73,16 @@ def build(work):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--consumer", type=Path, help="test an existing admission wheel without a compiler")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--export", type=Path, help="stage the checked wheel and this consumer in a new directory")
+    mode.add_argument("--consumer", type=Path, help="test an existing admission wheel without a compiler")
     args = cli.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp).resolve()
-        consume(args.consumer or build(folder), folder)
+        wheel = args.consumer or build(folder)
+        if args.export:
+            args.export.mkdir()
+            shutil.copyfile(wheel, args.export / wheel.name)
+            shutil.copyfile(__file__, args.export / Path(__file__).name)
+        else:
+            consume(wheel, folder)
