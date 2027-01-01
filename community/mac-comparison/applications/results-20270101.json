@@ -1,0 +1,942 @@
+{
+  "date": "2027-01-01",
+  "machine": {
+    "chip": "Apple M2 Max",
+    "memory": "68719476736",
+    "arch": "arm64",
+    "macos": "27.3",
+    "build": "26C62",
+    "sdk": "27.3",
+    "sdk_build": "26C57",
+    "xcode": "Xcode 27.3\nBuild version 27C47",
+    "versions": {
+      "ours": {
+        "version": "0.4.2",
+        "source": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+        "formula": "https://raw.githubusercontent.com/parasxos/homebrew-tap/0e910d7d09197437dfda7b296394e79f55ab779c/Formula/rattle-arm64.rb",
+        "sha256": "72a111c6b37e74c18753771eb380c32b9dcc4fc9631511f2f7251a6c7ecf5588"
+      },
+      "mpe": {
+        "version": "2026.12.30",
+        "source": "c676bd1a9c7bed3dc210485ce60e24fa589e6dcb",
+        "formula": "https://raw.githubusercontent.com/punnerud/homebrew-rattle/5033c7079cc144a4806085d04f101d0661576787/Formula/rattle-macos.rb",
+        "sha256": "92b9cfa499bab2ccebbcddd047a60396bb44ccdca359f9aeb2a4db32086e33d3"
+      }
+    },
+    "load_1m": 55.31298828125
+  },
+  "proof": "none",
+  "tools": {
+    "rattle-host": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+    "rattle-native": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+    "rattle": "274b46b2d893382dedff5abef9397cde5f6ad26276fe2449c755410e29572f64",
+    "rattle-mac": "730f0d8aa39a7f0c3f27f84801ddec9e9997205e4664c12c2673ab3d90956202"
+  },
+  "flags": {
+    "o3": [
+      "-O3",
+      "--whole-program",
+      "--no-fallback"
+    ],
+    "baseline": [
+      "--baseline"
+    ]
+  },
+  "results": [
+    {
+      "app": "compress",
+      "route": "o3",
+      "source_sha256": "830cf2c8a6c78354ade3ef8715851c912e6ba6d618512dcc380b59e42d230d32",
+      "steps": [
+        {
+          "tool": "rattle-host",
+          "exit": 0,
+          "seconds": 28.489,
+          "cpu_seconds": 49.42,
+          "peak_rss_bytes": 297222144,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "tool": "rattle-native",
+          "exit": 0,
+          "seconds": 0.1202,
+          "cpu_seconds": 0.08,
+          "peak_rss_bytes": 3178496,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "81c085abac696178fadd58c12b58d1a598069b15bd45c3742276c9532750e8db",
+      "bytes": 421020,
+      "profile": {
+        "arguments": [
+          "6"
+        ],
+        "stdin_bytes": 131466240,
+        "stdin_sha256": "c94998d5a09436cec6108c4c22d99afdf9b19be666ee114126bc9d96e0c8823b",
+        "answer_sha256": "c94998d5a09436cec6108c4c22d99afdf9b19be666ee114126bc9d96e0c8823b",
+        "sample_sha256": "d522b263ff5b87a39d171c0a9cdfa1c2ac89ba2bff258e767986efb653bdbb97",
+        "image_sha256": "b099e63b0d8680aa577e393c79f862f2cdf86af67557cfc42109edea3d7eeb84",
+        "functions": {
+          "function": 137,
+          "thunk": 2,
+          "shared wrapper": 3,
+          "runtime": 139,
+          "fallback": 0
+        },
+        "hot": [
+          {
+            "name": "deflate::planned::plan_long",
+            "generator": "o3",
+            "role": "function",
+            "hits": 362,
+            "address": 258992,
+            "size": 1280,
+            "sha256": "6ffd88ee6e94d0c0b0288ac9c7fb1fc27e8e5cee2329578598609dcad5d661bd",
+            "hits_by_offset": {
+              "256": 91,
+              "868": 77,
+              "732": 70,
+              "740": 26,
+              "720": 16,
+              "852": 15,
+              "704": 10,
+              "716": 10,
+              "728": 8,
+              "880": 8,
+              "660": 7,
+              "712": 7,
+              "884": 7,
+              "644": 5,
+              "724": 5
+            },
+            "file_offset": 324528
+          },
+          {
+            "name": "deflate::planned::hurry",
+            "generator": "o3",
+            "role": "function",
+            "hits": 41,
+            "address": 267056,
+            "size": 752,
+            "sha256": "cb99007001a48c78951eb8971ba7be599333c8a08a50904c64b3d277ca62d8a8",
+            "hits_by_offset": {
+              "272": 18,
+              "504": 10,
+              "104": 7,
+              "412": 6
+            },
+            "file_offset": 332592
+          },
+          {
+            "name": "deflate::planned::longest",
+            "generator": "o3",
+            "role": "function",
+            "hits": 33,
+            "address": 253376,
+            "size": 4576,
+            "sha256": "e24a51b2d44f95b85881d4c74b42595df85a1b7e12344d25b82df210193fc357",
+            "hits_by_offset": {
+              "4448": 9,
+              "252": 8,
+              "112": 6,
+              "72": 5,
+              "168": 5
+            },
+            "file_offset": 318912
+          },
+          {
+            "name": "deflate::links::impl-Links::add",
+            "generator": "o3",
+            "role": "function",
+            "hits": 28,
+            "address": 218080,
+            "size": 448,
+            "sha256": "b67dbf03603b34d22fc0c11ba04996d0e277b878c26feb5dacb4dbede2b85b8f",
+            "hits_by_offset": {
+              "380": 11,
+              "276": 7,
+              "224": 5,
+              "264": 5
+            },
+            "file_offset": 283616
+          },
+          {
+            "name": "blocks::sink::impl-Cursor::put_pairs",
+            "generator": "o3",
+            "role": "function",
+            "hits": 12,
+            "address": 194432,
+            "size": 476,
+            "sha256": "94b25fbf6a44acc6cf5ed16ff3ed8084c057003066d72b64387245681086cf6c",
+            "hits_by_offset": {
+              "376": 12
+            },
+            "file_offset": 259968
+          },
+          {
+            "name": "deflate::planned::lay_out",
+            "generator": "o3",
+            "role": "function",
+            "hits": 7,
+            "address": 248896,
+            "size": 1584,
+            "sha256": "cd0707eb03f85dbf9b7494de1a31ecdb7fd12eb74dea9cb6e1a13d43137fd090",
+            "hits_by_offset": {
+              "604": 7
+            },
+            "file_offset": 314432
+          },
+          {
+            "name": "deflate::planned::cover",
+            "generator": "o3",
+            "role": "function",
+            "hits": 5,
+            "address": 257952,
+            "size": 1040,
+            "sha256": "244981746056898554c686cdba79b22c77a19c1e74ab0e3e6ced29bfec0a391d",
+            "hits_by_offset": {
+              "784": 5
+            },
+            "file_offset": 323488
+          }
+        ]
+      },
+      "run": {
+        "arguments": [
+          "6"
+        ],
+        "stdin_bytes": 2054160,
+        "stdin_sha256": "525df6c93576d62ecae73f41f74e794b18d7ed165fdc9f4e234866fbd1dfc5b7",
+        "wall_ns": 34943041,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 506697,
+        "stdout_sha256": "37c073d13936d977abc95b88b82270ed9c5b99e85301ed8c62f4c87057568bcf",
+        "answer_sha256": "525df6c93576d62ecae73f41f74e794b18d7ed165fdc9f4e234866fbd1dfc5b7",
+        "outcome": "matched"
+      }
+    },
+    {
+      "app": "compress",
+      "route": "baseline",
+      "source_sha256": "830cf2c8a6c78354ade3ef8715851c912e6ba6d618512dcc380b59e42d230d32",
+      "steps": [
+        {
+          "tool": "rattle-host",
+          "exit": 0,
+          "seconds": 32.1143,
+          "cpu_seconds": 48.07,
+          "peak_rss_bytes": 288292864,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "tool": "rattle-native",
+          "exit": 0,
+          "seconds": 0.2122,
+          "cpu_seconds": 0.17,
+          "peak_rss_bytes": 4177920,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "f47f402ad1990f9e119c691a1d554cd4e7cd9ed23ff90cab111824234a37f306",
+      "bytes": 883356,
+      "run": {
+        "arguments": [
+          "6"
+        ],
+        "stdin_bytes": 2054160,
+        "stdin_sha256": "525df6c93576d62ecae73f41f74e794b18d7ed165fdc9f4e234866fbd1dfc5b7",
+        "wall_ns": 5204919333,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 506697,
+        "stdout_sha256": "37c073d13936d977abc95b88b82270ed9c5b99e85301ed8c62f4c87057568bcf",
+        "answer_sha256": "525df6c93576d62ecae73f41f74e794b18d7ed165fdc9f4e234866fbd1dfc5b7",
+        "outcome": "matched"
+      }
+    },
+    {
+      "app": "compress",
+      "route": "mpe",
+      "source_sha256": "830cf2c8a6c78354ade3ef8715851c912e6ba6d618512dcc380b59e42d230d32",
+      "steps": [
+        {
+          "tool": "rattle-mac",
+          "exit": 0,
+          "seconds": 6.243,
+          "cpu_seconds": 7.3,
+          "peak_rss_bytes": 43384832,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "f579fad7758e12618b2c2e81fdf2646950f9de4f9a5c51ab0871fc0b0732ee04",
+      "bytes": 1167968,
+      "driver_manifest_sha256": "f30cd3ac633ed3e3e9198c95067f34aef2c7e93ac112ee253684799fc09032ea",
+      "run": {
+        "arguments": [
+          "6"
+        ],
+        "stdin_bytes": 2054160,
+        "stdin_sha256": "525df6c93576d62ecae73f41f74e794b18d7ed165fdc9f4e234866fbd1dfc5b7",
+        "wall_ns": 2848417417,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 506697,
+        "stdout_sha256": "37c073d13936d977abc95b88b82270ed9c5b99e85301ed8c62f4c87057568bcf",
+        "answer_sha256": "525df6c93576d62ecae73f41f74e794b18d7ed165fdc9f4e234866fbd1dfc5b7",
+        "outcome": "matched"
+      }
+    },
+    {
+      "app": "demo",
+      "route": "o3",
+      "source_sha256": "4a89c96af8d12e4ed54fd82e5134f5674e1714e2c920b961d911f44fbee6c68a",
+      "steps": [
+        {
+          "tool": "rattle-host",
+          "exit": 0,
+          "seconds": 49.5735,
+          "cpu_seconds": 83.41,
+          "peak_rss_bytes": 344915968,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "tool": "rattle-native",
+          "exit": 0,
+          "seconds": 0.2024,
+          "cpu_seconds": 0.18,
+          "peak_rss_bytes": 4374528,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "f6aa5e22f29cee6058a47db8d1634df82195a626e477bdd88a48a126ed9517fd",
+      "bytes": 1015452,
+      "profile": {
+        "arguments": [
+          "fast",
+          "town",
+          "480",
+          "270"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "answer_sha256": "c098bf9ae3c17065d2171eb4cb2b49f21709e4df9be8d2ddf7454f5b2715721b",
+        "sample_sha256": "b273623e1fdca4afae6bcc4c274ed3f7f9067dfd56cd34bb1842924407bb3bf4",
+        "image_sha256": "fd554e1feaf7b8adc4b7e2ea8b5919e04f07a0e9d2b3d34c9231767ccd83a360",
+        "functions": {
+          "function": 397,
+          "thunk": 32,
+          "shared wrapper": 14,
+          "runtime": 139,
+          "fallback": 0
+        },
+        "hot": [
+          {
+            "name": "fast::threads::impl-Job::band",
+            "generator": "o3",
+            "role": "function",
+            "hits": 4132,
+            "address": 766128,
+            "size": 17808,
+            "sha256": "c0f027ca7cfa1af94a61e16d1ee66cb51c482cecf236359fa13680f9daf9fc93",
+            "hits_by_offset": {
+              "9460": 284,
+              "13900": 207,
+              "13336": 202,
+              "9588": 190,
+              "5344": 179,
+              "3036": 174,
+              "13412": 174,
+              "7828": 157,
+              "6192": 146,
+              "10268": 144,
+              "8072": 139,
+              "12888": 123,
+              "3272": 121,
+              "188": 120,
+              "11128": 110,
+              "2232": 101,
+              "13180": 96,
+              "12764": 92,
+              "14112": 91,
+              "8184": 84,
+              "5392": 83,
+              "6496": 82,
+              "12876": 81,
+              "11312": 78,
+              "16284": 68,
+              "9572": 66,
+              "6564": 64,
+              "6500": 57,
+              "264": 44,
+              "5136": 39,
+              "5420": 39,
+              "8036": 38,
+              "10100": 38,
+              "11352": 38,
+              "3420": 37,
+              "7144": 30,
+              "12916": 25,
+              "5580": 24,
+              "4692": 21,
+              "14196": 20,
+              "7604": 19,
+              "10188": 19,
+              "5980": 18,
+              "5752": 17,
+              "5888": 13,
+              "10376": 13,
+              "12340": 12,
+              "3196": 9,
+              "4492": 9,
+              "9732": 9,
+              "11080": 9,
+              "13724": 9,
+              "5276": 8,
+              "5364": 8,
+              "7920": 7,
+              "12644": 7,
+              "13516": 7,
+              "3300": 6,
+              "9840": 6,
+              "10888": 6,
+              "5252": 5,
+              "5676": 5,
+              "12628": 5
+            },
+            "file_offset": 831664
+          },
+          {
+            "name": "fast::cast::impl-Walk::follow",
+            "generator": "o3",
+            "role": "function",
+            "hits": 3521,
+            "address": 747568,
+            "size": 3104,
+            "sha256": "d50c5c627ae3c383dc994fef218e1be0b6a12228376faf513e5eb2adbbd1a9c0",
+            "hits_by_offset": {
+              "412": 890,
+              "1292": 488,
+              "496": 218,
+              "1184": 196,
+              "852": 182,
+              "4": 144,
+              "2048": 142,
+              "960": 140,
+              "2068": 115,
+              "1208": 114,
+              "1956": 109,
+              "2692": 84,
+              "1016": 83,
+              "1064": 82,
+              "1304": 78,
+              "1936": 52,
+              "1892": 44,
+              "2092": 37,
+              "2660": 36,
+              "868": 31,
+              "1056": 24,
+              "896": 23,
+              "1036": 23,
+              "1236": 23,
+              "1116": 19,
+              "2904": 18,
+              "772": 15,
+              "2116": 13,
+              "1092": 12,
+              "1968": 12,
+              "1996": 10,
+              "360": 8,
+              "2112": 8,
+              "2732": 8,
+              "1008": 7,
+              "452": 6,
+              "1132": 6,
+              "1364": 6,
+              "416": 5,
+              "1700": 5,
+              "2892": 5
+            },
+            "file_offset": 813104
+          },
+          {
+            "name": "fast::cast::impl-Walk::enter",
+            "generator": "o3",
+            "role": "function",
+            "hits": 3214,
+            "address": 745568,
+            "size": 2000,
+            "sha256": "d111237fa24242572e06857575d331da38ead01b269a4bf6f88bab73e491111f",
+            "hits_by_offset": {
+              "976": 599,
+              "1468": 354,
+              "1356": 253,
+              "1232": 247,
+              "1412": 243,
+              "1124": 147,
+              "1876": 147,
+              "1636": 146,
+              "1496": 101,
+              "1512": 99,
+              "1048": 88,
+              "332": 74,
+              "1608": 68,
+              "896": 51,
+              "1580": 51,
+              "1692": 51,
+              "1304": 49,
+              "820": 44,
+              "1660": 44,
+              "1328": 34,
+              "1440": 29,
+              "1568": 27,
+              "1032": 25,
+              "1884": 23,
+              "1360": 22,
+              "1260": 21,
+              "1280": 19,
+              "1384": 19,
+              "1144": 12,
+              "1320": 12,
+              "1524": 10,
+              "1808": 10,
+              "1768": 9,
+              "268": 8,
+              "1156": 8,
+              "1436": 8,
+              "1040": 7,
+              "1096": 7,
+              "1452": 7,
+              "740": 6,
+              "1184": 6,
+              "1204": 6,
+              "1552": 6,
+              "1664": 6,
+              "1704": 6,
+              "1236": 5
+            },
+            "file_offset": 811104
+          },
+          {
+            "name": "fast::cast::impl-Walk::test",
+            "generator": "o3",
+            "role": "function",
+            "hits": 2024,
+            "address": 750672,
+            "size": 2112,
+            "sha256": "ca608f6f819c83d9ec2e9951ad2fb41f5a8672e202b4785366b25eb3b45369cd",
+            "hits_by_offset": {
+              "636": 306,
+              "432": 203,
+              "916": 199,
+              "960": 133,
+              "1112": 128,
+              "756": 104,
+              "820": 102,
+              "1180": 101,
+              "1548": 93,
+              "656": 92,
+              "792": 84,
+              "684": 79,
+              "932": 74,
+              "1008": 55,
+              "848": 46,
+              "572": 43,
+              "904": 34,
+              "1732": 27,
+              "1036": 23,
+              "692": 19,
+              "712": 19,
+              "1252": 18,
+              "620": 13,
+              "988": 11,
+              "1024": 7,
+              "1168": 6,
+              "900": 5
+            },
+            "file_offset": 816208
+          },
+          {
+            "name": "fast::cast::impl-Walk::sweep",
+            "generator": "o3",
+            "role": "function",
+            "hits": 692,
+            "address": 740528,
+            "size": 2640,
+            "sha256": "8644a4a41f29e61d822d79f2a33a606de7a47d7a95dd42fb6130e4bf17a17888",
+            "hits_by_offset": {
+              "2260": 215,
+              "2248": 198,
+              "2412": 161,
+              "480": 56,
+              "2024": 40,
+              "2236": 22
+            },
+            "file_offset": 806064
+          },
+          {
+            "name": "fast::beam::impl-Beam::around",
+            "generator": "o3",
+            "role": "function",
+            "hits": 414,
+            "address": 736304,
+            "size": 2464,
+            "sha256": "49cb2d87e51f7318abde87e7c72ac840e946e36531f3f05e58f1b9ec540af936",
+            "hits_by_offset": {
+              "892": 108,
+              "1072": 108,
+              "876": 67,
+              "1096": 47,
+              "788": 25,
+              "612": 23,
+              "152": 18,
+              "348": 13,
+              "1372": 5
+            },
+            "file_offset": 801840
+          },
+          {
+            "name": "fast::cast::impl-Walk::test_ball",
+            "generator": "o3",
+            "role": "function",
+            "hits": 328,
+            "address": 744608,
+            "size": 960,
+            "sha256": "f1b2f5bf6279dbbda8df8c817ba44bc031b4e0c3766a90808fa395ec07951b6c",
+            "hits_by_offset": {
+              "232": 120,
+              "652": 98,
+              "660": 48,
+              "536": 35,
+              "496": 27
+            },
+            "file_offset": 810144
+          },
+          {
+            "name": "fast::crowd::impl-Crowd::new",
+            "generator": "o3",
+            "role": "function",
+            "hits": 265,
+            "address": 752784,
+            "size": 476,
+            "sha256": "8eb70241d94e20ae78f60253687a1beef2831bb77abefb35ad6fe89a06ef4b71",
+            "hits_by_offset": {
+              "316": 171,
+              "388": 39,
+              "452": 30,
+              "412": 25
+            },
+            "file_offset": 818320
+          },
+          {
+            "name": "std::thread::run#88c71f52d78c7938",
+            "generator": "o3",
+            "role": "function",
+            "hits": 130,
+            "address": 815968,
+            "size": 892,
+            "sha256": "634f83286f50624dee42738460a6813f90aee0e79d8597a0b3efb7c2a30e139d",
+            "hits_by_offset": {
+              "20": 130
+            },
+            "file_offset": 881504
+          },
+          {
+            "name": "fast::dice::impl-Turns::all",
+            "generator": "o3",
+            "role": "function",
+            "hits": 49,
+            "address": 704400,
+            "size": 888,
+            "sha256": "1a4d4f87cff149e5ab82c46d4ff2500b347cef5d24e7aab2786cd0bb334a8515",
+            "hits_by_offset": {
+              "200": 49
+            },
+            "file_offset": 769936
+          },
+          {
+            "name": "fast::cast::impl-Tree::cast",
+            "generator": "o3",
+            "role": "function",
+            "hits": 49,
+            "address": 739424,
+            "size": 1092,
+            "sha256": "80de8327a3cda87ebd474c828342291637894bc1cc7d8cc89cb269a2005ac391",
+            "hits_by_offset": {
+              "20": 39,
+              "368": 10
+            },
+            "file_offset": 804960
+          },
+          {
+            "name": "fast::paths::impl-Paths::escape",
+            "generator": "o3",
+            "role": "function",
+            "hits": 6,
+            "address": 763984,
+            "size": 416,
+            "sha256": "b90fa84ae74e715777516c7d42bab5ae70552a30402cc2751a9af8fb8698d9c4",
+            "hits_by_offset": {
+              "364": 6
+            },
+            "file_offset": 829520
+          }
+        ]
+      },
+      "run": {
+        "arguments": [
+          "fast",
+          "town",
+          "64",
+          "36"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wall_ns": 182021875,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 6925,
+        "stdout_sha256": "0d59edd77d518f6fb4d094ce1a956df8ca132a6b4eb0428329486823348848b1",
+        "answer_sha256": "0d59edd77d518f6fb4d094ce1a956df8ca132a6b4eb0428329486823348848b1",
+        "outcome": "matched"
+      }
+    },
+    {
+      "app": "demo",
+      "route": "baseline",
+      "source_sha256": "4a89c96af8d12e4ed54fd82e5134f5674e1714e2c920b961d911f44fbee6c68a",
+      "steps": [
+        {
+          "tool": "rattle-host",
+          "exit": 0,
+          "seconds": 23.2741,
+          "cpu_seconds": 40.97,
+          "peak_rss_bytes": 290258944,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "tool": "rattle-native",
+          "exit": 0,
+          "seconds": 0.4215,
+          "cpu_seconds": 0.36,
+          "peak_rss_bytes": 6225920,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "087547cb3438376081974afcb6f007a86e9b8d3091071b486c25b803748c4167",
+      "bytes": 1824540,
+      "run": {
+        "arguments": [
+          "fast",
+          "town",
+          "64",
+          "36"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wall_ns": 5997771083,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 6925,
+        "stdout_sha256": "0d59edd77d518f6fb4d094ce1a956df8ca132a6b4eb0428329486823348848b1",
+        "answer_sha256": "0d59edd77d518f6fb4d094ce1a956df8ca132a6b4eb0428329486823348848b1",
+        "outcome": "matched"
+      }
+    },
+    {
+      "app": "demo",
+      "route": "mpe",
+      "source_sha256": "4a89c96af8d12e4ed54fd82e5134f5674e1714e2c920b961d911f44fbee6c68a",
+      "steps": [
+        {
+          "tool": "rattle-mac",
+          "exit": 0,
+          "seconds": 9.9262,
+          "cpu_seconds": 10.29,
+          "peak_rss_bytes": 48267264,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "0935af5146967ae4b18430da8233e53acf3dbeb74ab9122f6c16d04dc125797f",
+      "bytes": 2554880,
+      "driver_manifest_sha256": "00a200b085ea0969566681ea3e14991aef75dad0b0812682fbc63f5c956c43ae",
+      "run": {
+        "arguments": [
+          "fast",
+          "town",
+          "64",
+          "36"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wall_ns": 6428696459,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 6925,
+        "stdout_sha256": "0d59edd77d518f6fb4d094ce1a956df8ca132a6b4eb0428329486823348848b1",
+        "answer_sha256": "0d59edd77d518f6fb4d094ce1a956df8ca132a6b4eb0428329486823348848b1",
+        "outcome": "matched"
+      }
+    },
+    {
+      "app": "numbers",
+      "route": "o3",
+      "source_sha256": "8ca3784aef946e023c5f90688fb9f57684a88aefc5f0af4f143ff1fff72bd007",
+      "steps": [
+        {
+          "tool": "rattle-host",
+          "exit": 0,
+          "seconds": 30.0012,
+          "cpu_seconds": 48.42,
+          "peak_rss_bytes": 272629760,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "tool": "rattle-native",
+          "exit": 0,
+          "seconds": 0.0761,
+          "cpu_seconds": 0.05,
+          "peak_rss_bytes": 3047424,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "fb881cab5bacbb55dcc83bf2efc2ae79eb8b66c949167150ec411b26307bacd6",
+      "bytes": 354972,
+      "profile": {
+        "arguments": [
+          "5000000",
+          "1"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "answer_sha256": "a9da8964e9e6f9e13c7eea7ce369f7acc2c8ca35ba6be385d68cb4fcc8e6029f",
+        "sample_sha256": "3aeb851242ea571e13810a7cfc101bb13af6c7bc6b8c8793f20c05244e4e7d3b",
+        "image_sha256": "5bfab025a0df70311fb8da5297f900352cb698b00af12cde38eb924cf5e01aff",
+        "functions": {
+          "function": 139,
+          "thunk": 4,
+          "shared wrapper": 3,
+          "runtime": 138,
+          "fallback": 0
+        },
+        "hot": [
+          {
+            "name": "numbers::main",
+            "generator": "o3",
+            "role": "function",
+            "hits": 756,
+            "address": 77136,
+            "size": 12536,
+            "sha256": "b7e1b6410c10c664a9dba88a17f84e224d1c529e08b5139d207102d813051d06",
+            "hits_by_offset": {
+              "1576": 114,
+              "1536": 108,
+              "1872": 96,
+              "1636": 78,
+              "1880": 69,
+              "1852": 57,
+              "1864": 44,
+              "2404": 40,
+              "2412": 40,
+              "1600": 30,
+              "2384": 22,
+              "1612": 20,
+              "2396": 17,
+              "1552": 14,
+              "1888": 7
+            },
+            "file_offset": 142672
+          }
+        ]
+      },
+      "run": {
+        "arguments": [
+          "100000",
+          "1"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wall_ns": 210948042,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 63,
+        "stdout_sha256": "ed79d7cc3460e4dbc90a1f99b3bfcbfad5db5a36a6c2f350eabb804b0389d36b",
+        "answer_sha256": "ed79d7cc3460e4dbc90a1f99b3bfcbfad5db5a36a6c2f350eabb804b0389d36b",
+        "outcome": "matched"
+      }
+    },
+    {
+      "app": "numbers",
+      "route": "baseline",
+      "source_sha256": "8ca3784aef946e023c5f90688fb9f57684a88aefc5f0af4f143ff1fff72bd007",
+      "steps": [
+        {
+          "tool": "rattle-host",
+          "exit": 0,
+          "seconds": 40.7915,
+          "cpu_seconds": 50.63,
+          "peak_rss_bytes": 270663680,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "tool": "rattle-native",
+          "exit": 0,
+          "seconds": 0.1442,
+          "cpu_seconds": 0.11,
+          "peak_rss_bytes": 3653632,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "52e466bbc195379ac9266332ffc39cd20882e4293a9418b124a198674c5e2ca3",
+      "bytes": 619164,
+      "run": {
+        "arguments": [
+          "100000",
+          "1"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wall_ns": 530167875,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 63,
+        "stdout_sha256": "ed79d7cc3460e4dbc90a1f99b3bfcbfad5db5a36a6c2f350eabb804b0389d36b",
+        "answer_sha256": "ed79d7cc3460e4dbc90a1f99b3bfcbfad5db5a36a6c2f350eabb804b0389d36b",
+        "outcome": "matched"
+      }
+    },
+    {
+      "app": "numbers",
+      "route": "mpe",
+      "source_sha256": "8ca3784aef946e023c5f90688fb9f57684a88aefc5f0af4f143ff1fff72bd007",
+      "steps": [
+        {
+          "tool": "rattle-mac",
+          "exit": 0,
+          "seconds": 5.6233,
+          "cpu_seconds": 3.96,
+          "peak_rss_bytes": 42680320,
+          "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      ],
+      "executable_sha256": "e034a1e143c984db81cacd6cc540278306b1886be85854e030753b84a1064ca1",
+      "bytes": 906864,
+      "driver_manifest_sha256": "b74952c828217e396ca38c9e019d88a40766a6676cdbd2d30ac4b5f2f1692c06",
+      "run": {
+        "arguments": [
+          "100000",
+          "1"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wall_ns": 540486041,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 63,
+        "stdout_sha256": "ed79d7cc3460e4dbc90a1f99b3bfcbfad5db5a36a6c2f350eabb804b0389d36b",
+        "answer_sha256": "ed79d7cc3460e4dbc90a1f99b3bfcbfad5db5a36a6c2f350eabb804b0389d36b",
+        "outcome": "matched"
+      }
+    }
+  ]
+}
