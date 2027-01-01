@@ -57,6 +57,47 @@ build_rattle_mode -g llvm --unproved macos/llvm/example.rt -o "$out/evaluate"
 "$out/evaluate" 320
 ```
 
+## Which functions used baseline?
+
+Add `--functions` to a checked native build. It verifies the signature on
+the Mac file and matches both the file and the compiler image to the build
+record by SHA256. The JSON includes every named function in that image,
+its image address, size in bytes, generator and role. A function left to
+baseline has the compiler's reason when available. Read `record.retries`
+for whole program changes, such as giving up on specialization.
+
+`--strict` includes the same report. It asks Quick or O3 for
+`--no-fallback` and also refuses a detected baseline function even if the
+compiler gave no reason. The output path stays empty on refusal.
+
+Try a generic function whose specialized copy needs too much stack.
+
+```sh
+cp macos/hosted/modes-example/copies.rt "$out/copies.rt"
+printf 'copies copies.rt\n' > "$out/copies.crates"
+build_rattle_mode -g o3 --functions "$out/copies.crates" -o "$out/copies" > "$out/copies.json"
+codesign --verify --strict "$out/copies"
+status=0
+"$out/copies" || status=$?
+test "$status" -eq 42
+build_rattle_mode -g o3 --strict "$out/copies.crates" -o "$out/strict"
+test ! -e "$out/strict"
+```
+
+On the 0.4.2 kit here the first build recorded two retries for
+`copies::many`. The resulting signed file returned 42. The image had
+seven ordinary O3 functions, two shared O3 wrappers including
+`copies::many`, two baseline thunks and 136 linker routines. The strict
+build returned 1 with “its stack frame is too large” and left no executable.
+
+Attribution uses [entry patterns](../levels/levels.py) and compiler notes.
+Thunks are always baseline. A shared O3 wrapper also starts with a
+baseline frame. Its call and return sequence distinguishes it. Both are
+allowed by the image check. A baseline entry without a compiler note is
+labelled explicitly because its cause is unknown. A note alone can refer
+to a copy that never reached the image. These observations depend on
+the current generators and give no additional proof about the Mac file.
+
 ## Mix crates
 
 A baseline caller can consume a Quick dependency over an O3 library.

@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import platform
+import re
+import struct
 import subprocess
 import sys
 import tempfile
@@ -14,6 +16,60 @@ import tempfile
 MAC = Path(__file__).resolve().parents[1]
 KIT = MAC.parents[2]
 NATIVE = {"baseline": [], "quick": ["--quick"], "o3": ["--o3"]}
+
+
+# The same signatures as macos/levels/levels.py. Quick and O3 do not use
+# baseline's entry sequence, except for O3's wrapper around shared code.
+FRAME = struct.pack("<II", 0xA9BF7BFD, 0x910003FD)
+RET = 0xD65F03C0
+LEFT = re.compile(r"^`(.+?)` is left to the baseline generator \((.+)\)$")
+
+
+def wrapper(code, address):
+    words = struct.unpack(f"<{len(code) // 4}I", code)
+    for i in range(2, len(words) - 2):
+        if words[i:i + 3] == (0x910003BF, 0xA8C17BFD, RET):
+            body = i + 3 + (-(address // 4 + i + 3) % 4)
+            return (body < len(words) and words[i - 2:i] == (0xAA1D03E6, 0x94000000 + body - i + 1)
+                    and all(word == RET for word in words[i + 3:body]))
+    return False
+
+
+def classify(name, code, address, level, notes):
+    """Distinguish a generator change from a thunk or an inlining decision."""
+    plain = name.partition("#")[0]
+    reason = notes.get(name) or notes.get(plain)
+    if name.endswith(".thunk"):
+        return "baseline", "thunk", None
+    if "::" not in name and not reason:
+        return "linker", "runtime", None
+    if level == "o3" and code.startswith(FRAME) and wrapper(code, address):
+        return level, "shared wrapper", None
+    if level != "baseline" and code.startswith(FRAME):
+        return "baseline", "fallback", reason or "baseline entry sequence, no compiler note"
+    return level, "function", None
+
+
+def function_report(image, binary, receipt, strict):
+    """Read the exact pre-link image recorded for this signed output."""
+    sys.path.insert(0, str(MAC))
+    import validate
+    for key, path in (("image", image), ("output", binary)):
+        with path.open("rb") as stream:
+            if hashlib.file_digest(stream, "sha256").hexdigest() != receipt["inputs"][key]:
+                raise ValueError(f"{key} does not match the compiler record")
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", binary], check=True)
+    data = image.read_bytes()
+    notes = {m[1]: m[2] for line in receipt["fallbacks"] if (m := LEFT.fullmatch(line))}
+    rows = []
+    for name, address, size, offset in validate._functions(data):
+        generator, role, reason = classify(name, data[offset:offset+size], address, receipt["level"], notes)
+        if strict and role == "fallback":
+            raise ValueError(f"--strict: {name} used baseline: {reason}")
+        rows.append(dict(name=name, address=address, size=size, generator=generator, role=role, reason=reason))
+    if not rows:
+        raise ValueError("the compiler image has no named functions")
+    return sorted(rows, key=lambda row: row["address"])
 
 
 def selection(crates, overrides):
@@ -90,6 +146,10 @@ def run(args):
     if len(args.generator) > 1:
         raise ValueError("choose a single generator or use mixed with --crate")
     level = args.generator[0] if args.generator else "baseline"
+    if args.strict and level not in ("quick", "o3"):
+        raise ValueError("--strict needs a checked Quick or O3 build")
+    if (args.functions or args.strict) and (args.unproved or level not in NATIVE):
+        raise ValueError("function reporting needs a checked native build")
     if not args.unproved and level in ("mixed", "llvm"):
         raise ValueError(f"{level} has no proof path, add --unproved to request it explicitly")
     if args.unproved and level == "o3":
@@ -124,6 +184,11 @@ def run(args):
             flags = ["--unproved"] if args.unproved else []
             if not args.unproved or level == "baseline":
                 flags += ["--record", record]
+            if args.functions or args.strict:
+                image = work / "image.elf"
+                flags += ["--keep-image", image]
+            if args.strict:
+                flags += ["--no-fallback"]
             if level == "quick" and not args.unproved:
                 flags.append("--prove")
             subprocess.run([args.kit / "bin/rattle-mac", source, "-o", binary, *NATIVE[level], *flags],
@@ -133,6 +198,10 @@ def run(args):
                 if receipt["level"] != level or receipt["writer"] != "rattle-native":
                     raise ValueError("unexpected generator or linker in the build record")
                 info.update(linker=receipt["writer"], proof=receipt["verified"], record=receipt)
+                if args.functions or args.strict:
+                    rows = function_report(image, binary, receipt, args.strict)
+                    info.update(functions=rows, strict=args.strict, signature_verified=True,
+                                attribution="pre-link ELF symbols, generator entry patterns and compiler notes")
             elif level == "baseline":
                 receipt = json.loads(record.read_text())
                 info.update(linker=receipt["writer"], record=receipt)
@@ -154,6 +223,8 @@ if __name__ == "__main__":
                      help="checked baseline by default. LLVM accepts one evaluate(u32) function")
     cli.add_argument("--crate", action="append", default=[], metavar="NAME=LEVEL",
                      help="mixed only. Other crates use O3. Repeat to select more crates")
+    cli.add_argument("--functions", action="store_true", help="include generator attribution and fallback reasons")
+    cli.add_argument("--strict", action="store_true", help="require no fallback in checked Quick or O3 and list functions")
     cli.add_argument("--unproved", action="store_true", help="skip the MIR verdict. Required for LLVM and mixed")
     try:
         print(json.dumps(run(cli.parse_args()), sort_keys=True))

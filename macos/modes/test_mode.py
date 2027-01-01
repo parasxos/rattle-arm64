@@ -2,6 +2,7 @@
 """Check choices without building a compiler."""
 import itertools
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -11,6 +12,20 @@ import mode
 
 
 class Choices(unittest.TestCase):
+    def test_entries(self):
+        names = {"app::large": "flat: oversized frame"}
+        def entry(name, code=mode.FRAME, address=0):
+            return mode.classify(name, code, address, "o3", names)
+        self.assertEqual(entry("app::large#123"), ("baseline", "fallback", names["app::large"]))
+        self.assertEqual(entry("app::large", b""), ("o3", "function", None))
+        self.assertEqual(entry("app::large.thunk"), ("baseline", "thunk", None))
+        self.assertEqual(entry("_start"), ("linker", "runtime", None))
+        self.assertIn("no compiler note", entry("app::unknown")[2])
+        wrapper = mode.FRAME + struct.pack("<7I", 0xAA1D03E6, 0x94000005, 0x910003BF,
+                                           0xA8C17BFD, mode.RET, mode.RET, mode.RET)
+        self.assertEqual(entry("app::many", wrapper), ("o3", "shared wrapper", None))
+        self.assertEqual(entry("app::many", wrapper, 4)[1], "fallback")
+
     def test_graph(self):
         crates = [("core", None, ()), ("helper", None, ("core",)), ("app", None, ("core", "helper"))]
         for a, b, c in itertools.product(mode.NATIVE, repeat=3):
@@ -30,6 +45,9 @@ class Choices(unittest.TestCase):
             src, out = Path(tmp) / "main.rt", Path(tmp) / "app"
             src.write_text("fn main() {}")
             for flags, message in [
+                    ("-g quick --unproved --functions", "checked native build"),
+                    ("-g mixed --unproved --functions", "checked native build"),
+                    ("--strict", "checked Quick or O3"),
                     ("-g llvm", "no proof path"),
                     ("-g mixed", "no proof path"),
                     ("-g quick -g o3", "single generator"),
