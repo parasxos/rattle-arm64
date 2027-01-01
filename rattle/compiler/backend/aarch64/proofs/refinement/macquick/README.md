@@ -16,6 +16,46 @@ ensures of the file (`can_link`, `linked`). The lemmas for the Mac turns are the
 - `mac_witness_quick`: one host, launch and process of the model meet the premises about the launch. It is no
   launch that macOS was seen to make.
 
+## Joining the Quick parts
+
+[`quick_of_parts`](specs/BuiltQuick.antt) constructs `HasQuickForm` for one Quick attempt.
+Its inputs are the following results inside the compiler.
+
+* The workers supply `Every IsPart`. The join supplies `AreJoined` and the identifier check
+  supplies `LacksAll`.
+* [`link_with`](../../../codegen/src/linked.rt) supplies `IsLinkOf`, including `CanLink`.
+  [`link::link`](../../../link/src/lib.rt) supplies `IsLinkedBody` for those objects and bytes.
+* The verdict supplies `Fit` and `OwnsData` for the same origins, locals and holders.
+  As in the Linux proof, the foreign code must meet `HoldsForeign` and `IsTame`.
+
+The proof locates each share's direct definitions in the combined program and recovers the
+origins of the compiled pieces. It applies `items_are_built_fast` to derive `AreBuiltFast`
+and keeps that result with the objects and file. The source here is the crates supplied to
+the specializer.
+
+The public build contract still returns too little to call this lemma. `link_with` drops
+the body when constructing [`IsLinkOf`](../../../codegen/specs/Internal/Pieces.antt).
+[`Fitting.is_built`](../../../../build/specializing/lemmas/Fitting.antt) uses the verdict
+internally, and [`Joining.is_linked`](../../../../build/specializing/lemmas/Joining.antt)
+passes the object proof to the Linux theorem. The driver would need to retain these results
+for the successful attempt. A request for Quick or bytes returned by a later generator
+provide no such evidence.
+
+For a small check of the composition with the Mac kit, run this from the checkout.
+
+```sh
+kit="$(brew --prefix rattle-arm64)/libexec"
+join=rattle/compiler/backend/aarch64/proofs/refinement/macquick/check_join.py
+"$kit/tools/python3" -IB "$join" --kit "$kit"
+```
+
+The check takes the join proof, record fields and lemma signatures from source. It abstracts
+uninspected types and predicates, keeps only the fields used from `StartsListed` and `Beside`,
+and takes `items_are_built_fast` and `holds_among_more` as parameters. It checks the proof
+against those interfaces. The Bazel test above checks the imports and concrete definitions.
+Adding `--plant objects`, `--plant bytes` or `--plant fit` must give a type error by changing
+the object list, the output bytes or the verdict predicates.
+
 ## The optimizing generator's builds
 
 `specs/BuiltBeside.antt` has `mac_follows_beside`: the same Mac lemma for a build at `-O3`, whatever copies it
@@ -44,4 +84,5 @@ The finite prefix theorem takes, of the source as written and of one build:
 ## Not claimed
 
 Nothing about a finite run's relation to the source as written. Nothing about the Mac file: what is proved of
-it is a separate theorem, `IsMacFile` in `../../../macos/writer`, for that writer's files only. No driver publishes a `HasQuickForm`: that its parts hold of a given build is taken.
+it is a separate theorem, `IsMacFile` in `../../../macos/writer`, for that writer's files only. No driver publishes a
+`HasQuickForm` for a successful build.

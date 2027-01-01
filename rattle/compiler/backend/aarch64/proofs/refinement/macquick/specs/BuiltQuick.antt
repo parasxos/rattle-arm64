@@ -1,0 +1,95 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- As in specializing's Joining.is_linked, but keep the objects and the body of this link.
+-- The worker proofs concern each part's own definitions. The verdict concerns all the crates.
+
+from Prim.Native.Nat use ℕ
+from Rattle.beside.specs.Beside use LacksAll
+from Rattle.beside.specs.Lemmas use beside_of
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Files use Linked, Piece
+from Rattle.codegen.specs.Internal.Code use Known
+from Rattle.codegen.specs.Internal.Definitions use IsPartOf
+from Rattle.codegen.specs.Internal.Index use Every, declarations_of
+from Rattle.codegen.specs.Internal.Parts use OwnsData
+from Rattle.codegen.specs.Internal.Pieces use IsLinkOf
+from Rattle.codegen.specs.Lemmas.Parts.Items.Adding use part_of_prefix
+from Rattle.codegen.specs.Program use code_of
+from Rattle.link.specs.Memory use IsLinkedBody
+from Rattle.link.specs.Stubs use as_linked
+from Rattle.macquick.specs.Quick use HasQuickForm
+from Rattle.object.specs.Object use Definition
+from Rattle.specialized.specs.Internal.Shares use HasShare, Share
+from Rattle.specialized.specs.Internal.Verdict use Fit, copies_in, shown_in, versions_of
+from Rattle.specialized.specs.Lemmas.Items.Theorem use items_are_built_fast
+from Rattle.specializing.specs.Internal.Files use Part
+from Rattle.specializing.specs.Internal.Parts use AreJoined, IsPart
+from Rattle.x64_linking.specs.Foreign use HoldsForeign
+from Rattle.x64_linking.specs.Lemmas.Foreign use holds_among_more
+from RattleBehavior.Budget use RuntimeConfig
+from RattleLanguage.Limits use CompilationConfig
+from RattleMirOptimizer.Foreign use Foreign, IsTame
+from RattleMirOptimizer.Proofs.Lists use in_right
+from std.Bool use Bool
+from std.List use List, map, ◌++◌
+
+-- The direct definitions of each share still occur together after adding the
+-- pieces, foreign definitions, startup code and runtime.
+in_whole : {direct whole : List Definition} {share : Share}
+    → IsPartOf direct whole → HasShare direct share → HasShare whole share
+in_whole {whole = whole} part has =
+    let inner = has.are_linked in
+    let rest =
+      (part_of_prefix inner.before (has.definitions ++ inner.after) whole
+        (rw inner.is_whole at part)).1 in
+    record {
+      definitions = has.definitions;
+      is_share = has.is_share;
+      are_linked = (part_of_prefix has.definitions inner.after whole rest).0;
+    }
+
+-- At link_beside, retain link::link's body together with link_with's IsLinkOf.
+-- At executable_beside, apply this to the Fit and OwnsData for the very same link.
+pub quick_of_parts :
+    {limits : CompilationConfig} {config : RuntimeConfig} {main : ℕ}
+    {parts : List Part} {shares : List Share} {pieces : List Piece}
+    {direct more : List Definition} {code : Linked}
+    → AreJoined parts shares pieces direct
+    → Every IsPart parts
+    → LacksAll more (shown_in (versions_of shares))
+    → (link : IsLinkOf limits config pieces (direct ++ more) (copies_in (versions_of shares))
+        main code)
+    → IsLinkedBody (as_linked link.objects) code.bytes
+    → (foreign : Foreign) → HoldsForeign config.uses_avx512 foreign more → IsTame foreign
+    → (crates : List Crate) (known : Known) (keeps is_whole : ℕ → Bool)
+    → Fit limits crates main shares code.origins known keeps is_whole
+    → OwnsData (declarations_of crates) code.locals code.holders
+    → HasQuickForm foreign limits config (map code_of crates) main code.bytes
+quick_of_parts {limits} {config} {main} {shares = shares} {direct = direct} {more} {code}
+      joined workers lacks link body foreign holds tame crates known keeps is_whole fit locals =
+    let parts = joined.is_code workers in
+    record {
+      objects = link.objects;
+      built =
+          items_are_built_fast limits config crates main shares code.origins known keeps is_whole
+            (link.joined ++ (direct ++ more)) link.own link.entry link.objects
+            (beside_of foreign holds tame lacks)
+            (holds_among_more
+              (λ it listed. in_right it link.joined _ (in_right it direct more listed)) holds)
+            code.holders fit
+            (λ whole has_all.
+              let (prefix, rest) = part_of_prefix link.joined (direct ++ more) whole has_all in
+              let own = (part_of_prefix direct more whole rest).0 in
+              let origins = ((link.are_joined.adds parts.are_pieces).within whole prefix).1 in
+              (record { each = λ it listed. in_whole own (parts.has_shares.each it listed) },
+                record {
+                  each = λ origin listed. record {
+                    it = origins.each origin listed;
+                    uses_none = link.use_none.each origin listed;
+                  };
+                }))
+            link.starts link.with_runtime (rw link.has_locals at locals);
+      can_link = link.can_link;
+      linked = body;
+    }
