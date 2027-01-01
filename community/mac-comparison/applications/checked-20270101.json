@@ -1,0 +1,95 @@
+{
+  "date": "2027-01-01",
+  "release": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "command": [
+    "rattle-mac",
+    "app.crates",
+    "-o",
+    "app"
+  ],
+  "machine": {
+    "chip": "Apple M2 Max",
+    "macos": "27.3",
+    "memory": "68719476736",
+    "arch": "arm64",
+    "build": "26C62"
+  },
+  "results": [
+    {
+      "app": "compress",
+      "source_sha256": "830cf2c8a6c78354ade3ef8715851c912e6ba6d618512dcc380b59e42d230d32",
+      "specs_sha256": "77f2ff427c3d36266e674d9549d254d44479662a399933f7e3e026b504226c1f",
+      "compiler_seconds": 281.151,
+      "executable_sha256": "9fc0478a40216ec132c260060666faa1585495efbb8bd78b9236099605c0bb0c",
+      "bytes": 883356,
+      "run": {
+        "arguments": [
+          "6"
+        ],
+        "stdin_bytes": 2054160,
+        "stdin_sha256": "525df6c93576d62ecae73f41f74e794b18d7ed165fdc9f4e234866fbd1dfc5b7",
+        "wall_ns": 2299067458,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 506697,
+        "stdout_sha256": "37c073d13936d977abc95b88b82270ed9c5b99e85301ed8c62f4c87057568bcf",
+        "answer_sha256": "525df6c93576d62ecae73f41f74e794b18d7ed165fdc9f4e234866fbd1dfc5b7",
+        "outcome": "matched"
+      },
+      "verdict": "Program MIR checked. No Mac process theorem covers the executable.",
+      "reused": "Proof cache reused 7 of 18 crates, 28 steps (core by packing, os by packing, access by packing, global by packing, alloc by packing, heap by packing, std by packing)"
+    },
+    {
+      "app": "demo",
+      "source_sha256": "4a89c96af8d12e4ed54fd82e5134f5674e1714e2c920b961d911f44fbee6c68a",
+      "specs_sha256": "0d6a7f200106a7a31ba551fd32979bf727a4f76fdb1942067e8a177cd0804642",
+      "compiler_seconds": 284.013,
+      "executable_sha256": "87f2f69f0bf27e3f77d2d756cfe2e833336be481f8b9d3472c244e008d301165",
+      "bytes": 2088732,
+      "run": {
+        "arguments": [
+          "fast",
+          "town",
+          "64",
+          "36"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wall_ns": 3930382000,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 6925,
+        "stdout_sha256": "0d59edd77d518f6fb4d094ce1a956df8ca132a6b4eb0428329486823348848b1",
+        "answer_sha256": "0d59edd77d518f6fb4d094ce1a956df8ca132a6b4eb0428329486823348848b1",
+        "outcome": "matched"
+      },
+      "verdict": "Program MIR checked. No Mac process theorem covers the executable.",
+      "reused": "Proof cache reused 7 of 20 crates, 28 steps (core by packing, os by packing, access by packing, global by packing, alloc by packing, heap by packing, std by packing)"
+    },
+    {
+      "app": "numbers",
+      "source_sha256": "8ca3784aef946e023c5f90688fb9f57684a88aefc5f0af4f143ff1fff72bd007",
+      "compiler_seconds": 31.847,
+      "executable_sha256": "273180020b74a883e1983640797a2031e733e12109d411f23c861c74416e5bde",
+      "bytes": 685212,
+      "run": {
+        "arguments": [
+          "100000",
+          "1"
+        ],
+        "stdin_bytes": 0,
+        "stdin_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "wall_ns": 546107375,
+        "exit": 0,
+        "stderr_bytes": 0,
+        "stdout_bytes": 63,
+        "stdout_sha256": "ed79d7cc3460e4dbc90a1f99b3bfcbfad5db5a36a6c2f350eabb804b0389d36b",
+        "answer_sha256": "ed79d7cc3460e4dbc90a1f99b3bfcbfad5db5a36a6c2f350eabb804b0389d36b",
+        "outcome": "matched"
+      },
+      "specs_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "verdict": "Program MIR checked. No Mac process theorem covers the executable.",
+      "reused": "Proof cache reused 7 of 7 crates, 28 steps (core by packing, os by packing, access by packing, global by packing, alloc by packing, heap by packing, std by packing)"
+    }
+  ]
+}

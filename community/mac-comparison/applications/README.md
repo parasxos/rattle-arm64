@@ -1,6 +1,6 @@
 # Which application functions ran under O3?
 
-All nine runs gave the expected result on 1 January 2027. The three
+All nine original runs gave the expected result on 1 January 2027. The three
 compressors wrote the same stream. The three renderers produced the same
 town. The mixed program printed the same integer, floating point and text
 checksums. All 20 functions identified by sampling the optimized programs
@@ -22,13 +22,46 @@ They cannot establish a typical speedup.
 | Mixed numbers and text | 210.95 ms / 354,972 | 530.17 ms / 619,164 | 540.49 ms / 906,864 |
 
 [Raw measurements](results-20270101.json) include the source, compiler,
-file and output hashes. All builds skipped proofs. We used the installed
+file and output hashes. These nine builds skipped proofs. We used the installed
 ARM64 kit's compiler, library sources and native linker directly for both
 `--baseline` and `-O3 --whole-program --no-fallback`. This measures our
-default **generator**. Our default `rattle-mac` invocation would also
-check MIR. That invocation was outside this trial. MPE used its plain
+default **generator**. The [follow-up](#both-installed-defaults) includes the
+MIR check that the installed driver runs by default. MPE used its plain
 `rattle-mac` route with its own library bundle. We did not compare the
 fastest options available in both kits.
+
+## Both installed defaults
+
+On the same M2 Max, we also ran the plain Homebrew 0.4.2 command
+`rattle-mac app.crates -o app`. Each executable passed signature verification.
+Each run matched the arguments, input digest and decoded answer from all
+three original runs for that application. The last column repeats the
+original MPE observations. The timings are single samples taken at
+different times under varying load.
+
+| Application | Rattle checked build | Rattle default run / bytes | MPE default run / bytes |
+| --- | ---: | ---: | ---: |
+| zlib level 6 | 281.151 s | 2,299.07 ms / 883,356 | 2,848.42 ms / 1,167,968 |
+| Ray tracer, town 64 × 36 | 284.013 s | 3,930.38 ms / 2,088,732 | 6,428.70 ms / 2,554,880 |
+| Mixed numbers and text | 31.847 s | 546.11 ms / 685,212 | 540.49 ms / 906,864 |
+
+The [checked records](checked-20270101.json) include the additional
+proof inputs. The driver reused seven library records on each build.
+It checked the program MIR. The proof stops before the Mac process.
+The default generator used the portable bodies of six assembly functions
+in zlib and one in the renderer. The O3 profile and its fallback check
+below apply only to the strict O3 builds.
+
+To repeat these three builds, put the 0.4.2 Homebrew driver on your
+path. Run the following from this directory in a full checkout. Each
+destination must be new.
+
+```sh
+for app in compress demo numbers
+do
+  python3 -B checked.py "$app" "checked-$app" || break
+done
+```
 
 ## What had to match
 

@@ -19,6 +19,22 @@ Binary images:
 
 
 class Trial(unittest.TestCase):
+    def test_installed_defaults(self):
+        original = json.loads((t.HERE / "results-20270101.json").read_text())
+        checked = json.loads((t.HERE / "checked-20270101.json").read_text())
+        self.assertEqual(checked["release"], original["machine"]["versions"]["ours"]["source"])
+        self.assertCountEqual([row["app"] for row in checked["results"]], t.ARGS)
+        for row in checked["results"]:
+            self.assertEqual(row["verdict"], "Program MIR checked. No Mac process theorem covers the executable.")
+            self.assertEqual(row["run"]["outcome"], "matched")
+            peers = [r for r in original["results"] if r["app"] == row["app"]]
+            self.assertCountEqual([r["route"] for r in peers], t.ROUTES)
+            for other in peers:
+                if other["route"] == "baseline":
+                    self.assertEqual(row["source_sha256"], other["source_sha256"])
+                for key in ("arguments", "stdin_sha256", "answer_sha256"):
+                    self.assertEqual(row["run"][key], other["run"][key])
+
     def test_exact_stream(self):
         data = b"demo" * 100
         stream = zlib.compress(data)
