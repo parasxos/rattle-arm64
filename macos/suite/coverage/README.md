@@ -2,8 +2,8 @@
 
 On 1 January 2027 the Mac matched **130 program outputs and exits** and
 **70 compiler diagnostics** outside the [program suite](../README.md).
-Three direct allocator checks passed. Installing that allocator globally
-crashed the original Rust harness before it printed its test list.
+The Darwin test build ran all three upstream tests with the bootstrap
+allocator installed globally. The unadapted Linux build still crashes on Mac.
 [Cases](cases.tsv) gives every diagnostic and program result.
 [Run excerpts](run.txt) cover the other checks.
 
@@ -20,7 +20,7 @@ Rust and Cargo were Homebrew 1.100.1. AnTT pins nightly-2026-08-15.
 | Library | 85 | 81 baseline programs including the local DNS server and signal test, one diagnostic. Includes all seven arena, one bump and four heap programs. |
 | Examples | 10 | All four direct program cases, chunks, ray tracer flaws, rounding and vote. |
 | Tools | 19 | The original float constants shell check found all 1,863 entries in core from a baseline build. Its Bazel build requests O3. |
-| Bootstrap image | 2 | Rust memory passed copies, moves, fills and comparisons. Direct allocator checks passed size classes, thread churn and spans. The original global allocator process died with SIGSEGV. |
+| Bootstrap image | 2 | Rust memory passed copies, moves, fills and comparisons. The Darwin build passed all three global allocator tests, a routing check and three direct checks. Both negative controls caught the intended failure. |
 | Mac bootstrap | separate | Eight orchestration, seven cache and three stage 1 tests. The real serial and parallel builds each printed 41, produced identical 421,020 byte files and rejected a bad dependency. |
 | AnTT | separate | 2,293 core texts, 16 appendvec and 92 terms library tests. |
 
@@ -114,36 +114,52 @@ tail -n +2 "$HERE/cases.tsv" | cmp - "$WORK/measured"
 (cd "$WORK/src" && bash "$HERE/groups.sh")
 ```
 
-### Direct allocator checks on Darwin
+### Global allocator on Darwin
 
-From the checkout root, this check needs only the two pinned Rust files,
-the Apple command line tools and rustc. It also runs in `groups.sh`.
+From a checkout with the pinned allocator files, run the focused test with
+the Apple command line tools, rustc and Python. For a different checkout,
+replace `.` with the extracted `"$WORK/src"` above. The same check runs in
+`groups.sh`.
 
 ```sh
-python3 -B "$HERE/allocator.py" "$WORK/src"
+python3 -B macos/suite/coverage/allocator.py .
 ```
 
-[allocator.py](allocator.py) checks both source hashes and the selected SDK's
-mapping, protection and advice constants. In a temporary copy it changes
-only the anonymous mapping flag in the allocator source. The allocation
-and deallocation routines are unchanged. Rust's harness and its mutexes
-use `System`. The original size class and cross thread churn tests run
-unchanged. The span check uses explicit allocator calls for the blocks
-that upstream allocates through `Vec`. It fills 1,000 and 3,000 byte
-blocks, checks their first and last bytes, frees them and checks that
-the pool has released spans. A control changes one live byte and must
-fail at the first byte assertion.
+[allocator.py](allocator.py) checks both source hashes. Its temporary global
+build preserves the complete upstream test file, including
+`#[global_allocator]`. It changes two platform dependencies in the temporary
+allocator source. It uses Darwin's private anonymous mapping flags and
+imports the [inline lock](allocator_lock.rs) in place of Rust's mutex.
+The script checks the SDK's lock size, alignment and initializer as well as
+the mapping, protection and advice constants. The bootstrap allocator
+routines, production sources and Linux defaults stay unchanged.
 
-This exercises direct calls. It leaves the global allocator failure open
-and does not check whether the kernel reclaimed pages.
+The process listed all four tests. A fresh process passed the three upstream
+tests for size classes, thread churn and span reuse. A fourth test observed
+a 64 KiB `Vec` taking its size class lock. This size exceeds the local cache
+threshold. A control changed only the global allocator to `System` and the
+probe failed at that assertion as expected.
+
+The direct build still uses Rust's mutex and `System` for the harness. It
+calls the allocator explicitly for the 1,000 and 3,000 byte blocks that the
+upstream span test allocates through `Vec`. It checks both ends, frees the
+blocks and checks for released spans in the pool. Changing one live byte
+fails the first byte assertion. Neither build measures pages reclaimed by
+the OS or tests the Linux bootstrap image.
 
 ### Original global allocator failure
 
-To reproduce the failure separately, run the following in the extracted
-tree. The global allocator's `refill` and Rust's pthread mutex
-`OnceBox::initialize` alternate in the crashing stack. A scratch build
-changing only Linux's anonymous private mapping flags from `0x22` to Darwin's
-`0x1002` crashed the same way.
+Rust 1.100.1 selects a futex mutex on Linux and a pthread mutex on Darwin.
+In the installed Rust sources, `std/src/sys/sync/mutex/pthread.rs` calls
+`Box::pin` on first use in `Mutex::get`. The allocator needs the class lock
+to refill a block, but creating that lock requests another block. The crash
+stack alternates `refill` and `OnceBox::initialize` until SIGSEGV. Changing
+only the mapping flags from `0x22` to `0x1002` reproduced the crash.
+
+The Darwin test lock stores an `os_unfair_lock` inline. Acquiring it needs
+no box. Its guard cannot move to another thread. This lock does not poison
+on panic. To reproduce the original failure separately, run the following
+in the extracted tree.
 
 ```sh
 cd "$WORK/src"
