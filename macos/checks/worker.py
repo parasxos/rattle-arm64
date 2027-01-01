@@ -27,20 +27,26 @@ def compile_one(prefix, source, output, cache, trace, mode):
             # Abruptly end only this test process. The real compiler just exited
             # successfully and the driver has not yet written the app object.
             os._exit(INTERRUPTED)
-        if mode == "race" and (name, step) == ("rates", "object"):
-            # Neither writer can publish this crate until both compiled it.
-            gate = trace.parent
-            (gate / (trace.name + ".ready")).touch(exist_ok=False)
-            deadline = time.monotonic() + 180
-            while len(list(gate.glob("*.ready"))) < 2:
-                if time.monotonic() > deadline:
-                    raise RuntimeError("concurrent writer did not reach the barrier")
-                time.sleep(0.05)
         return result
+
+    class RacingCache(build.Cache):
+        def lock(self, name, key, cancelled):
+            if name == "rates":
+                # Both processes must see a cold key before either takes its
+                # lock. Waiting after compilation would block the other writer.
+                gate = trace.parent
+                (gate / (trace.name + ".ready")).touch(exist_ok=False)
+                deadline = time.monotonic() + 30
+                while len(list(gate.glob("*.log.ready"))) < 2:
+                    if time.monotonic() > deadline:
+                        raise RuntimeError("concurrent writer did not reach the cold cache")
+                    time.sleep(0.05)
+            return super().lock(name, key, cancelled)
 
     build.run = observe
     try:
-        build.build(prefix, source, output, cache_dir=cache)
+        build.build(prefix, source, output, cache_dir=cache,
+                    cache_class=RacingCache if mode == "race" else build.Cache)
     finally:
         build.run = original_run
 

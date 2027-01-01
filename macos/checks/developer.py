@@ -150,8 +150,12 @@ def recovery(prefix, src, work, clean):
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(lambda name: invoke(prefix, src, work, name, cache, "race"),
                                 ("left", "right")))
+    compiled = []
     for result, calls in results:
-        require(result == clean and calls[:3] == steps("rates"), "parallel build differs")
+        require(result == clean and calls[-1:] == ["app link"], "parallel build differs")
+        compiled.extend(calls[:-1])
+    require(sorted(compiled) == sorted(steps("rates", "app")),
+            f"expected one compilation per crate across both writers, got {compiled}")
     require(invoke(prefix, src, work, "reuse", cache) == (clean, ["app link"]),
             "parallel publication left an incomplete cache")
 

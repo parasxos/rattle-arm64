@@ -20,9 +20,10 @@ reported result applies to this example, prefix, machine and toolchain only.
   reuse the unchanged rates crate and recompile the application.
 * P07 ends a separate driver process immediately after the application's codegen
   interface succeeds. Recovery must reuse the completed rates crate, rebuild
-  the application and match the clean result. A barrier then forces two fresh
-  writers to compile the same rates object before either can publish it. Both
-  builds must match the clean program and leave a reusable cache.
+  the application and match the clean result. Two writers then start with the
+  same empty cache. Both must miss the rates entry before either can take
+  its lock. Each crate compiles once across both writers. Both link and
+  match the clean program, leaving a reusable cache.
 * P09 passes the same [score.rs](score.rs) file to the native bootstrap and
   rustc. Both programs must match an independent expected result on three inputs
   including a wrapping arithmetic case. The bootstrap accepts a Rust dialect
