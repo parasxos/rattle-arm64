@@ -1,16 +1,21 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Fast controls for the packaged comparison, without invoking the compiler."""
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import compare_modes as modes
+
+SOURCE = "5682cfff3f6e0c4182c35f7bc048be98712c1c17"
 
 
 def cli(*args):
@@ -23,7 +28,8 @@ class Compare(unittest.TestCase):
         run = cli()
         self.assertEqual(run.returncode, 0, run.stderr)
         report = json.loads(run.stdout)
-        self.assertEqual(report["evidence"], {"driver_checks": "archived only",
+        self.assertEqual(report["evidence"], {"version": "0.4.2", "source": SOURCE,
+                                              "driver_checks": "archived only",
                                               "kernel_proofs_replayed": False,
                                               "application_executed": False})
         cases = report["examples"]
@@ -49,6 +55,34 @@ class Compare(unittest.TestCase):
         self.assertEqual(retries["o3"]["attempt"], 3)
         self.assertEqual(set(cases["foreign"]["modes"].values()), {"generator not reached"})
         self.assertIn("foreign::declared_both", cases["foreign"]["error"])
+
+    def test_other_kit_can_only_read_the_archive(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(modes.replay, "KIT", Path(tmp)), \
+                patch.object(modes.replay, "release") as release, patch.object(modes, "fresh") as fresh:
+            source = Path(tmp) / "SOURCE"
+            source.write_text("0" * 40 + "\n")
+            with redirect_stdout(StringIO()) as archive:
+                modes.main(["--case", "foreign"])
+            evidence = json.loads(archive.getvalue())["evidence"]
+            self.assertEqual((evidence["version"], evidence["source"]), ("0.4.2", SOURCE))
+            self.assertEqual(evidence["driver_checks"], "archived only")
+            for case in modes.SOURCES:
+                with self.subTest(case=case), redirect_stdout(StringIO()) as output, \
+                        redirect_stderr(StringIO()) as error, self.assertRaises(SystemExit) as failure:
+                    modes.main(["--fresh", "--case", case])
+                self.assertEqual(failure.exception.code, 1)
+                self.assertEqual(output.getvalue(), "")
+                self.assertIn("--fresh requires the 0.4.2 kit", error.getvalue())
+                self.assertIn(SOURCE, error.getvalue())
+            release.assert_not_called()
+            fresh.assert_not_called()
+            source.write_text(SOURCE + "\n")
+            fresh.return_value = {"result": "refused at shared MIR verdict"}
+            with redirect_stdout(StringIO()) as output:
+                modes.main(["--fresh", "--case", "foreign"])
+            release.assert_called_once()
+            fresh.assert_called_once()
+            self.assertEqual(json.loads(output.getvalue())["evidence"]["driver_checks"], "fresh")
 
     def test_refuse_whole_program_before_fresh_work(self):
         run = cli("--fresh", "--require-whole-program")

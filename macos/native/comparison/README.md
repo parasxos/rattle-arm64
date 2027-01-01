@@ -1,10 +1,15 @@
 # Compare the three Mac generators
 
-Use the [local preview](../../package/dev/PREVIEW.md) with the 0.4.2
-compiler and its packed core proof. The first command checks the archived
-receipts and source files. The second repeats the driver and file checks
-in private directories. Add `--case constant`, `--case retry` or
-`--case foreign` to select one example.
+The first command checks archived **0.4.2** receipts and source files
+even when run from a newer kit. The JSON fields `evidence.version` and
+`evidence.source` identify 0.4.2 and its compiler revision
+`5682cfff3f6e0c4182c35f7bc048be98712c1c17`.
+
+The second command requires the [local preview](../../package/dev/PREVIEW.md)
+with the 0.4.2 compiler and its packed core proof. It checks the kit's
+`SOURCE` before building. With another kit, omit `--fresh` to read the
+archive. Add `--case constant`, `--case retry` or `--case foreign` to
+select one example.
 
 ```sh
 rattle-mac replay --modes

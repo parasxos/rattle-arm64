@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Compare the release's three constant builds, an O3 retry and a foreign call."""
+"""Compare archived 0.4.2 builds of a constant, an O3 retry and a foreign call."""
 import argparse
 import hashlib
 import json
@@ -15,6 +15,9 @@ MAC = HERE.parent
 sys.path.insert(0, str(HERE))
 import replay
 from replay import digest, require
+
+# The comparison is fixed to replay.MANIFEST even in a later kit.
+VERSION = "0.4.2"
 
 # These receipts have separate, example-specific proofs. Bind the claims to
 # the whole receipts, including fallback history, not just the input hashes.
@@ -160,20 +163,35 @@ def describe(name, rows, rebuild):
     return result
 
 
+def require_source(expected):
+    source = replay.KIT / "SOURCE"
+    message = (f"--fresh requires the {VERSION} kit with SOURCE {expected}. "
+               "Omit --fresh to view the archived comparisons.")
+    try:
+        actual = source.read_text().strip()
+    except (OSError, UnicodeError) as error:
+        raise ValueError(f"{message} Cannot read {source}.") from error
+    require(actual == expected, message)
+
+
 def main(args):
     parser = argparse.ArgumentParser(prog="rattle-mac replay --modes", description=__doc__, allow_abbrev=False)
     parser.add_argument("--case", choices=SOURCES, help="restrict the report to one example")
-    parser.add_argument("--fresh", action="store_true", help="repeat verdicts and native file checks in private folders")
+    parser.add_argument("--fresh", action="store_true", help=f"repeat verdicts and file checks with the {VERSION} kit")
     parser.add_argument("--require-whole-program", action="store_true", help="fail unless a process theorem is established")
     options = parser.parse_args(args)
     try:
         require(not options.require_whole_program, "no whole-program proof: --whole-program is an O3 build setting")
         data = records()
+        baseline = data["constant"]["baseline"]
+        source = baseline["compiler_revision"]
         if options.fresh:
-            replay.release(data["constant"]["baseline"])
+            require_source(source)
+            replay.release(baseline)
         report = {name: describe(name, rows, options.fresh)
                   for name, rows in data.items() if not options.case or name == options.case}
-        evidence = {"driver_checks": "fresh" if options.fresh else "archived only",
+        evidence = {"version": VERSION, "source": source,
+                    "driver_checks": "fresh" if options.fresh else "archived only",
                     "kernel_proofs_replayed": False, "application_executed": False}
         print(json.dumps({"evidence": evidence, "examples": report}, indent=2))
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
