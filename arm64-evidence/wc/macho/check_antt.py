@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Check .antt files on the Mac with the kit's rattle-host, as the specs/ and proofs/ of empty crates.
 
-usage: check_antt.py --kit PREFIX FOLDER [--on [NAME=]FOLDER ...] [--rename LIB=CRATE ...] [--keep]
+usage: check_antt.py --kit PREFIX FOLDER [--on [NAME=]FOLDER ...] [--rename LIB=CRATE ...] [--threads N] [--keep]
 
 FOLDER holds specs/, lemmas/ and/or proofs/, or just .antt files, which are then specs. A missing
 Lib.antt is written. --on puts model crates under it, in the order given, each on the ones before.
@@ -22,7 +22,7 @@ import tempfile
 KIT = None  # the installed kit, from --kit
 
 
-def checked(crates, work):
+def checked(crates, work, threads=5):
     """interface, contracts, theorem and typing for each crate, as the kit's proof.py runs them."""
     share = KIT / "share/rattle"
     names = [n for n, _ in crates]
@@ -33,7 +33,7 @@ def checked(crates, work):
 
     def step(action, name, output, *args):
         print(f"check_antt: {action} {name}", flush=True)
-        subprocess.run([str(KIT / "bin/rattle-host"), action, "--crate-name", name, "--threads", "5",
+        subprocess.run([str(KIT / "bin/rattle-host"), action, "--crate-name", name, "--threads", str(threads),
                         "--output", output, "--library-crates", "core", *args],
                        cwd=work, check=True, stdin=subprocess.DEVNULL)
 
@@ -93,6 +93,7 @@ def main():
     parser.add_argument("--kit", required=True, type=Path)
     parser.add_argument("--on", action="append", default=[], metavar="[NAME=]FOLDER")
     parser.add_argument("--rename", action="append", default=[], metavar="LIB=CRATE")
+    parser.add_argument("--threads", type=int, default=5, help="compiler threads per step")
     parser.add_argument("--keep", action="store_true", help="leave the work folder, print its path")
     args = parser.parse_args()
     global KIT
@@ -116,7 +117,7 @@ def main():
             crates.append((name, crate))
         out = work / "out"
         out.mkdir()
-        checked(crates, out)
+        checked(crates, out, args.threads)
         print("check_antt: CHECKED", ", ".join(n for n, _ in crates[1:]))
         return 0
     except subprocess.CalledProcessError as error:

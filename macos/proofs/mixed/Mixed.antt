@@ -1,0 +1,120 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- A signed baseline caller, an O3 function and its nested leaf.
+use Rattle.mixed.specs.Observed as O
+from A64.Base use load, stored
+from A64.State use State, set_gpr_zr, stepped, trapped, breakpoint, faulted
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from native.Bool use eqb
+from native.List use take, drop
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+-- Check every PC, including both destinations of every BL and RET.
+abbrev Result : Type 0
+Result = Option (List ℕ × (ℕ → ℕ))
+
+abbrev Then : Type 0
+Then = State → Result
+
+abbrev block : ℕ → List ℕ → State → Then → Result
+block _ [] s k = k s
+block pc (w ∷ rest) s k =
+    cond (eqb s.pc pc)
+      (elim (run_word w s) [
+        | stepped next ↦ block (pc + 4) rest next k
+        | trapped _ _ ↦ none
+        | faulted _ ↦ none
+      ]) none
+
+abbrev top : ℕ
+top = 0x200000000
+
+abbrev frame : ℕ
+frame = 0x123456789abcdef0
+
+abbrev base : ℕ
+base = top - 96
+
+abbrev bottom : ℕ
+bottom = base - 16
+
+abbrev begin : ℕ → State → Then → Result
+begin limit s k =
+    let initial = record (set_gpr_zr 29 frame (set_gpr_zr 27 limit s)) { pc = O.call; sp = top } in
+    block O.call (take 1 O.launch) initial (λ a. block O.main (take 5 O.caller) a k)
+
+-- The caller has saved its frame and link registers and checked its limit.
+-- The callee checks its proposed frame before writing the link register.
+abbrev crossing : ℕ → State → Then → Result
+crossing limit s k =
+    begin limit s
+      (λ a. block (O.main + 24) (take 3 (drop 6 O.caller)) a
+      (λ b. cond (eqb b.sp base && eqb (b.x 0) 21 && eqb (b.x 29) (top - 16)
+                && eqb (b.x 30) (O.main + 36) && eqb (load 8 (top - 16) b.bytes) frame
+                && eqb (load 8 (top - 8) b.bytes) (O.call + 4))
+        (block O.value (take 3 O.callee) b k) none))
+
+-- The O3 helper spills its argument and return address. The leaf puts
+-- the byte in X9. The helper adds the spill, restores X30 and returns.
+abbrev helper : ℕ → State → Then → Result
+helper move s k =
+    block (O.value + 16) (take 6 (drop 4 O.callee)) s
+      (λ a. cond (eqb a.sp bottom && eqb (a.x 0) 21 && eqb (a.x 30) (O.value + 40)
+                && eqb (load 8 bottom a.bytes) 21
+                && eqb (load 8 (bottom + 8) a.bytes) (O.main + 36))
+        (block O.inner O.leaf a
+          (λ b. cond (eqb (b.x 9) 21 && eqb b.sp bottom)
+            (block (O.value + 40) (take 3 (drop 10 O.callee) ++ move ∷ drop 14 O.callee) b k)
+            none)) none)
+
+abbrev saved : State → List ℕ
+saved s = [ s.x 18, s.x 19, s.x 20, s.x 21, s.x 22, s.x 23,
+            s.x 24, s.x 25, s.x 26, s.x 28, s.tpidr ]
+
+-- Record X0 and X9 at the boundary, X9 after main and the exit argument.
+-- The entries in saved, and all vector registers, may start arbitrarily.
+abbrev run : ℕ → ℕ → State → Result
+run limit move s =
+    crossing limit s
+      (λ a. helper move a
+      (λ b. cond (eqb b.sp base && eqb (b.x 29) (top - 16) && eqb (b.x 30) (O.main + 36))
+        (block (O.main + 36) (take 6 (drop 9 O.caller)) b
+          (λ c. block (O.call + 4) (drop 1 O.launch) c
+            (λ d. some ([ b.x 0, b.x 9, c.x 9, d.x 0, d.x 8, d.pc, d.sp, d.x 27, d.x 29, d.x 30 ]
+                         ++ saved d, d.vec)))) none))
+
+abbrev returned : ℕ → ℕ → ℕ → State → Result
+returned limit x0 n s =
+    some ([ x0, n, n, n, 94, O.call + 12, top, limit, frame, O.call + 4 ] ++ saved s, s.vec)
+
+-- Require a real BRK at the linked _overflow, not just a failed replay.
+abbrev overflow : State → Result
+overflow s = cond (eqb s.pc O.overflow)
+    (elim (run_word O.brk s) [
+      | trapped breakpoint t ↦ some ([ t.pc, t.sp, t.x 27, t.x 30 ], t.vec)
+      | _ ↦ none
+    ]) none
+
+abbrev caller_short : State → Result
+caller_short s = begin (base + 16) s
+    (λ a. block (O.main + 20) (take 1 (drop 5 O.caller)) a overflow)
+
+abbrev callee_short : State → Result
+callee_short s = crossing base s
+    (λ a. block (O.value + 12) (take 1 (drop 3 O.callee)) a overflow)
+
+abbrev pub Claim : ℕ → Type 0
+Claim move =
+    ((s : State) → run 0x1ff800010 move s ≡ returned 0x1ff800010 21 42 s)
+    × ((s : State) → run bottom move s ≡ returned bottom 21 42 s)
+    × ((s : State) → caller_short s ≡ some ([ O.overflow, top - 16, base + 16, O.call + 4 ], s.vec))
+    × ((s : State) → callee_short s ≡ some ([ O.overflow, base, base, O.main + 36 ], s.vec))
+    × ((s : State) → run bottom O.wrong s ≡ returned bottom 42 21 s)
+    × (O.callee ≡ take 13 O.callee ++ O.move ∷ drop 14 O.callee)
+
+pub checked : Claim O.move
+unfolding A64.Insn.Atomic.first load stored
+checked = (λ s. refl, λ s. refl, λ s. refl, λ s. refl, λ s. refl, refl)

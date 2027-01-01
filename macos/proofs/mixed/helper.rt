@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+#[inline(never)]
+fn inner(x: u8) -> u8 {
+    x
+}
+
+pub fn value(x: u8) -> u8 {
+    inner(x) + x
+}
