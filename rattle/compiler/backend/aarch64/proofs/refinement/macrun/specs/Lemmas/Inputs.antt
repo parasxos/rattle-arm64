@@ -1,0 +1,170 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Three input-only cases in macos/{net,fs,signals}.h. These are witnesses
+-- at the guest row and transfer boundary. In particular rt_sigprocmask_block
+-- is private to the library. No claim about the host accepting a descriptor.
+
+from Prim.Native.Nat use ℕ, ◌%◌
+from Prim.Native.String use String
+from Rattle.macrun.specs.Trusted use is_empty
+from RattleDenotation.Intrinsics use null
+from RattleDenotation.Platform use Buffer, Event
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use Range, range
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use u32, u64
+from RattleLanguage.Value use Value, int, ptr, uninit
+from RattleLinux.Proofs use call_table
+from RattleLinux.SystemCalls use exit_group, linux_calls, same_name
+from RattleThreads.Kernel use
+    Transfer, fits_buffers, kernel_writes, plainly, request_for, sent_from, transfers
+from native.Bool use eqb
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌
+from std.List use List, [], map, ◌∷◌
+from std.Option use Option, get_or, none, some
+from std.Path use refl, ◌≡◌
+
+abbrev present : Range → ℕ → Bool
+present part size = not (eqb part.start 0) && eqb part.size size
+
+-- rat_times selects futimens for an empty path with AT_EMPTY_PATH and
+-- an fd other than AT_FDCWD (signed 32 bit -100). Null times mean now. The guest
+-- C string row always sends a path, so we use only this route to futimens.
+abbrev empty_path : (ℕ → ℕ) → ℕ → ℕ → Range → Bool
+empty_path memory fd flags path =
+    not (eqb (fd % 4294967296) 4294967196) && eqb flags 4096
+    && present path 1 && eqb (memory path.start) 0
+
+abbrev form : (ℕ → ℕ) → String → List ℕ → List Range → Bool
+form _ name (_ ∷ level ∷ key ∷ value ∷ size ∷ []) (part ∷ []) =
+    same_name name "setsockopt_linger" && eqb level 1 && eqb key 13
+    && eqb value 1 && eqb size 8 && present part 8
+form _ name (how ∷ mask ∷ old ∷ size ∷ []) (part ∷ []) =
+    same_name name "rt_sigprocmask_block" && eqb how 0 && eqb mask 1
+    && eqb old 0 && eqb size 8 && present part 8
+form memory name (fd ∷ times ∷ flags ∷ []) (path ∷ pair ∷ []) =
+    same_name name "utimensat" && empty_path memory fd flags path
+    && eqb times 1 && present pair 32
+form memory name (fd ∷ times ∷ flags ∷ []) (path ∷ []) =
+    same_name name "utimensat" && empty_path memory fd flags path && eqb times 0
+form _ _ _ _ = false
+
+abbrev pub input_only : (ℕ → ℕ) → Transfer → Bool
+input_only memory it =
+    form memory it.name it.arguments it.sent && eqb it.unshown 0
+    && is_empty it.filled && not (is_some it.lent) && is_empty (it.shown [] (pos 0))
+
+abbrev input : String → List ℕ → List Range → Transfer
+input name args sent = record {
+  name = name; arguments = args; sent = sent; unshown = 0; filled = []; lent = none; shown = plainly;
+}
+
+-- The guest footprint uses pointers. Only the address reaches Transfer.
+abbrev buffer : Range → Buffer
+buffer part = record { start = record null { address = part.start }; size = part.size }
+
+abbrev pub Accepted : (ℕ → ℕ) → Transfer → List Value → Type 0
+Accepted memory it operands =
+    let row = get_or (linux_calls it.name) exit_group in
+    let sent = sent_from memory it in
+    (input_only memory it ≡ true)
+    × (linux_calls it.name ≡ some row)
+    × (row.footprint (λ _. uninit) (λ _. uninit) operands ≡ some (record {
+        arguments = it.arguments; sent = map buffer it.sent; filled = [];
+      }))
+    × (row.accepts sent ≡ true)
+    × ((before : List Event) → row.allows before
+        (record { request = request_for it sent; received = []; result = pos 0 }) ≡ true)
+
+abbrev number : ℕ → Value
+number n = int u32 (pos n)
+
+abbrev address : ℕ → Value
+address n = ptr (record null { address = n })
+
+-- rat_net_sockopt, 208. SO_LINGER_SEC, off, with both guest words zero.
+pub setsockopt_linger : Accepted (λ _. 0)
+    (input "setsockopt_linger" [ 3, 1, 13, 1, 8 ] [ range 4096 8 ])
+    [ number 3, number 1, number 13, address 4096, number 8 ]
+unfolding call_table
+setsockopt_linger = (refl, refl, refl, refl, λ _. refl)
+
+-- rat_times, 88. The last operand gives the length including the NUL.
+pub futimens_epoch : Accepted (λ _. 0)
+    (input "utimensat" [ 3, 1, 4096 ] [ range 4096 1, range 8192 32 ])
+    [ number 3, address 4096, address 8192, number 4096, int u64 (pos 1) ]
+unfolding call_table
+futimens_epoch = (refl, refl, refl, refl, λ _. refl)
+
+pub futimens_now : Accepted (λ _. 0)
+    (input "utimensat" [ 3, 0, 4096 ] [ range 4096 1 ])
+    [ number 3, address 4096, ptr null, number 4096, int u64 (pos 1) ]
+unfolding call_table
+futimens_now = (refl, refl, refl, refl, λ _. refl)
+
+-- rat_signal_call, 135. Block SIGHUP, with no old mask.
+pub sigprocmask_block : Accepted (λ at. cond (eqb at 4096) 1 0)
+    (input "rt_sigprocmask_block" [ 0, 1, 0, 8 ] [ range 4096 8 ])
+    [ number 0, address 4096, int u64 (pos 0), int u64 (pos 8) ]
+unfolding call_table
+sigprocmask_block = (refl, refl, refl, refl, λ _. refl)
+
+-- No address is writable, even transiently, and even an empty output
+-- buffer would be an extra buffer in the reply.
+pub no_output : (memory : ℕ → ℕ) (it : Transfer)
+    → input_only memory it ≡ true
+    → ((at : ℕ) → kernel_writes (transfers it) at ≡ false)
+      × ((first : List ℕ) (rest : List (List ℕ)) → fits_buffers it.filled (first ∷ rest) ≡ false)
+      × (it.shown [] (pos 0) ≡ [])
+no_output memory it good =
+    let filled = empty it.filled (grind_qf only good) in
+    let lent = absent it.lent (grind_qf only good) in
+    (λ at. grind_qf only (filled, lent), λ _ _. rw filled refl,
+      empty (it.shown [] (pos 0)) (grind_qf only good))
+  where
+    empty : {A : Type 0} → (parts : List A) → is_empty parts ≡ true → parts ≡ []
+    empty [] _ = refl
+    empty (_ ∷ _) never = absurd (false≢true never)
+    absent : {A : Type 0} → (loan : Option A) → not (is_some loan) ≡ true → loan ≡ none
+    absent none _ = refl
+    absent (some _) never = absurd (false≢true never)
+
+pub short_option : input_only (λ _. 0)
+    (input "setsockopt_linger" [ 3, 1, 13, 1, 4 ] [ range 4096 4 ]) ≡ false
+short_option = refl
+
+pub null_option : input_only (λ _. 0)
+    (input "setsockopt_linger" [ 3, 1, 13, 0, 8 ] []) ≡ false
+null_option = refl
+
+pub short_times : input_only (λ _. 0)
+    (input "utimensat" [ 3, 1, 4096 ] [ range 4096 1, range 8192 16 ]) ≡ false
+short_times = refl
+
+pub hidden_times : input_only (λ _. 0)
+    (input "utimensat" [ 3, 0, 4096 ] [ range 4096 1, range 8192 32 ]) ≡ false
+hidden_times = refl
+
+pub null_mask : input_only (λ _. 0)
+    (input "rt_sigprocmask_block" [ 0, 0, 0, 8 ] []) ≡ false
+null_mask = refl
+
+pub old_mask : input_only (λ _. 0)
+    (input "rt_sigprocmask_block" [ 0, 1, 8192, 8 ] [ range 4096 8 ]) ≡ false
+old_mask = refl
+
+pub spurious_output : input_only (λ _. 0)
+    (record (input "rt_sigprocmask_block" [ 0, 1, 0, 8 ] [ range 4096 8 ]) {
+      filled = [ range 8192 8 ];
+    }) ≡ false
+spurious_output = refl
+
+pub invented_reply : input_only (λ _. 0)
+    (record (input "rt_sigprocmask_block" [ 0, 1, 0, 8 ] [ range 4096 8 ]) {
+      shown = λ _ _. [ [ 0 ] ];
+    }) ≡ false
+invented_reply = refl
+
+pub short_mask : input_only (λ _. 0)
+    (input "rt_sigprocmask_block" [ 0, 1, 0, 4 ] [ range 4096 4 ]) ≡ false
+short_mask = refl

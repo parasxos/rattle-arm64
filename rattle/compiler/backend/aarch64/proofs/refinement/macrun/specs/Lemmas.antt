@@ -11,6 +11,8 @@ pub mod Events
 
 pub mod Exits
 
+pub mod Inputs
+
 pub mod Later
 
 pub mod Moved
