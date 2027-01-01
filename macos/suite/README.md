@@ -22,6 +22,10 @@ in each mode.
 its output, what it wrote to stderr, the digest of the program, and for a test
 that was left out the reason.
 
+See [coverage outside the program suite](coverage/README.md) for the
+separate 0.4.2 checks of diagnostics, libraries, tools and the bootstrap
+allocator. Those results use a different compiler revision.
+
 ## What fails
 
 [reasons.tsv](reasons.tsv) gives the cause of each failure. Nine tests show
