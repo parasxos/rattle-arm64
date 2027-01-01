@@ -1,0 +1,94 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The launch and four replies follow Constant.antt. This image has a
+-- two-word main. Its guest startup begins at __RTEXT + 16.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.Runtime use block, darwin
+from A64.Base use load
+from A64.State use State, set_gpr_zr, store_bytes
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from native.Bool use eqb
+from native.List use take, drop
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use Option, none
+
+-- One unslid launch. The shim has packed argv = ["x"], no environment,
+-- a null auxv and another copy of "x" immediately below 0x200000000.
+-- The two words for the thread lookup belong to a separate mapping.
+abbrev pub sp0 : ℕ
+sp0 = 0x1ffffffc0
+
+abbrev pub thread : ℕ
+thread = 0x300000000
+
+abbrev pub frame : ℕ
+frame = 0x300004000
+
+abbrev pub launch : State → State
+launch s =
+    let a = store_bytes 8 O.meta O.distance s in
+    let b = store_bytes 8 O.key 16 (store_bytes 8 (thread + 16) frame a) in
+    let c = store_bytes 8 sp0 1 (store_bytes 8 (sp0 + 8) 0x1fffffffc (store_bytes 32 (sp0 + 16) 0 b)) in
+    let d = store_bytes 4 0x1fffffffc 0x00780078 c in
+    record (set_gpr_zr 0 sp0 (set_gpr_zr 1 O.start d)) { pc = O.enter }
+
+-- Offsets from the beginning of _start. Check each PC, including
+-- both visits to the loop bodies in the argv, environment and path scans.
+abbrev pub run : (patch lo hi : ℕ) → State → (State → Option ℕ) → Option ℕ
+run patch lo hi =
+    let code = O.argv ++ (patch ∷ O.startup) in
+    block run_word (O.base + O.entry + lo) (take ((hi - lo) / 4) (drop (lo / 4) code))
+
+abbrev pub scan : ℕ → State → (State → Option ℕ) → Option ℕ
+scan patch s k =
+    block run_word O.enter (O.trampoline ++ O.launcher) (launch s)
+      (λ a. run patch 0 0x2c a
+      (λ b. run patch 0x14 0x28 b
+      (λ c. run patch 0x2c 0x40 c
+      (λ d. run patch 0x30 0x3c d
+      (λ e. run patch 0x40 0x60 e
+      (λ f. run patch 0x64 0x74 f
+      (λ g. run patch 0x64 0x70 g
+      (λ h. run patch 0x74 0x88 h
+      (λ i. run patch 0x78 0x84 i
+      (λ j. run patch 0x88 0xd0 j k))))))))))
+
+-- Execute the ten words of each startup stub. Model the gate and C
+-- reply only at the named gate, with the expected request and saved X0.
+-- Resume at the address read back from the stub's store to the frame.
+abbrev pub service : (index number arg0 result : ℕ) → (State → Bool) → (State → State)
+    → State → (State → Option ℕ) → Option ℕ
+service index number arg0 result args writes s k =
+    let pc = O.stub - 160 + 40 * index in
+    let words = drop (10 * index) O.stubs in
+    block (darwin thread) pc (take 2 words) s
+      (λ a. block run_word (pc + 8) (take 8 (drop 2 words)) a
+      (λ b. cond (eqb b.pc O.rat_gate && eqb (b.x 8) number && eqb (b.x 16) frame
+                  && eqb (b.x 0) arg0 && eqb (load 8 (b.x 16) b.bytes) arg0 && args b)
+        (k (record (set_gpr_zr 0 result (writes b)) { pc = load 8 (b.x 16 + 152) b.bytes }))
+        none))
+
+-- The two sysinfo fields read by _start report 8 GiB and no swap.
+-- The soft stack limit is 64 MiB. The probe lies inside a 128 MiB
+-- stack region ending at 0x200004000. Return -EINVAL and ignore SIGPIPE.
+abbrev pub startup : ℕ → State → (State → Option ℕ) → Option ℕ
+startup patch initial_state k =
+    scan patch initial_state
+      (λ a. service 0 179 0x100031000 0 (λ _. true)
+          (λ s. store_bytes 8 (s.x 0 + 32) 0x200000000 (store_bytes 8 (s.x 0 + 64) 0 s)) a
+      (λ b. run patch 0xd0 0x110 b
+      (λ c. service 1 163 3 0 (λ s. eqb (s.x 1) 0x100031000)
+          (λ s. store_bytes 8 (s.x 1) 0x4000000 s) c
+      (λ d. run patch 0x110 0x160 d
+      (λ e. run patch 0x164 0x178 e
+      (λ f. service 2 135 3 (2 ^ 64 - 22)
+          (λ s. eqb (s.x 1) 0x1fc002000 && eqb (s.x 2) 0 && eqb (s.x 3) 8) (λ s. s) f
+      (λ g. run patch 0x178 0x188 g
+      (λ h. run patch 0x198 0x1a8 h
+      (λ i. run patch 0x1ac 0x1ec i
+      (λ j. run patch 0x208 0x238 j
+      (λ l. service 3 134 13 0
+          (λ s. eqb (s.x 1) O.action && eqb (s.x 2) 0 && eqb (s.x 3) 8) (λ s. s) l
+      (λ m. run patch 0x238 0x240 m k))))))))))))

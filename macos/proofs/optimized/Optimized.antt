@@ -1,0 +1,144 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.Pack use Bytes, concat, item, le
+from Rattle.macho_writer.specs.MacFile use field, little
+from Rattle.macho_writer.specs.MacFileEntry use section_from
+from Rattle.macho_writer.specs.Runtime use Gate, block, connected, darwin
+from Rattle.macho_writer.specs.Startup use frame, sp0, startup, thread
+from Rattle.a64_assembler.specs.Instructions use MovZero, X9, Ret
+from Rattle.a64_assembler.specs.Encoding use encode, encode_word, word
+from A64.Base use load, stored
+from A64.State use State
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌≤◌
+from Prim.Native.String use String
+from RattleDenotation.Denotation use reserving
+from RattleDenotation.Operations use for_frame
+from RattleDenotation.Platform use SystemCall
+from RattleDenotation.Program use enter
+from RattleGuarantees.Crates use CrateCode, link
+from RattleGuarantees.Guarantee use main_call
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use Function, int, u8, u32, constant, assign, operand, copy, return,
+    skip, non_null, usize, unit, raw_pointer, ◌⨾◌
+from RattleLanguage.Target use aarch64
+from RattleLanguage.Value use int as number
+from RattleTrees.Proofs.Tree use pure-bind
+from RattleTrees.Tree use pure
+from native.Bool use eqb
+from native.List use take, drop, length
+from std.Bool use cond, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+from text.TextBytes use bytes
+
+abbrev pub main : ℕ
+main = 12930405624297993497
+
+abbrev pub original : ℕ → Function
+original n = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = []; result = int u8;
+  variables = [ int u8, non_null, non_null, usize, int u32, unit, raw_pointer, non_null, non_null ];
+  body = assign 0 (operand (constant (int u8) n)) ⨾ return (copy 0) ⨾ skip;
+}
+
+abbrev pub optimized : ℕ → Function
+optimized n = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = []; result = int u8; variables = [];
+  body = return (constant (int u8) n) ⨾ skip;
+}
+
+abbrev pub crate : List (ℕ × Function) → CrateCode
+crate fs = record { types = []; impls = []; functions = fs; statics = []; thread_locals = [] }
+
+abbrev pub target : ℕ → List CrateCode
+target n = [ crate [ (main, optimized n) ], crate [], crate [] ]
+
+abbrev pub packed : CrateCode → Bytes
+packed c = [ length c.functions ]
+    ++ concat (λ f. item f.0 (bytes "app::main") f.1) c.functions ++ [ 0 ]
+
+abbrev pub payload : List CrateCode → Bytes
+payload cs = length cs ∷ concat packed cs
+
+-- The limits, main ID, crate payload, empty hints and trailing zero.
+-- The two file checksums are outside the kernel and pinned in record.json.
+abbrev pub verdict : List CrateCode → Bytes
+verdict cs = le 4 128 ++ le 8 main ++ payload cs
+    ++ [ 1 ] ++ le 8 9 ++ [ 0, 52, 63, 40, 19, 211, 129, 182, 175 ] ++ le 8 0
+
+abbrev pub Returns : List CrateCode → ℕ → Type 0
+Returns cs n = (calls : String → Option SystemCall)
+    → enter (link aarch64 (record { max_type_depth = 128 }) calls cs) (main_call main)
+      ≡ reserving true for_frame (pure (number u8 (pos n)))
+
+abbrev pub Translation : CrateCode → CrateCode → Bytes → Bytes → ℕ → ℕ → Type 0
+Translation app core before after mov n =
+    (app ≡ crate [ (main, original n) ]) × (core ≡ crate [])
+    × (before ≡ verdict [ app, core ]) × (after ≡ payload (target n))
+    × Returns [ app, core ] n × Returns (target n) n
+    × (encode (MovZero X9 n 0) ++ encode Ret ≡ O.body)
+    × (O.body ≡ word mov ++ word O.ret)
+
+pub translated : Translation (crate [ (main, original 42) ]) (crate []) O.before O.after O.mov 42
+unfolding encode encode_word
+translated = (refl, refl, refl, refl, λ calls. simp pure-bind, λ calls. simp pure-bind, refl, refl)
+
+-- Parse the exact __RTEXT command and check the whole section and the
+-- guest startup, exit site and inline stubs it must contain.
+abbrev pub Layout : Type 0
+Layout =
+    let span = O.code + 40 * O.calls in
+    (section_from O.command 1 0 ≡ some (O.main, span, O.offset))
+    × (span ≤ field O.command 48 8)
+    × (field O.command 48 8 ≤ field O.command 32 8)
+    × (O.offset + field O.command 48 8 ≤ O.file_size)
+    × (O.main % 16384 ≡ 0)
+    × (O.base + O.entry ≡ O.main + 16)
+    × (O.call ≡ O.main + 0x250)
+    × (O.call + 12 ≡ O.site)
+    × (O.site + 4 ≤ O.main + O.code)
+    × (O.main + O.code + 160 ≡ O.stub)
+    × (O.stub + 40 ≤ O.main + span)
+    × (drop 2 O.exit ≡ [ O.patch ])
+
+pub placed : Layout
+unfolding section_from little
+placed = (refl, omega, omega, omega, refl, refl, refl, refl, omega, refl, omega, refl)
+
+-- No restart at BL main or at the return. Check the actual X9 against
+-- the gate's X0 and its saved copy in the frame. Report the status there.
+abbrev pub exit : ℕ → State → Option ℕ
+exit result s =
+    block run_word (O.call + 4) O.exit s
+      (λ a. block (darwin thread) O.stub (take 2 O.words) a
+      (λ b. block run_word (O.stub + 8) (drop 2 O.words) b
+      (λ g. cond (eqb g.pc O.rat_gate && eqb (g.x 8) 94 && eqb (g.x 16) frame
+                  && eqb (g.x 0) result && eqb (load 8 frame g.bytes) result)
+        (some (g.x 0)) none)))
+
+abbrev pub from_launch : ℕ → ℕ → State → Option ℕ
+from_launch patch mov s =
+    startup patch s
+      (λ a. cond (eqb a.sp sp0 && eqb (a.x 27) 0x1fc004010)
+        (block run_word O.call [ O.bl ] a
+        (λ b. block run_word O.main [ mov, O.ret ] b
+        (λ c. cond (eqb c.sp sp0) (exit (c.x 9) c) none))) none)
+
+abbrev pub Path : ℕ → ℕ → ℕ → Type 0
+Path patch mov n = (s : State) → from_launch patch mov s ≡ some n
+
+pub continuous : Path O.sysinfo O.mov 42
+unfolding A64.Insn.Atomic.first load stored
+continuous s = refl
+
+abbrev pub Joined : CrateCode → CrateCode → Bytes → Bytes → ℕ → ℕ → ℕ → Type 0
+Joined app core before after patch mov n =
+    Translation app core before after mov n × Layout × Gate O.rat_gate × Path patch mov n
+
+pub joined : Joined (crate [ (main, original 42) ]) (crate []) O.before O.after O.sysinfo O.mov 42
+joined = (translated, placed, connected, continuous)
