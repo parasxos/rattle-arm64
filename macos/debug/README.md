@@ -52,6 +52,21 @@ breakpoint location. A missing symbol on its own means the function may
 have been inlined or removed. Quick kept only `app::main` for the
 example, leaving no mapped calls. Builds with fallbacks are refused.
 
+To reproduce an inferred frame, keep the leaf call in the Quick build.
+
+```sh
+sed 's/^fn leaf/#[inline(never)] fn leaf/' "$src" > "$out/inline.rt"
+app="$out/inline"
+rattle-mac "$out/inline.rt" --prove --quick -o "$app" --keep-image "$app.elf" \
+    --keep-mir "$app.mir" --record "$app.json"
+python3.13 -IB macos/debug/lines.py "$out/inline.rt" "$app"
+```
+
+With this edit, the Quick disassembly showed a direct call from
+`app::outer` to `app::leaf`. The map placed the physical caller on
+line 15 and the inferred inline frame `app::adjust` on line 10.
+This check used the linked bytes without launching a second LLDB session.
+
 These are sparse associations. There are no compiler line tables or
 variable locations. The commands report unavailable values and leave
 other instructions without a line. The MIR verdict establishes no
