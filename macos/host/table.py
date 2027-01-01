@@ -125,7 +125,8 @@ def moved():
     text = (ROOT / TRUSTED).read_text()
     listed = text.split("\nplain_calls = [", 1)[1].split("]", 1)[0]
     return {**{name: f"plain, {n} arguments" for name, n in re.findall(r'\("(\w+)", (\d+)\)', listed)},
-            "read": "is_read", "write": "is_write", "getrandom": "is_output", "clock_gettime": "is_output"}
+            "read": "is_read", "write": "is_write", "getrandom": "is_output", "clock_gettime": "is_output",
+            "pread64": "is_positional", "pwrite64": "is_positional"}
 
 
 def derive(shim_folder=None):

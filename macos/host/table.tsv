@@ -32,8 +32,8 @@ number	library wrappers (Mac state)	Darwin functions	how the shim passes the arg
 64	write(supported)	write	{ size_t n = rat_count(x[2]); #ifdef PLANT_WRITE if (x[0] == 1 && n > 1) n -= 1, r = result(write(1, (void *)x[1], n)) + 1; else #endif r = result(write((int)x[0], (void *)x[1], n)); break; }	none	linux-error.h	write: is_write
 65	-	fcntl getsockopt readv	rat_io_call: return rat_vector_io(x);	none	linux-error.h	-
 66	-	fcntl writev	rat_io_call: return rat_vector_io(x);	none	linux-error.h	-
-67	pread64(untested)	pread	rat_fs_call: return rat_fs_result(pread(fd, (void *)x[1], rat_count(x[2]), (off_t)x[3]));	none	linux-error.h	-
-68	pwrite64(untested)	pwrite	rat_fs_call: return rat_fs_result(pwrite(fd, (const void *)x[1], rat_count(x[2]), (off_t)x[3]));	none	linux-error.h	-
+67	pread64(untested)	pread	rat_fs_call: return rat_fs_result(pread(fd, (void *)x[1], rat_count(x[2]), (off_t)x[3]));	none	linux-error.h	pread64: is_positional
+68	pwrite64(untested)	pwrite	rat_fs_call: return rat_fs_result(pwrite(fd, (const void *)x[1], rat_count(x[2]), (off_t)x[3]));	none	linux-error.h	pwrite64: is_positional
 69	-	fcntl preadv	rat_io_call: return rat_vector_io(x);	none	linux-error.h	-
 70	-	fcntl pwritev	rat_io_call: return rat_vector_io(x);	none	linux-error.h	-
 72	select(supported) pselect6(supported)	clock_gettime pselect	rat_io_call: return rat_pselect6(x);	none	linux-error.h	-

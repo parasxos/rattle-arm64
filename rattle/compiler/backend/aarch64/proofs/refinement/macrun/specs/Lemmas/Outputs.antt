@@ -82,17 +82,25 @@ bounded (clock_gettime _ _) size (pos result) ok = grind_qf
 bounded (clock_gettime _ _) size (negsuc err) ok = grind_qf
 
 -- One store of exactly the supplied prefix. No store outside it, even of the old byte.
-abbrev pub piece : Output → List ℕ → Store
-piece out bytes = record {
-  patch = λ at. cond (in_range (range (room out).start (length bytes)) at)
-      (some (get_or bytes (at - (room out).start) 0)) none;
+abbrev pub prefix_store : Range → List ℕ → Store
+prefix_store part bytes = record {
+  patch = λ at. cond (in_range (range part.start (length bytes)) at)
+      (some (get_or bytes (at - part.start) 0)) none;
   is_unordered = false;
 }
+
+pub prefix_within : (part : Range) (bytes : List ℕ) (size : ℕ)
+    → length bytes ≤ size
+    → IsWithin (prefix_store part bytes).patch (in_range (range part.start size))
+prefix_within part bytes size bound at writes = grind_qf
+
+abbrev pub piece : Output → List ℕ → Store
+piece out = prefix_store (room out)
 
 pub within : (out : Output) (bytes : List ℕ) (size : ℕ)
     → length bytes ≤ size
     → IsWithin (piece out bytes).patch (in_range (range (room out).start size))
-within out bytes size bound at writes = grind_qf
+within out = prefix_within (room out)
 
 pub outside_refused : (out : Output) (bytes : List ℕ) (result : ℤ)
     → matches out (length bytes) result ≡ true
@@ -107,13 +115,13 @@ small [] _ _ = omega
 small (_ ∷ _) zero ok = grind_qf
 small (_ ∷ rest) (suc index) ok = small rest index (grind_qf only ok)
 
-can_store : (memory : Buffered) (id : ThreadId) (out : Output) (bytes : List ℕ)
-    → fits_buffers [ room out ] [ bytes ] ≡ true
-    → CanAct memory id (stores (piece out bytes))
-can_store memory id out bytes fit = record {
+pub can_store : (memory : Buffered) (id : ThreadId) (part : Range) (bytes : List ℕ)
+    → fits_buffers [ part ] [ bytes ] ≡ true
+    → CanAct memory id (stores (prefix_store part bytes))
+can_store memory id part bytes fit = record {
   finds = λ _ _ impossible. absurd (false≢true (ap is_some impossible));
   writes_bytes = λ at value writes.
-      grind_qf only (writes, small bytes (at - (room out).start) (grind_qf only fit));
+      grind_qf only (writes, small bytes (at - part.start) (grind_qf only fit));
   is_drained = λ impossible. absurd impossible;
 }
 
@@ -122,12 +130,17 @@ through_last : (before : List Store) (last : Store) (ram : ℕ → ℕ) (at : �
 through_last [] _ _ _ = refl
 through_last (first ∷ rest) last ram at = through_last rest last (patched first.patch ram) at
 
+pub prefix_stored : (memory : Buffered) (id : ThreadId) (part : Range) (bytes : List ℕ) (at : ℕ)
+    → seen_by (after_action memory id (stores (prefix_store part bytes))) id at
+      ≡ filled_with [ part ] [ bytes ] (seen_by memory id) at
+prefix_stored memory id part bytes at =
+    let same : eqb id id ≡ true = grind_qf in
+    rw same (through_last (memory.buffers id) (prefix_store part bytes) memory.ram at ∙ grind_qf)
+
 pub stored : (memory : Buffered) (id : ThreadId) (out : Output) (bytes : List ℕ) (at : ℕ)
     → seen_by (after_action memory id (stores (piece out bytes))) id at
       ≡ filled_with [ room out ] [ bytes ] (seen_by memory id) at
-stored memory id out bytes at =
-    let same : eqb id id ≡ true = grind_qf in
-    rw same (through_last (memory.buffers id) (piece out bytes) memory.ram at ∙ grind_qf)
+stored memory id out = prefix_stored memory id (room out)
 
 -- An empty reply leaves every byte as it was. This applies both to a
 -- request for zero bytes and to an error that supplied no output.
@@ -179,7 +192,7 @@ output_turns {processor} host now id registers out bytes result
       λ at has. grind_qf only (within out bytes (room out).size (grind_qf only fit) at has) in
     let fourth : MacIoStep host three id other_step four =
       MacIoStep.moves (here two.tasks id _) moved refl
-        (KernelStep.copies action (can_store now.memory id out bytes fit)
+        (KernelStep.copies action (can_store now.memory id (room out) bytes fit)
           (λ _ impossible. absurd (false≢true impossible)) writes) in
     let copied = stored now.memory id out bytes in
     let fifth : MacIoStep host four id other_step five =

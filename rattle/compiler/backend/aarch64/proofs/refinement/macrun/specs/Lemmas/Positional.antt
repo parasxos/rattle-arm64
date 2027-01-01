@@ -1,0 +1,297 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- One positional operation on a seekable file, with no concurrent changes or append
+-- override. The file is a byte image and a cursor. EOF and short progress are choices
+-- of the reply, not predictions about file size or what macOS will do.
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.macrun.specs.Lemmas.Outputs use can_store, prefix_store, prefix_stored, prefix_within
+from Rattle.macrun.specs.Trusted use MacIoStep, MacIoSteps, is_moved
+from RattleDenotation.Platform use Event, Exchange, replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Bytes use range
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use fits
+from RattleLinux.Proofs use call_table
+from RattleLinux.SystemCalls use exit_group, linux_calls
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use IsWithin, assigned, seen_by, stores
+from RattleThreads.Kernel use
+    Transfer, bytes_in, filled_with, fits_buffers, kernel_writes, plainly, request_for, sent_from, transfers
+from RattleThreads.Machine use
+    Host, KernelStep, Phase, Process, Task, answered, asking, copying, entered, holding, in_kernel, other_step,
+    with_action, with_task
+from native.Bool use eqb
+from native.List use get_or, length
+from std.Bool use false, false≢true, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use get_or as or_else, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+pub record File : Type 0 where
+  pub at : ℕ → ℕ
+  pub position : ℕ
+
+abbrev pub progress : ℤ → ℕ
+progress (pos n) = n
+progress (negsuc _) = 0
+
+abbrev pub pread : (fd start count offset : ℕ) → Transfer
+pread fd start count offset = record {
+  name = "pread64"; arguments = [ fd, count, offset ]; sent = []; unshown = 0;
+  filled = [ range start count ]; lent = none; shown = plainly;
+}
+
+abbrev pub pwrite : (fd start count offset : ℕ) → Transfer
+pwrite fd start count offset = record {
+  name = "pwrite64"; arguments = [ fd, count, offset ]; sent = [ range start count ];
+  unshown = 0; filled = []; lent = none; shown = plainly;
+}
+
+pub admitted : (fd start count offset : ℕ)
+    → (is_moved (pread fd start count offset) ≡ true)
+    × (is_moved (pwrite fd start count offset) ≡ true)
+admitted fd start count offset =
+    let same : eqb count count ≡ true = grind_qf in
+    (grind_qf only same, same)
+
+-- Use the thread machine's actual copying function on both sides. A pread fills
+-- program memory. A pwrite takes the reported prefix of the gathered buffer.
+abbrev pub read_into : File → (memory : ℕ → ℕ) (start count offset : ℕ) → ℤ → (ℕ → ℕ)
+read_into file memory start count offset result =
+    filled_with [ range start count ] [ bytes_in file.at offset (progress result) ] memory
+
+abbrev pub write_to : File → (memory : ℕ → ℕ) (start count offset : ℕ) → ℤ → File
+write_to file memory start count offset result = record file {
+  at = filled_with [ range offset count ] [ bytes_in memory start (progress result) ] file.at;
+}
+
+pub size_of_bytes : (source : ℕ → ℕ) (base n : ℕ) → length (bytes_in source base n) ≡ n
+size_of_bytes _ _ zero = refl
+size_of_bytes source base (suc n) = grind_qf only (size_of_bytes source (suc base) n)
+
+pub byte_at : (source : ℕ → ℕ) (base n i : ℕ) → i < n
+    → get_or (bytes_in source base n) i 0 ≡ source (base + i)
+byte_at _ _ zero i never = absurd omega
+byte_at source base (suc n) zero _ = ap source omega
+byte_at source base (suc n) (suc i) inside =
+    byte_at source (suc base) n i omega ∙ ap source omega
+
+-- Includes all bytes before and after the buffer and the unused suffix of a short call.
+abbrev pub Exact : (old new source : ℕ → ℕ) (to base n : ℕ) → Type 0
+Exact old new source to base n =
+    ((i : ℕ) → i < n → new (to + i) ≡ source (base + i))
+    × ((a : ℕ) → a < to → new a ≡ old a)
+    × ((a : ℕ) → to + n ≤ a → new a ≡ old a)
+
+exact : (old source : ℕ → ℕ) (to base count n : ℕ)
+    → Exact old (filled_with [ range to count ] [ bytes_in source base n ] old) source to base n
+exact old source to base count n =
+    let size = size_of_bytes source base n in
+    (λ i inside. grind_qf only (size, inside, byte_at source base n i inside),
+     λ a before. grind_qf only (before),
+     λ a after. grind_qf only (size, after))
+
+-- With no progress, even the first byte stays as it was. Errors and a successful
+-- zero result both give zero progress. The count bound forces this for a zero loan.
+pub no_progress : (file : File) (memory : ℕ → ℕ) (start count offset : ℕ) (result : ℤ)
+    → progress result ≡ 0
+    → (a : ℕ)
+    → (read_into file memory start count offset result a ≡ memory a)
+      × ((write_to file memory start count offset result).at a ≡ file.at a)
+no_progress file memory start count offset result empty a =
+    rw empty (grind_qf, grind_qf)
+
+pub effects : (file : File) (memory : ℕ → ℕ) (start count offset : ℕ) (result : ℤ)
+    → progress result ≤ count
+    → let read = read_into file memory start count offset result in
+      let written = write_to file memory start count offset result in
+      Exact memory read file.at start offset (progress result)
+      × Exact file.at written.at memory offset start (progress result)
+      × (written.position ≡ file.position)
+      × ((i : ℕ) → i < progress result → i < count)
+effects file memory start count offset result bound =
+    (exact memory file.at start offset count (progress result),
+     exact file.at memory offset start count (progress result), refl, λ i inside. omega)
+
+-- A trace can be looser than a regular file. In particular the Linux rows need
+-- not preserve a suffix on error. Here the host supplies exactly the read prefix.
+abbrev pub exchange : Transfer → (memory : ℕ → ℕ) → List (List ℕ) → ℤ → Exchange
+exchange it memory received result = record {
+  request = request_for it (sent_from memory it); received = received; result = result;
+}
+
+abbrev pub Reply : Transfer → (memory : ℕ → ℕ) → List (List ℕ) → ℤ → Type 0
+Reply it memory received result =
+    let row = or_else (linux_calls it.name) exit_group in
+    (fits_buffers it.filled received ≡ true)
+    × (fits i64 result ≡ true)
+    × (linux_calls it.name ≡ some row)
+    × ((before : List Event) → row.allows before (exchange it memory received result) ≡ true)
+
+abbrev pub ReadReply : (file : File) (memory : ℕ → ℕ) (fd start count offset : ℕ) → ℤ → Type 0
+ReadReply file memory fd start count offset result =
+    (progress result ≤ count) × (progress result ≤ 0x7ffff000)
+    × Reply (pread fd start count offset) memory [ bytes_in file.at offset (progress result) ] result
+
+abbrev pub WriteReply : (memory : ℕ → ℕ) (fd start count offset : ℕ) → ℤ → Type 0
+WriteReply memory fd start count offset result =
+    (progress result ≤ count) × (progress result ≤ 0x7ffff000)
+    × Reply (pwrite fd start count offset) memory [] result
+
+here : {A : Type 0} → (table : ThreadId → A) → (id : ThreadId) → (new : A)
+    → assigned table id new id ≡ new
+here table thread new = grind_qf
+
+-- No interleaving. The reply copies just the prefix, using the same store proof as
+-- the other single output calls. A read leaves the file itself unchanged.
+pub read_turns : {processor : Processor} (host : Host processor) (now : Process processor)
+    (id : ThreadId) (registers : processor.Registers) (file : File)
+    (fd start count offset : ℕ) (result : ℤ)
+    → ReadReply file (seen_by now.memory id) fd start count offset result
+    → host.system_calls "pread64" ≡ linux_calls "pread64"
+    → now.tasks id ≡ in_kernel registers (transfers (pread fd start count offset)) entered
+    → now.ended ≡ none
+    → let it = pread fd start count offset in
+      let bytes = bytes_in file.at offset (progress result) in
+      let memory = seen_by now.memory id in
+      (last : Process processor) × (after : File)
+        × MacIoSteps host now [ other_step, other_step, other_step, other_step, other_step ] last
+        × (last.trace ≡ now.trace ++ [ requested id (request_for it []),
+            replied id (exchange it memory [ bytes ] result) ])
+        × (last.tasks id ≡ in_kernel registers (transfers it) (answered result))
+        × Exact memory (seen_by last.memory id) file.at start offset (progress result)
+        × (after ≡ file) × (after.position ≡ file.position)
+read_turns {processor} host now id registers file fd start count offset result
+    (bound, _, (fit, small_result, row, allowed)) host_row started running =
+    let it = pread fd start count offset in
+    let bytes = bytes_in file.at offset (progress result) in
+    let moved = (admitted fd start count offset).0 in
+    let task : Phase → Task processor = λ phase. in_kernel registers (transfers it) phase in
+    let one = with_task now id (task (holding [])) in
+    let two = with_task (record one { trace = one.trace ++ [ requested id (request_for it []) ] })
+      id (task (asking [])) in
+    let wanted = filled_with [ range start count ] [ bytes ] (seen_by now.memory id) in
+    let event = exchange it (seen_by now.memory id) [ bytes ] result in
+    let three = with_task (record two { trace = two.trace ++ [ replied id event ] })
+      id (task (copying wanted result)) in
+    let action = stores (prefix_store (range start count) bytes) in
+    let four = with_task (with_action three id action) id (task (copying wanted result)) in
+    let five = with_task four id (task (answered result)) in
+    let first : MacIoStep host now id other_step one =
+      MacIoStep.moves started moved refl KernelStep.gathers in
+    let second : MacIoStep host one id other_step two =
+      MacIoStep.moves (here now.tasks id _) moved refl KernelStep.sends in
+    let third : MacIoStep host two id other_step three =
+      MacIoStep.moves (here one.tasks id _) moved refl
+        (KernelStep.replies (or_else (linux_calls it.name) exit_group) [ bytes ] result event
+          refl (host_row ∙ row) (allowed two.trace) small_result fit) in
+    let writes : IsWithin (prefix_store (range start count) bytes).patch (kernel_writes (transfers it)) =
+      λ at has. grind_qf only (prefix_within (range start count) bytes count (grind_qf only fit) at has) in
+    let fourth : MacIoStep host three id other_step four =
+      MacIoStep.moves (here two.tasks id _) moved refl
+        (KernelStep.copies action (can_store now.memory id (range start count) bytes fit)
+          (λ _ impossible. absurd (false≢true impossible)) writes) in
+    let copied = prefix_stored now.memory id (range start count) bytes in
+    let fifth : MacIoStep host four id other_step five =
+      MacIoStep.moves (here three.tasks id _) moved refl (KernelStep.has_copied (λ at _. copied at)) in
+    let (inside, before, after) = (effects file (seen_by now.memory id) start count offset result bound).0 in
+    (five, file,
+      MacIoSteps.then_steps id running first
+        (MacIoSteps.then_steps id running second
+          (MacIoSteps.then_steps id running third
+            (MacIoSteps.then_steps id running fourth
+              (MacIoSteps.then_steps id running fifth MacIoSteps.stays)))),
+      append_assoc now.trace [ requested id (request_for it []) ] [ replied id event ],
+      here four.tasks id _,
+      (λ i h. copied (start + i) ∙ inside i h,
+       λ a h. copied a ∙ before a h,
+       λ a h. copied a ∙ after a h), refl, refl)
+
+-- The request gathers the entire input. Only the result prefix reaches the file.
+pub write_turns : {processor : Processor} (host : Host processor) (now : Process processor)
+    (id : ThreadId) (registers : processor.Registers) (file : File)
+    (fd start count offset : ℕ) (result : ℤ)
+    → WriteReply (seen_by now.memory id) fd start count offset result
+    → host.system_calls "pwrite64" ≡ linux_calls "pwrite64"
+    → now.tasks id ≡ in_kernel registers (transfers (pwrite fd start count offset)) entered
+    → now.ended ≡ none
+    → let it = pwrite fd start count offset in
+      let memory = seen_by now.memory id in
+      let sent = [ bytes_in memory start count ] in
+      (last : Process processor) × (after : File)
+        × MacIoSteps host now [ other_step, other_step, other_step, other_step ] last
+        × (last.trace ≡ now.trace ++ [ requested id (request_for it sent),
+            replied id (exchange it memory [] result) ])
+        × (last.tasks id ≡ in_kernel registers (transfers it) (answered result))
+        × (last.memory ≡ now.memory)
+        × (after ≡ write_to file memory start count offset result)
+        × Exact file.at after.at memory offset start (progress result)
+        × (after.position ≡ file.position)
+write_turns {processor} host now id registers file fd start count offset result
+    (bound, _, (fit, small_result, row, allowed)) host_row started running =
+    let it = pwrite fd start count offset in
+    let moved = (admitted fd start count offset).1 in
+    let memory = seen_by now.memory id in
+    let sent = sent_from memory it in
+    let task : Phase → Task processor = λ phase. in_kernel registers (transfers it) phase in
+    let one = with_task now id (task (holding sent)) in
+    let two = with_task (record one { trace = one.trace ++ [ requested id (request_for it sent) ] })
+      id (task (asking sent)) in
+    let wanted = memory in
+    let event = exchange it memory [] result in
+    let three = with_task (record two { trace = two.trace ++ [ replied id event ] })
+      id (task (copying wanted result)) in
+    let four = with_task three id (task (answered result)) in
+    let first : MacIoStep host now id other_step one =
+      MacIoStep.moves started moved refl KernelStep.gathers in
+    let second : MacIoStep host one id other_step two =
+      MacIoStep.moves (here now.tasks id _) moved refl KernelStep.sends in
+    let third : MacIoStep host two id other_step three =
+      MacIoStep.moves (here one.tasks id _) moved refl
+        (KernelStep.replies (or_else (linux_calls it.name) exit_group) [] result event
+          refl (host_row ∙ row) (allowed two.trace) small_result fit) in
+    let fourth : MacIoStep host three id other_step four =
+      MacIoStep.moves (here two.tasks id _) moved refl
+        (KernelStep.has_copied (λ _ _. refl)) in
+    let (_, changed, position, _) = effects file memory start count offset result bound in
+    (four, write_to file memory start count offset result,
+      MacIoSteps.then_steps id running first
+        (MacIoSteps.then_steps id running second
+          (MacIoSteps.then_steps id running third
+            (MacIoSteps.then_steps id running fourth MacIoSteps.stays))),
+      append_assoc now.trace [ requested id (request_for it sent) ] [ replied id event ],
+      here three.tasks id _, refl, refl, changed, position)
+
+-- The offset is distinct from the cursor. Count and address are also distinct.
+abbrev pub example : File
+example = record { at = λ a. a % 256; position = 23; }
+
+pub short_read : ReadReply example (λ _. 99) 3 4096 4 17 (pos 2)
+unfolding call_table
+short_read = (omega, omega, (refl, refl, refl, λ _. refl))
+
+pub short_write : WriteReply (λ _. 99) 3 4096 4 17 (pos 2)
+unfolding call_table
+short_write = (omega, omega, (refl, refl, refl, λ _. refl))
+
+pub empty_read : ReadReply example (λ _. 99) 3 1 0 17 (pos 0)
+unfolding call_table
+empty_read = (omega, omega, (refl, refl, refl, λ _. refl))
+
+pub empty_write : WriteReply (λ _. 99) 3 1 0 17 (pos 0)
+unfolding call_table
+empty_write = (omega, omega, (refl, refl, refl, λ _. refl))
+
+pub bad_read : ReadReply example (λ _. 99) 3 4096 4 17 (negsuc 8)
+unfolding call_table
+bad_read = (omega, omega, (refl, refl, refl, λ _. refl))
+
+pub bad_write : WriteReply (λ _. 99) 3 4096 4 17 (negsuc 8)
+unfolding call_table
+bad_write = (omega, omega, (refl, refl, refl, λ _. refl))
+
+pub wrong_shape :
+    (is_moved (record (pread 3 4096 4 17) { arguments = [ 3, 4 ]; }) ≡ false)
+    × (is_moved (record (pwrite 3 4096 4 17) { arguments = [ 3, 2, 17 ]; }) ≡ false)
+wrong_shape = (refl, refl)

@@ -202,6 +202,30 @@ The second command must fail at `past_output`.
     python3 -B check_outputs.py --kit "$KIT"
     python3 -B check_outputs.py --kit "$KIT" --plant
 
+## Positional reads and writes
+
+For calls 67 and 68, `Descriptors.antt` checks examples with an offset above
+32 bits. The trace names `pread64` or `pwrite64`, with descriptor, count and
+offset. The address identifies the one buffer. `is_positional` checks its
+direction and size.
+
+`specs/Lemmas/Positional.antt` constructs one uninterrupted chain per call
+from an entered thread and a matching host reply. `read_turns` copies exactly
+the reported prefix from the file at the explicit offset. `write_turns` sends
+the entire buffer and changes only the reported prefix in the file at that
+offset. Both preserve the modeled file position. Zero progress, including
+an error, preserves all bytes. The examples check a zero count, two bytes
+out of four and a negative guest errno for both calls.
+
+The file is a separate byte image and cursor for a seekable descriptor.
+The Linux rows alone say nothing about the cursor. We assume a host reply
+with the modeled effects, no append override and no concurrent changes.
+File length, signed offset validation, the choice of result and actual
+Darwin behavior are outside the proof. The turns check above includes both
+positional calls. This mutation must fail at `effects` when the cursor moves.
+
+    python3 -B check_outputs.py --kit "$KIT" --plant-position
+
 ## Calls with no buffer
 
 Beside `write`, `read` and a report, `MacIoStep` takes the calls that read and write no byte of the

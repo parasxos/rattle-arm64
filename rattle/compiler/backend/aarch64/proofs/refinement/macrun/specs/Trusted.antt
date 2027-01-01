@@ -268,8 +268,20 @@ is_output it =
     output_form it.name it.arguments it.filled && is_empty it.sent
     && eqb it.unshown 0 && not (is_some it.lent)
 
+-- Cases 67 and 68 of macos/fs.h pass the fourth word as off_t. The guest row shows
+-- the raw offset after the count. Only the buffer address is absent from the trace.
+abbrev pub is_offset_buffer : List ℕ → List Range → Bool
+is_offset_buffer (_ ∷ count ∷ _ ∷ []) (part ∷ []) = eqb count part.size
+is_offset_buffer _ _ = false
+
+abbrev pub is_positional : Transfer → Bool
+is_positional it =
+    eqb it.unshown 0 && not (is_some it.lent)
+    && (same_name it.name "pread64" && is_empty it.sent && is_offset_buffer it.arguments it.filled
+        || same_name it.name "pwrite64" && is_empty it.filled && is_offset_buffer it.arguments it.sent)
+
 abbrev pub is_moved : Transfer → Bool
-is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it
+is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it || is_positional it
 
 -- A Mac turn never drops a call half way.
 abbrev pub is_under_way : Phase → Bool
