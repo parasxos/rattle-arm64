@@ -116,3 +116,35 @@ manifest.
 ```sh
 python3 -IB macos/native/check_replay.py --kit "$(brew --prefix rattle-arm64)/libexec"
 ```
+
+## Take the preview to a second Mac
+
+If both Macs have the Homebrew 0.4.2 compiler, only one needs a full
+checkout. On that Mac, run this from the repository root.
+
+```sh
+python3 -IB macos/package/dev/live/source_archive.py "$HOME/Downloads/rattle-live-source.tar.gz"
+```
+
+The [packer](live/source_archive.py) prints the commit and SHA256. It
+archives the launchers, live tools, templates and their sources from
+that commit. It leaves out the installed compiler, local databases and
+work in progress. A change to a required input stops the command.
+
+Copy the archive to Downloads on the second Mac. Check the SHA256
+against the first Mac before unpacking trusted sources.
+
+```sh
+shasum -a 256 "$HOME/Downloads/rattle-live-source.tar.gz"
+```
+
+```sh
+work=$(mktemp -d)
+tar -xzf "$HOME/Downloads/rattle-live-source.tar.gz" -C "$work" &&
+  python3 -IB "$work/rattle/macos/package/dev/preview.py" "$work/kit" &&
+  export PATH="$work/kit/bin:$work/kit/tools:$PATH" &&
+  rattle-trace explain --demo
+```
+
+Open the private address and press **Add 10** twice. Select **count 14**
+to see where the extra six points went.
