@@ -1,0 +1,18 @@
+//! Writes, reads, renames, lists and removes files in a fresh folder below the current one.
+
+use std::fs;
+use std::io;
+
+fn main() -> io::Result<()> {
+    fs::create_dir("files.d")?;
+    let text = "0123456789".repeat(2000);
+    fs::write("files.d/first", &text)?;
+    fs::rename("files.d/first", "files.d/second")?;
+    let read = fs::read_to_string("files.d/second")?;
+    println!("read {} same {}", read.len(), read == text);
+    println!("entries {}", fs::read_dir("files.d")?.count());
+    fs::remove_file("files.d/second")?;
+    fs::remove_dir("files.d")?;
+    println!("gone {}", fs::metadata("files.d").is_err());
+    Ok(())
+}

@@ -36,8 +36,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 xcrun clang -arch arm64 -Wa,-L -c -x assembler "$1" -o "$tmp/image.o"
 # PLANT=1 makes the shim lose the last byte of each write, for compare.sh.
-xcrun clang -arch arm64 -O1 -Wall ${PLANT:+-DPLANT_WRITE} -c "$here/shim.c" -o "$tmp/shim.o"
-xcrun clang -arch arm64 -c "$here/gate.s" -o "$tmp/gate.o"
+xcrun clang -arch arm64 -O1 -Wall ${PLANT:+-DPLANT_WRITE} ${RATTLE_CFLAGS:-} -c "$here/shim.c" -o "$tmp/shim.o"
+xcrun clang -arch arm64 ${RATTLE_CFLAGS:-} -c "$here/gate.s" -o "$tmp/gate.o"
 # If the image defines a name that the runtime imports, the linker gives it the runtime's calls and says
 # nothing. Names that start with `_rat_` are the runtime's and the image's own. For an older macOS the
 # runtime needs a part of Clang's library, which has imports of its own.

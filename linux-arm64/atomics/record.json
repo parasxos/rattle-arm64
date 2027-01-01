@@ -1,0 +1,189 @@
+{
+ "cpu": "cortex-a53",
+ "emulator": "qemu-aarch64 version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)",
+ "command": "qemu-aarch64-static -cpu cortex-a53",
+ "kernel": "7.0.14-linuxkit",
+ "machine": "a Linux container in a virtual machine on an Apple Silicon Mac",
+ "programs": {
+  "hello dev": {
+   "atomics_rewritten": 57,
+   "llsc": {
+    "instructions": 14172,
+    "lse": 0,
+    "load_exclusive": 18,
+    "store_exclusive": 18,
+    "dmb": 663
+   },
+   "lse_build": {
+    "instructions": 14780,
+    "lse": 57,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 725
+   }
+  },
+  "files dev": {
+   "atomics_rewritten": 128,
+   "llsc": {
+    "instructions": 56365,
+    "lse": 0,
+    "load_exclusive": 36,
+    "store_exclusive": 36,
+    "dmb": 6465
+   },
+   "lse_build": {
+    "instructions": 59678,
+    "lse": 128,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 6973
+   }
+  },
+  "widths dev": {
+   "atomics_rewritten": 170,
+   "llsc": {
+    "instructions": 42232,
+    "lse": 0,
+    "load_exclusive": 48,
+    "store_exclusive": 48,
+    "dmb": 4042
+   },
+   "lse_build": {
+    "instructions": 46934,
+    "lse": 170,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 4768
+   }
+  },
+  "tls dev": {
+   "atomics_rewritten": 134,
+   "llsc": {
+    "instructions": 39601,
+    "lse": 0,
+    "load_exclusive": 36,
+    "store_exclusive": 36,
+    "dmb": 3670
+   },
+   "lse_build": {
+    "instructions": 42432,
+    "lse": 134,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 4072
+   }
+  },
+  "tcp dev": {
+   "atomics_rewritten": 135,
+   "llsc": {
+    "instructions": 95208,
+    "lse": 0,
+    "load_exclusive": 36,
+    "store_exclusive": 36,
+    "dmb": 11725
+   },
+   "lse_build": {
+    "instructions": 98101,
+    "lse": 135,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 12137
+   }
+  },
+  "hello O3": {
+   "atomics_rewritten": 22,
+   "llsc": {
+    "instructions": 12892,
+    "lse": 0,
+    "load_exclusive": 7,
+    "store_exclusive": 7,
+    "dmb": 13
+   },
+   "lse_build": {
+    "instructions": 13052,
+    "lse": 22,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 6
+   }
+  },
+  "files O3": {
+   "atomics_rewritten": 58,
+   "llsc": {
+    "instructions": 37891,
+    "lse": 0,
+    "load_exclusive": 7,
+    "store_exclusive": 7,
+    "dmb": 13
+   },
+   "lse_build": {
+    "instructions": 40364,
+    "lse": 58,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 6
+   }
+  },
+  "widths O3": {
+   "atomics_rewritten": 398,
+   "llsc": {
+    "instructions": 29725,
+    "lse": 0,
+    "load_exclusive": 17,
+    "store_exclusive": 17,
+    "dmb": 32
+   },
+   "lse_build": {
+    "instructions": 38507,
+    "lse": 398,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 15
+   }
+  },
+  "tls O3": {
+   "atomics_rewritten": 326,
+   "llsc": {
+    "instructions": 28926,
+    "lse": 0,
+    "load_exclusive": 10,
+    "store_exclusive": 10,
+    "dmb": 25
+   },
+   "lse_build": {
+    "instructions": 35302,
+    "lse": 326,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 15
+   }
+  },
+  "tcp O3": {
+   "atomics_rewritten": 328,
+   "llsc": {
+    "instructions": 46690,
+    "lse": 0,
+    "load_exclusive": 10,
+    "store_exclusive": 10,
+    "dmb": 25
+   },
+   "lse_build": {
+    "instructions": 53024,
+    "lse": 328,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 15
+   }
+  },
+  "widths dev, aarch64-macos": {
+   "atomics_rewritten": 170,
+   "llsc": {
+    "instructions": 46740,
+    "lse": 0,
+    "load_exclusive": 0,
+    "store_exclusive": 0,
+    "dmb": 4768
+   }
+  }
+ }
+}

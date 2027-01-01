@@ -1,0 +1,76 @@
+//! Eight threads contend on atomics of 8, 16, 32 and 64 bits. Every line printed is the same in
+//! every run, and a lost or torn update changes it.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicU16, AtomicU32, AtomicU64, Ordering};
+use std::thread;
+
+const THREADS: u64 = 8;
+const ROUNDS: u64 = 40_003;
+
+macro_rules! contend {
+    ($name:ident, $atomic:ty, $word:ty) => {
+        fn $name() {
+            let cells = Arc::new((<$atomic>::new(0), <$atomic>::new(0), <$atomic>::new(0), <$atomic>::new(0)));
+            let workers: Vec<_> = (0..THREADS)
+                .map(|t| {
+                    let cells = cells.clone();
+                    thread::spawn(move || {
+                        // What this thread put in by `swap`, less what it took out.
+                        let mut balance = 0u64;
+                        let mut won = 0u64;
+                        for i in 0..ROUNDS {
+                            cells.0.fetch_add(1 as $word, Ordering::SeqCst);
+                            cells.1.fetch_add(3 as $word, Ordering::Release);
+                            let put = (t.wrapping_mul(ROUNDS).wrapping_add(i) & 0x7f) as $word;
+                            let took = cells.2.swap(put, Ordering::AcqRel);
+                            balance = balance.wrapping_add(put as u64).wrapping_sub(took as u64);
+                            let mut seen = cells.3.load(Ordering::Relaxed);
+                            loop {
+                                match cells.3.compare_exchange(seen, seen.wrapping_add(1), Ordering::SeqCst, Ordering::Relaxed) {
+                                    Ok(_) => break,
+                                    Err(now) => seen = now,
+                                }
+                            }
+                            // The expected value is wrong here, so this must never write.
+                            let wrong = cells.3.load(Ordering::Acquire).wrapping_add(1 << (<$word>::BITS - 1));
+                            if cells.3.compare_exchange(wrong, 0, Ordering::Acquire, Ordering::Relaxed).is_ok() {
+                                won = won.wrapping_add(1);
+                            }
+                        }
+                        (balance, won)
+                    })
+                })
+                .collect();
+            let mut balance = 0u64;
+            let mut won = 0u64;
+            for worker in workers {
+                let (b, w) = worker.join();
+                balance = balance.wrapping_add(b);
+                won = won.wrapping_add(w);
+            }
+            let last = cells.2.load(Ordering::SeqCst) as u64;
+            println!(
+                "{} add {} release {} swap {} cas {} wrong {}",
+                stringify!($word),
+                cells.0.load(Ordering::SeqCst),
+                cells.1.load(Ordering::SeqCst),
+                balance == last,
+                cells.3.load(Ordering::SeqCst),
+                won,
+            );
+        }
+    };
+}
+
+contend!(bytes, AtomicU8, u8);
+contend!(halves, AtomicU16, u16);
+contend!(words, AtomicU32, u32);
+contend!(doubles, AtomicU64, u64);
+
+fn main() {
+    bytes();
+    halves();
+    words();
+    doubles();
+}

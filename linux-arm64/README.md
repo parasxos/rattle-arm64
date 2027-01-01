@@ -170,6 +170,12 @@ compiler of kit 0.3.2 and Linux 7.0.14 with 4,096-byte pages. It leaves a folder
 Limits: programs without C or Rust functions. No proof is checked, and no theorem covers the
 executable.
 
+## ARMv8.0 processors
+
+The compiler's programs need the ARMv8.1 atomics. [atomics/](atomics/README.md) builds the same
+program with load-exclusive and store-exclusive loops instead, as an unproved build, and runs it on an
+emulated Cortex-A53.
+
 ## What a driver session does again after an edit
 
 ```sh

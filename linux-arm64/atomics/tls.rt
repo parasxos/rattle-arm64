@@ -1,0 +1,25 @@
+//! Eight threads each count in their own thread-local cell.
+
+use std::cell::Cell;
+use std::thread;
+use std::thread_local;
+
+thread_local! {
+    static MINE: Cell<u64> = Cell::new(100);
+}
+
+fn main() {
+    let workers: Vec<_> = (0..8u64)
+        .map(|t| {
+            thread::spawn(move || {
+                for _ in 0..10_000 {
+                    MINE.with(|m| m.set(m.get().wrapping_add(t)));
+                }
+                MINE.with(|m| m.get())
+            })
+        })
+        .collect();
+    let counts: Vec<u64> = workers.into_iter().map(|w| w.join()).collect();
+    println!("threads {counts:?}");
+    println!("main {}", MINE.with(|m| m.get()));
+}

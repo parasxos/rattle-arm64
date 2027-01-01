@@ -1,0 +1,30 @@
+//! A thread answers on a loopback TCP connection.
+
+use std::io::{self, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+
+fn main() -> io::Result<()> {
+    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let address = listener.local_addr()?;
+    let server = thread::spawn(move || -> io::Result<u64> {
+        let (mut stream, _) = listener.accept()?;
+        let mut total = 0u64;
+        let mut block = [0u8; 8];
+        for _ in 0..1000 {
+            stream.read_exact(&mut block)?;
+            total = total.wrapping_add(u64::from_le_bytes(block));
+            stream.write_all(&total.to_le_bytes())?;
+        }
+        Ok(total)
+    });
+    let mut client = TcpStream::connect(address)?;
+    let mut block = [0u8; 8];
+    for i in 0..1000u64 {
+        client.write_all(&i.to_le_bytes())?;
+        client.read_exact(&mut block)?;
+    }
+    println!("client {}", u64::from_le_bytes(block));
+    println!("server {}", server.join()?);
+    Ok(())
+}
