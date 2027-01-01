@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check the stdout bytes and exit request for four replies to one write."""
+"""Check startup, stdout and the exit request for four replies to one write."""
 import argparse
 import json
 from pathlib import Path
@@ -47,6 +47,10 @@ def observed(image, program):
              if runtime.holds.number(elf, loads[1]["offset"] + n, 4) == 0xd4000001]
     stub = main + size + 40 * sites.index(write + 8)
     stream = segments["__RDATA"]["address"] + 0x438
+    start = fields["base"] + fields["entry"]
+    if (start, fields["call"], fields["stub"]) != (main + 0x210, start + 0x240, main + size + 160):
+        raise ValueError("unexpected O3 startup layout")
+    fields.update(startup=words(start, 0x240 // 4), stubs=words(main + size, 40))
     fields.update(head=block(0, 0xc), before=block(0x10, 0x58), after=block(0x58, 0x7c),
                   flush=block(0x190, 0x1a8), returning=block(0x120, 0x14c),
                   stream=stream, pending=words(stream, 1)[0],

@@ -28,8 +28,22 @@ from the request on success and none on error.
 | 0 | empty | 1 |
 | −9 (EBADF) | empty | 1 |
 
-The proof executes 76 instructions from `BL main` at `0x100020450`.
-It follows the store of the two bytes, the call to `_write`, the patch at
+## From the launcher to the exit request
+
+For each reply the proof executes 270 instructions from `_rat_enter`.
+It passes the entire A64 state from one block to the next. The modeled
+gate replies are additional transitions.
+
+The trampoline and launcher take ten steps to the ELF entry at
+`0x100020210`. This O3 build follows the [baseline](../Constant.antt)
+startup path, with different code and data addresses. It executes 144
+guest instructions and four stubs of ten words each. At `BL main` it
+checks PC `0x100020450`, SP `0x1ffffffc0` and X27 `0x1fc004010` before
+continuing with the resulting state. Each outcome is also checked
+separately from that BL with the same stack and bound.
+
+The remaining 76 instructions cover the write and exit request.
+The proof follows the store of both bytes, the call to `_write`, the patch at
 `0x100020b68` and all ten stub words to `_rat_gate`. There it checks
 X8 = 64, fd 1, count 2 and the saved X0. The output comes from memory
 at X1. The modeled reply changes only X0 and the PC, resuming at the
@@ -47,11 +61,25 @@ program runs. The script observes `A\n` and exit 0 with a pipe, then an
 unchanged empty file and exit 1 with stdout open read only. It does
 not measure the error number or force a short write.
 
-The proof assumes slide zero, SP `0x1ffffffc0`, X27 `0x1fc004010`, a
-zero stream word at `0x100030438`, TPIDRRO_EL0 `0x300000000`, key offset
-16 and frame `0x300004000`. Other initial state is arbitrary. It uses
-[Runtime](../Runtime.antt)'s two local Darwin instructions and the A64
-flat memory model. It trusts extraction, the installed tools and the
-native checker extensions. Startup to the BL, the gate implementation,
-Darwin and actual process execution remain outside the theorem. The
-application verdict concerns MIR under the ARM64 Linux model.
+## Launch and gate assumptions
+
+The slide is zero. X0 points at the stack at `0x1ffffffc0` and X1 at
+the launcher. Memory holds the recorded `__rmeta` distance, the zero
+stream word at `0x100030438`, one argument `x`, its path copy, an empty
+environment and a null auxiliary vector. TPIDRRO_EL0 is `0x300000000`,
+the key offset is 16 and its slot points to the frame at `0x300004000`.
+The remaining initial state is arbitrary.
+
+Each startup stub must reach `_rat_gate` with the expected request and
+frame, including the saved X0. The model supplies 8 GiB of RAM and no
+swap for `sysinfo`, a 64 MiB soft limit for `getrlimit`, `-22` for the
+stack probe at `0x1fc002000` and success for the SIGPIPE request.
+It models only the effects used here and resumes at the address read
+back from frame offset 152.
+
+The proof uses [Runtime](../Runtime.antt)'s two local Darwin instructions
+and the A64 flat memory model. It trusts extraction, instruction placement,
+the installed tools and the native checker extensions. It does not derive
+this launch state from `LC_MAIN` or verify the compiler, the gate, Darwin or
+actual process execution. The application verdict concerns MIR under the
+ARM64 Linux model.

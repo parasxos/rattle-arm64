@@ -6,11 +6,11 @@ from Rattle.macho_writer.specs.Runtime use Gate, block, connected, darwin
 from A64.Base use load, stored
 from A64.State use State, set_gpr_zr, store_bytes
 from A64.Step use run_word
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 from native.Bool use eqb, ltb
 from native.List use take, drop
-from std.Bool use cond, ◌&&◌
-from std.List use List, [], ◌∷◌
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, some, none
 from std.Path use refl, ◌≡◌
 
@@ -20,20 +20,78 @@ thread = 0x300000000
 abbrev pub frame : ℕ
 frame = 0x300004000
 
--- Start at BL main. The stream state is the word from __RDATA.
-abbrev pub initial : State → State
-initial s =
-    let a = store_bytes 4 O.stream O.pending s in
-    let b = store_bytes 8 O.key 16 (store_bytes 8 (thread + 16) frame a) in
-    record (set_gpr_zr 27 0x1fc004010 b) { pc = O.call; sp = 0x1ffffffc0 }
+abbrev pub sp0 : ℕ
+sp0 = 0x1ffffffc0
 
--- Both calls must reach _rat_gate with the request and its saved X0 intact.
+-- Initialize the stream word from __RDATA and the two thread lookup slots.
+abbrev pub memory : State → State
+memory s =
+    let a = store_bytes 4 O.stream O.pending s in
+    store_bytes 8 O.key 16 (store_bytes 8 (thread + 16) frame a)
+
+-- As in Constant, the shim has packed argv = ["x"], an empty environment,
+-- a null auxiliary vector and another copy of "x" for the path.
+abbrev pub launch : State → State
+launch s =
+    let a = store_bytes 8 O.meta O.distance (memory s) in
+    let b = store_bytes 8 sp0 1 (store_bytes 8 (sp0 + 8) 0x1fffffffc (store_bytes 32 (sp0 + 16) 0 a)) in
+    let c = store_bytes 4 0x1fffffffc 0x00780078 b in
+    record (set_gpr_zr 0 sp0 (set_gpr_zr 1 O.start c)) { pc = O.enter }
+
+-- All six calls must reach _rat_gate with the request and its saved X0 intact.
 abbrev pub gate : (pc : ℕ) → List ℕ → ℕ → State → (State → Option ℕ) → Option ℕ
 gate pc words number s k =
     block (darwin thread) pc (take 2 words) s
       (λ a. block run_word (pc + 8) (drop 2 words) a
       (λ b. cond (eqb b.pc O.rat_gate && eqb (b.x 8) number && eqb (b.x 16) frame
                   && eqb (load 8 frame b.bytes) (b.x 0)) (k b) none))
+
+-- Half-open offsets from the ELF entry in the signed guest text.
+abbrev pub step : ℕ → ℕ → State → (State → Option ℕ) → Option ℕ
+step lo hi = block run_word (O.base + O.entry + lo) (take ((hi - lo) / 4) (drop (lo / 4) O.startup))
+
+abbrev pub scan : State → (State → Option ℕ) → Option ℕ
+scan s k =
+    block run_word O.enter (O.trampoline ++ O.launcher) (launch s)
+      (λ a. step 0x00 0x2c a
+      (λ b. step 0x14 0x28 b
+      (λ c. step 0x2c 0x40 c
+      (λ d. step 0x30 0x3c d
+      (λ e. step 0x40 0x60 e
+      (λ f. step 0x64 0x74 f
+      (λ g. step 0x64 0x70 g
+      (λ h. step 0x74 0x88 h
+      (λ i. step 0x78 0x84 i
+      (λ j. step 0x88 0xd0 j k))))))))))
+
+abbrev pub service : (index number arg0 result : ℕ) → (State → Bool) → (State → State)
+    → State → (State → Option ℕ) → Option ℕ
+service index number arg0 result args writes s k =
+    gate (O.stub - 160 + 40 * index) (take 10 (drop (10 * index) O.stubs)) number s
+      (λ b. cond (eqb (b.x 0) arg0 && args b)
+        (k (record (set_gpr_zr 0 result (writes b)) { pc = load 8 (frame + 152) b.bytes })) none)
+
+-- O3, like the baseline, goes straight from sysinfo to stack setup.
+-- The four replies cover only fields read by this startup path.
+abbrev pub startup : State → (State → Option ℕ) → Option ℕ
+startup s k =
+    scan s
+      (λ a. service 0 179 0x10004da90 0 (λ _. true)
+          (λ t. store_bytes 8 (t.x 0 + 32) 0x200000000 (store_bytes 8 (t.x 0 + 64) 0 t)) a
+      (λ b. step 0xd0 0x110 b
+      (λ c. service 1 163 3 0 (λ t. eqb (t.x 1) 0x10004da90)
+          (λ t. store_bytes 8 (t.x 1) 0x4000000 t) c
+      (λ d. step 0x110 0x160 d
+      (λ e. step 0x164 0x178 e
+      (λ f. service 2 135 3 (2 ^ 64 - 22)
+          (λ t. eqb (t.x 1) 0x1fc002000 && eqb (t.x 2) 0 && eqb (t.x 3) 8) (λ t. t) f
+      (λ g. step 0x178 0x188 g
+      (λ h. step 0x198 0x1a8 h
+      (λ i. step 0x1ac 0x1ec i
+      (λ j. step 0x208 0x238 j
+      (λ l. service 3 134 13 0
+          (λ t. eqb (t.x 1) 0x100020ac0 && eqb (t.x 2) 0 && eqb (t.x 3) 8) (λ t. t) l
+      (λ m. step 0x238 0x240 m k))))))))))))
 
 -- The sink sees the accepted prefix and the final exit_group argument.
 abbrev pub Sink : Type 0
@@ -49,7 +107,7 @@ finish output sink s =
       (λ c. block run_word (O.main + 0x120) O.returning c
       (λ d. block run_word (O.call + 4) O.exit d
       (λ e. gate O.stub O.words 94 e
-      (λ g. cond (eqb g.sp 0x1ffffffc0) (sink output (g.x 0)) none))))))
+      (λ g. cond (eqb g.sp sp0) (sink output (g.x 0)) none))))))
 
 -- The host accepts a prefix on success and no bytes on a negative result.
 -- Resume with X0 set to that result and PC from the stub's frame store.
@@ -63,15 +121,26 @@ reply result sink s =
 
 abbrev pub run : ℕ → State → Sink → Option ℕ
 run result s sink =
-    block run_word O.call [ O.bl ] (initial s)
+    block run_word O.call [ O.bl ] s
       (λ a. block run_word O.main O.head a
       (λ b. block run_word (O.main + 16) O.before b
       (λ c. block run_word O.write (take 3 O.wrapper) c
       (λ d. gate O.write_stub O.write_words 64 d (reply result sink)))))
 
+-- Check the stack and PC that startup actually supplied and pass that
+-- state to main. Keep the independent BL example at the same stack.
+abbrev pub from_launch : ℕ → State → Sink → Option ℕ
+from_launch result s sink =
+    startup s (λ a. cond (eqb a.pc O.call && eqb a.sp sp0 && eqb (a.x 27) 0x1fc004010)
+      (run result a sink) none)
+
+abbrev pub initial : State → State
+initial s = record (set_gpr_zr 27 0x1fc004010 (memory s)) { pc = O.call; sp = sp0 }
+
 abbrev pub Outcome : ℕ → List ℕ → ℕ → Type 0
 Outcome result output status =
-    (s : State) (sink : Sink) → run result s sink ≡ sink output status
+    (s : State) (sink : Sink) → (from_launch result s sink ≡ sink output status)
+      × (run result (initial s) sink ≡ sink output status)
 
 abbrev pub Claim : ℕ → Type 0
 Claim first =
@@ -83,6 +152,21 @@ Claim first =
     × Outcome 0 [] 1
     × Outcome (2 ^ 64 - 9) [] 1
 
-pub checked : Claim 65
+pub full : Outcome 2 [ 65, 10 ] 0
 unfolding A64.Insn.Atomic.first load stored
-checked = (connected, refl, refl, λ s sink. refl, λ s sink. refl, λ s sink. refl, λ s sink. refl)
+full s sink = (refl, refl)
+
+pub short : Outcome 1 [ 65 ] 1
+unfolding A64.Insn.Atomic.first load stored
+short s sink = (refl, refl)
+
+pub empty : Outcome 0 [] 1
+unfolding A64.Insn.Atomic.first load stored
+empty s sink = (refl, refl)
+
+pub failed : Outcome (2 ^ 64 - 9) [] 1
+unfolding A64.Insn.Atomic.first load stored
+failed s sink = (refl, refl)
+
+pub checked : Claim 65
+checked = (connected, refl, refl, full, short, empty, failed)
