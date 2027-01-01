@@ -129,7 +129,8 @@ def moved():
             "openat": "is_openat",
             "read": "is_read", "write": "is_write", "getrandom": "is_output", "clock_gettime": "is_output",
             "pread64": "is_positional", "pwrite64": "is_positional", "nanosleep": "is_sleep", "sendto": "is_sendto",
-            "bind": "is_address", "connect": "is_address"}
+            "bind": "is_address", "connect": "is_address",
+            "recvfrom": "is_receive", "recvfrom_no_address": "is_receive"}
 
 
 def derive(shim_folder=None):

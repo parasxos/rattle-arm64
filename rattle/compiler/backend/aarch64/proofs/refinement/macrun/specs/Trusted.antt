@@ -11,7 +11,8 @@ from Rattle.link.specs.Loading use HasBytes
 from Rattle.link.specs.Types.SectionSizes use Sizes
 from Rattle.link.types use section-Section as Section
 from Rattle.runtime_theory.specs.Lemmas.Stands use Stands
-from RattleLinux.SystemCalls use may_open, may_send, same_name
+from RattleLinux.SystemCalls use may_open, may_receive, may_send, same_name
+from RattleLinux.Translation use any_overlap, room_size
 from RattleLemmas.Lists use get_or_zero
 from native.List use length
 from RattleFunction.Processor use Processor
@@ -400,9 +401,32 @@ is_address it =
     && address_form it.arguments it.sent
     && eqb it.unshown 0 && is_empty it.filled && not (is_some it.lent)
 
+-- Call 207. With a source, the last output updates the input socklen_t.
+-- The guest row fixes address storage at 128 and requires disjoint loans.
+abbrev pub receive_form : String → ℕ → List Range → List Range → Bool
+receive_form name present [] [] = same_name name "recvfrom_no_address" && eqb present 0
+receive_form name present (size ∷ []) (source ∷ written ∷ []) =
+    same_name name "recvfrom" && eqb present 1
+    && not (eqb source.start 0) && eqb source.size room_size
+    && not (eqb size.start 0) && eqb size.size 4
+    && eqb size.start written.start && eqb written.size 4
+receive_form _ _ _ _ = false
+
+abbrev pub receive_buffers : Transfer → List ℕ → List Range → Bool
+receive_buffers it (_ ∷ count ∷ flags ∷ present ∷ []) (payload ∷ rest) =
+    may_receive flags && eqb count payload.size
+    && (not (eqb count 0) || eqb payload.start 1)
+    && receive_form it.name present it.sent rest && not (any_overlap it.filled)
+receive_buffers _ _ _ = false
+
+abbrev pub is_receive : Transfer → Bool
+is_receive it =
+    eqb it.unshown 0 && not (is_some it.lent) && receive_buffers it it.arguments it.filled
+
 abbrev pub is_moved : Transfer → Bool
 is_moved it = is_openat it || is_write it || is_read it || is_report it || is_output it || is_plain it
     || is_address it || is_sendto it || is_sleep it || is_command it || is_positional it
+    || is_receive it
 
 -- A Mac turn never drops a call half way.
 abbrev pub is_under_way : Phase → Bool

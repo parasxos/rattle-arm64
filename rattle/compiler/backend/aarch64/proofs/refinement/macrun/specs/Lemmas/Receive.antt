@@ -1,0 +1,326 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Call 207. With an address the request shows the old length and the reply
+-- fills three disjoint ranges. Only the payload counts towards the result.
+from Prim.Native.Nat use min, ℕ, ◌<◌
+from Rattle.macrun.specs.Lemmas.Address use guest, valid
+from Rattle.macrun.specs.Lemmas.Calls use joined
+from Rattle.macrun.specs.Lemmas.Outputs use can_store, prefix_store, prefix_stored, prefix_within
+from Rattle.macrun.specs.Trusted use MacIoStep, MacIoSteps, MacStep, is_moved, is_receive
+from RattleDenotation.Platform use Buffer, Event, Exchange, Footprint, replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Bytes use Range, range
+from RattleLanguage.Syntax use i64, u32, u64
+from RattleLanguage.Value use Value, fits, int, no_provenance, ptr, uninit
+from RattleLinux.Proofs use call_table
+from RattleLinux.SystemCalls use exit_group, linux_calls
+from RattleLinux.Translation use room_size
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use assigned, seen_by, stores
+from RattleThreads.Kernel use
+    Service, Transfer, bytes_in, filled_with, fits_buffers, found_in, in_ranges, kernel_writes, plainly, request_for,
+    sent_from, transfers
+from RattleThreads.Machine use
+    Host, KernelStep, Label, Phase, Process, Task, UserStep, advancing, answered, asking, copying,
+    entered, holding, in_kernel, other_step, ready, with_action, with_task
+from native.List use length, length-take, take
+from std.Bool use false, false≢true, true
+from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
+from std.Option use Option, get_or, none, some
+from std.Path use ap, fun_ext, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub receive : (fd flags : ℕ) → Range → Option (ℕ × ℕ) → Transfer
+receive fd flags payload source = record {
+  name = elim source [ none ↦ "recvfrom_no_address" | some _ ↦ "recvfrom" ];
+  arguments = [ fd, payload.size, flags, elim source [ none ↦ 0 | some _ ↦ 1 ] ];
+  sent = elim source [ none ↦ [] | some pair ↦ [ range pair.1 4 ] ];
+  unshown = 0;
+  filled = payload ∷ elim source [
+    | none ↦ []
+    | some pair ↦ [ range pair.0 room_size, range pair.1 4 ]
+  ];
+  lent = none; shown = plainly;
+}
+
+-- rat_net_copy on an already translated IPv4 sockaddr, including its port,
+-- address and padding. The four length bytes report 16 even for a short copy.
+abbrev pub source_bytes : (capacity : ℕ) → List ℕ → List (List ℕ)
+source_bytes capacity tail = [ take capacity (guest tail), [ 16, 0, 0, 0 ] ]
+
+pub source_count : (capacity : ℕ) (tail : List ℕ) → length tail ≡ 14
+    → length (take capacity (guest tail)) ≡ min capacity 16
+source_count capacity tail size =
+    length-take capacity (guest tail) ∙ ap (min capacity) (rw size refl)
+
+pub data Outcome : Type 0 where
+  datagram : (payload tail : List ℕ) → Outcome
+  failed : (errno_minus_one : ℕ) → Outcome
+
+abbrev pub result_of : Range → Outcome → ℤ
+result_of part (datagram payload _) = pos (min part.size (length payload))
+result_of _ (failed e) = negsuc e
+
+abbrev pub received : Range → Option (ℕ × ℕ) → Outcome → List (List ℕ)
+received _ _ (failed _) = []
+received part none (datagram payload _) = [ take part.size payload ]
+received part (some _) (datagram payload tail) =
+    take part.size payload ∷ source_bytes room_size tail
+
+pub truncated : (part : Range) (payload tail : List ℕ)
+    → part.size < length payload
+    → (result_of part (datagram payload tail) ≡ pos part.size)
+      × (length (take part.size payload) ≡ part.size)
+truncated part payload tail over = (ap pos (grind_qf only over), length-take part.size payload ∙ grind_qf)
+
+abbrev pub example : Transfer
+example = receive 7 0 (range 0x1_0000_1000 2) (some (0x1_0000_2000, 0x1_0000_3000))
+
+pub checks :
+    (is_moved example ≡ true)
+    × (is_moved (receive 7 0 (range 1 0) none) ≡ true)
+    × (is_moved (record example { sent = [ range 0x1_0000_3001 4 ]; }) ≡ false)
+    × (is_moved (receive 7 0 (range 0x1_0000_1000 2) (some (0x1_0000_1001, 0x1_0000_3000))) ≡ false)
+    × (is_moved (record example { arguments = [ 7, 2, 0, 0 ]; }) ≡ false)
+    × (is_moved (receive 7 32 (range 0x1_0000_1000 2) none) ≡ false)
+checks = (refl, refl, refl, refl, refl, refl)
+
+here : {A : Type 0} → (table : ThreadId → A) → (id : ThreadId) → (new : A)
+    → assigned table id new id ≡ new
+here table id new = grind_qf
+
+no_store : (parts : List Range) (memory : ℕ → ℕ) → filled_with parts [] memory ≡ memory
+no_store [] _ = refl
+no_store (_ ∷ _) _ = refl
+
+-- One store per returned prefix. The empty list on failure takes no store.
+abbrev pub copy_steps : List (List ℕ) → List Label
+copy_steps [] = [ other_step ]
+copy_steps (_ ∷ rest) = other_step ∷ copy_steps rest
+
+abbrev pub call_steps : List (List ℕ) → List Label
+call_steps buffers = other_step ∷ other_step ∷ other_step ∷ copy_steps buffers
+
+mod _ {processor : Processor} (host : Host processor) (id : ThreadId)
+    (registers : processor.Registers) (it : Transfer) (moved : is_moved it ≡ true)
+    (wanted : ℕ → ℕ) (result : ℤ) where
+  finish : (parts : List Range) (buffers : List (List ℕ)) (now : Process processor)
+      → fits_buffers parts buffers ≡ true
+      → ((at : ℕ) → in_ranges parts at ≡ true → kernel_writes (transfers it) at ≡ true)
+      → now.tasks id ≡ in_kernel registers (transfers it) (copying wanted result)
+      → now.ended ≡ none
+      → filled_with parts buffers (seen_by now.memory id) ≡ wanted
+      → (last : Process processor)
+          × MacIoSteps host now (copy_steps buffers) last
+          × (last.trace ≡ now.trace)
+          × (last.tasks id ≡ in_kernel registers (transfers it) (answered result))
+          × (seen_by last.memory id ≡ wanted)
+          × (last.ended ≡ none)
+  finish parts [] now _ _ started running done =
+      let equal = sym (no_store parts (seen_by now.memory id)) ∙ done in
+      let last = with_task now id (in_kernel registers (transfers it) (answered result)) in
+      let step : MacIoStep host now id other_step last =
+        MacIoStep.moves started moved refl
+          (KernelStep.has_copied (λ at _. ap (λ f. f at) equal)) in
+      (last, MacIoSteps.then_steps id running step MacIoSteps.stays,
+        refl, here now.tasks id _, equal, running)
+  finish [] (_ ∷ _) _ never _ _ _ _ = absurd (false≢true never)
+  finish (part ∷ parts) (bytes ∷ rest) now fit within started running done =
+      let store = stores (prefix_store part bytes) in
+      let next = with_task (with_action now id store) id
+        (in_kernel registers (transfers it) (copying wanted result)) in
+      let step : MacIoStep host now id other_step next =
+        MacIoStep.moves started moved refl
+          (KernelStep.copies store (can_store now.memory id part bytes (grind_qf only fit))
+            (λ _ impossible. absurd (false≢true impossible))
+            (λ at writes. within at
+              (grind_qf only (prefix_within part bytes part.size (grind_qf only fit) at writes)))) in
+      let copied = fun_ext (prefix_stored now.memory id part bytes) in
+      let (last, chain, trace, task, memory, alive) =
+        finish parts rest next (grind_qf only fit)
+          (λ at inside. within at (grind_qf only inside)) (here now.tasks id _) running
+          (ap (filled_with parts rest) copied ∙ done) in
+      (last, MacIoSteps.then_steps id running step chain,
+        trace, task, memory, alive)
+
+abbrev pub sent_for : Option (ℕ × ℕ) → List (List ℕ)
+sent_for none = []
+sent_for (some _) = [ [ 128, 0, 0, 0 ] ]
+
+abbrev pub valid_address : Option (ℕ × ℕ) → Outcome → Type 0
+valid_address (some _) (datagram _ tail) = valid tail ≡ true
+valid_address _ _ = Unit
+
+abbrev pub exchange : Transfer → List (List ℕ) → List (List ℕ) → ℤ → Exchange
+exchange it sent buffers result = record {
+  request = request_for it sent; received = buffers; result = result;
+}
+
+abbrev pub Reply : (fd flags : ℕ) → Range → Option (ℕ × ℕ) → Outcome → Type 0
+Reply fd flags part source answer =
+    let it = receive fd flags part source in
+    let row = get_or (linux_calls it.name) exit_group in
+    let sent = sent_for source in
+    let result = result_of part answer in
+    let buffers = received part source answer in
+    (is_receive it ≡ true)
+    × valid_address source answer
+    × (fits_buffers it.filled buffers ≡ true)
+    × (fits i64 result ≡ true)
+    × (linux_calls it.name ≡ some row)
+    × (row.accepts sent ≡ true)
+    × ((before : List Event) → row.allows before (exchange it sent buffers result) ≡ true)
+
+-- Extend any prefix reaching this call. No intervening turns. The thread
+-- sees precisely the returned prefixes, including the updated length.
+pub receive_turns : {processor : Processor} (host : Host processor)
+    (start now : Process processor) (before : List Label)
+    (id : ThreadId) (registers : processor.Registers) (fd flags : ℕ)
+    (part : Range) (source : Option (ℕ × ℕ)) (answer : Outcome)
+    → let it = receive fd flags part source in
+      let result = result_of part answer in
+      let buffers = received part source answer in
+      let sent = sent_for source in
+      let event = exchange it sent buffers result in
+      MacIoSteps host start before now
+      → Reply fd flags part source answer
+      → host.system_calls it.name ≡ linux_calls it.name
+      → sent_from (seen_by now.memory id) it ≡ sent
+      → now.tasks id ≡ in_kernel registers (transfers it) entered
+      → now.ended ≡ none
+      → (last : Process processor)
+          × MacIoSteps host start (before ++ call_steps buffers) last
+          × (last.trace ≡ now.trace ++ [ requested id event.request, replied id event ])
+          × (last.tasks id ≡ in_kernel registers (transfers it) (answered result))
+          × (seen_by last.memory id ≡ filled_with it.filled buffers (seen_by now.memory id))
+          × (last.ended ≡ none)
+receive_turns {processor} host start now before id registers fd flags part source answer prefix
+    (listed, _, fit, small, row, _, allowed) host_row input started running =
+    let it = receive fd flags part source in
+    let result = result_of part answer in
+    let buffers = received part source answer in
+    let sent = sent_for source in
+    let event = exchange it sent buffers result in
+    let moved : is_moved it ≡ true = grind_qf only listed in
+    let task : Phase → Task processor = λ phase. in_kernel registers (transfers it) phase in
+    let one = with_task now id (task (holding sent)) in
+    let two = with_task (record one { trace = one.trace ++ [ requested id event.request ] })
+      id (task (asking sent)) in
+    let wanted = filled_with it.filled buffers (seen_by now.memory id) in
+    let three = with_task (record two { trace = two.trace ++ [ replied id event ] })
+      id (task (copying wanted result)) in
+    let first : MacIoStep host now id other_step one =
+      subst (λ xs. MacIoStep host now id other_step (with_task now id (task (holding xs))))
+        input (MacIoStep.moves started moved refl KernelStep.gathers) in
+    let second : MacIoStep host one id other_step two =
+      MacIoStep.moves (here now.tasks id _) moved refl KernelStep.sends in
+    let third : MacIoStep host two id other_step three =
+      MacIoStep.moves (here one.tasks id _) moved refl
+        (KernelStep.replies (get_or (linux_calls it.name) exit_group) buffers result event
+          refl (host_row ∙ row) (allowed two.trace) small fit) in
+    let (last, chain, trace, task_after, memory, alive) =
+      finish host id registers it moved wanted result it.filled buffers three fit
+        (λ _ inside. inside) (here two.tasks id _) running refl in
+    (last,
+      joined host prefix (MacIoSteps.then_steps id running first
+        (MacIoSteps.then_steps id running second (MacIoSteps.then_steps id running third chain))),
+      trace ∙ append_assoc now.trace [ requested id event.request ] [ replied id event ],
+      task_after, memory, alive)
+
+abbrev pub peer : List ℕ
+peer = [ 31, 144, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+abbrev pub packet : Outcome
+packet = datagram [ 65, 66, 67 ] peer
+
+pub short_payload : Reply 7 0 (range 0x1_0000_1000 2) (some (0x1_0000_2000, 0x1_0000_3000)) packet
+unfolding call_table
+short_payload = (refl, refl, refl, refl, refl, refl, λ _. refl)
+
+pub no_source : Reply 7 0 (range 0x1_0000_1000 5) none packet
+unfolding call_table
+no_source = (refl, tt, refl, refl, refl, refl, λ _. refl)
+
+pub would_block : Reply 7 0 (range 0x1_0000_1000 2) (some (0x1_0000_2000, 0x1_0000_3000)) (failed 10)
+unfolding call_table
+would_block = (refl, tt, refl, refl, refl, refl, λ _. refl)
+
+-- Check both transfers against MIR operands independently of is_receive.
+abbrev pointer : ℕ → Value
+pointer address = ptr (record { address = address; provenance = no_provenance })
+
+abbrev ranges : List Buffer → List Range
+ranges = map (λ (b : Buffer). range b.start.address b.size)
+
+abbrev loans : Option Footprint → Option (List ℕ × List Range × List Range)
+loans none = none
+loans (some f) = some (f.arguments, ranges f.sent, ranges f.filled)
+
+pub footprints :
+    let row = get_or (linux_calls "recvfrom") exit_group in
+    let bare = get_or (linux_calls "recvfrom_no_address") exit_group in
+    let operands = [ int u32 (pos 7), pointer 0x1_0000_1000, int u64 (pos 2), int u32 (pos 0) ] in
+    let other = receive 7 0 (range 0x1_0000_1000 2) none in
+    (loans (row.footprint (λ _. uninit) (λ _. uninit)
+        (operands ++ [ pointer 0x1_0000_2000, pointer 0x1_0000_3000 ]))
+      ≡ some (example.arguments, example.sent, example.filled))
+    × (loans (bare.footprint (λ _. uninit) (λ _. uninit)
+        (operands ++ [ int u64 (pos 0) ]))
+      ≡ some (other.arguments, other.sent, other.filled))
+    × (row.accepts [ [ 4, 0, 0, 0 ] ] ≡ false)
+    × (source_bytes 4 peer ≡ [ [ 2, 0, 31, 144 ], [ 16, 0, 0, 0 ] ])
+unfolding call_table
+footprints = (refl, refl, refl, refl)
+
+-- A failed host call supplies no prefixes, even with both pointers present.
+pub failure : (fd flags : ℕ) (part : Range) (source : Option (ℕ × ℕ)) (e : ℕ)
+    (old : ℕ → ℕ)
+    → filled_with (receive fd flags part source).filled (received part source (failed e)) old ≡ old
+failure _ _ _ _ _ _ = refl
+
+-- Two bytes returned from a three byte packet. Check the original four
+-- length bytes, the reply event and the caller's memory including guards.
+pub short_turns : {processor : Processor} (host : Host processor)
+    (start now : Process processor) (before : List Label)
+    (id : ThreadId) (registers resumed : processor.Registers) (service : Service)
+    → let old = seen_by now.memory id in
+      let event = exchange example [ [ 128, 0, 0, 0 ] ]
+        [ [ 65, 66 ], 2 ∷ 0 ∷ peer, [ 16, 0, 0, 0 ] ] (pos 2) in
+      MacIoSteps host start before now
+      → host.system_calls "recvfrom" ≡ linux_calls "recvfrom"
+      → bytes_in old 0x1_0000_3000 4 ≡ [ 128, 0, 0, 0 ]
+      → now.tasks id ≡ ready registers
+      → host.kernel.service_at registers ≡ some service
+      → found_in old service ≡ transfers example
+      → host.kernel.Resumes registers (pos 2) resumed
+      → now.ended ≡ none
+      → (last : Process processor)
+          × MacIoSteps host start (before ++ [ advancing id, other_step, other_step, other_step,
+              other_step, other_step, other_step, other_step, other_step ]) last
+          × (last.trace ≡ now.trace ++ [ requested id event.request, replied id event ])
+          × (last.tasks id ≡ ready resumed)
+          × (bytes_in (seen_by last.memory id) 0x1_0000_1000 3 ≡ [ 65, 66, old 0x1_0000_1002 ])
+          × (bytes_in (seen_by last.memory id) 0x1_0000_2000 16 ≡ 2 ∷ 0 ∷ peer)
+          × (seen_by last.memory id 0x1_0000_2010 ≡ old 0x1_0000_2010)
+          × (bytes_in (seen_by last.memory id) 0x1_0000_3000 5 ≡ [ 16, 0, 0, 0, old 0x1_0000_3004 ])
+          × (last.ended ≡ none)
+short_turns host start now before id registers resumed service prefix row size at_call found decoded back running =
+    let entry = with_task now id (in_kernel registers (transfers example) entered) in
+    let trap : MacIoStep host now id (advancing id) entry =
+      subst (λ call. MacIoStep host now id (advancing id)
+        (with_task now id (in_kernel registers call entered)))
+        decoded (MacIoStep.plain (MacStep.runs at_call (UserStep.enters found))) in
+    let (answered_at, chain, trace, task, memory, alive) =
+      receive_turns host entry entry [] id registers 7 0 (range 0x1_0000_1000 2) (some (0x1_0000_2000, 0x1_0000_3000))
+        packet MacIoSteps.stays short_payload row (ap (λ xs. [ xs ]) size) (here now.tasks id _) running in
+    let last = with_task answered_at id (ready resumed) in
+    let step : MacIoStep host answered_at id other_step last =
+      MacIoStep.plain (MacStep.runs task (UserStep.resumes back)) in
+    let rest = joined host chain (MacIoSteps.then_steps id alive step MacIoSteps.stays) in
+    (last,
+      joined host prefix (MacIoSteps.then_steps id running trap rest),
+      trace, here answered_at.tasks id _,
+      ap (λ f. bytes_in f 0x1_0000_1000 3) memory,
+      ap (λ f. bytes_in f 0x1_0000_2000 16) memory,
+      ap (λ f. f 0x1_0000_2010) memory,
+      ap (λ f. bytes_in f 0x1_0000_3000 5) memory, alive)

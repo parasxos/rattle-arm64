@@ -337,6 +337,30 @@ is rejected. The signal row is private to the library. These examples check
 guest requests and their transfers, without extending the public host profile
 or assuming a successful Darwin call.
 
+## Receiving an IPv4 datagram
+
+For call 207, `specs/Lemmas/Receive.antt` checks both guest footprints against
+`linux_calls`. With a source, the request sends the four bytes of the old
+length. The payload, the 128 byte source storage and the length word must
+be disjoint. A null source lends only the payload and sends no length.
+
+`receive_turns` extends any chain reaching the entered call. It stores one
+prefix per returned buffer. A datagram longer than the payload buffer gives
+just the prefix and its count. The modeled failure returns a negative errno
+and stores nothing. These effects assume the stated host outcome. The guest
+row alone allows other writes within the loans.
+
+`short_turns` takes nine turns from a trap to the resumed thread. It checks
+two bytes of a three byte packet, the 16 byte IPv4 source, the length change
+from 128 to 16 and the untouched byte after each output. It assumes the
+registers decode the call in the current memory and resume with result 2.
+No prefix from the launch of an accepted image to that trap is constructed.
+
+The guest row requires an initial length of 128 and excludes MSG_TRUNC.
+Separately, `source_count` models the copy in `rat_net_copy`. With room for
+four bytes it copies only the family and port while reporting 16. The guest
+row rejects this short input length. The C shim and Darwin remain premises.
+
 ## Calls with no buffer
 
 Beside `write`, `read` and a report, `MacIoStep` takes the calls that read and write no byte of the
