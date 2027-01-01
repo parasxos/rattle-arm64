@@ -1,0 +1,74 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use ThisTarget
+mod proofs {𝓁} ⦃this_target : ThisTarget⦄ where
+
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+use Rattle.core.contracts {𝓁} as core
+use Rattle.core.types as types
+use Rattle.app.contracts {𝓁} as app
+use Rattle.app.crate.src
+from RattleLanguage.Syntax use
+    Body, assign, call, construct, copy, function, generic, int, known, named_term, raw_pointer,
+    return, seq, skip, type_term, u8, u64, usize, ◌⨾◌
+from Prim.Native.Nat use ℕ
+from Rattle.core.specs.Unsafe.Fields use field_at
+from RattleIntegers.Integer use pos
+from RattleLanguage.Types use Concrete
+from RattleLanguage.Value use Pointer, Value, ptr, int as number, unit
+from RattleOwnership.Values use number_of, pointer_of, slice_value, values_in
+from native.Bool use eqb
+from native.List use length
+from std.Bool use cond
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+-- Local 0 is the only parameter. The triple returned at local 1 contains
+-- the pointer, byte count and C return. The foreign call reads 5 and 3.
+abbrev pub relay : Body
+relay =
+    call 2 (function core.slice-impl-RefSlice-a-T-as_ptr-contract.id [ known 3 ]) [ copy 0 ] ⨾
+    call 3 (function core.slice-impl-RefSlice-a-T-3-len-contract.id [ known 3 ]) [ copy 0 ] ⨾
+    call 5 (function core.ptr-impl-const-T-addr-contract.id [ known 3 ]) [ copy 2 ] ⨾
+    call 4 (function app.declared_pair-contract.id []) [ copy 5, copy 3 ] ⨾
+    assign 1 (construct (generic 2) 0 [ copy 2, copy 3, copy 4 ]) ⨾
+    return (copy 1) ⨾ skip
+
+-- Type term 2 is this build's triple. Term 4 is core's RefSlice<u8>.
+pub shape : (src.bridge.generics.parameter_count ≡ 0)
+    × (src.bridge.generics.terms ≡ [ type_term raw_pointer, type_term usize,
+        named_term 3305559096602154326 [ 0, 1, 1 ], type_term (int u8),
+        named_term types.slice-RefSlice-head.id [ 3 ] ])
+    × (src.bridge.parameters ≡ [ generic 4 ])
+    × (src.bridge.body ≡ relay)
+shape = (refl, refl, refl, refl)
+
+abbrev word : ℕ → Value
+word n = number u64 (pos n)
+
+abbrev set : (ℕ → Value) → ℕ → Value → ℕ → Value
+set locals at v i = cond (eqb at i) v (locals i)
+
+-- Read the two fields with the same field_at operations as the core
+-- Reads rows. addr returns its pointer's address. Stop at the C call.
+abbrev project : Body → (ℕ → Value) → Option (ℕ × ℕ)
+project (seq (call dest (function id _) [ copy arg ]) rest) locals =
+    let v = locals arg in
+    let fields = values_in v in
+    let next = cond (eqb id core.slice-impl-RefSlice-a-T-as_ptr-contract.id)
+          (field_at 0 fields)
+          (cond (eqb id core.slice-impl-RefSlice-a-T-3-len-contract.id)
+            (field_at 1 fields)
+            (cond (eqb id core.ptr-impl-const-T-addr-contract.id)
+              (word (pointer_of v).address) unit)) in
+    project rest (set locals dest next)
+project (seq (call _ (function id []) [ copy a, copy b ]) _) locals =
+    cond (eqb id app.declared_pair-contract.id)
+      (some (number_of (locals a), number_of (locals b))) none
+project _ _ = none
+
+-- Project the generated body itself on an arbitrary slice representation.
+pub arguments : (c : Concrete) (p : Pointer) (xs : List ℕ)
+    → project src.bridge.body (set (λ _. unit) 0 (slice_value c (ptr p) (word (length xs))))
+      ≡ some (p.address, length xs)
+arguments c p xs = refl

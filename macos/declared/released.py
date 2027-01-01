@@ -3,6 +3,7 @@
 """Replay conditional C calls using only the hosted compiler and proof records of Mac kit 0.4.2."""
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
@@ -116,9 +117,15 @@ def check(kit, case, work):
     import words
 
     project = work / "project"
-    shutil.copytree(HERE / "assuming", project)
+    bridge = case in ("bridge", "wrong-slice")
+    shutil.copytree(HERE / ("scope/bridge" if bridge else "assuming"), project)
     source = project / "src/main.rt"
-    if case != "original":
+    if case == "wrong-slice":
+        # The returned pointer and the call can agree while the pointer comes from another slice.
+        before = source.read_text()
+        need(before.count("xs.as_ptr()") == 1, "changed bridge")
+        source.write_text(before.replace("xs.as_ptr()", 'b"wrong".as_ptr()'))
+    elif case in ("pair", "bytes"):
         shutil.copyfile(HERE / "scope" / f"{case}.rt", source)
     print(f"\n{case}, source sha256 {digest(source)}", flush=True)
     done = subprocess.run([sys.executable, "-IB", __file__, kit, "--one", work],
@@ -127,6 +134,12 @@ def check(kit, case, work):
     record = work / "assuming.out.axioms"
     said = done.stderr
     need("Proof cache hit logic checked by packing" in said and said.count(" proved by packing") == 7, said)
+    if case == "wrong-slice":
+        need(done.returncode == 1 and "Rattle theorem app" in said and "Rattle verdict app" not in said
+             and "(src.bridge).body ≡ relay" in said and "none (some (p.address, length xs))" in said
+             and "arguments c p xs = refl" in said and not image.exists() and not record.exists(), said)
+        print("control: pointer from a different slice refused at shape and arguments")
+        return
     if case == "bytes":
         need(done.returncode == 1 and REFUSAL in said.splitlines() and "Rattle verdict app" in said
              and CONDITIONAL not in said and not image.exists() and not record.exists(), said)
@@ -136,7 +149,16 @@ def check(kit, case, work):
     axioms = record.read_text()
     need(axioms.startswith(CONDITIONAL) and axioms in said and "Proof cache reused 7 of 7 crates" in said, said)
     print(axioms, end="")
-    pair = case == "pair"
+    if bridge:
+        proofs = work / "app.theorem.cache/Rattle-app-crate-proofs.oantt"
+        prefix = b"--@ interface "
+        interface, = (line.removeprefix(prefix) for line in proofs.read_bytes().splitlines() if line.startswith(prefix))
+        names = {item["spelling"] for item in json.loads(interface)["exports"] if item["pub"]}
+        need({"shape", "arguments"} <= names, "missing slice proofs")
+        need("pub safe fn declared_pair(address: usize, length: usize) -> usize" in axioms
+             and "ensures { result ≡ address - length };" in axioms, "changed foreign contract")
+        print("checked shape and arguments against generated bridge MIR")
+    pair = case == "pair" or bridge
     header = work / "signatures.h"
     adapters = bodies(axioms, {"declared_pair"} if pair else ORIGINAL, header)
     if not pair:
@@ -176,14 +198,17 @@ def check(kit, case, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kit", type=Path)
-    parser.add_argument("--case", choices=("original", "pair", "bytes"))
+    parser.add_argument("--case", choices=("original", "pair", "bytes", "bridge"))
     parser.add_argument("--one", type=Path, help=argparse.SUPPRESS)
     args = parser.parse_args()
     kit = args.kit.resolve(strict=True)
     if args.one:
         return one(kit, args.one)
     release(kit)
-    for case in ([args.case] if args.case else ("original", "pair", "bytes")):
+    cases = [args.case] if args.case else ["original", "pair", "bytes", "bridge"]
+    if "bridge" in cases:
+        cases.append("wrong-slice")
+    for case in cases:
         with tempfile.TemporaryDirectory(prefix="declared-") as tmp:
             check(kit, case, Path(tmp).resolve())
     print("PASS")

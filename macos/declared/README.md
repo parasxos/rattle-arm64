@@ -81,6 +81,41 @@ reading the bytes from C, their lifetime, or ownership. All C contracts remain a
 The verdict covers the program's MIR under those assumptions. The word comparison and the
 executions are tests. No theorem covers this Mac executable.
 
+### A checked Rattle slice wrapper
+
+Run `python3 -B macos/declared/released.py "$KIT" --case bridge` with the same kit.
+[The wrapper](scope/bridge/src/main.rt) takes one safe `&[u8]`. It calls
+`declared_pair(xs.as_ptr().addr(), xs.len())`, then returns the pointer, count
+and reply. Its checked postconditions give the input length and the reply
+as the returned pointer's address minus the input length, floored at zero.
+These clauses alone would allow a pointer from another slice.
+
+[Two AnTT proofs](scope/bridge/proofs/Lib.antt) inspect the application's
+generated MIR in the same theorem step.
+
+* `shape` checks the parameter is `RefSlice<u8>` and equates the whole body
+  to six statements. The function IDs come from the compiler's contracts.
+  Both accessors read local 0. The address operation consumes local 2, the
+  pointer. The declared call reads locals 5 and 3, in that order.
+* `arguments` projects the actual body on an arbitrary slice value with
+  pointer `p` and count `length xs`. At the declared call the result is
+  exactly `(p.address, length xs)`. The projection models the core accessors
+  by the same `field_at` operations as their `Reads` rows, fields 0 and 1,
+  and `addr` by its address clause. It stops before the foreign body.
+  This is a calculation over this MIR and these accessors. It does not
+  prove a general MIR interpreter.
+
+The control substitutes `b"wrong".as_ptr()` while keeping the original
+slice's length. Both proofs must fail before a verdict is issued. The
+positive build takes just the [integer function](scope/pair.c) as a C axiom.
+The 26 adapter words and the observed `true true false` are separate tests.
+
+The [signature check](../../rattle/compiler/cli/src/steps.rt) rejects
+`crossing.is_slice(count)` in `is_declared_shape`. The bridge changes only
+the Rattle caller. Direct C slice parameters remain unsupported.
+An integer address grants no permission to read memory. There is no proof
+of a C dereference, pointer lifetime in C, or the linked executable.
+
 ## Fixed calls through Clang
 
 For more than eight arguments, floats or structs by value, [values.py](values.py) generates an
