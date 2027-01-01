@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Two readers of an immutable word. Only the owner writes the separate flag and copy.
+#![targets("aarch64-linux")]
+
+use std::sync::atomic::{AtomicU32, Ordering};
+
+#[inline(never)]
+fn upper(source: &u64) -> u32 {
+    // The second aligned u32 of this little endian u64.
+    unsafe { *(source as *const u64 as *const u32).add(1) }
+}
+
+#[inline(never)]
+fn exchange(source: &u64, flag: &AtomicU32, expected: u32, copy: &mut u64) -> u32 {
+    let wide = *source;
+    let result = flag.compare_exchange(expected, 9, Ordering::SeqCst, Ordering::SeqCst);
+    *copy = wide;
+    match result {
+        Ok(old) => old + 100,
+        Err(old) => old,
+    }
+}
+
+#[inline(never)]
+fn snapshot(flag: &AtomicU32) -> u32 {
+    flag.load(Ordering::SeqCst)
+}
+
+#[unconfined]
+fn main() {
+    let source = 0x1122334455667788u64;
+    let flag = AtomicU32::new(5);
+    let mut copy = 0u64;
+    std::thread::scope(|scope| {
+        let other = scope.spawn(|| upper(&source));
+        let failed = exchange(&source, &flag, 0, &mut copy);
+        println!("{} {} {}", failed, snapshot(&flag), copy);
+        copy = 0;
+        let passed = exchange(&source, &flag, 5, &mut copy);
+        println!("{} {} {} {}", passed, snapshot(&flag), copy, other.join());
+    });
+}
