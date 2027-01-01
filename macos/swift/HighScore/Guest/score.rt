@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+#[total]
+fn high_score(before: u32, current: u32) -> u32
+    ensures { result ≡ max before current }
+{
+    if before < current { current } else { before }
+}
+
+#[unconfined]
+fn main() -> u8 {
+    let mut scores = std::env::args().skip(1);
+    let before: u32 = scores.next().unwrap().parse().unwrap();
+    let current: u32 = scores.next().unwrap().parse().unwrap();
+    println!("{}", high_score(before, current));
+    0
+}

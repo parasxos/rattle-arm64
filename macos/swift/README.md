@@ -15,6 +15,9 @@ let count: UInt32 = count_between(Array("4 cats, 12 dogs".utf8), digits)
 builds the library and generates the Swift declarations. The tests
 expect three digits in the string and zero in an empty buffer.
 
+For a standalone SwiftUI app, open [High Score](HighScore/README.md).
+It calls a separate Rattle helper with a checked maximum function.
+
 ## Try it on Apple Silicon
 
 Use macOS 26 or newer, Swift 6 with the macOS SDK and a kit with
