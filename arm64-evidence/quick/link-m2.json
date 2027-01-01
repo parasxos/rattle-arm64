@@ -1,0 +1,31 @@
+{
+  "host": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+  "logic_hashes": "b70c1a9b096e294af056c6db9fd3854a5ff88c4ea115c2a6bdd077780c563c3a",
+  "answers": [
+    "link-returns-clause-body",
+    "link-returns-then-is_small-clause-body",
+    "link-returns-clause-succeeds",
+    "write-returns-clause-body",
+    "elf-write-returns-clause-body"
+  ],
+  "outputs": {
+    "a64_model.interface": "57556357ac3a0b59bd876d5c54b12e8fff628fc8f9a5e651d7250462a17a1071",
+    "a64_model.rtc": "2a5c72ba3d67d2dcd42a37c261ee656bf1de7bc5fba7f6a0a5b8a9349c44d4f3",
+    "a64_model.contracts": "093166e2ff964edbe91955434b873118925fdc4ffd1f45955757b22218ed5ef4",
+    "a64_linux_chip.interface": "68c67b20b6effb7812f4f2ba4d346a8840a9ffa3bbcb7212e98b9acf109c9cb9",
+    "a64_linux_chip.rtc": "186bd9235926facf2dfa936293f04c2ca9d67ebffd5a58a6c7b8716d79bfd698",
+    "a64_linux_chip.contracts": "28539be3a4b67a7bb2125bc64243dd3de085492d4e55e85775bd97c02fe75d19",
+    "a64_linux_user.interface": "5d567ec449a8741ea6ee2413abd846f764ff376a0a0e3d791dbe8973abb21481",
+    "a64_linux_user.rtc": "242499d0838a581c33ca8f46cd0c83d281e691d2bee4825061732f3d3c215347",
+    "a64_linux_user.contracts": "6f618ceaec00e2d73ef0d329b6e97361d62c787f74b463d00720061881fdbac7",
+    "link.interface": "dfd6c769c79f911c2a3dcc091ff912fe642ee533e55ed1de403781eac945a44c",
+    "link.rtc": "bb5f6cd19f2b0dd332ee5a4959ec56a86ea339b5d62d59e0c0e53c1a0b0cc447",
+    "link.contracts": "9f3e1e0f2d4ee30fd6353443d840c2c46567c10616b6b61377621799549cde8a",
+    "link.theorem": "b14e227fa2564b9a8d2b4fc989541a915083233843628d9f4b3cc9662a97c89f",
+    "link.typing": "0cf268aa073939ca13f3ab99347c875d0ac23b5cf3414cd34fde0b2a0c2affc7"
+  },
+  "without_answers": [
+    "goal returns-then-is_small-clause-body, line 94 : ⟦IfOk result (IsLinkedBody (as_linked objects.now))⟧ where objects = args.objects, result = write.result",
+    "goal returns-clause-body, line 98 : ⟦IfOk result (IsLinkedBody (as_linked objects.now))⟧ where objects = args.objects, result = write-2.result"
+  ]
+}
