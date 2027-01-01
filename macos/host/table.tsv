@@ -48,7 +48,7 @@ number	library wrappers (Mac state)	Darwin functions	how the shim passes the arg
 93	-	pthread_exit	pthread_exit(NULL);	none	the shim's own numbers, or none	-
 94	-	_exit	_exit((int)x[0]);	none	the shim's own numbers, or none	-
 98	-	os_sync_wait_on_address os_sync_wait_on_address_with_timeout os_sync_wake_by_address_all os_sync_wake_by_address_any	r = futex(x); break;	none	linux-error.h	-
-101	nanosleep(supported)	nanosleep	r = result(nanosleep((void *)x[0], (void *)x[1])); break;	none	linux-error.h	-
+101	nanosleep(supported)	nanosleep	r = result(nanosleep((void *)x[0], (void *)x[1])); break;	none	linux-error.h	nanosleep: is_sleep
 113	clock_gettime(partial)	clock_gettime exit fprintf	{ if (x[0] > 1) goto unknown; r = result(clock_gettime(x[0] ? CLOCK_MONOTONIC : CLOCK_REALTIME, (struct timespec *)x[1])); break; }	none	linux-error.h	clock_gettime: is_output
 123	sched_getaffinity(untested)	getpid sysconf	{ if (x[0] && x[0] != (uint64_t)getpid()) { r = -3; break; } if (!x[2]) { r = -14; break; } long count = sysconf(_SC_NPROCESSORS_ONLN); if (count < 1) count = 1; size_t bytes = ((size_t)count + 63) / 64 * 8; if (x[1] < bytes || x[1] % 8) { r = -22; break; } unsigned char *mask = (void *)x[2]; memset(mask, 0, bytes); for (long i = 0; i < count; ++i) mask[i / 8] |= 1u << (i % 8); r = (int64_t)bytes; break; }	none	the shim's own numbers, or none	-
 124	-	sched_yield	sched_yield(); r = 0; break;	none	the shim's own numbers, or none	-

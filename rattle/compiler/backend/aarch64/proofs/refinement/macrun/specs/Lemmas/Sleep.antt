@@ -1,0 +1,236 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Guest call 101. The request always has a timespec. A null second pointer
+-- carries a zero presence flag and lends no output range. The outcome is a
+-- premise: neither elapsed time nor delivery of a signal is modelled here.
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌
+from Rattle.macrun.specs.Lemmas.Outputs use can_store, prefix_store, prefix_stored, prefix_within
+from Rattle.macrun.specs.Trusted use MacIoStep, MacIoSteps, is_moved, is_sleep
+from RattleDenotation.Platform use Event, Exchange, SystemRequest, replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Options use is_some
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use fits
+from RattleLinux.Proofs use call_table
+from RattleLinux.SystemCalls use exit_group, linux_calls
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use
+    Action, Buffered, CanAct, IsWithin, after_action, assigned, loads, no_patch, read_by, seen_by,
+    stores, written_by
+from RattleThreads.Kernel use
+    Transfer, bytes_in, filled_with, fits_buffers, kernel_writes, plainly, request_for, transfers
+from RattleThreads.Machine use
+    Host, KernelStep, Phase, Process, Task, answered, asking, copying, entered, holding, in_kernel,
+    other_step, with_action, with_task
+from native.List use get_or, length
+from std.Bool use cond, false, false≢true, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option, get_or as or_else, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+abbrev pub nanosleep : (request : ℕ) → Option ℕ → Transfer
+nanosleep request remainder = record {
+  name = "nanosleep";
+  arguments = [ 1, cond (is_some remainder) 1 0 ];
+  sent = [ range request 16 ];
+  unshown = 0;
+  filled = elim remainder [ none ↦ [] | some start ↦ [ range start 16 ] ];
+  lent = none;
+  shown = plainly;
+}
+
+pub data Outcome : Type 0 where
+  completed : Option ℕ → Outcome
+  interrupted : (start : ℕ) (left : List ℕ) → Outcome
+  interrupted_null : Outcome
+
+abbrev pub destination : Outcome → Option ℕ
+destination (completed remainder) = remainder
+destination (interrupted start _) = some start
+destination interrupted_null = none
+
+-- EINTR is guest errno 4.
+abbrev pub result : Outcome → ℤ
+result (completed _) = pos 0
+result _ = negsuc 3
+
+abbrev pub received : Outcome → List (List ℕ)
+received (interrupted _ left) = [ left ]
+received _ = []
+
+abbrev pub Valid : Outcome → Type 0
+Valid (interrupted start left) =
+    (length left ≡ 16) × (fits_buffers [ range start 16 ] [ left ] ≡ true)
+Valid _ = Unit {0}
+
+-- A request always shows the original input, even if the two ranges alias.
+abbrev pub asked : (request : ℕ) → Outcome → (memory : ℕ → ℕ) → SystemRequest
+asked request outcome memory =
+    request_for (nanosleep request (destination outcome)) [ bytes_in memory request 16 ]
+
+abbrev pub reply : (request : ℕ) → Outcome → (memory : ℕ → ℕ) → Exchange
+reply request outcome memory = record {
+  request = asked request outcome memory; received = received outcome; result = result outcome;
+}
+
+-- The calling thread's byte at any address after the call.
+abbrev pub visible : Outcome → (memory : ℕ → ℕ) (address : ℕ) → ℕ
+visible (completed _) memory = memory
+visible interrupted_null memory = memory
+visible (interrupted start left) memory = λ at.
+    cond (in_range (range start 16) at) (get_or left (at - start) 0) (memory at)
+
+pub remainder_byte : (start : ℕ) (left : List ℕ) (memory : ℕ → ℕ) (index : ℕ)
+    → index < 16
+    → visible (interrupted start left) memory (start + index) ≡ get_or left index 0
+remainder_byte start left memory index inside = grind_qf
+
+pub outside_remainder : (start : ℕ) (left : List ℕ) (memory : ℕ → ℕ) (at : ℕ)
+    → in_range (range start 16) at ≡ false
+    → visible (interrupted start left) memory at ≡ memory at
+outside_remainder start left memory at outside = rw outside refl
+
+-- No store, even of the old byte, on completion or with a null remainder.
+abbrev pub action : Outcome → Action
+action (interrupted start left) = stores (prefix_store (range start 16) left)
+action _ = loads no_patch
+
+abbrev Copy : Buffered → ThreadId → ℕ → Outcome → Type 0
+Copy memory id request outcome =
+    let it = nanosleep request (destination outcome) in
+    let move = action outcome in
+    let old = seen_by memory id in
+    let new = seen_by (after_action memory id move) id in
+    CanAct memory id move
+    × IsWithin (read_by move) (λ _. false)
+    × IsWithin (written_by move) (kernel_writes (transfers it))
+    × ((at : ℕ) → new at ≡ filled_with it.filled (received outcome) old at)
+    × ((at : ℕ) → new at ≡ visible outcome old at)
+
+idle : (memory : Buffered) (id : ThreadId) → CanAct memory id (loads no_patch)
+idle memory id = record {
+  finds = λ _ _ impossible. absurd (false≢true (ap is_some impossible));
+  writes_bytes = λ _ _ impossible. absurd (false≢true (ap is_some impossible));
+  is_drained = λ impossible. absurd impossible;
+}
+
+copy : (memory : Buffered) (id : ThreadId) (request : ℕ) (outcome : Outcome)
+    → Valid outcome → Copy memory id request outcome
+copy memory id request (completed none) _ =
+    (idle memory id, λ _ e. e, λ _ e. absurd (false≢true e), λ _. refl, λ _. refl)
+copy memory id request (completed (some start)) _ =
+    (idle memory id, λ _ e. e, λ _ e. absurd (false≢true e), λ _. refl, λ _. refl)
+copy memory id request interrupted_null _ =
+    (idle memory id, λ _ e. e, λ _ e. absurd (false≢true e), λ _. refl, λ _. refl)
+copy memory id request (interrupted start left) (size, fit) =
+    let stored = prefix_stored memory id (range start 16) left in
+    (can_store memory id (range start 16) left fit, λ _ e. e,
+      λ at has. grind_qf only (prefix_within (range start 16) left 16 (omega only size) at has),
+      stored, λ at. stored at ∙ (rw size refl))
+
+abbrev Permitted : ℕ → Outcome → (ℕ → ℕ) → Type 0
+Permitted request outcome memory =
+    let it = nanosleep request (destination outcome) in
+    (fits_buffers it.filled (received outcome) ≡ true)
+    × (fits i64 (result outcome) ≡ true)
+    × ((before : List Event)
+        → (or_else (linux_calls "nanosleep") exit_group).allows before (reply request outcome memory) ≡ true)
+
+permitted : (request : ℕ) (outcome : Outcome) (memory : ℕ → ℕ)
+    → Valid outcome → Permitted request outcome memory
+unfolding call_table
+permitted _ (completed _) _ _ = (refl, refl, λ _. refl)
+permitted _ interrupted_null _ _ = (refl, refl, λ _. refl)
+permitted _ (interrupted _ _) _ (_, fit) = (fit, refl, λ _. refl)
+
+has_row : linux_calls "nanosleep" ≡ some (or_else (linux_calls "nanosleep") exit_group)
+unfolding call_table
+has_row = refl
+
+-- One chain without intervening turns. Its request gathers the calling
+-- thread's view, including buffered writes. For each outcome the conclusion
+-- specifies that thread's view at every address after the reply.
+pub sleep_turns : {processor : Processor} (host : Host processor) (now : Process processor)
+    (id : ThreadId) (registers : processor.Registers) (request : ℕ) (outcome : Outcome)
+    → Valid outcome
+    → is_sleep (nanosleep request (destination outcome)) ≡ true
+    → host.system_calls "nanosleep" ≡ linux_calls "nanosleep"
+    → now.tasks id ≡ in_kernel registers (transfers (nanosleep request (destination outcome))) entered
+    → now.ended ≡ none
+    → let old = seen_by now.memory id in
+      let it = nanosleep request (destination outcome) in
+      (last : Process processor)
+        × MacIoSteps host now [ other_step, other_step, other_step, other_step, other_step ] last
+        × (last.trace ≡ now.trace ++ [ requested id (asked request outcome old),
+            replied id (reply request outcome old) ])
+        × (last.tasks id ≡ in_kernel registers (transfers it) (answered (result outcome)))
+        × ((at : ℕ) → seen_by last.memory id at ≡ visible outcome old at)
+sleep_turns {processor} host now id registers request outcome valid listed host_row started running =
+    let it = nanosleep request (destination outcome) in
+    let old = seen_by now.memory id in
+    let sent = [ bytes_in old request 16 ] in
+    let event = reply request outcome old in
+    let wanted = filled_with it.filled (received outcome) old in
+    let moved : is_moved it ≡ true = grind_qf only listed in
+    let task : Phase → Task processor = λ phase. in_kernel registers (transfers it) phase in
+    let one = with_task now id (task (holding sent)) in
+    let two = with_task (record one { trace = one.trace ++ [ requested id (asked request outcome old) ] })
+      id (task (asking sent)) in
+    let three = with_task (record two { trace = two.trace ++ [ replied id event ] })
+      id (task (copying wanted (result outcome))) in
+    let four = with_task (with_action three id (action outcome))
+      id (task (copying wanted (result outcome))) in
+    let five = with_task four id (task (answered (result outcome))) in
+    let first : MacIoStep host now id other_step one =
+      MacIoStep.moves started moved refl KernelStep.gathers in
+    let second : MacIoStep host one id other_step two =
+      MacIoStep.moves (here now.tasks id _) moved refl KernelStep.sends in
+    let (fit, small_result, allowed) = permitted request outcome old valid in
+    let third : MacIoStep host two id other_step three =
+      MacIoStep.moves (here one.tasks id _) moved refl
+        (KernelStep.replies (or_else (linux_calls "nanosleep") exit_group)
+          (received outcome) (result outcome) event refl (host_row ∙ has_row)
+          (allowed two.trace) small_result fit) in
+    let (can, reads, writes, copied, observed) = copy now.memory id request outcome valid in
+    let fourth : MacIoStep host three id other_step four =
+      MacIoStep.moves (here two.tasks id _) moved refl
+        (KernelStep.copies (action outcome) can reads writes) in
+    let fifth : MacIoStep host four id other_step five =
+      MacIoStep.moves (here three.tasks id _) moved refl (KernelStep.has_copied (λ at _. copied at)) in
+    (five,
+      MacIoSteps.then_steps id running first
+        (MacIoSteps.then_steps id running second
+          (MacIoSteps.then_steps id running third
+            (MacIoSteps.then_steps id running fourth
+              (MacIoSteps.then_steps id running fifth MacIoSteps.stays)))),
+      append_assoc now.trace [ requested id (asked request outcome old) ] [ replied id event ],
+      here four.tasks id _, observed)
+  where
+    here : {A : Type 0} → (table : ThreadId → A) → (id : ThreadId) → (new : A)
+        → assigned table id new id ≡ new
+    here table thread new = grind_qf
+
+-- One remaining second, with zero fractional nanoseconds.
+abbrev pub second_left : List ℕ
+second_left = [ 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+pub outcomes :
+    (is_sleep (nanosleep 4096 (some 8192)) ≡ true)
+    × (is_sleep (nanosleep 4096 none) ≡ true)
+    × Valid (completed (some 8192))
+    × Valid (completed none)
+    × Valid (interrupted 8192 second_left)
+    × Valid interrupted_null
+outcomes = (refl, refl, tt, tt, (refl, refl), tt)
+
+pub null_has_no_output : (request at : ℕ)
+    → (kernel_writes (transfers (nanosleep request none)) at ≡ false)
+      × (fits_buffers (nanosleep request none).filled [ second_left ] ≡ false)
+null_has_no_output _ _ = (refl, refl)
+
+pub cannot_hide_remainder :
+    is_moved (record (nanosleep 4096 none) { filled = [ range 8192 16 ] }) ≡ false
+cannot_hide_remainder = refl

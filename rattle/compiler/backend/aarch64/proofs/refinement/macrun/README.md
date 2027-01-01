@@ -226,6 +226,25 @@ positional calls. This mutation must fail at `effects` when the cursor moves.
 
     python3 -B check_outputs.py --kit "$KIT" --plant-position
 
+## Sleeping with an optional remainder
+
+For guest call 101, `specs/Lemmas/Sleep.antt` proves one chain of five turns from
+an entered `nanosleep` with no intervening turns. Its request records pointer
+presence and the 16 bytes seen by the calling thread at the first pointer.
+`Descriptors.antt` decodes examples with and without a second pointer.
+
+| Outcome | Guest result | Bytes seen by the thread after the reply |
+| --- | --- | --- |
+| Completed, with or without a remainder pointer | 0 | All unchanged |
+| Interrupted, with a remainder pointer | −4 (`EINTR`) | The 16 supplied bytes at the second pointer, all others unchanged |
+| Interrupted, null remainder | −4 (`EINTR`) | All unchanged |
+
+The request always shows the original input, even if the two ranges overlap.
+`sleep_turns` assumes the stated outcome and a host using the guest row. It
+does not derive an elapsed time, the value of the remaining interval, signal
+delivery or actual host behaviour. Other errors and a null first pointer are
+outside these cases.
+
 ## Calls with no buffer
 
 Beside `write`, `read` and a report, `MacIoStep` takes the calls that read and write no byte of the

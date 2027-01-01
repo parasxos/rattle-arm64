@@ -280,8 +280,24 @@ is_positional it =
     && (same_name it.name "pread64" && is_empty it.sent && is_offset_buffer it.arguments it.filled
         || same_name it.name "pwrite64" && is_empty it.filled && is_offset_buffer it.arguments it.sent)
 
+-- Call 101 sends one timespec. Its two arguments show pointer presence.
+-- A null remainder lends no range, including when the sleep is interrupted.
+abbrev pub sleep_form : List ℕ → List Range → List Range → Bool
+sleep_form (first ∷ second ∷ []) (req ∷ []) [] =
+    eqb first 1 && eqb second 0 && not (eqb req.start 0) && eqb req.size 16
+sleep_form (first ∷ second ∷ []) (req ∷ []) (left ∷ []) =
+    eqb first 1 && eqb second 1 && not (eqb req.start 0) && eqb req.size 16
+    && not (eqb left.start 0) && eqb left.size 16
+sleep_form _ _ _ = false
+
+abbrev pub is_sleep : Transfer → Bool
+is_sleep it =
+    same_name it.name "nanosleep" && eqb it.unshown 0 && not (is_some it.lent)
+    && sleep_form it.arguments it.sent it.filled
+
 abbrev pub is_moved : Transfer → Bool
-is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it || is_positional it
+is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it
+    || is_sleep it || is_positional it
 
 -- A Mac turn never drops a call half way.
 abbrev pub is_under_way : Phase → Bool
