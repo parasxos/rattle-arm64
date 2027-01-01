@@ -1,0 +1,50 @@
+{
+  "source": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "stage_seconds": {
+    "01-source-id": 4,
+    "02-generation": 714,
+    "03-generation-again": 562,
+    "04-sources": 3,
+    "05-inputs": 2,
+    "06-compile": 326,
+    "07-host-archive": 18,
+    "08-parts": 0,
+    "09-driver-archive": 1,
+    "10-seed": 1279,
+    "11-base-archive": 3,
+    "12-git-init": 0,
+    "13-git-add": 2,
+    "14-git-commit": 0,
+    "15-formula": 0,
+    "16-install": 5,
+    "17-one-source": 2,
+    "18-control": 78,
+    "19-smoke": 21,
+    "20-tests": 5
+  },
+  "compiler_generations": [
+    {
+      "seed": "0a416750014e169ecde5270f6138c363ff739d710b13c27dc1f6beba2c0e5236",
+      "output": "3e58d3b5affb01d3e256103bde583e33b62d1a8690eeef71f329cd6cd4b65492",
+      "receipt": "8b0f21738bfb0b5ad6e8c5efbc0c7f52589a67900f7b45677dd338467ca021b1"
+    },
+    {
+      "seed": "3e58d3b5affb01d3e256103bde583e33b62d1a8690eeef71f329cd6cd4b65492",
+      "output": "85080cc4ad3d9c9afecc5060d79aad4d741ebfdaa9bd465e471cf704ba55eaaf",
+      "receipt": "f176cd174134e778c371f6a6e0aab58f5310cf7f3d97a1f1cfabfac52890054a"
+    }
+  ],
+  "installed_files": 5039,
+  "sorted_file_manifest_sha256": "dfb7135692bccc979b44957655d10eafaacb03219d43338fc8817de72ec34311",
+  "archives": {
+    "rattle-tahoe-0.4.2.tar.gz": "982e36588b857eefc3de6a2e2ed8580ecd936e828645d565c868dec9dd893616",
+    "rattle-host-0.4.2.tar.xz.a": "034b287c6915e0169271d4b051aa80c6c12ed2b936b478baf769e41816ee6589",
+    "rattle-host-0.4.2.tar.xz.b": "e3f92ea21675c22d795d6958989cac0d522fe8cbe116082013906e1848e2e589",
+    "rattle-host-0.4.2.tar.xz.c": "157f98d003476177efaa457a820e7815fd8e5654f78f3bb985cf889a49fad92d",
+    "rattle-host-0.4.2.tar.xz.d": "6bf8b9cccc8ab16027c0d96a4d62134b2a8e6cc2421743992bca60098518365b",
+    "rattle-driver-0.4.2.tar.gz": "e8c566c05e4c79d7f18f7224ccfaeab45a4de533f7110dbdc85914dd0cbd7ea3"
+  },
+  "different_from_distribution": {
+    "bin/rattle-host": "116707cf2b08bee46c26464eb478373b9c93a2c582949e1c004c2627f69d7f04"
+  }
+}

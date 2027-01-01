@@ -1,9 +1,8 @@
 # Rebuild the 0.4.2 commands and libraries
 
 Use a full clone of this repository with tag `v0.4.2`, an Apple Silicon Mac
-and 30 GB free at the start of the build. The commands below assume the
-stable 0.4.2 Homebrew installation for comparison. They leave the installation
-alone. The builder writes a private formula under the output directory.
+with macOS 26 or newer and 30 GiB free. The builder writes a private
+formula under its output directory. It leaves Homebrew alone.
 
 ## Results on 1 January 2027
 
@@ -17,12 +16,15 @@ generation receipts matched the original hashes at their respective stages.
 | Fixed date and directory against the distributed kit | 38 of 39 files matched, including all 21 library files. Only `bin/rattle-host` differed. |
 | First host against a second fresh host in the same directory | The binaries, including their ad hoc signatures, matched exactly. |
 | Two local kits assembled with those hosts | All 5,039 installed files and six compressed package resources matched. |
+| [Full frozen rebuild](fixed-2027-01-01.json) against the two local kits | All 5,039 files and six package resources matched after rebuilding both compiler generations and the libraries from scratch. |
 
-The [record](rebuild-2027-01-01.json) includes the step times, fixed paths
-and hashes. Both host builds used the same Mac, base build and second
-compiler generation. Both ran the packaged test command. The 5,039 files
-exclude the separate proof archive. Neither build used the published
-executable as a replacement.
+The [first comparison](rebuild-2027-01-01.json) includes step times, fixed
+paths and hashes. The first two host builds shared a base and second
+compiler generation. The full frozen run repeated all 20 stages in an
+empty directory. All three builds used the same Mac and ran the packaged
+test command. The 5,039 files exclude the separate proof archive.
+No build substituted the published executable.
+
 The trial uses a different build directory from the original release. Its
 host SHA256 begins `116707cf`. The shipped host begins `6021289d`. The
 original temporary path was not recorded. Neither installation comparison
@@ -48,6 +50,53 @@ See the [toolchain checklist](TOOLCHAIN.md) for what the host check covers.
 The recipe uses code from this repository and these inputs. It does not
 fetch another Rattle fork.
 
+## Run the frozen recipe
+
+Set `inputs` to the directory above. Run this from the root of a trusted
+checkout containing the release commit and the current build scripts.
+Use the tool versions below. The private directory
+`/private/tmp/rattle-0.4.2-rebuild` must be free. Move any previous run
+elsewhere before starting. The builder refuses an existing path.
+
+```sh
+(
+  set -e
+  inputs="$HOME/rattle-inputs"
+  export PATH="$(brew --prefix rust)/bin:$(brew --prefix python@3.15)/bin:$PATH"
+  python3.15 -IB -u community/mac-reproduction/reproduce.py --inputs "$inputs"
+)
+```
+
+[The runner](reproduce.py) checks seven inputs, the generation settings,
+16 tool files and the host build script. It checks out the pinned commit
+locally and uses its release recipe. Only the copy of the host build
+script outside the source tree changes. It fixes the compiler date and
+workspace for step 6. The library bootstrap runs alongside the compiler
+generations. Both must finish before the base archive is assembled.
+The first probe deliberately fails to obtain the source ID. The runner
+checks that specific failure and requires the other 19 steps to succeed.
+
+To read the result again without rebuilding, run
+
+```sh
+python3.15 -IB community/mac-reproduction/compare_fixed.py /private/tmp/rattle-0.4.2-rebuild --json
+```
+
+[The comparison](compare_fixed.py) checks both generation records,
+the digest of all installed file names and contents, and the six package
+files against the [previous local builds](rebuild-2027-01-01.json).
+It also checks which of the 39 published command, host and library files
+differ. The separate proof archive, file ownership and timestamps are
+outside this comparison. A second Mac is still needed for an independent
+reproduction.
+
+The [Linux verdict comparison](verdict/README.md) is a separate check
+on the compiler inputs. On a completed frozen build, run
+
+```sh
+python3 -IB community/mac-reproduction/verdict/compare.py /private/tmp/rattle-0.4.2-rebuild/gen2/generation.json
+```
+
 ## Inputs used on 1 January 2027
 
 The seed kit identifies [7114c5508](https://github.com/parasxos/rattle-arm64/commit/7114c55084afe0d55b4663c2658c347ab14217e5).
@@ -70,7 +119,14 @@ full Xcode and SDK identities remain unknown. The [tool hashes](toolchain.json)
 and [generation tools](0.4.2-delivery.json) distinguish these checks.
 The OS, filesystem, system libraries and build tools remain trusted.
 
-## Build in a separate directory
+## Diagnose the original builder
+
+The remaining steps explain the earlier measurements. Skip them for the
+frozen recipe. These commands use the stable 0.4.2 Homebrew installation
+for comparison. The host experiment needs the same private path, so move
+the previous run first.
+
+### Build in a separate directory
 
 Run from the root of the current checkout. Set `inputs` to an absolute path.
 This example uses Homebrew Python 3.15.2 and Rust 1.100.1. The source checkout

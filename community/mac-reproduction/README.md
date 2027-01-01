@@ -1,8 +1,9 @@
 # Check the Mac 0.4.2 build inputs
 
-To build the commands and libraries, follow the [0.4.2 rebuild](REBUILD.md).
-It compares a fresh kit with the public distribution, then checks whether
-the host can repeat locally with a fixed compiler date and build directory.
+[Rebuild the commands and libraries](REBUILD.md#run-the-frozen-recipe)
+in a private directory on Apple Silicon. The check compares a fresh build
+with the fixed local recipe and reports differences from the published
+kit separately. It leaves the installed Homebrew package alone.
 
 Run this in a clone containing the release tag. The checker works from Git
 objects, so your current branch can be ahead of the release.
