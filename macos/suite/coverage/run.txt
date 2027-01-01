@@ -229,3 +229,13 @@ test syntax::tests::a_term_nested_a_million_deep_is_shifted_on_a_small_stack ...
 test tests::derivation::each_reader_of_a_deep_face_stops_at_the_end_of_the_stack ... ok
 test syntax::tests::shifting_a_tree_gives_the_tree_with_its_free_variables_raised ... ok
 test result: ok. 92 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+[allocator.py on Darwin, direct calls]
+running 3 tests
+test tests::blocks_keep_their_bytes_as_threads_come_and_go ... ok
+test tests::direct_spans ... ok
+test tests::each_size_gets_the_smallest_class_that_fits ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+PASS control: the span check refused a changed first byte

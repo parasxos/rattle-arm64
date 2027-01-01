@@ -39,6 +39,7 @@ bash rattle/tools/float-constants/tests/listed_test.sh "$OUT/float_constants" ra
 rustc --edition 2024 --test -O -Cllvm-args=-opt-disable=ipsccp,argpromotion -Cllvm-args=-opt-bisect-verbose=false \
     rattle/bootstrap/image/memory.rs -o "$OUT/memory"
 "$OUT/memory"
+python3 -B "$(dirname "$0")/allocator.py" "$PWD"
 (cd antt && cargo test --locked -j 1 --lib -p antt-appendvec -p antt-terms)
 python3 -B arm64-evidence/dr/fixtures/fixtures.py "$ANTT_CORE" antt/fixtures \
     --kernels new --jobs 2 -o "$OUT/antt.tsv"

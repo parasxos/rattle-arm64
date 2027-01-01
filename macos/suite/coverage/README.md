@@ -2,7 +2,8 @@
 
 On 1 January 2027 the Mac matched **130 program outputs and exits** and
 **70 compiler diagnostics** outside the [program suite](../README.md).
-The bootstrap image allocator crashed before the harness printed its test list.
+Three direct allocator checks passed. Installing that allocator globally
+crashed the original Rust harness before it printed its test list.
 [Cases](cases.tsv) gives every diagnostic and program result.
 [Run excerpts](run.txt) cover the other checks.
 
@@ -19,7 +20,7 @@ Rust and Cargo were Homebrew 1.100.1. AnTT pins nightly-2026-08-15.
 | Library | 85 | 81 baseline programs including the local DNS server and signal test, one diagnostic. Includes all seven arena, one bump and four heap programs. |
 | Examples | 10 | All four direct program cases, chunks, ray tracer flaws, rounding and vote. |
 | Tools | 19 | The original float constants shell check found all 1,863 entries in core from a baseline build. Its Bazel build requests O3. |
-| Bootstrap image | 2 | Rust memory passed copies, moves, fills and comparisons. The allocator process died with SIGSEGV. |
+| Bootstrap image | 2 | Rust memory passed copies, moves, fills and comparisons. Direct allocator checks passed size classes, thread churn and spans. The original global allocator process died with SIGSEGV. |
 | Mac bootstrap | separate | Eight orchestration, seven cache and three stage 1 tests. The real serial and parallel builds each printed 41, produced identical 421,020 byte files and rejected a bad dependency. |
 | AnTT | separate | 2,293 core texts, 16 appendvec and 92 terms library tests. |
 
@@ -113,7 +114,30 @@ tail -n +2 "$HERE/cases.tsv" | cmp - "$WORK/measured"
 (cd "$WORK/src" && bash "$HERE/groups.sh")
 ```
 
-### Allocator failure
+### Direct allocator checks on Darwin
+
+From the checkout root, this check needs only the two pinned Rust files,
+the Apple command line tools and rustc. It also runs in `groups.sh`.
+
+```sh
+python3 -B "$HERE/allocator.py" "$WORK/src"
+```
+
+[allocator.py](allocator.py) checks both source hashes and the selected SDK's
+mapping, protection and advice constants. In a temporary copy it changes
+only the anonymous mapping flag in the allocator source. The allocation
+and deallocation routines are unchanged. Rust's harness and its mutexes
+use `System`. The original size class and cross thread churn tests run
+unchanged. The span check uses explicit allocator calls for the blocks
+that upstream allocates through `Vec`. It fills 1,000 and 3,000 byte
+blocks, checks their first and last bytes, frees them and checks that
+the pool has released spans. A control changes one live byte and must
+fail at the first byte assertion.
+
+This exercises direct calls. It leaves the global allocator failure open
+and does not check whether the kernel reclaimed pages.
+
+### Original global allocator failure
 
 To reproduce the failure separately, run the following in the extracted
 tree. The global allocator's `refill` and Rust's pthread mutex
@@ -126,22 +150,6 @@ cd "$WORK/src"
 rustc --edition 2024 --test -O -Cllvm-args=-opt-disable=ipsccp,argpromotion \
     -Cllvm-args=-opt-bisect-verbose=false rattle/bootstrap/image/allocator.rs -o "$OUT/allocator"
 (ulimit -c 0 && "$OUT/allocator")
-```
-
-A separate diagnostic kept the system allocator for the harness. The size
-classes and cross thread churn then passed. The span test allocates through
-`Vec`, so running it this way would test the system allocator. This gives
-no pass for the release allocator.
-
-```sh
-mkdir -p "$OUT/direct/allocator"
-sed 's/PRIVATE_ANONYMOUS: i32 = 0x22;/PRIVATE_ANONYMOUS: i32 = 0x1002;/' \
-    rattle/bootstrap/image/allocator.rs > "$OUT/direct/allocator.rs"
-sed '/^#\[global_allocator\]/d' rattle/bootstrap/image/allocator/tests.rs > "$OUT/direct/allocator/tests.rs"
-rustc --edition 2024 --test -O -Cllvm-args=-opt-disable=ipsccp,argpromotion \
-    -Cllvm-args=-opt-bisect-verbose=false "$OUT/direct/allocator.rs" -o "$OUT/direct-test"
-"$OUT/direct-test" --exact tests::each_size_gets_the_smallest_class_that_fits \
-    tests::blocks_keep_their_bytes_as_threads_come_and_go
 ```
 
 ## Remaining work by component
