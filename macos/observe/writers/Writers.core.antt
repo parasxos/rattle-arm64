@@ -1,0 +1,193 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- One serialized sink. A positive write commits a prefix, in a single step.
+Nat : Type 0
+Nat = "Prim.Native.Nat.ℕ"
+
+data Bytes : Type 0 where
+  nil : Bytes
+  byte : Nat → Bytes → Bytes
+
+append : Bytes → Bytes → Bytes
+append = λ xs ys. elim Bytes {0} (λ _. Bytes) ys (λ x _ tail. byte x tail) xs
+
+length : Bytes → Nat
+length = λ xs. elim Bytes {0} (λ _. Nat) (\nat 0)
+  (λ _ _ n. "Prim.Native.Nat.◌+◌" n (\nat 1)) xs
+
+data Actor : Type 0 where
+  parent : Actor
+  worker : Actor
+
+data Phase : Type 0 where
+  normal : Phase
+  failing : Phase
+  reporting : Phase
+
+data Child : Type 0 where
+  live : Child
+  gone : Child
+
+-- Write fields are actor, fd, full request and reply count. Process outcomes
+-- are terminal. A join receipt denotes the value returned to the parent.
+data Log : Type 0 where
+  write : Actor → Nat → Bytes → Nat → Log → Log
+  join : Nat → Log → Log
+  thread_exit : Log → Log
+  exit_group : Nat → Log
+  signal : Nat → Log
+
+result : Bytes
+result = byte (\nat 74) nil
+
+receipt : Log → Log
+receipt = λ t. write parent (\nat 2) result (\nat 1) t
+
+-- A worker that published its value can still be running after join.
+data After : Child → Log → Type 0 where
+  stop : (c : Child) → After c (receipt (exit_group (\nat 0)))
+  before : After live (thread_exit (receipt (exit_group (\nat 0))))
+  after : After live (receipt (thread_exit (exit_group (\nat 0))))
+
+-- The two Bytes indices are independently pending requests. Either writer
+-- may commit next. No constructor lets one write straddle another.
+data Run (message : Bytes) : Phase → Bytes → Bytes → Child → Log → Bytes → Type 0 where
+  left : (p : Phase) (x : Nat) (xs a b : Bytes) (c : Child) (t : Log) (s : Bytes)
+    → Run message p a b c t s
+    → Run message p (append (byte x xs) a) b c
+        (write parent (\nat 2) (append (byte x xs) a) (length (byte x xs)) t)
+        (append (byte x xs) s)
+  right : (p : Phase) (x : Nat) (xs a b : Bytes) (t : Log) (s : Bytes)
+    → Run message p a b live t s
+    → Run message p a (append (byte x xs) b) live
+        (write worker (\nat 2) (append (byte x xs) b) (length (byte x xs)) t)
+        (append (byte x xs) s)
+  ended : (a : Bytes) (t : Log) (s : Bytes)
+    → Run message normal a nil gone t s
+    → Run message normal a nil live (thread_exit t) s
+  received : (c : Child) (t : Log) → After c t
+    → Run message normal nil nil c (join (\nat 74) t) result
+  report : (a : Bytes) (t : Log) (s : Bytes)
+    → Run message reporting a message live t s
+    → Run message failing a nil live t s
+  abort : (a : Bytes) → Run message reporting a nil live (signal (\nat 4)) nil
+
+-- A separate specification at byte granularity. It forgets call boundaries
+-- and lifecycle events. Pending parent bytes may disappear only on panic.
+data Stream (message : Bytes) : Phase → Bytes → Bytes → Bytes → Type 0 where
+  putA : (p : Phase) (x : Nat) (a b s : Bytes) → Stream message p a b s
+    → Stream message p (byte x a) b (byte x s)
+  putB : (p : Phase) (x : Nat) (a b s : Bytes) → Stream message p a b s
+    → Stream message p a (byte x b) (byte x s)
+  finish : Stream message normal nil nil result
+  begin : (a s : Bytes) → Stream message reporting a message s
+    → Stream message failing a nil s
+  killed : (a : Bytes) → Stream message reporting a nil nil
+
+chunkA : (m : Bytes) (p : Phase) (xs a b s : Bytes) → Stream m p a b s
+  → Stream m p (append xs a) b (append xs s)
+chunkA = λ m p xs a b s h.
+  elim Bytes {0} (λ ys. Stream m p (append ys a) b (append ys s))
+    h (λ y ys ih. putA p y (append ys a) b (append ys s) ih) xs
+
+chunkB : (m : Bytes) (p : Phase) (xs a b s : Bytes) → Stream m p a b s
+  → Stream m p a (append xs b) (append xs s)
+chunkB = λ m p xs a b s h.
+  elim Bytes {0} (λ ys. Stream m p a (append ys b) (append ys s))
+    h (λ y ys ih. putB p y a (append ys b) (append ys s) ih) xs
+
+-- Induct over the run, then over each successful prefix. No fixed schedule,
+-- request size, diagnostic text or number of retries.
+reconcile : (m : Bytes) (p : Phase) (a b : Bytes) (c : Child) (t : Log) (s : Bytes)
+  → Run m p a b c t s → Stream m p a b s
+reconcile = λ m. elim Run {0} m (λ p a b _ _ s _. Stream m p a b s)
+  (λ p x xs a b _ _ s _ ih. chunkA m p (byte x xs) a b s ih)
+  (λ p x xs a b _ s _ ih. chunkB m p (byte x xs) a b s ih)
+  (λ _ _ _ _ ih. ih)
+  (λ _ _ _. finish)
+  (λ a _ s _ ih. begin a s ih)
+  (λ a. killed a)
+
+data Empty : Type 0 where
+
+data Unit : Type 0 where
+  ok : Unit
+
+-- No suffix can turn a join with outstanding worker bytes into a run.
+first : Bytes → Log → Type 0
+first = λ b t. elim Log {1} (λ _. Type 0)
+  (λ _ _ _ _ _ _. Unit)
+  (λ _ _ _. elim Bytes {1} (λ _. Type 0) Unit (λ _ _ _. Empty) b)
+  (λ _ _. Unit) (λ _. Unit) (λ _. Unit) t
+
+emptyFirst : (t : Log) → first nil t
+emptyFirst = elim Log {0} (λ t. first nil t)
+  (λ _ _ _ _ _ _. ok) (λ _ _ _. ok)
+  (λ _ _. ok) (λ _. ok) (λ _. ok)
+
+ready : (m : Bytes) (p : Phase) (a b : Bytes) (c : Child) (t : Log) (s : Bytes)
+  → Run m p a b c t s → first b t
+ready = λ m. elim Run {0} m (λ _ _ b _ t _ _. first b t)
+  (λ _ _ _ _ _ _ _ _ _ _. ok)
+  (λ _ _ _ _ _ _ _ _ _. ok)
+  (λ _ _ _ _ _. ok)
+  (λ _ _ _. ok)
+  (λ _ t _ _ _. emptyFirst t)
+  (λ _. ok)
+
+early : (m : Bytes) (p : Phase) (a : Bytes) (x : Nat) (b : Bytes) (c : Child)
+    (value : Nat) (t : Log) (s : Bytes)
+  → Run m p a (byte x b) c (join value t) s → Empty
+early = λ m p a x b c value t s. ready m p a (byte x b) c (join value t) s
+
+-- Conversely, every permitted byte interleaving is realizable in the
+-- model, by choosing single byte successes. This is not a fairness claim.
+Witness : Bytes → Phase → Bytes → Bytes → Bytes → Type 0
+Witness = λ m p a b s. {events : Log; accepted : Run m p a b live events s}
+
+realize : (m : Bytes) (p : Phase) (a b s : Bytes)
+  → Stream m p a b s → Witness m p a b s
+realize = λ m. elim Stream {0} m (λ p a b s _. Witness m p a b s)
+  (λ p x a b s _ ih. record {
+    events = write parent (\nat 2) (byte x a) (\nat 1) ih.events;
+    accepted = left p x nil a b live ih.events s ih.accepted})
+  (λ p x a b s _ ih. record {
+    events = write worker (\nat 2) (byte x b) (\nat 1) ih.events;
+    accepted = right p x nil a b ih.events s ih.accepted})
+  (record {
+    events = join (\nat 74) (receipt (exit_group (\nat 0)));
+    accepted = received live (receipt (exit_group (\nat 0))) (stop live)})
+  (λ a s _ ih. record {events = ih.events; accepted = report a ih.events s ih.accepted})
+  (λ a. record {events = signal (\nat 4); accepted = abort a})
+
+-- Even with the events erased, every normal stream ends in J.
+endsJ : Bytes → Type 0
+endsJ = elim Bytes {1} (λ _. Type 0) Empty
+  (λ x xs ih. elim Bytes {1} (λ _. Type 0)
+    (elim "Prim.Native.Nat.Ordering" {1} (λ _. Type 0) Empty Unit Empty
+      ("Prim.Native.Nat.compare" x (\nat 74)))
+    (λ _ _ _. ih) xs)
+
+prepend : (x : Nat) (s : Bytes) → endsJ s → endsJ (byte x s)
+prepend = λ x. elim Bytes {0} (λ s. endsJ s → endsJ (byte x s))
+  (λ h. elim Empty {0} (λ _. endsJ (byte x nil)) h)
+  (λ _ _ _ h. h)
+
+Final : Phase → Bytes → Type 0
+Final = λ p s. elim Phase {1} (λ _. Type 0) (endsJ s) Unit Unit p
+
+extend : (p : Phase) (x : Nat) (s : Bytes) → Final p s → Final p (byte x s)
+extend = elim Phase {0} (λ p. (x : Nat) (s : Bytes) → Final p s → Final p (byte x s))
+  prepend (λ _ _ _. ok) (λ _ _ _. ok)
+
+last : (m : Bytes) (p : Phase) (a b s : Bytes) → Stream m p a b s → Final p s
+last = λ m. elim Stream {0} m (λ p _ _ s _. Final p s)
+  (λ p x _ _ s _ ih. extend p x s ih)
+  (λ p x _ _ s _ ih. extend p x s ih)
+  ok (λ _ _ _ _. ok) (λ _. ok)
+
+-- ABJCD is impossible for any schedule, even if only stderr is available.
+forbidden : (m a b : Bytes) → Stream m normal a b
+  (byte (\nat 65) (byte (\nat 66) (byte (\nat 74) (byte (\nat 67) (byte (\nat 68) nil)))))
+  → Empty
+forbidden = λ m a b. last m normal a b
+  (byte (\nat 65) (byte (\nat 66) (byte (\nat 74) (byte (\nat 67) (byte (\nat 68) nil)))))
