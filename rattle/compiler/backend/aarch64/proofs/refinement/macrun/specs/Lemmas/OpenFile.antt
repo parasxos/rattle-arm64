@@ -1,0 +1,378 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Guest openat(AT_FDCWD, "a", O_RDONLY | O_NOCTTY, 0), read and close.
+-- The two intervening pieces of caller code are separate premises.
+
+from Prim.Native.Nat use ℕ
+from Rattle.macrun.specs.Lemmas.Calls use answer_of, joined
+from Rattle.macrun.specs.Lemmas.NoBuffer use CanReply, call, trace_of_reply
+from Rattle.macrun.specs.Lemmas.Outputs use can_store, prefix_store, prefix_stored, prefix_within
+from Rattle.macrun.specs.Trusted use MacIoStep, MacIoSteps, MacStep, is_moved
+from RattleDenotation.Intrinsics use null
+from RattleDenotation.Platform use Event, Exchange, replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Bytes use range
+from RattleLanguage.Syntax use i64, u32, u64
+from RattleLanguage.Value use fits, int, ptr, uninit
+from RattleLinux.Proofs use call_of, call_table, openat
+from RattleLinux.SystemCalls use exit_group, linux_calls
+from RattleLinuxDescriptors.Proofs.Checking use by_checking, by_refuting
+from RattleLinuxDescriptors.Table use IsRunFrom, given, is_close_of
+from RattleThreads.Buffers use IsWithin, seen_by, stores
+from RattleThreads.Kernel use
+    Service, Transfer, filled_with, finds_transfer, kernel_writes, plainly, request_for, sent_from,
+    transfers
+from RattleThreads.Machine use
+    Host, KernelStep, Label, Phase, Process, Task, UserStep, absent, advancing, answered, asking,
+    copying, entered, holding, in_kernel, other_step, ready, with_action, with_task
+from native.Bool use eqb, ltb
+from std.Bool use cond, false, false≢true, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option, get_or, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev pub opening : Transfer
+opening = record {
+  name = "openat"; arguments = [ 0xFFFF_FF9C, 0x100, 0 ]; sent = [ range 4096 2 ];
+  unshown = 0; filled = []; lent = none; shown = plainly;
+}
+
+abbrev pub reading : Transfer
+reading = record {
+  name = "read"; arguments = [ 3, 1 ]; sent = []; unshown = 0;
+  filled = [ range 8192 1 ]; lent = none; shown = plainly;
+}
+
+abbrev pub closing : Transfer
+closing = call "close" [ 3 ]
+
+abbrev pub opened : ℤ → Exchange
+opened result = record {
+  request = request_for opening [ [ 97, 0 ] ]; received = []; result = result;
+}
+
+abbrev pub one_byte : Exchange
+one_byte = record { request = request_for reading []; received = [ [ 65 ] ]; result = pos 1 }
+
+abbrev pub events : Exchange → List Event
+events it = [ requested 0 it.request, replied 0 it ]
+
+abbrev pub trace : List Event
+trace = events (opened (pos 3)) ++ events one_byte ++ events (answer_of closing (pos 0))
+
+-- The final operand is the size including the zero. It has no argument
+-- in the request, and the pathname pointer becomes the one sent range.
+pub path_and_mode :
+    (linux_calls "openat" ≡ some (call_of openat))
+    × ((call_of openat).footprint (λ _. uninit) (λ _. uninit)
+        [ int u32 (pos 0xFFFF_FF9C), ptr (record null { address = 4096 }),
+          int u32 (pos 0x100), int u32 (pos 0), int u64 (pos 2) ]
+      ≡ some (record {
+          arguments = opening.arguments;
+          sent = [ record { start = record null { address = 4096 }; size = 2 } ]; filled = [];
+        }))
+    × ((call_of openat).accepts (opened (pos 3)).request.sent ≡ true)
+    × (is_moved opening ≡ true)
+unfolding call_table
+path_and_mode = (refl, refl, refl, refl)
+
+pub refused :
+    ((call_of openat).accepts [ [ 97 ] ] ≡ false)
+    × ((call_of openat).accepts [ [ 97, 0, 98, 0 ] ] ≡ false)
+    × (is_moved (record opening { arguments = [ 0xFFFF_FF9C, 0, 0 ]; }) ≡ false)
+    × (is_moved (record opening { arguments = [ 0xFFFF_FF9C, 0x100, 420 ]; }) ≡ false)
+    × (is_moved (record opening { sent = [ range 4096 0 ]; }) ≡ false)
+    × (is_moved (record opening { sent = [ range 4096 4097 ]; }) ≡ false)
+    × (is_moved (record opening { filled = [ range 8192 1 ]; }) ≡ false)
+    × ((call_of openat).allows [] (opened (pos 0x8000_0000)) ≡ false)
+refused = (refl, refl, refl, refl, refl, refl, refl, refl)
+
+-- The trace is also a run of the shared descriptor table, starting with
+-- descriptors 0 through 2. A second allocation of 3 before close cannot be.
+pub descriptors :
+    (given (opened (pos 3)) ≡ [ 3 ])
+    × (given (opened (negsuc 1)) ≡ [])
+    × (is_close_of (request_for closing []) 3 ≡ true)
+    × IsRunFrom (λ n. ltb n 3) trace
+    × IsRunFrom (λ n. ltb n 3) (events (opened (negsuc 1)))
+    × ¬ (IsRunFrom (λ n. ltb n 3) (events (opened (pos 3)) ++ trace))
+    × IsRunFrom (λ n. ltb n 3) (trace ++ events (opened (pos 3)))
+descriptors =
+    (refl, refl, refl, by_checking _ trace refl,
+      by_checking _ (events (opened (negsuc 1))) refl,
+      by_refuting 3 _ (events (opened (pos 3)) ++ trace) refl,
+      by_checking _ (trace ++ events (opened (pos 3))) refl)
+
+abbrev pub Reply : ℤ → Type 0
+Reply result =
+    (fits i64 result ≡ true)
+    × ((before : List Event) → (call_of openat).allows before (opened result) ≡ true)
+
+-- The failure is ENOENT. Neither answer writes to the caller's memory.
+pub replies : Reply (pos 3) × Reply (negsuc 1)
+replies = ((refl, λ _. refl), (refl, λ _. refl))
+
+abbrev pub four : List Label
+four = [ other_step, other_step, other_step, other_step ]
+
+mod _ {processor : Processor} (host : Host processor) where
+  pub open_turns : (now : Process processor) (registers : processor.Registers) (result : ℤ)
+      → host.system_calls "openat" ≡ linux_calls "openat"
+      → now.tasks 0 ≡ in_kernel registers (transfers opening) entered
+      → now.ended ≡ none
+      → sent_from (seen_by now.memory 0) opening ≡ [ [ 97, 0 ] ]
+      → Reply result
+      → (last : Process processor)
+          × MacIoSteps host now four last
+          × (last.trace ≡ now.trace ++ events (opened result))
+          × (last.tasks 0 ≡ in_kernel registers (transfers opening) (answered result))
+          × (last.memory ≡ now.memory)
+          × (last.ended ≡ none)
+  open_turns now registers result row started running path (small, allows) =
+      let task : Phase → Task processor = λ phase. in_kernel registers (transfers opening) phase in
+      let one = with_task now 0 (task (holding [ [ 97, 0 ] ])) in
+      let event = opened result in
+      let two = with_task (record one { trace = one.trace ++ [ requested 0 event.request ] })
+        0 (task (asking [ [ 97, 0 ] ])) in
+      let three = with_task (record two { trace = two.trace ++ [ replied 0 event ] })
+        0 (task (copying (seen_by now.memory 0) result)) in
+      let last = with_task three 0 (task (answered result)) in
+      let first : MacIoStep host now 0 other_step one =
+        subst (λ sent. MacIoStep host now 0 other_step (with_task now 0 (task (holding sent))))
+          path (MacIoStep.moves started path_and_mode.3 refl KernelStep.gathers) in
+      let second : MacIoStep host one 0 other_step two =
+        MacIoStep.moves refl path_and_mode.3 refl KernelStep.sends in
+      let third : MacIoStep host two 0 other_step three =
+        MacIoStep.moves refl path_and_mode.3 refl
+          (KernelStep.replies (call_of openat) [] result event refl (row ∙ path_and_mode.0)
+            (allows two.trace) small refl) in
+      let fourth : MacIoStep host three 0 other_step last =
+        MacIoStep.moves refl path_and_mode.3 refl (KernelStep.has_copied (λ _ _. refl)) in
+      (last, MacIoSteps.then_steps 0 running first
+        (MacIoSteps.then_steps 0 running second
+          (MacIoSteps.then_steps 0 running third
+            (MacIoSteps.then_steps 0 running fourth MacIoSteps.stays))),
+        append_assoc now.trace [ requested 0 event.request ] [ replied 0 event ], refl, refl, running)
+
+  pub read_turns : (now : Process processor) (registers : processor.Registers)
+      → host.system_calls "read" ≡ linux_calls "read"
+      → now.tasks 0 ≡ in_kernel registers (transfers reading) entered
+      → now.ended ≡ none
+      → (last : Process processor)
+          × MacIoSteps host now (other_step ∷ four) last
+          × (last.trace ≡ now.trace ++ events one_byte)
+          × (last.tasks 0 ≡ in_kernel registers (transfers reading) (answered (pos 1)))
+          × (seen_by last.memory 0 8192 ≡ 65)
+          × (last.ended ≡ none)
+  unfolding call_table
+  read_turns now registers row started running =
+      let task : Phase → Task processor = λ phase. in_kernel registers (transfers reading) phase in
+      let one = with_task now 0 (task (holding [])) in
+      let two = with_task (record one { trace = one.trace ++ [ requested 0 one_byte.request ] })
+        0 (task (asking [])) in
+      let wanted = filled_with reading.filled one_byte.received (seen_by now.memory 0) in
+      let three = with_task (record two { trace = two.trace ++ [ replied 0 one_byte ] })
+        0 (task (copying wanted (pos 1))) in
+      let part = range 8192 1 in
+      let action = stores (prefix_store part [ 65 ]) in
+      let copied = with_task (with_action three 0 action) 0 (task (copying wanted (pos 1))) in
+      let last = with_task copied 0 (task (answered (pos 1))) in
+      let first : MacIoStep host now 0 other_step one =
+        MacIoStep.moves started refl refl KernelStep.gathers in
+      let second : MacIoStep host one 0 other_step two =
+        MacIoStep.moves refl refl refl KernelStep.sends in
+      let third : MacIoStep host two 0 other_step three =
+        MacIoStep.moves refl refl refl
+          (KernelStep.replies (get_or (linux_calls "read") exit_group) [ [ 65 ] ] (pos 1) one_byte
+            refl row refl refl refl) in
+      let writes : IsWithin (prefix_store part [ 65 ]).patch (kernel_writes (transfers reading)) =
+        λ at has. grind_qf only (prefix_within part [ 65 ] 1 omega at has) in
+      let fourth : MacIoStep host three 0 other_step copied =
+        MacIoStep.moves refl refl refl
+          (KernelStep.copies action (can_store now.memory 0 part [ 65 ] refl)
+            (λ _ impossible. absurd (false≢true impossible)) writes) in
+      let stored = prefix_stored now.memory 0 part [ 65 ] in
+      let fifth : MacIoStep host copied 0 other_step last =
+        MacIoStep.moves refl refl refl (KernelStep.has_copied (λ at _. stored at)) in
+      (last, MacIoSteps.then_steps 0 running first
+        (MacIoSteps.then_steps 0 running second
+          (MacIoSteps.then_steps 0 running third
+            (MacIoSteps.then_steps 0 running fourth
+              (MacIoSteps.then_steps 0 running fifth MacIoSteps.stays)))),
+        append_assoc now.trace [ requested 0 one_byte.request ] [ replied 0 one_byte ],
+        refl, stored 8192, running)
+
+  -- What remains of caller code between two kernel calls. It resumes and
+  -- enters the following call without changing the trace or the memory.
+  abbrev pub Caller : (before after : processor.Registers) (previous : Transfer)
+      (result : ℤ) (next : Transfer) → Type 0
+  Caller before after previous result next =
+      (now : Process processor)
+      → now.tasks 0 ≡ in_kernel before (transfers previous) (answered result)
+      → now.ended ≡ none
+      → (later : Process processor) × (labels : List Label)
+          × MacIoSteps host now labels later
+          × (later.trace ≡ now.trace)
+          × (later.tasks 0 ≡ in_kernel after (transfers next) entered)
+          × (later.memory ≡ now.memory)
+          × (later.ended ≡ none)
+
+  pub open_read_close : (now : Process processor) (first second third : processor.Registers)
+      → host.system_calls "openat" ≡ linux_calls "openat"
+      → host.system_calls "read" ≡ linux_calls "read"
+      → host.system_calls "close" ≡ linux_calls "close"
+      → now.tasks 0 ≡ in_kernel first (transfers opening) entered
+      → now.ended ≡ none
+      → now.trace ≡ []
+      → sent_from (seen_by now.memory 0) opening ≡ [ [ 97, 0 ] ]
+      → Caller first second opening (pos 3) reading
+      → Caller second third reading (pos 1) closing
+      → (last : Process processor) × (labels : List Label)
+          × MacIoSteps host now labels last
+          × (last.trace ≡ trace)
+          × IsRunFrom (λ n. ltb n 3) last.trace
+          × (last.tasks 0 ≡ in_kernel third (transfers closing) (answered (pos 0)))
+          × (seen_by last.memory 0 8192 ≡ 65)
+  unfolding call_table
+  open_read_close now first second third open_row read_row close_row started running empty path
+      to_read to_close =
+      let (a, opened_steps, opened_trace, fd, _, live) =
+        open_turns now first (pos 3) open_row started running path replies.0 in
+      let (b, move, moved, same, to_read_now, _, still) = to_read a fd live in
+      let (c, read_steps, read_trace, count, byte, active) =
+        read_turns b second read_row to_read_now still in
+      let (d, back, returned, kept, to_close_now, memory, continues) = to_close c count active in
+      let (last, close_steps, close_trace, task, unchanged) =
+        trace_of_reply host d 0 third "close" [ 3 ] (pos 0) permitted close_row to_close_now continues in
+      let first_pair = same ∙ opened_trace ∙ ap (λ earlier. earlier ++ events (opened (pos 3))) empty in
+      let next_pair = kept ∙ read_trace ∙ ap (λ earlier. earlier ++ events one_byte) first_pair in
+      let all : last.trace ≡ trace =
+        close_trace ∙ ap (λ earlier. earlier ++ events (answer_of closing (pos 0))) next_pair in
+      (last, four ++ (move ++ ((other_step ∷ four) ++ (back ++ four))),
+        joined host opened_steps (joined host moved
+          (joined host read_steps (joined host returned close_steps))),
+        all, subst (IsRunFrom (λ n. ltb n 3)) (sym all) descriptors.3, task,
+        ap (λ mem. seen_by mem 0 8192) (unchanged ∙ memory) ∙ byte)
+    where
+      permitted : CanReply "close" [ 3 ] (pos 0)
+      permitted = (refl, refl, refl, λ _ _. refl)
+
+-- A closed witness at the call boundary. These three caller states stand
+-- for the code between calls. No ordinary instructions, cache or ABI are
+-- involved. Resuming passes the allocated number on, even across read.
+pub data Site : Type 0 where
+  start done : Site
+  fetch finish : ℕ → Site
+
+abbrev pub resume : Site → ℤ → Site
+resume start (pos fd) = fetch fd
+resume (fetch fd) _ = finish fd
+resume _ _ = done
+
+abbrev pub service : Site → Option Service
+service start = some (finds_transfer λ bytes.
+    cond ((call_of openat).accepts (sent_from bytes opening)) (some opening) none)
+service (fetch fd) = some (transfers (record reading { arguments = [ fd, 1 ]; }))
+service (finish fd) = some (transfers (call "close" [ fd ]))
+service done = none
+
+abbrev pub caller : Processor
+caller = record {
+  Registers = Site;
+  program_counter = λ _. 0;
+  MayRun = λ _ _ _. ⊥;
+  Step = λ _ _ _ _. ⊥;
+  Tables = Unit;
+  cache = λ _ _. record {
+    empty = tt;
+    bytes = λ _ _. 0;
+    Update = λ _ _ _. ⊥;
+    is_fixed = λ _ _. false;
+    Describes = λ _ _. ⊥;
+    stays_fixed = λ _ _ _ _ impossible. absurd impossible;
+    stays_described = λ _ _ _ _ impossible. absurd impossible;
+  };
+  Passes = λ _ _ _ _ _ _ _. ⊥;
+  Returns = λ _ _ _ _ _ _ _. ⊥;
+  frame_top = λ _ _ _ _. 0;
+  is_lent = λ _ _ _ _ _. false;
+}
+
+abbrev pub example_host : Host caller
+example_host = record {
+  kernel = record {
+    service_at = service;
+    Resumes = λ before result after. resume before result ≡ after;
+    Forks = λ _ _. ⊥;
+  };
+  image = record {
+    bytes = λ _. none; code = range 0 0; entry = λ _. none; static_address = λ _. 0;
+    thread_local_offset = λ _ _ _. none; cache_words = range 0 0; table_space = range 0 0;
+    instance = λ _. [];
+  };
+  system_calls = linux_calls;
+  is_loaded = λ _. false; is_loaded_writable = λ _. false;
+  stack_limit = 0; stack_room = range 0 0;
+}
+
+abbrev pub initial : Process caller
+initial = record {
+  tasks = λ id. cond (eqb id 0) (ready start) absent;
+  task_count = 1;
+  memory = record { ram = λ at. cond (eqb at 4096) 97 0; buffers = λ _. []; };
+  mapped = λ at. ltb at 12288;
+  leaving = λ _. false;
+  stable = λ _ _. false;
+  trace = [];
+  ledger = record { asked = λ _. 0; refused_maps = λ _. 0; refused_threads = 0; };
+  is_set_up = true; has_stack = false; main_stack = range 0 0; ended = none;
+}
+
+abbrev pub example : Process caller
+example = with_task initial 0 (in_kernel start (transfers opening) entered)
+
+enter_open : MacIoStep example_host initial 0 (advancing 0) example
+enter_open = MacIoStep.plain (MacStep.runs refl (UserStep.enters refl))
+
+continues : (before after : Site) (previous : Transfer) (result : ℤ) (next : Transfer)
+    → resume before result ≡ after
+    → service after ≡ some (transfers next)
+    → Caller example_host before after previous result next
+continues before after previous result next back enter now here running =
+    let ready_now = with_task now 0 (ready after) in
+    let later = with_task ready_now 0 (in_kernel after (transfers next) entered) in
+    let first : MacIoStep example_host now 0 other_step ready_now =
+      MacIoStep.plain (MacStep.runs here (UserStep.resumes back)) in
+    let second : MacIoStep example_host ready_now 0 (advancing 0) later =
+      MacIoStep.plain (MacStep.runs refl (UserStep.enters enter)) in
+    (later, [ other_step, advancing 0 ],
+      MacIoSteps.then_steps 0 running first
+        (MacIoSteps.then_steps 0 running second MacIoSteps.stays),
+      refl, refl, refl, running)
+
+pub succeeds : (last : Process caller) × (labels : List Label)
+    × MacIoSteps example_host initial labels last
+    × (last.trace ≡ trace)
+    × IsRunFrom (λ n. ltb n 3) last.trace
+    × (last.tasks 0 ≡ in_kernel (finish 3) (transfers closing) (answered (pos 0)))
+    × (seen_by last.memory 0 8192 ≡ 65)
+succeeds =
+    let (last, labels, steps, shown, table, task, byte) =
+      open_read_close example_host example start (fetch 3) (finish 3)
+        refl refl refl refl refl refl refl
+        (continues start (fetch 3) opening (pos 3) reading refl refl)
+        (continues (fetch 3) (finish 3) reading (pos 1) closing refl refl) in
+    (last, advancing 0 ∷ labels, MacIoSteps.then_steps 0 refl enter_open steps,
+      shown, table, task, byte)
+
+pub missing : (last : Process caller)
+    × MacIoSteps example_host initial (advancing 0 ∷ four) last
+    × (last.trace ≡ events (opened (negsuc 1)))
+    × (last.tasks 0 ≡ in_kernel start (transfers opening) (answered (negsuc 1)))
+    × (last.memory ≡ initial.memory)
+    × (last.ended ≡ none)
+missing =
+    let (last, steps, shown, task, memory, running) =
+      open_turns example_host example start (negsuc 1) refl refl refl refl replies.1 in
+    (last, MacIoSteps.then_steps 0 refl enter_open steps, shown, task, memory, running)

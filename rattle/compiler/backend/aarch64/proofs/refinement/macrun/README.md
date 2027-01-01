@@ -202,6 +202,27 @@ The second command must fail at `past_output`.
     python3 -B check_outputs.py --kit "$KIT"
     python3 -B check_outputs.py --kit "$KIT" --plant
 
+## Opening a file for reading
+
+For call 56, `is_openat` admits the guest `openat` with `AT_FDCWD`,
+`O_RDONLY | O_NOCTTY` (0x100), mode zero and one pathname range of 1 to
+4096 bytes. The predicate checks the transfer shape. The guest row checks
+the terminating zero in the bytes gathered for the example.
+
+In `specs/Lemmas/OpenFile.antt`, `open_read_close` joins three calls of
+thread 0. The host uses the guest rows. The caller must pass between calls
+without changing memory or the trace. The closed example `succeeds` models
+those transitions with a small caller that carries the returned descriptor.
+It opens the bytes `[97, 0]` at 4096, gets descriptor 3, reads one byte
+(`A`) into 8192 and closes 3 with result zero. The same six events run
+through the guest descriptor table starting with 0, 1 and 2 live. A second
+allocation of 3 fails the table check until the close. In `missing`, the
+open returns −2 (`ENOENT`), adds no descriptor and leaves memory unchanged.
+
+These are possible model traces. The example chooses the replies and
+supplies the caller at the call boundary. It does not check instructions,
+the shim, path resolution or actual file contents.
+
 ## Positional reads and writes
 
 For calls 67 and 68, `Descriptors.antt` checks examples with an offset above

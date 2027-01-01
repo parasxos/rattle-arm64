@@ -11,7 +11,7 @@ from Rattle.link.specs.Loading use HasBytes
 from Rattle.link.specs.Types.SectionSizes use Sizes
 from Rattle.link.types use section-Section as Section
 from Rattle.runtime_theory.specs.Lemmas.Stands use Stands
-from RattleLinux.SystemCalls use may_send, same_name
+from RattleLinux.SystemCalls use may_open, may_send, same_name
 from RattleLemmas.Lists use get_or_zero
 from native.List use length
 from RattleFunction.Processor use Processor
@@ -314,6 +314,19 @@ is_sendto it =
     same_name it.name "sendto" && sendto_form it.arguments it.sent
     && eqb it.unshown 0 && is_empty it.filled && not (is_some it.lent)
 
+-- Call 56, openat at AT_FDCWD, read only with O_NOCTTY. The guest row
+-- checks the terminating zero in the gathered path. No output buffer.
+abbrev pub openat_form : List ℕ → List Range → Bool
+openat_form (directory ∷ flags ∷ mode ∷ []) (path ∷ []) =
+    eqb directory 0xFFFF_FF9C && eqb flags 0x100 && may_open flags mode
+    && not (eqb path.start 0) && leb 1 path.size && leb path.size 4096
+openat_form _ _ = false
+
+abbrev pub is_openat : Transfer → Bool
+is_openat it =
+    same_name it.name "openat" && openat_form it.arguments it.sent
+    && eqb it.unshown 0 && is_empty it.filled && not (is_some it.lent)
+
 -- rat_fcntl and rat_ioctl in macos/io.h, after narrowing the command to 32 bits.
 -- The two namespaces are distinct. A refusal here stops the trace, even where
 -- the shim itself could return a Linux error.
@@ -388,7 +401,7 @@ is_address it =
     && eqb it.unshown 0 && is_empty it.filled && not (is_some it.lent)
 
 abbrev pub is_moved : Transfer → Bool
-is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it
+is_moved it = is_openat it || is_write it || is_read it || is_report it || is_output it || is_plain it
     || is_address it || is_sendto it || is_sleep it || is_command it || is_positional it
 
 -- A Mac turn never drops a call half way.
