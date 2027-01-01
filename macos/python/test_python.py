@@ -1,5 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline integration tests. Only the gated native bootstrap test compiles Rattle."""
+import base64
+from email.parser import BytesParser
+import hashlib
 import importlib
 import inspect
 import os
@@ -12,7 +15,9 @@ import tempfile
 import unittest
 import zipfile
 
+import backend
 import rattle_py as bridge
+from rattle_py._wheel import write_wheel
 
 ROOT = Path(__file__).resolve().parent
 MAC = (platform.system(), platform.machine()) == ("Darwin", "arm64")
@@ -75,6 +80,48 @@ def standalone(directory, target, script):
     subprocess.run([sys.executable, "-S", "-I", "-B", "-c",
                     "import sys; sys.path.insert(0, sys.argv[1])\n" + script, str(target)],
                    cwd=directory, env={"PATH": ""}, check=True, timeout=15)
+
+
+class WheelMetadataTests(unittest.TestCase):
+    def test_bridge_setup_and_notices(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            wheel = Path(tmp) / backend.build_wheel(tmp)
+            info = "rattle_arm64_py-0.1.0.dist-info/"
+            with zipfile.ZipFile(wheel) as archive:
+                metadata = BytesParser().parsebytes(archive.read(info + "METADATA"))
+                self.assertEqual(metadata["Metadata-Version"], "2.4")
+                self.assertEqual(metadata["Name"], "rattle-arm64-py")
+                self.assertEqual(metadata["Version"], "0.1.0")
+                self.assertEqual(metadata["Requires-Python"], ">=3.9")
+                self.assertTrue(metadata["Summary"])
+                self.assertIn("Source, https://github.com/parasxos/rattle-arm64",
+                              metadata.get_all("Project-URL"))
+                self.assertEqual(metadata["License-Expression"], "Apache-2.0")
+                self.assertEqual(metadata.get_all("License-File"), ["LICENSE", "NOTICE"])
+                self.assertEqual(metadata["Description-Content-Type"], "text/markdown")
+                for required in ("Apple Silicon", "macOS 26", "Xcode Command Line Tools",
+                                 "brew install parasxos/tap/rattle-arm64", "python -m rattle_py doctor"):
+                    self.assertIn(required, metadata.get_payload())
+                rows = archive.read(info + "RECORD").decode().splitlines()
+                for name in ("LICENSE", "NOTICE"):
+                    path = info + "licenses/" + name
+                    data = archive.read(path)
+                    self.assertEqual(data, (ROOT.parents[1] / name).read_bytes())
+                    digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+                    self.assertIn(f"{path},sha256={digest},{len(data)}", rows)
+
+    def test_library_wheel_keeps_its_own_metadata(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            info = "sample_library-0.1.0.dist-info/"
+            notice = info + "licenses/NOTICE"
+            wheel = write_wheel(tmp, "sample_library", "macosx_15_0_arm64",
+                                {notice: (b"Library notice", 0o644)})
+            with zipfile.ZipFile(wheel) as archive:
+                self.assertEqual(archive.read(info + "METADATA"),
+                                 b"Metadata-Version: 2.1\nName: sample-library\n"
+                                 b"Version: 0.1.0\nRequires-Python: >=3.9\n\n")
+                self.assertEqual(archive.read(notice), b"Library notice")
+                self.assertNotIn(info + "licenses/LICENSE", archive.namelist())
 
 
 class SignatureTests(unittest.TestCase):

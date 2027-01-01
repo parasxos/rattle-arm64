@@ -7,7 +7,7 @@ import tempfile
 import zipfile
 
 
-def write_wheel(output, name, platform, files):
+def write_wheel(output, name, platform, files, *, headers=(), licenses=(), description=""):
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     tag = "py3-none-" + platform
@@ -15,9 +15,18 @@ def write_wheel(output, name, platform, files):
     target = output / f"{stem}-{tag}.whl"
     info = stem + ".dist-info/"
     data = dict(files)
-    data[info + "METADATA"] = (
-        f"Metadata-Version: 2.1\nName: {name.replace('_', '-')}\nVersion: 0.1.0\n"
-        "Requires-Python: >=3.9\n\n".encode(), 0o644)
+    # Only the bridge supplies license files. Leave standalone library wheels unchanged.
+    metadata = [
+        "Metadata-Version: 2.4" if licenses else "Metadata-Version: 2.1",
+        f"Name: {name.replace('_', '-')}",
+        "Version: 0.1.0",
+        "Requires-Python: >=3.9",
+        *headers,
+    ]
+    for document in licenses:
+        metadata.append(f"License-File: {document.name}")
+        data[info + "licenses/" + document.name] = (document.read_bytes(), 0o644)
+    data[info + "METADATA"] = (("\n".join(metadata) + "\n\n" + description).encode(), 0o644)
     pure = "true" if platform == "any" else "false"
     data[info + "WHEEL"] = (
         f"Wheel-Version: 1.0\nGenerator: rattle-py\nRoot-Is-Purelib: {pure}\nTag: {tag}\n".encode(), 0o644)
