@@ -92,3 +92,34 @@ Command Line Tools SDK for compatibility with the linker. The digest
 covers the settings file alone. It cannot identify every header, the
 exact Xcode build or the SDK used by every later command. A separate
 rebuild with fully pinned tools is still needed.
+
+## Compare every installed file with the published archives
+
+If Homebrew still has the seven downloads, run this from the checkout root.
+
+```sh
+python3 -IB community/mac-reproduction/installed.py "$(brew --prefix rattle-arm64)/libexec"
+```
+
+[The comparison](installed.py) reads the archives in the Homebrew cache.
+It verifies the seven pinned hashes before opening them. It runs no kit
+program, extracts no file into the installation and downloads nothing.
+Use `--cache DIR` to point to a separate copy of the seven resources.
+
+On 1 January 2027 all **8,239 regular files** matched. There were 581 in
+the base kit, 4,443 in the host, 15 in the driver and 3,199 in the proof
+archive. The remaining file is the proof archive checksum written during
+installation. The inventory digest was
+`7e5c7f24bdaa1e22f4133894744cabbe4f54b5b2677f6240287f27111519e82b`.
+
+The comparison follows the formula's placement of the driver, host and
+libraries. For the proof records it compares the decoded bytes and the
+sorted manifest that the installer writes. It rejects a truncated stream
+or extra bytes after a stream. The inventory hashes the compact sorted
+JSON map from each installed relative path to its length and SHA256
+after decoding.
+
+This checks the delivered contents. It excludes file modes, the two
+external tool links and Homebrew wrappers outside `libexec`. It does
+not check the proofs again or establish that a second build from source
+produces the same release.
