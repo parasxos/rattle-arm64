@@ -23,6 +23,43 @@ installed compiler's folder.
 node macos/mir/rattle-wasm.mjs program.rt -o program.wasm --run
 ```
 
+## Take a program offline
+
+The staged Mac kit adds `rattle-mac wasm`. With Node 20 or newer, try this
+in the directory of a trusted two-crate project. The entry crate comes
+last in the manifest, just as it does for a native build.
+
+```sh
+rattle-mac wasm --unproved app.crates -o app.wasm --html app.html --run -- "Apple Silicon" --sample
+```
+
+Open `app.html` directly and click Run. Edit the argument list or type
+standard input to try a different case. The file embeds the module and
+Rattle's in-memory host. It needs no server, network or compiler after
+export. Each run gets a new worker. The page stops it after 15 seconds
+and limits output to 1 MiB. The raw `.wasm` module needs the imports
+in [host.mjs](host.mjs). It is not a WASI executable.
+
+For Homebrew 0.4.2, which predates the new command, use this checkout
+and the existing installed compiler from the repository root.
+
+```sh
+export RATTLE_KIT="$(brew --prefix rattle-arm64)/libexec"
+node macos/mir/rattle-wasm.mjs macos/package/dev/test-example/app.crates --html square.html --run
+```
+
+Expect 25 in Terminal and in the page. The Wasm route does not check
+proofs. The default checked Mac build is unchanged. Use new output
+paths. Only `.rt` programs and local Rattle project dependencies are
+supported by this command.
+
+[Compare a staged kit](test-installed-wasm.py) with
+`python3 -B macos/mir/test-installed-wasm.py /path/to/bin/rattle-mac`.
+On macOS 27.3 with the 0.4.2 compiler, native and Node output agreed for
+three arguments including a space, a flag and π, the square project,
+and an exit status of 17. Offline Chromium ran both exported pages and
+preserved a changed argument containing HTML markup as literal text.
+
 ## Integers and branches
 
 ```sh

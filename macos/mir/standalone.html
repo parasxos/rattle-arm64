@@ -1,0 +1,83 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rattle · WebAssembly</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:6vh 5vw;max-width:54rem;background:#f5f7fb;color:#10224c;font:16px/1.5 system-ui,sans-serif}
+header,div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #bec9e1;padding-bottom:1rem}
+b{font-weight:750;color:#164acf}small{font-size:.85rem}h1{font-size:clamp(2rem,6vw,3rem);letter-spacing:-.05em;line-height:1.1}label{display:block;color:#344a71;font-weight:600;margin:1.2rem 0}
+input,textarea,pre{font:15px/1.5 ui-monospace,monospace;width:100%;border-radius:8px;padding:.9rem 1rem}
+input,textarea{display:block;margin-top:.4rem;border:1px solid #b6c3df;color:inherit;background:white}textarea{resize:vertical}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;min-height:8rem;background:#10224c;color:#dafded}
+button{border:0;border-radius:8px;padding:.7rem 1.7rem;background:#194dd4;color:white;font:600 1rem system-ui;cursor:pointer}
+button:disabled{background:#dce4f6;color:#677797;cursor:default}#status{margin-left:auto;font-variant-numeric:tabular-nums}#error{color:#8f2f25;white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<header><b>Rattle ARM64</b><small>WebAssembly · Unproved build</small></header>
+<h1>Run the program</h1>
+<label>Arguments as a JSON list<input id="args" spellcheck="false"></label>
+<label>Standard input<textarea id="stdin" rows="3" spellcheck="false"></textarea></label>
+<div><button id="run">Run</button><button id="stop" disabled>Stop</button><output id="status">Ready</output></div>
+<pre id="stdout" aria-label="Standard output"></pre><p id="error" role="alert"></p>
+<small>Runs locally with fresh memory on each run. Input files are in memory. No proof covers this build.</small>
+<script>
+const $ = id => document.getElementById(id);
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const data = JSON.parse(new TextDecoder().decode(bytes('PAYLOAD_BASE64')));
+$('args').value = JSON.stringify(data.args);
+const js = text => URL.createObjectURL(new Blob([text], {type:'text/javascript'}));
+// Offline pages have an opaque file origin. Worker module imports must
+// be self contained, even in browsers that isolate blob URL origins.
+function asModule(text) {
+  const data = new TextEncoder().encode(text);
+  let raw = '';
+  for (let at=0; at<data.length; at+=8192) raw += String.fromCharCode(...data.subarray(at,at+8192));
+  return 'data:text/javascript;base64,'+btoa(raw);
+}
+const urls = {};
+for (const [file, text] of Object.entries(data.sources)) {
+  urls[file] = asModule(text.replace(/from '(\.\/\w+\.mjs)'/g, (_, key) => "from '"+urls[key]+"'"));
+}
+const source = js("const runtime = '"+urls['./host.mjs']+"';\n"+String.raw`
+self.onmessage = async ({data}) => {
+  try {
+    const { Host } = await import(runtime);
+    let count = 0;
+    const host = new Host({args:['program', ...data.args], stdin:new TextEncoder().encode(data.input),
+      maxBytes:128 << 20, onOutput(_, part) {
+        count += part.byteLength;
+        if (count > 1024 * 1024) throw Error('Output exceeded 1 MiB');
+      }});
+    await host.load(data.wasm);
+    const end = host.call('main');
+    const status = end.status === 'trap' ? 'Trap · '+end.reason : 'Exit '+(end.status || Number(end.value ?? 0));
+    postMessage({out:host.text(0), error:host.text(1), status});
+  } catch (e) { postMessage({status:'Failed', error:e.message}); }
+};
+`);
+let worker, timer;
+function finish(status, error='', out='') {
+  clearTimeout(timer);
+  worker?.terminate();
+  worker = null;
+  $('run').disabled = false;
+  $('stop').disabled = true;
+  $('stdout').textContent = out;
+  $('error').textContent = error;
+  $('status').textContent = status;
+}
+$('stop').onclick = () => finish('Stopped');
+$('run').onclick = () => {
+  try {
+    const args = JSON.parse($('args').value);
+    if (!Array.isArray(args) || args.some(s => typeof s !== 'string' || s.includes('\0'))) throw Error('Enter a list of strings.');
+    finish('Running');
+    $('run').disabled = true;
+    $('stop').disabled = false;
+    const job = worker = new Worker(source);
+    timer = setTimeout(() => finish('Timed out'), 15000);
+    job.onerror = e => { if (worker === job) finish('Failed',e.message || 'Browser could not start the worker.'); };
+    job.onmessage = ({data}) => { if (worker === job) finish(data.status, data.error, data.out); };
+    job.postMessage({args, input:$('stdin').value, wasm:bytes(data.wasm)});
+  } catch (e) { finish('Failed', e.message); }
+};
+</script></html>

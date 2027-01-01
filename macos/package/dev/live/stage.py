@@ -14,6 +14,9 @@ FILES = (
         "demo/app.crates", "demo/main.rt", "demo/widgets/lib.rt", "demo/page/lib.rt")),
     "macos/trace/rat_trace.py", "macos/trace/sources.py", "macos/trace/score.c",
     "macos/trace/observe.h", "macos/validate.py", "macos/macho.py", "macos/cross.py",
+    *("macos/mir/" + name for name in (
+        "rattle-wasm.mjs", "project.mjs", "build.mjs", "compile.mjs", "cfg.mjs", "layout.mjs",
+        "program.mjs", "read.mjs", "wasm.mjs", "host.mjs", "standalone.mjs", "standalone.html")),
     "macos/bootstrap/explain.py",
     "macos/dialect/differential.py",
     "macos/library/build.py", "macos/library/staticlib.py",

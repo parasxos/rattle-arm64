@@ -21,6 +21,19 @@ manifest="$bin/../share/rattle/macos/manifest/manifest_build.py"
 staticlib="$bin/../share/rattle/macos/library/staticlib.py"
 dialect="$bin/../share/rattle/macos/dialect/differential.py"
 case "${1-}" in
+    wasm)
+        shift
+        wasm="$bin/../share/rattle/macos/mir/rattle-wasm.mjs"
+        if [ ! -f "$wasm" ]; then
+            echo "rattle-mac: this installation lacks the WebAssembly command" >&2
+            exit 4
+        fi
+        if ! command -v node >/dev/null || ! node -e 'process.exit(Number(process.versions.node.split(".")[0]) < 20 ? 1 : 0)'; then
+            echo "rattle-mac wasm needs Node 20 or newer" >&2
+            exit 2
+        fi
+        export RATTLE_KIT="$bin/.." RATTLE_MAC_WASM=1
+        exec node "$wasm" "$@" ;;
     compare-rust)
         shift
         if [ ! -f "$dialect" ]; then
@@ -80,6 +93,9 @@ case "${1-}" in
         fi
         if [ -f "$runner" ]; then
             echo 'Use rattle-mac test --help for test options.'
+        fi
+        if [ -f "$bin/../share/rattle/macos/mir/rattle-wasm.mjs" ]; then
+            echo 'Use rattle-mac wasm --help for WebAssembly, Node and offline HTML.'
         fi
         echo 'Use --doctor for the SDK and compiler check, --emit-asm for assembly.'
         echo 'Builds use the bundled native linker. A .crates project also needs Python.'
