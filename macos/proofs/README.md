@@ -147,6 +147,9 @@ nor a proof that startup reaches this call with this stack follows from
 the launcher PC. The gate, shim and operating system still have to carry
 out the request. The kernel result ends at the gate.
 
+The [branch and local call example](branch/README.md) checks both outcomes
+of a linked conditional branch, both returns and a changed destination.
+
 ## Build on Apple Silicon
 
 Use a trusted checkout, Python 3, Xcode command line tools and the Rust

@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+#[total]
+#[inline(never)]
+fn choose(n: u8) -> u8
+    ensures { result ≡ cond (eqb n 0) 17 (n - 1) }
+{
+    if n == 0 { return 17; }
+    n - 1
+}
+
+#[total]
+fn main() -> u8
+    ensures { result ≡ 42 }
+{
+    choose(0) + choose(26)
+}

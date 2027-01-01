@@ -1,0 +1,99 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.MacFile use field, little
+from Rattle.macho_writer.specs.MacFileEntry use section_from
+from Rattle.macho_writer.specs.Runtime use Gate, block, connected, darwin
+from A64.Base use load, stored
+from A64.State use State, set_gpr_zr
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌≤◌
+from native.Bool use eqb
+from native.List use take, drop
+from std.Bool use cond, ◌&&◌
+from std.List use [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+-- Parse the actual __RTEXT command. Compare it to the independent symbol
+-- locations and the size of the linked text plus the inline stubs.
+abbrev pub Layout : Type 0
+Layout =
+    let span = O.code + 40 * O.calls in
+    (section_from O.command 1 0 ≡ some (O.main, span, O.offset))
+    × (span ≤ field O.command 48 8)
+    × (field O.command 48 8 ≤ field O.command 32 8)
+    × (O.offset + field O.command 48 8 ≤ O.file_size)
+    × (O.main % 16384 ≡ 0)
+    × (O.choose % 4 ≡ 0)
+    × (O.main + 84 ≤ O.choose)
+    × (O.main + O.choose_offset ≡ O.choose + O.offset)
+    × (O.choose + 40 ≤ O.base + O.entry)
+    × (O.base + O.entry ≤ O.call)
+    × (O.call + 12 ≡ O.site)
+    × (O.site + 4 ≤ O.main + O.code)
+    × (O.main + O.code ≤ O.stub)
+    × (O.stub + 40 ≤ O.main + span)
+
+pub placed : Layout
+unfolding section_from little
+placed = (refl, omega, omega, omega, refl, refl, omega, refl, omega, omega, refl, omega, omega, omega)
+
+-- Use the decoded branch's actual successor PC to choose the next block.
+-- Each block checks that PC again, so an address inside either arm fails.
+abbrev pub choose : ℕ → State → (State → Option ℕ) → Option ℕ
+choose branch s k =
+    block run_word O.choose (O.test ++ [ branch ]) s
+      (λ a. cond (eqb a.pc (O.choose + 20))
+        (block run_word (O.choose + 20) O.fall a k)
+        (block run_word (O.choose + 28) O.taken a k))
+
+-- Check the callee on its own with the two recorded arguments and return
+-- addresses. The caller proof below gets these registers from the BL sites.
+abbrev pub outcome : (branch n back : ℕ) → State → Option ℕ
+outcome branch n back s =
+    choose branch (record (set_gpr_zr 30 back (set_gpr_zr 0 n s)) { pc = O.choose })
+      (λ a. cond (eqb a.pc back && eqb a.sp s.sp) (some (a.x 9)) none)
+
+-- The two BL sites in main pass 0 and 26. Check both X9 values at their
+-- actual return PCs. Keep the entire state, including the spill on the stack.
+abbrev pub calls : ℕ → State → (State → Option ℕ) → Option ℕ
+calls branch s k =
+    block run_word O.call [ O.bl ] s
+      (λ a. block run_word O.main (take 5 O.caller) a
+      (λ b. block run_word (O.main + 24) (take 2 (drop 6 O.caller)) b
+      (λ c. choose branch c
+      (λ d. cond (eqb (d.x 9) 17)
+        (block run_word (O.main + 32) (take 5 (drop 8 O.caller)) d
+        (λ e. choose branch e
+        (λ f. cond (eqb (f.x 9) 25)
+          (block run_word (O.main + 52) (drop 13 O.caller) f k) none))) none))))
+
+abbrev pub initial : State → State
+initial s = record (set_gpr_zr 27 0x1ff800010 s) { pc = O.call; sp = 0x200000000 }
+
+abbrev pub returned : State → Option ℕ
+returned s = cond (eqb s.pc (O.call + 4) && eqb s.sp 0x200000000) (some (s.x 9)) none
+
+abbrev pub exit : ℕ → State → Option ℕ
+exit tpidrro s =
+    block run_word (O.call + 4) O.exit s
+      (λ a. block (darwin tpidrro) O.stub (take 2 O.words) a
+      (λ b. block run_word (O.stub + 8) (drop 2 O.words) b
+      (λ c. cond (eqb c.pc O.rat_gate && eqb (c.x 8) 94) (some (c.x 0)) none)))
+
+abbrev pub Claim : ℕ → Type 0
+Claim branch = Layout × Gate O.rat_gate
+    × ((s : State) → outcome branch 0 (O.main + 32) s ≡ some 17)
+    × ((s : State) → outcome branch 26 (O.main + 52) s ≡ some 25)
+    × ((s : State) → outcome O.changed 26 (O.main + 52) s ≡ none)
+    × ((s : State) → calls branch (initial s) returned ≡ some 42)
+    × ((s : State) (tpidrro : ℕ) → calls branch (initial s) (exit tpidrro) ≡ some 42)
+
+same_stack : (sp result : ℕ) → cond (eqb sp sp) (some result) none ≡ some result
+same_stack sp result = grind_qf
+
+pub both : Claim O.branch
+unfolding A64.Insn.Atomic.first load stored
+both = (placed, connected, λ s. same_stack s.sp 17, λ s. same_stack s.sp 25,
+        λ s. refl, λ s. refl, λ s tpidrro. refl)
