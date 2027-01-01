@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Optional workflow for the guide repository. The compiler stays off PATH.
+name: Reading files on Apple Silicon
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'content/*.json'
+      - '.github/workflows/reading-files.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: guide
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: parasxos/rattle-arm64
+          ref: 161683b7461000865369248eef6781b1703555b6
+          path: runner
+          sparse-checkout: community/by-example
+          persist-credentials: false
+      - id: setup
+        uses: parasxos/rattle-arm64/setup-rattle@08824bea167d949a89223fe11c8e8b83d2649232
+        with:
+          version: '0.4.2'
+          proof: unproved
+      - name: Check the six runtime cases without proofs
+        env:
+          PREFIX: ${{ steps.setup.outputs.prefix }}
+        run: |
+          python3 -B runner/community/by-example/reading_files.py guide \
+            --head --driver "$PREFIX/bin/rattle-mac"

@@ -91,3 +91,26 @@ for nonempty output. It includes the test functions in `testing` and
 In this earlier run no programs or tests ran. We checked no proofs and did not apply the guide’s
 deliberate edits. For example, compiling [Tests and contracts](https://rattlebyexample.com/testing.html)
 here tells us nothing about whether a call to `half(7)` would be rejected.
+
+## Check the lesson when the guide changes
+
+From this checkout, set `GUIDE` to a trusted local copy of Rattle by
+Example. Choose the installed compiler by path to leave other ports alone.
+
+```sh
+python3 -B community/by-example/reading_files.py "$GUIDE" --head \
+  --driver "$(brew --prefix rattle-arm64)/bin/rattle-mac"
+```
+
+This reads the guide’s current commit, ignoring uncommitted changes.
+The six runtime cases use 0.4.2 with proofs off. A change to the lesson
+source stops the check before compilation so the maintainer can review
+it and update the digest. Omitting `--head` keeps the original fixed
+revision.
+
+For a recurring check in the guide repository, the maintainer can copy
+[the optional workflow](reading-files.yml.example) to
+`.github/workflows/reading-files.yml`. It runs on macOS 26 when the
+lesson JSON changes on main, or by manual request. The compiler stays
+off PATH. We ran the command locally on `9134a74ce0c3`. The workflow
+has not run in the guide repository.
