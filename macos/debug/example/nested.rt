@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+#![dialect(Rust)]
+
+fn leaf(n: u16) -> u16 {
+    n + 4
+}
+
+fn adjust(n: u16) -> u16 {
+    let next = n + 1;
+    let value = leaf(next);
+    value * 2
+}
+
+fn outer(n: u16) -> u16 {
+    let result = adjust(n);
+    result + 3
+}
+
+fn main() {
+    let answer = outer(9);
+    println!("{}", answer);
+}
