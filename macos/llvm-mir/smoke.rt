@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Uses the compiler's support crates: ids, names, the file encoding with its checksum, and MIR's
+//! own statement buffer. The printed lines are compared with native Rattle's build of the same file.
+
+use base::{ItemId, Name};
+use encoding::{list_from_bytes, list_to_bytes, strip_checksum};
+use mir::{Body, BodyBuf, Operand, Statement, Ty};
+
+fn main() {
+    let id = ItemId::root("smoke").child("inner");
+    println!("id {}", id.to_bits());
+
+    let values: Vec<u64> = (0..100u64).map(|i| i.wrapping_mul(0x9e37_79b9_7f4a_7c15)).collect();
+    let mut file = list_to_bytes(&values, 16);
+    let read: Vec<u64> = list_from_bytes(&file).unwrap();
+    let sum = read.iter().fold(0u64, |sum, v| sum.wrapping_add(*v));
+    println!("file {} bytes, {} values, sum {sum}", file.len(), read.len());
+    file[3] ^= 1;
+    println!("changed file refused: {}", strip_checksum(&file).is_err());
+
+    let names = [Name::new("layout"), Name::new("a name that is longer than one word of memory")];
+    let mut text = String::new();
+    for name in &names {
+        text.push_str(name.as_str());
+        text.push(';');
+    }
+    println!("names {text}");
+
+    let mut body = BodyBuf::new();
+    body.push(&Statement::Label(7));
+    body.push(&Statement::Return(Operand::constant(Ty::Usize, 42)));
+    let shown: Body<'_> = body.as_body();
+    for statement in shown {
+        println!("{statement:?}");
+    }
+}

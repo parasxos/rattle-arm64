@@ -1,0 +1,377 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `full-mir print FILE...` prints every declaration and function of the files that the compiler's
+//! `mir` step wrote. `full-mir layouts FILE...` reads the same declarations, then answers one request
+//! per input line: a list of concrete terms, whose layouts the compiler's own layout crate computes.
+
+use base::{ItemId, Name};
+use encoding::{Decoder, Encode};
+use layout::{ItemMap, Kind, Layouts};
+use limits::CompilationConfig;
+use mir::{Body, Constant, Declaration, Format, Generics, IntTy, List, PackedDeclaration};
+use mir::{PackedFunction, Statement, Term, TermIndex, Ty};
+use std::io::{BufRead, Write};
+
+type Item<T> = (ItemId, (Name, T));
+
+/// The functions and declarations of a `mir` file that holds them from `file[0]` on.
+fn contents(file: &[u8]) -> Option<(Vec<Item<PackedFunction>>, Vec<Item<PackedDeclaration>>)> {
+    let mut input = Decoder::new(encoding::strip_checksum(file).ok()?);
+    let functions = input.read_list().ok()?;
+    let declarations: Vec<Item<PackedDeclaration>> = input.read_list().ok()?;
+    let _: Vec<Name> = input.read_list().ok()?;
+    if input.len() == 0 { Some((functions, declarations)) } else { None }
+}
+
+/// Skips the file's header and limits.
+fn decode(file: &[u8]) -> Option<(Vec<Item<PackedFunction>>, Vec<Item<PackedDeclaration>>)> {
+    let mut start = 0;
+    while start < 4096 && start < file.len() {
+        let found = contents(&file[start..]);
+        if found.is_some() {
+            return found;
+        }
+        start += 1;
+    }
+    None
+}
+
+fn print(body: Body, depth: usize) {
+    for statement in body {
+        match statement {
+            Statement::Switch(value, arms, last) => {
+                println!("{depth} switch {value:?}");
+                for arm in arms {
+                    let keys = arm.keys;
+                    println!("{depth} arm {keys:?}");
+                    print(arm.body, depth + 1);
+                }
+                println!("{depth} last");
+                print(last, depth + 1);
+                println!("{depth} end");
+            }
+            Statement::Cond(value, yes, no) => {
+                println!("{depth} cond {value:?}");
+                print(yes, depth + 1);
+                println!("{depth} else");
+                print(no, depth + 1);
+                println!("{depth} end");
+            }
+            Statement::Block(body) => {
+                println!("{depth} block");
+                print(body, depth + 1);
+                println!("{depth} end");
+            }
+            Statement::Loop(body) => {
+                println!("{depth} loop");
+                print(body, depth + 1);
+                println!("{depth} end");
+            }
+            Statement::WithStorage(local, ty, body) => {
+                println!("{depth} storage {local:?} {ty:?}");
+                print(body, depth + 1);
+                println!("{depth} end");
+            }
+            Statement::WithWitness(value, id, _, _, body) => {
+                println!("{depth} witness {value:?} {id:?}");
+                print(body, depth + 1);
+                println!("{depth} end");
+            }
+            other => println!("{depth} {other:?}"),
+        }
+    }
+}
+
+/// A constant as `(kind ...)`. The fields of an aggregate follow it in parentheses.
+fn constant(value: Constant) {
+    match value {
+        Constant::Scalar(ty, bits) => print!("(s {ty:?} {bits})"),
+        Constant::Aggregate(ty, variant, fields) => {
+            print!("(a {ty:?} {variant}");
+            for field in fields {
+                constant(field);
+            }
+            print!(")");
+        }
+        Constant::Function(id, arguments) => print!("(f {} {arguments:?})", id.to_bits()),
+        Constant::Table(index) => print!("(t {index})"),
+        Constant::Static(id, offset) => print!("(p {} {offset})", id.to_bits()),
+        Constant::Repeat(ty, count, element) => {
+            print!("(r {ty:?} {count} ");
+            constant(element.get());
+            print!(")");
+        }
+    }
+}
+
+fn terms(generics: Generics) {
+    println!("generics {}", generics.parameter_count);
+    let mut index = 0u32;
+    for term in generics.terms {
+        println!("term {index} {term:?}");
+        index += 1;
+    }
+}
+
+fn declaration(number: u64, declared: Declaration) {
+    match declared {
+        Declaration::Type(definition) => {
+            println!("type {number}");
+            terms(definition.generics);
+            for variant in definition.variants {
+                println!("variant {variant:?}");
+            }
+        }
+        Declaration::Impl(implementation) => {
+            println!("impl {number} {}", implementation.trait_id.to_bits());
+            terms(implementation.generics);
+            println!("parts {:?}", implementation.parts);
+            for value in implementation.constants {
+                println!("constant {value:?}");
+            }
+            for method in implementation.methods {
+                println!("method {} {:?}", method.function.to_bits(), method.arguments);
+            }
+        }
+        Declaration::Static(value) => {
+            println!("static {number} {:?} {}", value.ty, value.writable);
+            println!("generics 0");
+            let mut index = 0u32;
+            for term in value.terms {
+                println!("term {index} {term:?}");
+                index += 1;
+            }
+            print!("initial ");
+            constant(value.initial);
+            println!("");
+        }
+        Declaration::ThreadLocal(value) => {
+            println!("threadlocal {number} {:?}", value.ty);
+            println!("generics 0");
+            let mut index = 0u32;
+            for term in value.terms {
+                println!("term {index} {term:?}");
+                index += 1;
+            }
+        }
+    }
+}
+
+#[derive(Drop)]
+struct Words<'a> {
+    text: &'a [u8],
+    at: usize,
+}
+
+impl<'a> Words<'a> {
+    fn next(&mut self) -> &'a [u8] {
+        while self.at < self.text.len() && self.text[self.at] <= b' ' {
+            self.at += 1;
+        }
+        let start = self.at;
+        while self.at < self.text.len() && self.text[self.at] > b' ' {
+            self.at += 1;
+        }
+        &self.text[start..self.at]
+    }
+
+    fn number(&mut self) -> u64 {
+        let mut value = 0u64;
+        for byte in self.next() {
+            value = value.wrapping_mul(10).wrapping_add(byte.wrapping_sub(b'0') as u64);
+        }
+        value
+    }
+
+    fn ty(&mut self) -> Ty {
+        let word = self.next();
+        let ints = [
+            IntTy::U8, IntTy::U16, IntTy::U32, IntTy::U64, IntTy::U128,
+            IntTy::I8, IntTy::I16, IntTy::I32, IntTy::I64, IntTy::I128,
+        ];
+        match word {
+            b"u" => Ty::Unit,
+            b"b" => Ty::Bool,
+            b"z" => Ty::Usize,
+            b"Z" => Ty::Isize,
+            b"p" => Ty::RawPointer,
+            b"n" => Ty::NonNull,
+            b"F32" => Ty::Float(Format::Binary32),
+            b"F64" => Ty::Float(Format::Binary64),
+            b"M32" => Ty::MaybeNan(Format::Binary32),
+            b"M64" => Ty::MaybeNan(Format::Binary64),
+            b"T" => Ty::Term(self.number() as u32),
+            b"i" => Ty::Int(ints[(self.number() % 10) as usize]),
+            _ => Ty::Unit,
+        }
+    }
+
+    fn indices(&mut self, out: &mut Vec<TermIndex>) {
+        let mut count = self.number();
+        while count > 0 {
+            out.push(self.number() as u32);
+            count -= 1;
+        }
+    }
+}
+
+/// Reads `count` terms, each starting with its kind, and prints what each one's layout is.
+fn answer(words: &mut Words, items: &mut ItemMap) {
+    let count = words.number();
+    // The argument lists of named terms, kept here since a term borrows them.
+    let mut arguments: Vec<Vec<TermIndex>> = Vec::new();
+    let start = words.at;
+    let mut index = 0;
+    while index < count {
+        let mut list = Vec::new();
+        match words.next() {
+            b"y" => {
+                words.ty();
+            }
+            b"f" | b"s" => {
+                words.ty();
+                words.number();
+            }
+            b"m" => {
+                words.ty();
+            }
+            b"N" => {
+                words.number();
+                words.indices(&mut list);
+            }
+            b"c" => {
+                words.number();
+            }
+            b"I" => {
+                words.number();
+                words.indices(&mut list);
+            }
+            _ => {
+                words.number();
+                words.number();
+            }
+        }
+        arguments.push(list);
+        index += 1;
+    }
+    words.at = start;
+    let mut all: Vec<Term> = Vec::new();
+    index = 0;
+    while index < count {
+        let term = match words.next() {
+            b"y" => Term::Type(words.ty()),
+            b"f" => Term::FixedArray(words.ty(), words.number()),
+            b"s" => Term::FixedSimd(words.ty(), words.number() as u32),
+            b"m" => Term::MaybeUninit(words.ty()),
+            b"N" => {
+                let id = ItemId::from_bits(words.number());
+                let mut skipped = Vec::new();
+                words.indices(&mut skipped);
+                Term::Named(id, List::new(arguments[index as usize].as_slice()))
+            }
+            b"c" => Term::Const(words.number()),
+            b"I" => {
+                let id = ItemId::from_bits(words.number());
+                let mut skipped = Vec::new();
+                words.indices(&mut skipped);
+                Term::Impl(id, List::new(arguments[index as usize].as_slice()))
+            }
+            b"a" => Term::Array(words.number() as u32, words.number() as u32),
+            _ => Term::Simd(words.number() as u32, words.number() as u32),
+        };
+        all.push(term);
+        index += 1;
+    }
+    let generics = Generics {
+        parameter_count: 0,
+        terms: List::new(all.as_slice()),
+    };
+    let Ok(layouts) = Layouts::new(&generics, &mut &*items) else {
+        println!("x");
+        return;
+    };
+    // The last term is the one asked about.
+    let last = Ty::Term((count - 1) as u32);
+    let Some(id) = layouts.shape(last) else {
+        println!("x");
+        return;
+    };
+    let layout = layouts.layout(id);
+    print!("{} {}", layout.size(), layout.align());
+    // Only a struct or an enum has fields of its own: an array would list every element.
+    if let Kind::Instance = layouts.kind(id)
+        && let Some(shape) = layouts.find_shape(id)
+    {
+        let tag = shape.tag();
+        print!(" {} {}", tag.offset(), tag.size());
+        let mut variant = 0;
+        while variant < shape.variant_count() {
+            match shape.tag_of_variant(variant) {
+                Some(number) => print!(" v {number}"),
+                None => print!(" v -"),
+            }
+            let mut field = 0;
+            while let Some(offset) = shape.offset(variant, field) {
+                print!(" {offset}");
+                field += 1;
+            }
+            variant += 1;
+        }
+    }
+    println!("");
+}
+
+#[unconfined]
+fn main() -> std::process::ExitCode {
+    let serve = std::env::args().nth(1).is_some_and(|word| word.as_str() == "layouts");
+    let mut items = ItemMap::new(CompilationConfig::default());
+    for path in std::env::args().skip(2) {
+        let Ok(file) = std::fs::read(path.as_str()) else {
+            eprintln!("error: can't read {path}");
+            return std::process::ExitCode::from(1);
+        };
+        let Some((functions, declarations)) = decode(&file) else {
+            eprintln!("error: {path} isn't a file of MIR from this compiler");
+            return std::process::ExitCode::from(1);
+        };
+        if !serve {
+            println!("file {path}");
+        }
+        for (id, (_, packed)) in &declarations {
+            if serve {
+                items.insert(*id, &packed.get());
+            } else {
+                declaration(id.to_bits(), packed.get());
+            }
+        }
+        if serve {
+            continue;
+        }
+        for (id, (name, packed)) in &functions {
+            let function = packed.get();
+            println!("function {} {name:?}", id.to_bits());
+            println!("parameters {:?}", function.parameters);
+            println!("result {:?}", function.result);
+            println!("variables {:?}", function.variables);
+            println!("entry {:?}", function.entry);
+            terms(function.generics);
+            print(packed.get().body, 0);
+        }
+    }
+    if serve {
+        let input = std::io::stdin();
+        let mut line = String::new();
+        loop {
+            line.clear();
+            let Ok(length) = input.lock().read_line(&mut line) else {
+                break;
+            };
+            if length == 0 {
+                break;
+            }
+            let mut words = Words { text: line.as_bytes(), at: 0 };
+            answer(&mut words, &mut items);
+            let _ = std::io::stdout().flush();
+        }
+    }
+    std::process::ExitCode::SUCCESS
+}

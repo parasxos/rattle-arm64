@@ -1,4 +1,4 @@
-# LLVM from the compiler's MIR, a small experiment
+# LLVM from the compiler's MIR, an experiment
 
 Nothing here is proved, and nothing here is part of the compiler. `println!` and `std`'s own code
 aren't translated: a C `main` prints the result. The table behind a `dyn` call is the translator's
@@ -26,13 +26,33 @@ One program. Calls go to functions whose MIR is at hand, with no generic argumen
 table. Arithmetic is wrapping addition, subtraction and multiplication. Whatever else the MIR
 holds is refused by name. A finite set of equal answers is not an equivalence.
 
-How far this is from the compiler's support crates, counted over `limits`, `base/stack`, `base`,
-`encoding`, `mir`, `lemmas/std` and `lemmas/goals` (1337 functions, 156 of them generic):
+## The compiler's support crates
 
-1. They use 11 kinds of statement and 13 kinds of value.
-2. Of the statements, `loop` and `exit` aren't handled here.
-3. Of the values, `ConstValue`, `StaticPointer`, `Unary` and `Intrinsic` aren't handled here.
-4. Those are mostly mechanical.
-5. The real gap is `std`: these crates call into it, so atomics, system calls, the allocator and
-   drops would need translating, or linking through Rattle's calling convention with its stack
-   check. That is a second compiler back end.
+[support.py](support.py) builds the crates under `compiler/mir` through LLVM, `std` and the
+libraries below it included. The installed compiler writes each crate's MIR, [dump](dump/main.rt)
+prints every declaration and function of it, and [emit.py](emit.py) lowers them in dependency order,
+one module for each crate. A generic function is copied for each set of arguments, and a `dyn` value
+points to a table of the translator's own. Every layout is what the compiler's `backend/abi/layout`
+crate computes, asked of `dump` as a server. [runtime.c](runtime.c) answers the system calls with
+the Mac port's [shim](../../rattle/compiler/backend/aarch64/macos/shim.c).
+
+```sh
+python3 -B macos/llvm-mir/support.py "$KIT" /tmp/llvm-support
+```
+
+It links [smoke.rt](smoke.rt), which uses ids, names, the file encoding and MIR's statement buffer,
+and wants what native Rattle prints for the same file from the same sources. It took under seven
+minutes on an M2 Max under load. Two controls: a changed constant in `base` changes the output, and
+a statement that the translator doesn't have is refused by name, at build and again when the
+function is called.
+
+`missing.tsv` in the folder is the inventory. On this checkout it has the calls that arm64 has only
+in another shape and that `runtime.c` doesn't make yet (`poll`, `select`, `epoll`, `time` and
+others, all in `std::os::linux`), and one generic method in a `dyn` table. Not met in these crates,
+and refused if met: SHA-256 lanes, saturating shifts, coroutines, a witness that only runtime knows
+as a generic argument, and foreign calls.
+
+Limits: nothing here is proved. The smoke test runs a small part of what is built, so most of the
+translated functions have only been compiled. Values are passed by pointer, not in Rattle's ABI, so
+these modules can't be linked with the compiler's objects. Threads and most system calls are
+written and not tested.
