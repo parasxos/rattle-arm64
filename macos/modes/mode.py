@@ -35,7 +35,51 @@ def wrapper(code, address):
     return False
 
 
-def classify(name, code, address, level, notes):
+def generic_functions(mir):
+    """Read just the verdict's item headers, as in macos/mir/read.mjs readProgram."""
+    data = memoryview(mir)
+    pos = 0
+
+    def take(size):
+        nonlocal pos
+        start = pos
+        pos += size
+        if pos > len(data):
+            raise ValueError("truncated verdict MIR")
+        return data[start:pos]
+
+    def count():
+        first = take(1)[0]
+        return first if first < 255 else int.from_bytes(take(4), "little")
+
+    take(4)  # limits
+    main = take(8)
+    found_main = False
+    seen, generic = set(), set()
+    for _ in range(count()):
+        for functions in (True, False):
+            for _ in range(count()):
+                item = take(8)
+                name = bytes(take(count())).decode()
+                payload = take(int.from_bytes(take(4), "little"))
+                if not functions:
+                    continue
+                found_main |= item == main
+                # A packed Function starts with Generics.parameter_count.
+                if not payload or (payload[0] == 255 and len(payload) < 5):
+                    raise ValueError("missing generic parameter count in verdict MIR")
+                parameters = payload[0] if payload[0] < 255 else int.from_bytes(payload[1:5], "little")
+                if name in seen:  # Exclude ambiguous MIR names.
+                    generic.discard(name)
+                elif parameters:
+                    generic.add(name)
+                seen.add(name)
+    if not found_main:
+        raise ValueError("missing main in verdict MIR")
+    return generic
+
+
+def classify(name, code, address, level, notes, generic=()):
     """Distinguish a generator change from a thunk or an inlining decision."""
     plain = name.partition("#")[0]
     reason = notes.get(name) or notes.get(plain)
@@ -46,11 +90,20 @@ def classify(name, code, address, level, notes):
     if level == "o3" and code.startswith(FRAME) and wrapper(code, address):
         return level, "shared wrapper", None
     if level != "baseline" and code.startswith(FRAME):
+        # Quick declines shared generic bodies. The compiler deliberately
+        # skips their OnePass notes. A specialized copy can share the name,
+        # so require both the baseline entry and the absence of a note.
+        if level == "quick" and not reason and "#" not in name and name in generic:
+            reason = "Quick declines shared generic bodies (verdict MIR, no compiler note)"
         return "baseline", "fallback", reason or "baseline entry sequence, no compiler note"
+    # build/specializing/src/offers.rt and backend.rt offer library
+    # functions to O3 first. Neither the entry nor the notes tell who won.
+    if level == "quick" and name.partition("::")[0] in ("core", "os", "access", "heap", "global", "alloc", "std"):
+        return "quick or o3", "function", None
     return level, "function", None
 
 
-def function_report(image, binary, receipt, strict):
+def function_report(image, binary, receipt, strict, mir=None):
     """Read the exact pre-link image recorded for this signed output."""
     sys.path.insert(0, str(MAC))
     import validate
@@ -59,11 +112,17 @@ def function_report(image, binary, receipt, strict):
             if hashlib.file_digest(stream, "sha256").hexdigest() != receipt["inputs"][key]:
                 raise ValueError(f"{key} does not match the compiler record")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", binary], check=True)
+    generic = set()
+    if mir is not None:
+        content = mir.read_bytes()
+        if hashlib.sha256(content).hexdigest() != receipt["inputs"]["verdict.mir"]:
+            raise ValueError("verdict MIR does not match the compiler record")
+        generic = generic_functions(content)
     data = image.read_bytes()
     notes = {m[1]: m[2] for line in receipt["fallbacks"] if (m := LEFT.fullmatch(line))}
     rows = []
     for name, address, size, offset in validate._functions(data):
-        generator, role, reason = classify(name, data[offset:offset+size], address, receipt["level"], notes)
+        generator, role, reason = classify(name, data[offset:offset+size], address, receipt["level"], notes, generic)
         if strict and role == "fallback":
             raise ValueError(f"--strict: {name} used baseline: {reason}")
         rows.append(dict(name=name, address=address, size=size, generator=generator, role=role, reason=reason))
@@ -184,9 +243,13 @@ def run(args):
             flags = ["--unproved"] if args.unproved else []
             if not args.unproved or level == "baseline":
                 flags += ["--record", record]
+            mir = None
             if args.functions or args.strict:
                 image = work / "image.elf"
                 flags += ["--keep-image", image]
+                if level == "quick":
+                    mir = work / "verdict.mir"
+                    flags += ["--keep-mir", mir]
             if args.strict:
                 flags += ["--no-fallback"]
             if level == "quick" and not args.unproved:
@@ -199,9 +262,10 @@ def run(args):
                     raise ValueError("unexpected generator or linker in the build record")
                 info.update(linker=receipt["writer"], proof=receipt["verified"], record=receipt)
                 if args.functions or args.strict:
-                    rows = function_report(image, binary, receipt, args.strict)
+                    rows = function_report(image, binary, receipt, args.strict, mir)
                     info.update(functions=rows, strict=args.strict, signature_verified=True,
-                                attribution="pre-link ELF symbols, generator entry patterns and compiler notes")
+                                attribution="pre-link ELF symbols, generator entry patterns and compiler notes"
+                                + (", verdict MIR generics" if mir else ""))
             elif level == "baseline":
                 receipt = json.loads(record.read_text())
                 info.update(linker=receipt["writer"], record=receipt)

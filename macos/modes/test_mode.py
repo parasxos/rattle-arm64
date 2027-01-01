@@ -26,6 +26,33 @@ class Choices(unittest.TestCase):
         self.assertEqual(entry("app::many", wrapper), ("o3", "shared wrapper", None))
         self.assertEqual(entry("app::many", wrapper, 4)[1], "fallback")
 
+    def test_quick_shared(self):
+        def item(key, name, payload):
+            return struct.pack("<QB", key, len(name)) + name + struct.pack("<I", len(payload)) + payload
+
+        # A verdict with two units. Names are unique in the MIR except for
+        # app::dup. One function and a copy in the image may use the same name.
+        mir = (struct.pack("<IQB", 0, 1, 2) + b"\x03"
+               + item(1, b"app::main", b"\0") + item(2, b"app::dup", b"\x01")
+               + item(3, b"app::shared", b"\x02") + b"\x01" + item(4, b"app::type", b"\x01")
+               + b"\x01" + item(5, b"app::dup", b"\x01") + b"\0")
+        generic = mode.generic_functions(mir)
+        self.assertEqual(generic, {"app::shared"})
+        with self.assertRaisesRegex(ValueError, "truncated"):
+            mode.generic_functions(mir[:-1])
+
+        def entry(name, code=mode.FRAME, notes=None):
+            return mode.classify(name, code, 0, "quick", notes or {}, generic)
+
+        self.assertIn("shared generic", entry("app::shared")[2])
+        self.assertEqual(entry("app::shared")[0:2], ("baseline", "fallback"))
+        self.assertEqual(entry("app::shared", b""), ("quick", "function", None))
+        self.assertEqual(entry("app::shared", notes={"app::shared": "why"})[2], "why")
+        self.assertEqual(entry("app::shared.thunk"), ("baseline", "thunk", None))
+        self.assertEqual(entry("core::other", b"")[0], "quick or o3")
+        for name in ("app::main", "app::dup", "app::shared#123", "app::unknown"):
+            self.assertEqual(entry(name)[2], "baseline entry sequence, no compiler note")
+
     def test_graph(self):
         crates = [("core", None, ()), ("helper", None, ("core",)), ("app", None, ("core", "helper"))]
         for a, b, c in itertools.product(mode.NATIVE, repeat=3):

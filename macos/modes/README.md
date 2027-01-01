@@ -93,10 +93,28 @@ build returned 1 with “its stack frame is too large” and left no executable.
 Attribution uses [entry patterns](../levels/levels.py) and compiler notes.
 Thunks are always baseline. A shared O3 wrapper also starts with a
 baseline frame. Its call and return sequence distinguishes it. Both are
-allowed by the image check. A baseline entry without a compiler note is
-labelled explicitly because its cause is unknown. A note alone can refer
-to a copy that never reached the image. These observations depend on
-the current generators and give no additional proof about the Mac file.
+allowed by the image check. A note alone can refer to a copy that never
+reached the image. These observations depend on the current generators
+and give no additional proof about the Mac file.
+
+Quick also checks the verdict MIR against the receipt. The
+[Quick reader](../../rattle/compiler/backend/aarch64/quick/src/from_mir.rt)
+declines functions with generic parameters. The
+[note collector](../../rattle/compiler/backend/build/specializing/src/fallbacks.rt)
+skips these shared bodies before looking up the reason. For a baseline
+entry without a note we infer this reason only when its exact name is
+unique in the MIR, has generic parameters and has no copy suffix.
+Strict still refuses the fallback. Other unexplained entries keep the
+“baseline entry sequence, no compiler note” label.
+
+On the 0.4.2 hello build, all nine such entries had one or two generic
+parameters. For example, two entries named `os::thread_local::destroy`
+had different addresses. Only the one with a baseline frame got this
+reason. For 15 library entries the report says `quick or o3`. The
+[compiler](../../rattle/compiler/backend/build/specializing/src/backend.rt)
+can offer [library functions](../../rattle/compiler/backend/build/specializing/src/offers.rt)
+to O3 first. Neither the receipt nor the entry pattern identifies which
+generator took each of those functions.
 
 ## Mix crates
 
