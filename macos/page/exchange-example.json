@@ -1,0 +1,14 @@
+{
+  "base": "90de1a954b6774088fe30744612a01a5fb102949d2d3cc14bee2d80e9cb1d2ff",
+  "candidate": "07232db830c4140c2f68588c433b7e8f8b7e9537396b40ebc45e8e7c9a4923bc",
+  "edits": {
+    "main.rt": "// SPDX-License-Identifier: Apache-2.0\n// Keeps every input it was given, with the marks of the version that took it.\n#![dialect(Rust)]\n\n// owner 0\n//\n//\n//\n// ada 0\n//\n//\n//\n// bob 0\n//\n//\n//\n\nuse part::{ADA, BOB, OWNER};\n\nfn main() -> u8 {\n    let action = std::env::args().nth(1).unwrap();\n    let mut line = String::new();\n    std::io::stdin().read_line(&mut line).unwrap();\n    let text = line.trim();\n    let mut log = String::new();\n    if text != \"null\" {\n        match text.strip_prefix(\"\\\"\").and_then(|rest| rest.strip_suffix(\"\\\"\")) {\n            Some(inner) => log.push_str(inner),\n            None => return 1,\n        }\n    }\n    if action == \"view\" {\n        println!(\"{{\\\"elements\\\":[{{\\\"kind\\\":\\\"text\\\",\\\"text\\\":\\\"version {OWNER}{ADA}{BOB}\\\"}}]}}\");\n    } else if action == \"migrate\" {\n        let old = log.strip_prefix(\"v2 \").unwrap_or(&log); println!(\"\\\"v2 {old}\\\"\");\n    } else if action == \"pay\" {\n        // The keyed store asks for the state and the effects of an input.\n        let id = std::env::args().nth(2).unwrap();\n        println!(\"{{\\\"state\\\":\\\"{log}{id}:{OWNER}{ADA}{BOB} \\\",\\\"effects\\\":[\\\"{id}\\\"]}}\");\n    } else {\n        println!(\"\\\"{log}{action}:{OWNER}{ADA}{BOB} \\\"\");\n    }\n    0\n}\n// end\n",
+    "part/lib.rt": "// SPDX-License-Identifier: Apache-2.0\n//! The marks of the last edits, one line for each who edits. The number behind\n//! a mark counts the edits, the mark itself is that number modulo two.\n#![dialect(Rust)]\n\npub const OWNER: u32 = 0; // owner 0\n//\n//\n//\npub const ADA: u32 = 1; // ada 0\n//\n//\n//\npub const BOB: u32 = 0; // bob 0\n//\n//\n//\n// end\n"
+  },
+  "format": "rattle-page-change/1",
+  "migration": {
+    "apply": "candidate.migrate",
+    "undo": "base.migrate"
+  },
+  "source": "app.crates"
+}

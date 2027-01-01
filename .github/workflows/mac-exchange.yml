@@ -1,0 +1,33 @@
+name: Check a live change on another Mac
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/mac-exchange.yml
+      - macos/page/exchange-example.json
+
+permissions:
+  contents: read
+
+jobs:
+  receive:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./setup-rattle
+        id: setup
+        with:
+          version: '0.4.2'
+          proof: unproved
+      - name: Preview the local sender's change, apply it and undo
+        env:
+          RATTLE_PREFIX: ${{ steps.setup.outputs.kit }}
+        run: |
+          sw_vers
+          test "$(uname -m)" = arm64
+          echo "089cb983957fd2ba9d1355fdd47d1499668985a87fd4d91d2b4361d5c456c88a  macos/page/exchange-example.json" | shasum -a 256 -c -
+          "$RATTLE_PREFIX/tools/python3" -B macos/page/test_exchange.py --receive macos/page/exchange-example.json
