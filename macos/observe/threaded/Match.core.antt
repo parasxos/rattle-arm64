@@ -1,0 +1,26 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Checked with Writers.core.antt and the A64 modules. The bytes and
+-- status in the event log must be those delivered to every A64 observer.
+pair : Nat → Nat → Bytes
+pair = λ x y. byte x (byte y nil)
+
+events : Nat → Nat → Nat → Nat → Nat → Nat → Log
+events = λ c d a b j status.
+  write worker (\nat 2) (pair c d) (\nat 2) (thread_exit
+    (write parent (\nat 2) (pair a b) (\nat 2)
+      (join j (write parent (\nat 2) (byte j nil) (\nat 1) (exit_group status)))))
+
+data Match : Log → Bytes → Type 0 where
+  matches : (c d a b j status : Nat) (out : Bytes)
+    → "Rattle-macho_writer-specs.Threaded.Path" c d a b j status
+    → Run nil normal (pair (\nat 65) (\nat 66)) (pair (\nat 67) (\nat 68))
+        live (events c d a b j status) out
+    → Match (events c d a b j status) out
+
+safe : (t : Log) (out : Bytes) → Match t out
+  → Stream nil normal (pair (\nat 65) (\nat 66)) (pair (\nat 67) (\nat 68)) out
+safe = elim Match {0} (λ _ out _. Stream nil normal
+          (pair (\nat 65) (\nat 66)) (pair (\nat 67) (\nat 68)) out)
+  (λ c d a b j status out _ run. reconcile nil normal
+    (pair (\nat 65) (\nat 66)) (pair (\nat 67) (\nat 68)) live
+    (events c d a b j status) out run)

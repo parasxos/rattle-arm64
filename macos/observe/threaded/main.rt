@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+#![targets("aarch64-linux")]
+use std::os::linux;
+
+#[unconfined]
+fn pair(bytes: &[u8]) {
+    if linux::write(2, bytes) == 1 {
+        linux::write(2, bytes.split_at(1).1);
+    }
+}
+
+#[unconfined]
+fn main() {
+    let mut mode = [0u8];
+    let fail = linux::read(0, &mut mode) == 1;
+    std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            pair(b"CD");
+            if fail {
+                std::panic!("worker");
+            }
+            74u8
+        });
+        pair(b"AB");
+        linux::write(2, &[worker.join()]);
+    });
+}

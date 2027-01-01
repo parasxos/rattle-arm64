@@ -1,25 +1,26 @@
 # Checks of built Mac programs
 
-Each check builds what it needs with the installed Mac compiler, looks at the result or runs it,
-and then shows that it refuses a planted fault. They are tests on one machine, not proofs.
+The checks in `run.py` build programs with the installed Mac compiler, inspect or run them,
+then show that they refuse a planted fault. They test one machine.
 
 ```sh
 python3 -B macos/observe/run.py CHECK --kit "$(brew --prefix rattle-arm64)/libexec"
 ```
 
 `--kit` defaults to `RATTLE_KIT`, then to the `rattle-mac` on `PATH`. The checks need Python 3 and
-the Xcode command line tools. They print the macOS build that they ran on. The results below are
+the Xcode command line tools. They print the macOS build that they ran on. The `run.py` results are
 from macOS 27.3 (26C62) on an M2 Max with kit 0.3.2.
 
 ## Follow a running program with 0.4.2
 
-Three separate checks connect observations to statements checked by AnTT.
+These checks connect observations to statements checked by AnTT.
 Each page gives the command and the assumptions that connect the two.
 
 | Question | What the check covers |
 | --- | --- |
 | [Can the parent see the result?](handoff.md) | A thread hands six words to its child and reads the result after the child publishes it. |
 | [Which bytes can appear first?](writers/README.md) | Two writers retry short writes. Their bytes can interleave until the join. |
+| [Why did this run print `CDABJ`?](threaded/README.md) | Follow the instructions in a signed O3 Mac binary for one schedule where the worker writes first. |
 | [What happens if a write fails halfway?](service/README.md) | At any point in the relay model, the bytes written plus the pending suffix equal the payloads received so far. |
 
 ## symbols

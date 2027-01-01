@@ -1,0 +1,151 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- One selected schedule with full writes. Run the signed words between
+-- explicit cuts. O contains independent file and native observations.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.Runtime use Gate, block, connected, darwin
+from A64.Base use load, stored
+from A64.State use State, set_gpr_zr, store_bytes
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌
+from native.Bool use eqb
+from native.List use take, drop
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub K : Type 0
+K = State → Option ℕ
+
+abbrev pub code : ℕ → List ℕ → State → K → Option ℕ
+code pc = block run_word (pc + O.slide)
+
+-- Synthetic TLS slots select the two different sampled frames. Demand
+-- that the entire stub transports X0 and the right continuation.
+abbrev pub gate : (frame pc back number : ℕ) → List ℕ → State → K → Option ℕ
+gate frame pc back number words s k =
+    block (darwin (frame + 0x100000000)) (pc + O.slide) (take 2 words) s
+      (λ a. code (pc + 8) (drop 2 words) a
+      (λ b. cond (eqb b.pc (O.rat_gate + O.slide) && eqb (b.x 8) number
+         && eqb (b.x 16) frame && eqb (load 8 frame b.bytes) (b.x 0)
+         && eqb (load 8 (frame + 152) b.bytes) (back + O.slide)) (k b) none))
+
+abbrev pub resume : ℕ → ℕ → State → State
+resume frame answer s =
+    record (set_gpr_zr 0 answer s) { pc = load 8 (frame + 152) s.bytes }
+
+-- A write commits the full, positive count in this schedule. Observe the
+-- bytes addressed by the guest and execute the wrapper's MOV and RET.
+abbrev pub send : ℕ → ℕ → State → ((ℕ → ℕ) → K) → Option ℕ
+send frame count s k =
+    code O.write (take 3 O.wrapper) s
+      (λ a. gate frame O.write_stub (O.write + 12) 64 O.write_words a
+      (λ b. cond (eqb (b.x 0) 2 && eqb (b.x 2) count)
+        (code (O.write + 12) (drop 3 O.wrapper) (resume frame count b)
+          (k (λ i. b.bytes (b.x 1 + i)))) none))
+
+-- The projected parent stack and the six fields at the sampled job.
+abbrev pub memory : State → State
+memory s =
+    let a = store_bytes 8 (O.key + O.slide) 16 s in
+    let b = store_bytes 8 (O.pframe + 0x100000010) O.pframe a in
+    let c = store_bytes 8 (O.cframe + 0x100000010) O.cframe b in
+    let d = store_bytes 2 (0x100012000 + O.slide) O.cd c in
+    let e = store_bytes 2 (0x100012020 + O.slide) O.ab d in
+    let f = store_bytes 8 (O.descriptor - 8) O.target e in
+    let g = store_bytes 8 O.job (O.psp + 40) f in
+    let h = store_bytes 8 (O.job + 8) O.flag g in
+    let i = store_bytes 8 (O.job + 16) O.result h in
+    let j = store_bytes 8 (O.job + 24) O.claim i in
+    let l = store_bytes 8 (O.job + 32) 1 j in
+    let m = store_bytes 8 (O.job + 40) (O.psp + 48) l in
+    let n = store_bytes 1 (O.psp + 40) 0 m in
+    let p = store_bytes 8 (O.psp + 104) O.result n in
+    let q = store_bytes 8 (O.psp + 136) (O.psp + 160) p in
+    let r = store_bytes 8 (O.psp + 152) (0x100038394 + O.slide) q in
+    store_bytes 8 (O.psp + 168) (O.call + 4 + O.slide) r
+
+abbrev pub spawn : State → K → Option ℕ
+spawn s k =
+    let a = set_gpr_zr 0 O.cloneflags (set_gpr_zr 1 O.csp (set_gpr_zr 2 O.stackbase (memory s))) in
+    let b = set_gpr_zr 4 O.job (set_gpr_zr 5 O.descriptor a) in
+    let c = set_gpr_zr 19 O.flag (set_gpr_zr 30 (O.main + 0x1ec + O.slide) b) in
+    code 0x100038920 O.clone (record c { pc = 0x100038920 + O.slide; sp = O.psp })
+      (λ d. gate O.pframe O.clone_stub 0x100038928 220 O.clone_words d
+      (λ e. cond (eqb (e.x 0) 0x50f00) (k e) none))
+
+-- A second return of clone with X0 zero. Follow the indirect call and
+-- copy the job. The allocator between the copy and write is elided.
+abbrev pub start_child : State → K → Option ℕ
+start_child s k =
+    code 0x100038928 O.fork (record (resume O.pframe 0 s) { sp = O.csp })
+      (λ a. code 0x100038938 O.childpath a
+      (λ b. code 0x100038a64 O.startjob b
+      (λ c. code O.worker O.copy c
+      (λ d. code (O.worker + 16) O.jobload d
+      (λ e. code (O.worker + 0xc4) O.child (record e { pc = O.worker + 0xc4 + O.slide }) k)))))
+
+-- From the write through STRB of the result, STLR of the done flag,
+-- and the wake request. The service itself has no MacIoStep.
+abbrev pub publish : State → K → Option ℕ
+publish s k =
+    code (O.worker + 0xe0) O.resume s
+      (λ a. code (O.worker + 0x1f8) O.publish a
+      (λ b. code 0x100038c20 O.wake b
+      (λ c. gate O.cframe O.wake_stub 0x100038c40 98 O.wake_words c
+      (λ d. cond (eqb (d.x 0) O.flag && eqb (d.x 1) 129 && eqb (d.x 2) 0x7fffffff)
+        (k d) none))))
+
+-- Skip wake replies, scope accounting and teardown. Use only the shared
+-- bytes at this cut, then return to the saved parent register state.
+abbrev pub switch : State → State → K → Option ℕ
+switch original s k =
+    code 0x100038b9c O.threadexit (record s { pc = 0x100038b9c + O.slide; sp = O.csp })
+      (λ a. gate O.cframe O.thread_stub 0x100038ba8 93 O.thread_words a
+      (λ b. cond (eqb (b.x 0) 0)
+        (code 0x100038928 O.fork (resume O.pframe O.parentreply (record original { bytes = b.bytes }))
+        (λ c. code 0x100038938 O.parentok c
+        (λ d. code 0x100038940 O.succeed d
+        (λ e. code (O.main + 0x1ec) O.spawned e
+        (λ f. code (O.main + 0x220) O.parent f k))))) none))
+
+-- Skip claim disposal and two frees. The acquire and result load use
+-- the worker's memory. Only the PCs change across these two gaps.
+abbrev pub join : State → K → Option ℕ
+join s k =
+    code (O.main + 0x238) O.replied s
+      (λ a. code (O.main + 0x28c) O.acquire (record a { pc = O.main + 0x28c + O.slide })
+      (λ b. cond (eqb (b.x 9) O.result)
+        (code (O.main + 0x2c0) O.joined (record b { pc = O.main + 0x2c0 + O.slide }) k) none))
+
+-- Skip the scope counter and empty stream cleanup, then return through
+-- the thunk to _start and use the actual exit stub.
+abbrev pub finish : State → K → Option ℕ
+finish s k =
+    code (O.main + 0x30c) O.finish (record s { pc = O.main + 0x30c + O.slide })
+      (λ a. code 0x100038394 O.thunk a
+      (λ b. code (O.call + 4) O.exit b
+      (λ c. gate O.pframe O.stub (O.call + 16) 94 O.words c k)))
+
+abbrev pub Sink : Type 0
+Sink = ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Option ℕ
+
+abbrev pub run : State → Sink → Option ℕ
+run s sink =
+    spawn s (λ parent. start_child parent
+      (λ a. send O.cframe 2 a
+      (λ cd b. publish b
+      (λ c. switch parent c
+      (λ d. send O.pframe 2 d
+      (λ ab e. join e
+      (λ f. send O.pframe 1 f
+      (λ j g. finish g
+      (λ h. sink (cd 0) (cd 1) (ab 0) (ab 1) (j 0) (h.x 0))))))))))
+
+abbrev pub Path : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Path c d a b j status =
+    (s : State) (sink : Sink) → run s sink ≡ sink c d a b j status
+
+pub checked : Path 67 68 65 66 74 0
+unfolding A64.Insn.Atomic.first load stored
+checked s sink = refl
