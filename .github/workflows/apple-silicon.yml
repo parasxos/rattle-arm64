@@ -6,6 +6,8 @@ on:
       - '.github/workflows/apple-silicon.yml'
       - 'rattle/compiler/backend/aarch64/macos/**'
       - 'rattle/compiler/cli/src/macos.rt'
+      - 'arm64-evidence/wc/relax/holds.py'
+      - 'community/mac-reproduction/0.4.2-delivery.json'
       - 'macos/**'
   pull_request:
     branches: [main]
@@ -13,6 +15,8 @@ on:
       - '.github/workflows/apple-silicon.yml'
       - 'rattle/compiler/backend/aarch64/macos/**'
       - 'rattle/compiler/cli/src/macos.rt'
+      - 'arm64-evidence/wc/relax/holds.py'
+      - 'community/mac-reproduction/0.4.2-delivery.json'
       - 'macos/**'
   workflow_dispatch:
 
@@ -37,7 +41,9 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            arm64-evidence/wc/relax
             arm64-evidence/wc/src
+            community/mac-reproduction
             community/maraca
             rattle/bazel/harness
             rattle/compiler/backend/aarch64/macos
