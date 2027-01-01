@@ -57,7 +57,9 @@ ANTT=/path/to/antt arm64-evidence/calls/check.sh /tmp/calls
 ```
 
 [check.txt](check.txt) is the output of that: 203 declarations admitted and
-none refused, with no cache and no axiom.
+none refused, with no cache and no axiom. It is from 27 December 2026. Since then
+the model has more vector instructions, and `moves` in `Runs.antt` a line for
+each. On 1 January 2027 the check without the program gave the same counts.
 
 ## Altered calls are refused
 
