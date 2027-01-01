@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The monotonic clock and a signal taken in a child, through libSystem's own functions, with no Linux call
+//! Clocks, entropy, child processes and signals through libSystem's own functions, with no Linux call
 //! between. The bindings are this program's declarations; the layouts and numbers are Apple's, and check.py
 //! compares them with the SDK's headers.
 
@@ -11,12 +11,16 @@ use std::mem::{offset_of, size_of};
 unsafe extern "C" {
     pub safe fn clock_gettime(clock: i32, time: usize) -> i32;
     pub safe fn nanosleep(time: usize, left: usize) -> i32;
+    pub safe fn ualarm(first: u32, interval: u32) -> u32;
+    pub safe fn getentropy(bytes: usize, count: usize) -> i32;
+    pub safe fn posix_spawn(pid: usize, path: usize, actions: usize, attrs: usize, argv: usize, envp: usize) -> i32;
     pub safe fn fork() -> i32;
     pub safe fn waitpid(process: i32, status: usize, options: i32) -> i32;
     pub safe fn sigprocmask(how: i32, set: usize, old: usize) -> i32;
     pub safe fn sigpending(set: usize) -> i32;
     pub safe fn sigwait(set: usize, signal: usize) -> i32;
     pub safe fn raise(signal: i32) -> i32;
+    pub safe fn getpid() -> i32;
     pub safe fn kill(process: i32, signal: i32) -> i32;
     pub safe fn _exit(status: i32);
     pub safe fn __error() -> usize;
@@ -24,6 +28,8 @@ unsafe extern "C" {
 
 const CLOCK_MONOTONIC: i32 = 6;
 const SIG_BLOCK: i32 = 1;
+const SIG_UNBLOCK: i32 = 2;
+const SIG_SETMASK: i32 = 3;
 const SIGUSR1: i32 = 30;
 const EINVAL: i32 = 22;
 const ECHILD: i32 = 10;
@@ -63,6 +69,60 @@ fn clock() {
     println!("too many nanoseconds {:?}", done(nanosleep(&long as *const Time as usize, 0)));
 }
 
+// alarm.c supplies the C handler. Keep ticking in case the first signal arrives before the sleep.
+fn interrupt() {
+    let rest = Time { tv_sec: 2, tv_nsec: 0 };
+    let mut left = Time::default();
+    ualarm(20_000, 20_000);
+    let status = done(nanosleep(&rest as *const Time as usize, &mut left as *mut Time as usize));
+    ualarm(0, 0);
+    let valid = left.tv_sec >= 0 && left.tv_sec < 2 && left.tv_nsec >= 0 && left.tv_nsec < 1_000_000_000
+        && (left.tv_sec != 0 || left.tv_nsec != 0);
+    println!("interrupted sleep {:?} valid remainder {}", status, valid);
+}
+
+fn entropy() {
+    let mut a = [0u8; 257];
+    let mut b = [0u8; 257];
+    done(getentropy(a.as_mut_ptr() as usize, 256)).unwrap();
+    done(getentropy(b.as_mut_ptr() as usize, 256)).unwrap();
+    println!("entropy 256 distinct and bounded {}", a != b && a[256] == 0 && b[256] == 0);
+    println!("entropy 257 {:?}", done(getentropy(a.as_mut_ptr() as usize, 257)));
+}
+
+fn mask() -> u32 {
+    let mut current = 0u32;
+    done(sigprocmask(SIG_SETMASK, 0, &mut current as *mut u32 as usize)).unwrap();
+    current
+}
+
+fn spawned() -> i32 {
+    if env::var("CLOCK_CHILD").unwrap() != "a b=c" || env::var("CLOCK_PARENT").is_ok() {
+        return 1;
+    }
+    if mask() & (1 << (SIGUSR1 - 1)) != 0 { 42 } else { 2 }
+}
+
+fn spawn() {
+    let mut path = env::args().next().unwrap().as_bytes().to_vec();
+    path.push(0);
+    let name = path.as_ptr() as usize;
+    let args = [name, b"child\0".as_ptr() as usize, 0];
+    let vars = [b"CLOCK_CHILD=a b=c\0".as_ptr() as usize, 0];
+    assert!(env::var("CLOCK_PARENT").is_ok());
+    let set: u32 = 1 << (SIGUSR1 - 1);
+    let mut old = 0u32;
+    done(sigprocmask(SIG_BLOCK, &set as *const u32 as usize, &mut old as *mut u32 as usize)).unwrap();
+    let mut pid = 0i32;
+    let error = posix_spawn(&mut pid as *mut i32 as usize, name, 0, 0,
+                            args.as_ptr() as usize, vars.as_ptr() as usize);
+    done(sigprocmask(SIG_SETMASK, &old as *const u32 as usize, 0)).unwrap();
+    assert!(error == 0 && pid > 0);
+    let mut status = 0i32;
+    assert!(waitpid(pid, &mut status as *mut i32 as usize, 0) == pid && status & 0x7f == 0);
+    println!("spawn environment and mask exit {} restored {}", status >> 8, mask() == old);
+}
+
 /// What a child that sends itself SIGUSR1 leaves: it ends with 0 if it held the signal, saw it pending and took
 /// it with `sigwait`; unheld, the signal ends it.
 fn child(held: bool) -> Result<i32, i32> {
@@ -71,7 +131,8 @@ fn child(held: bool) -> Result<i32, i32> {
         let set: u32 = 1 << (SIGUSR1 - 1);
         let mut pending = 0u32;
         let mut taken = 0i32;
-        if held && sigprocmask(SIG_BLOCK, &set as *const u32 as usize, 0) != 0 {
+        let how = if held { SIG_BLOCK } else { SIG_UNBLOCK };
+        if sigprocmask(how, &set as *const u32 as usize, 0) != 0 {
             _exit(1);
         }
         if raise(SIGUSR1) != 0 {
@@ -101,8 +162,7 @@ fn signals() {
     println!("not held: exit {} signal {}", status >> 8, status & 0x7f);
     let set: u32 = 1 << (SIGUSR1 - 1);
     println!("no such way to change the mask {:?}", done(sigprocmask(99, &set as *const u32 as usize, 0)));
-    // Process 0 is the caller's own group; the call is refused for its signal.
-    println!("no such signal {:?}", done(kill(0, 99)));
+    println!("no such signal {:?}", done(kill(getpid(), 99)));
 }
 
 fn layout() {
@@ -113,17 +173,28 @@ fn layout() {
     println!("sizeof(pid_t) {}", size_of::<i32>());
     println!("CLOCK_MONOTONIC {}", CLOCK_MONOTONIC);
     println!("SIG_BLOCK {}", SIG_BLOCK);
+    println!("SIG_UNBLOCK {}", SIG_UNBLOCK);
+    println!("SIG_SETMASK {}", SIG_SETMASK);
+    println!("sizeof(useconds_t) {}", size_of::<u32>());
     println!("SIGUSR1 {}", SIGUSR1);
     println!("EINVAL {}", EINVAL);
     println!("ECHILD {}", ECHILD);
 }
 
 fn main() {
-    env::set_current_dir(env::args().nth(1).unwrap()).unwrap();
+    let folder = env::args().nth(1).unwrap();
+    if folder == "child" {
+        _exit(spawned());
+        return;
+    }
+    env::set_current_dir(folder).unwrap();
     if env::args().nth(2).unwrap() == "layout" {
         layout();
     } else {
         clock();
+        interrupt();
+        entropy();
+        spawn();
         signals();
     }
 }

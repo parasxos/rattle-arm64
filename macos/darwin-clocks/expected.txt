@@ -3,6 +3,10 @@ sleep Ok(0)
 20 ms later true
 no such clock Err(22)
 too many nanoseconds Err(22)
+interrupted sleep Err(4) valid remainder true
+entropy 256 distinct and bounded true
+entropy 257 Err(22)
+spawn environment and mask exit 42 restored true
 waited again Err(10)
 held: exit 0 signal 0
 waited again Err(10)

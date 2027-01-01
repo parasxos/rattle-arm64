@@ -1,19 +1,23 @@
-# Clock and signals through Darwin's own calls
+# Processes, clocks and signals through Darwin calls
 
-[main.rt](main.rt) declares `clock_gettime`, `nanosleep`, `fork`, `waitpid`, `sigprocmask`, `sigpending`,
-`sigwait`, `raise`, `kill`, `_exit` and `__error` as [C functions](../declared/README.md), with Apple's
-`timespec` and `sigset_t`. It reads the monotonic clock around a sleep. A child holds `SIGUSR1`, sends it to
-itself, sees it pending and takes it with `sigwait`; a second child that doesn't hold it ends by it. It gets
-`EINVAL` and `ECHILD`.
+[main.rt](main.rt) declares libSystem functions using the
+[C interface](../declared/README.md). [control.c](control.c) runs the
+same cases with the Mac SDK. Both executables must match
+[expected.txt](expected.txt) exactly. The [reference](REFERENCE.md)
+lists the calls, observed results and unsupported cases.
 
 ```sh
-python3 -B macos/darwin-clocks/check.py PREFIX
+python3 -B macos/darwin-clocks/check.py "$(brew --prefix rattle-arm64)/libexec"
 ```
 
-The check is that of [files](../darwin-files/README.md): layouts and numbers against the SDK's headers, each
-declared name followed to libSystem's function, and the output against [expected.txt](expected.txt). Run on
-macOS 27.3, Apple M2 Max.
+The check links [alarm.c](alarm.c) into both programs to install the C
+handler for `SIGALRM`. Run the check script to include it. Each executable
+arms its own timer, spawns itself with a new environment, and forks two
+children that signal themselves. The check compares elapsed time bounds
+and entropy buffer properties without recording timestamps or random bytes.
 
-Limits: **no handler function runs.** A declared C function takes no function pointer, so `sigaction` can't be
-given a handler and its structure isn't used; the signal is taken with `sigwait`. Otherwise those of the files
-program: the bindings are a program's own, one thread, no `-O3`, contracts that nothing checks, and no theorem.
+The [shared checker](../darwin-files/check.py) also compares layouts and
+constants with SDK headers and follows the branch of each adapter to its
+libSystem function. It rejects a copy with the `sigwait` call removed and
+a changed size for `struct timespec`. These are runtime and binary checks
+on Apple Silicon. No theorem covers the executable.
