@@ -45,3 +45,12 @@ the source of the compiler. The tools come from the checkout you ran
 [preview.py](preview.py) in. The helper checks the release inventories
 and copies the installed proof cache when present. A build still checks
 whether each record applies.
+
+## Read the Mac call reference offline
+
+With the preview selected, read the [Apple Silicon observations](../../darwin-clocks/REFERENCE.md)
+on process launch, waiting, signal masks, interrupted sleeps and entropy.
+
+```sh
+cat "$(rattle-live --prefix)/share/rattle/macos/darwin-clocks/REFERENCE.md"
+```
