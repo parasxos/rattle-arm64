@@ -1,0 +1,227 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- sendto, call 206. The guest trace shows the supplied Linux address bytes.
+-- The result counts only payload bytes, even when both inputs are present.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Rattle.macrun.specs.Trusted use MacIoStep, MacIoSteps, is_moved, is_sendto, sendto_form
+from RattleDenotation.Platform use Event, Exchange, replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Bytes use Range, range
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use fits
+from RattleLinux.Proofs use call_of, call_table, sendto as sendto_row
+from RattleLinux.SystemCalls use linux_calls
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Buffers use assigned, seen_by
+from RattleThreads.Kernel use
+    Transfer, bytes_in, kernel_writes, plainly, request_for, sent_from, transfers
+from RattleThreads.Machine use
+    Host, KernelStep, Phase, Process, Task, answered, asking, copying, entered, holding, in_kernel,
+    other_step, with_task
+from native.Bool use leb, ltb
+from native.List use drop, length, length-take_of_le, take
+from std.Bool use Bool, and-true, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+abbrev pub sendto : (fd flags : ℕ) → Range → Option Range → Transfer
+sendto fd flags payload destination = record {
+  name = "sendto";
+  arguments = fd ∷ payload.size ∷ flags ∷ elim destination [
+    | none ↦ [ 0, 0 ]
+    | some dest ↦ [ 1, dest.size ]
+  ];
+  sent = payload ∷ elim destination [ none ↦ [] | some dest ↦ [ dest ] ];
+  unshown = 0; filled = []; lent = none; shown = plainly;
+}
+
+abbrev pub contents : (ℕ → ℕ) → Range → List ℕ
+contents memory part = bytes_in memory part.start part.size
+
+pub both_inputs : (memory : ℕ → ℕ) (fd flags : ℕ) (payload dest : Range)
+    → let it = sendto fd flags payload (some dest) in
+      (request_for it (sent_from memory it)).sent ≡ [ contents memory payload, contents memory dest ]
+both_inputs _ _ _ _ _ = refl
+
+pub no_output : (fd flags : ℕ) (payload : Range) (destination : Option Range) (at : ℕ)
+    → kernel_writes (transfers (sendto fd flags payload destination)) at ≡ false
+no_output _ _ _ _ _ = refl
+
+pub byte_count : (memory : ℕ → ℕ) (start size : ℕ) → length (bytes_in memory start size) ≡ size
+byte_count _ _ zero = refl
+byte_count memory start (suc size) = ap suc (byte_count memory (suc start) size)
+
+-- Check the declared lengths independently against the bytes read from the two
+-- ranges, including when a caller presents an inconsistent transfer by hand.
+pub input_lengths : (memory : ℕ → ℕ) (fd count flags present size : ℕ) (payload dest : Range)
+    → sendto_form [ fd, count, flags, present, size ] [ payload, dest ] ≡ true
+    → (count ≡ length (contents memory payload))
+      × (present ≡ 1)
+      × (size ≡ length (contents memory dest))
+input_lengths memory fd count flags present size payload dest valid =
+    (grind_qf only (valid, byte_count memory payload.start payload.size),
+      grind_qf only valid,
+      grind_qf only (valid, byte_count memory dest.start dest.size))
+
+abbrev pub exchange : (memory : ℕ → ℕ) → Transfer → ℤ → Exchange
+exchange memory it result = record {
+  request = request_for it (sent_from memory it); received = []; result = result;
+}
+
+abbrev pub matches : ℕ → ℤ → Bool
+matches size (pos count) = leb count size
+matches _ (negsuc err) = ltb err 4095
+
+pub row : linux_calls "sendto" ≡ some (call_of sendto_row)
+unfolding call_table
+row = refl
+
+-- Compute the count test of the actual guest row in both directions.
+pub reply_test : (before : List Event) (memory : ℕ → ℕ) (fd flags : ℕ) (payload : Range)
+    (destination : Option Range) (result : ℤ)
+    → (call_of sendto_row).allows before (exchange memory (sendto fd flags payload destination) result)
+      ≡ matches payload.size result
+reply_test _ memory _ _ payload _ (pos count) =
+    let one : count * 1 ≡ count = omega in
+    rw (one, byte_count memory payload.start payload.size) (and-true (leb count payload.size))
+reply_test _ _ _ _ _ _ (negsuc err) = refl
+
+pub too_many : (before : List Event) (memory : ℕ → ℕ) (fd flags : ℕ) (payload : Range)
+    (destination : Option Range) (count : ℕ) → payload.size < count
+    → (call_of sendto_row).allows before
+        (exchange memory (sendto fd flags payload destination) (pos count)) ≡ false
+too_many before memory fd flags payload destination count over =
+    reply_test before memory fd flags payload destination (pos count) ∙ grind_qf
+
+-- One possible chain with no intervening turns. The result appears unchanged
+-- both in the reply and in the task. There is no store between these turns.
+pub sendto_turns : {processor : Processor} (host : Host processor) (now : Process processor)
+    (id : ThreadId) (registers : processor.Registers) (fd flags : ℕ) (payload : Range)
+    (destination : Option Range) (result : ℤ)
+    → let it = sendto fd flags payload destination in
+      let event = exchange (seen_by now.memory id) it result in
+      is_sendto it ≡ true
+      → matches payload.size result ≡ true
+      → fits i64 result ≡ true
+      → host.system_calls "sendto" ≡ linux_calls "sendto"
+      → now.tasks id ≡ in_kernel registers (transfers it) entered
+      → now.ended ≡ none
+      → (last : Process processor)
+          × MacIoSteps host now [ other_step, other_step, other_step, other_step ] last
+          × (last.trace ≡ now.trace ++ [ requested id event.request, replied id event ])
+          × (last.tasks id ≡ in_kernel registers (transfers it) (answered result))
+          × (last.memory ≡ now.memory)
+sendto_turns {processor} host now id registers fd flags payload destination result
+    listed ok fits_result host_row started running =
+    let it = sendto fd flags payload destination in
+    let memory = seen_by now.memory id in
+    let sent = sent_from memory it in
+    let event = exchange memory it result in
+    let moved : is_moved it ≡ true = grind_qf only listed in
+    let task : Phase → Task processor = λ phase. in_kernel registers (transfers it) phase in
+    let one = with_task now id (task (holding sent)) in
+    let two = with_task (record one { trace = one.trace ++ [ requested id event.request ] })
+      id (task (asking sent)) in
+    let three = with_task (record two { trace = two.trace ++ [ replied id event ] })
+      id (task (copying memory result)) in
+    let four = with_task three id (task (answered result)) in
+    let first : MacIoStep host now id other_step one =
+      MacIoStep.moves started moved refl KernelStep.gathers in
+    let second : MacIoStep host one id other_step two =
+      MacIoStep.moves (here now.tasks id _) moved refl KernelStep.sends in
+    let third : MacIoStep host two id other_step three =
+      MacIoStep.moves (here one.tasks id _) moved refl
+        (KernelStep.replies (call_of sendto_row) [] result event refl (host_row ∙ row)
+          (reply_test two.trace memory fd flags payload destination result ∙ ok) fits_result refl) in
+    let fourth : MacIoStep host three id other_step four =
+      MacIoStep.moves (here two.tasks id _) moved refl (KernelStep.has_copied (λ _ _. refl)) in
+    (four,
+      MacIoSteps.then_steps id running first
+        (MacIoSteps.then_steps id running second
+          (MacIoSteps.then_steps id running third
+            (MacIoSteps.then_steps id running fourth MacIoSteps.stays))),
+      append_assoc now.trace [ requested id event.request ] [ replied id event ],
+      here three.tasks id _, refl)
+  where
+    here : {A : Type 0} → (table : ThreadId → A) → (id : ThreadId) → (new : A)
+        → assigned table id new id ≡ new
+    here table thread new = grind_qf
+
+-- If the caller retries a short send, only the payload advances.
+abbrev pub progress : ℤ → ℕ
+progress (pos count) = count
+progress (negsuc _) = 0
+
+pub bounded : (size : ℕ) (result : ℤ) → matches size result ≡ true → progress result ≤ size
+bounded size (pos count) ok = grind_qf
+bounded size (negsuc _) _ = omega
+
+abbrev pub remaining : Range → ℤ → Range
+remaining payload result =
+    range (payload.start + progress result) (payload.size - progress result)
+
+pub two_replies : (payload : Range) (first second : ℤ)
+    → matches payload.size first ≡ true
+    → matches (remaining payload first).size second ≡ true
+    → let rest = remaining (remaining payload first) second in
+      (rest.start ≡ payload.start + (progress first + progress second))
+      × (progress first + progress second + rest.size ≡ payload.size)
+two_replies payload first second one two =
+    (omega, omega (bounded payload.size first one, bounded (remaining payload first).size second two))
+
+pub retry_bytes : (memory : ℕ → ℕ) (start size count : ℕ)
+    → count ≤ size
+    → bytes_in memory (start + count) (size - count) ≡ drop count (bytes_in memory start size)
+retry_bytes memory start size zero _ =
+    let same : start + 0 ≡ start = omega in
+    let all : size - 0 ≡ size = omega in
+    rw (same, all) refl
+retry_bytes _ _ zero (suc _) never = absurd omega
+retry_bytes memory start (suc size) (suc count) ok =
+    let next : start + suc count ≡ suc start + count = omega in
+    let left : suc size - suc count ≡ size - count = omega in
+    rw (next, left) (retry_bytes memory (suc start) size count omega)
+
+pub retry : (memory : ℕ → ℕ) (fd flags : ℕ) (payload dest : Range) (result : ℤ)
+    → matches payload.size result ≡ true
+    → let n = progress result in
+      let it = sendto fd flags (remaining payload result) (some dest) in
+      (length (take n (contents memory payload)) ≡ n)
+      × ((request_for it (sent_from memory it)).sent
+          ≡ [ drop n (contents memory payload), contents memory dest ])
+retry memory fd flags payload dest result ok =
+    let bound = bounded payload.size result ok in
+    (length-take_of_le (progress result) (contents memory payload)
+        (omega (byte_count memory payload.start payload.size)),
+      ap (λ rest. [ rest, contents memory dest ])
+        (retry_bytes memory payload.start payload.size (progress result) bound))
+
+-- Five bytes of payload, sixteen of address. A second short reply leaves two.
+abbrev pub example : Transfer
+example = sendto 7 0x4000 (range 4096 5) (some (range 8192 16))
+
+pub short_calls :
+    (is_sendto example ≡ true)
+    × (is_sendto (sendto 7 0x4000 (range 4098 3) (some (range 8192 16))) ≡ true)
+    × (matches 5 (pos 2) ≡ true)
+    × (matches 3 (pos 1) ≡ true)
+    × (remaining (remaining (range 4096 5) (pos 2)) (pos 1) ≡ range 4099 2)
+    × (remaining (range 4096 5) (negsuc 10) ≡ range 4096 5)
+    × (matches 5 (negsuc 10) ≡ true)
+short_calls = (refl, refl, refl, refl, refl, refl, refl)
+
+pub limits :
+    (is_moved (sendto 7 0 (range 1 0) none) ≡ true)
+    × (matches 0 (pos 0) ≡ true)
+    × (matches 5 (pos 5) ≡ true)
+    × (matches 5 (pos 6) ≡ false)
+    × (is_moved (record example { arguments = [ 7, 5, 0x4000, 1, 15 ] }) ≡ false)
+    × (is_moved (record example { arguments = [ 7, 4, 0x4000, 1, 16 ] }) ≡ false)
+    × (is_moved (record example { sent = [ range 4096 5 ] }) ≡ false)
+    × (is_moved (record example { sent = [ range 8192 16, range 4096 5 ] }) ≡ false)
+    × (is_moved (record example { unshown = 1 }) ≡ false)
+    × (is_moved (record (sendto 7 0 (range 4096 5) none) { arguments = [ 7, 5, 0, 0, 16 ] }) ≡ false)
+limits = (refl, refl, refl, refl, refl, refl, refl, refl, refl, refl)

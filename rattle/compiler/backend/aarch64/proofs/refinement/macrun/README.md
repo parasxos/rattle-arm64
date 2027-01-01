@@ -245,6 +245,30 @@ does not derive an elapsed time, the value of the remaining interval, signal
 delivery or actual host behaviour. Other errors and a null first pointer are
 outside these cases.
 
+## Sending to a socket
+
+For call 206, `specs/Lemmas/SendTo.antt` builds four turns from an entered
+`sendto`. The request shows the descriptor, payload count, flags, destination
+presence and destination length. It shows the full payload and the guest
+address as separate byte lists. A null destination has length zero and no
+second list. `Descriptors.antt` checks both forms against the register decoder.
+
+The guest row bounds a successful reply by the payload count alone. The trace
+and the task retain the actual result, and guest memory stays unchanged.
+If the caller retries a short send with the same memory, `retry` identifies
+the remaining payload and the unchanged address. For example, replies of
+2 and 1 to requests for 5 and 3 bytes leave 2 bytes. An error advances
+nothing. There is no assumption that a retry occurs.
+
+The turns assume a host using the guest row and no intervening turns.
+They say nothing about address translation in `net.h`, the chosen reply or
+delivery. The focused check above includes these turns. Each command below
+must fail at `wrong_sendto`.
+
+    python3 -B check_outputs.py --kit "$KIT" --plant-sendto length
+    python3 -B check_outputs.py --kit "$KIT" --plant-sendto result
+    python3 -B check_outputs.py --kit "$KIT" --plant-sendto retry
+
 ## Calls with no buffer
 
 Beside `write`, `read` and a report, `MacIoStep` takes the calls that read and write no byte of the

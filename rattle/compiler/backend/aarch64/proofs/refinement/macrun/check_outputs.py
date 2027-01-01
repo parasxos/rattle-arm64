@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check Outputs.antt, Positional.antt and the Mac turns with the Mac kit. No launch or decoder.
+"""Check the Mac output, positional I/O and sendto turns with the Mac kit. No launch or decoder.
 
 The optional --plant asks for a write one byte past the entropy output and must fail.
 --plant-position advances the pwrite cursor and must fail at effects.
+--plant-sendto claims an invalid destination length, result or retry and must fail.
 """
 import argparse
 from pathlib import Path
@@ -21,6 +22,7 @@ def main():
     parser.add_argument("--kit", required=True, type=Path)
     parser.add_argument("--plant", action="store_true")
     parser.add_argument("--plant-position", action="store_true")
+    parser.add_argument("--plant-sendto", choices=("length", "result", "retry"))
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
@@ -38,7 +40,7 @@ def main():
         imports = "\n".join(line for line in imports.splitlines()
                             if not line.startswith(("from Rattle.", "from RattleLemmas.", "from X86")))
         (specs / "Trusted.antt").write_text(imports + "\n-- ## The turns" + turns)
-        (specs / "Lemmas.antt").write_text("pub mod Outputs\npub mod Positional\n")
+        (specs / "Lemmas.antt").write_text("pub mod Outputs\npub mod Positional\npub mod SendTo\n")
         outputs = (HERE / "specs/Lemmas/Outputs.antt").read_text()
         if args.plant:
             outputs += """
@@ -53,6 +55,15 @@ past_output = refl
                 raise ValueError("could not locate write_to")
             positional = positional.replace(marker, marker + "\n  position = file.position + progress result;")
         (specs / "Lemmas/Positional.antt").write_text(positional)
+        sendto = (HERE / "specs/Lemmas/SendTo.antt").read_text()
+        if args.plant_sendto:
+            claim = {
+                "length": "is_moved (record example { arguments = [ 7, 5, 0x4000, 1, 15 ] }) ≡ true",
+                "result": "(call_of sendto_row).allows [] (exchange (λ _. 0) example (pos 6)) ≡ true",
+                "retry": "remaining (range 4096 5) (pos 2) ≡ range 4101 0",
+            }[args.plant_sendto]
+            sendto += f"\npub wrong_sendto : {claim}\nwrong_sendto = refl\n"
+        (specs / "Lemmas/SendTo.antt").write_text(sendto)
         command = [sys.executable, "-B", ROOT / "arm64-evidence/wc/macho/check_antt.py",
                    "--kit", args.kit, f"macrun={specs.parent}"]
         for name in ("Behavior", "Instances", "Function", "Threads"):

@@ -11,10 +11,12 @@ from Rattle.linux.specs.Lemmas.Services use argument_register, services
 from Rattle.macrun.specs.Lemmas.NoBuffer use call
 from Rattle.macrun.specs.Lemmas.Outputs use clock_gettime, getentropy, transfer
 from Rattle.macrun.specs.Lemmas.Positional use pread, pwrite
+from Rattle.macrun.specs.Lemmas.SendTo use sendto
 from Rattle.macrun.specs.Lemmas.Sleep use nanosleep
 from Rattle.macrun.specs.Trusted use MacIoStep, is_moved, plain_calls
 from RattleDenotation.Platform use SystemCall, SystemRequest
 from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Bytes use range
 from RattleLinux.Proofs use call_table
 from RattleLinux.SystemCalls use exit_group, linux_calls
 from RattleThreads.Kernel use Service, finds_transfer, found_in, transfers, Transfer, plainly
@@ -140,6 +142,17 @@ abbrev pub read_call : (number : ℕ) (words : List ℕ) → Option Service
 read_call number words =
     bind (find (λ (row : ℕ × Option Service). eqb row.0 number)
       (services λ register. word_at words (Gpr-number register) 0)) (λ row. row.1)
+
+-- The fifth register names the destination, independently of the payload.
+pub reads_sendto : read_call 206 [ 7, 4096, 5, 0x4000, 8192, 16 ]
+    ≡ some (finds_transfer λ _. some (sendto 7 0x4000 (range 4096 5) (some (range 8192 16))))
+unfolding services Gpr-number call_table
+reads_sendto = refl
+
+pub reads_sendto_connected : read_call 206 [ 7, 4096, 5, 0x4000, 0, 0 ]
+    ≡ some (finds_transfer λ _. some (sendto 7 0x4000 (range 4096 5) none))
+unfolding services Gpr-number call_table
+reads_sendto_connected = refl
 
 pub reads_fchown : read_call 55 [ 3, 501, 20 ]
     ≡ some (finds_transfer λ _. some (call "fchown" [ 3, 501, 20 ]))

@@ -11,7 +11,7 @@ from Rattle.link.specs.Loading use HasBytes
 from Rattle.link.specs.Types.SectionSizes use Sizes
 from Rattle.link.types use section-Section as Section
 from Rattle.runtime_theory.specs.Lemmas.Stands use Stands
-from RattleLinux.SystemCalls use same_name
+from RattleLinux.SystemCalls use may_send, same_name
 from RattleLemmas.Lists use get_or_zero
 from native.List use length
 from RattleFunction.Processor use Processor
@@ -295,9 +295,28 @@ is_sleep it =
     same_name it.name "nanosleep" && eqb it.unshown 0 && not (is_some it.lent)
     && sleep_form it.arguments it.sent it.filled
 
+-- Guest sendto keeps the destination distinct from the counted payload.
+-- Its pointer becomes a presence bit. A null pointer has no buffer and length zero.
+abbrev pub sendto_form : List ℕ → List Range → Bool
+sendto_form (_ ∷ count ∷ flags ∷ present ∷ size ∷ []) (payload ∷ rest) =
+    may_send flags && eqb count payload.size
+    && (not (eqb count 0) || eqb payload.start 1)
+    && elim rest [
+      | [] ↦ eqb present 0 && eqb size 0
+      | dest ∷ [] ↦ eqb present 1 && not (eqb dest.start 0) && eqb size dest.size
+          && (not (eqb size 0) || eqb dest.start 1)
+      | _ ↦ false
+    ]
+sendto_form _ _ = false
+
+abbrev pub is_sendto : Transfer → Bool
+is_sendto it =
+    same_name it.name "sendto" && sendto_form it.arguments it.sent
+    && eqb it.unshown 0 && is_empty it.filled && not (is_some it.lent)
+
 abbrev pub is_moved : Transfer → Bool
 is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it
-    || is_sleep it || is_positional it
+    || is_sendto it || is_sleep it || is_positional it
 
 -- A Mac turn never drops a call half way.
 abbrev pub is_under_way : Phase → Bool
