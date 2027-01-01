@@ -20,7 +20,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-          sparse-checkout: macos/package/dev
+          sparse-checkout: |
+            macos/package/dev
+            community/mac-comparison/fixtures
       - name: Fetch, install and run hello with the public 0.4.2 proofs
         run: |
           set -eu
@@ -29,28 +31,13 @@ jobs:
           xcrun --find clang
           brew --version
           python3 -IB - <<'PY'
-          import json, subprocess, time
+          import json, runpy, subprocess, time
 
+          sample = runpy.run_path("macos/package/dev/first_result.py")
           def read(*cmd):
               return subprocess.check_output(cmd, text=True).strip()
 
-          def received():
-              # Count every incoming byte on the default interface, including
-              # unrelated runner traffic. The cache file count is separate.
-              route = read('/sbin/route', '-n', 'get', 'default')
-              name = next(line.split()[-1] for line in route.splitlines()
-                          if line.strip().startswith('interface:'))
-              lines = read('/usr/sbin/netstat', '-ibn', '-I', name).splitlines()
-              row, = [line.split() for line in lines[1:] if '<Link#' in line]
-              return name, int(row[-5])
-
-          def counter():
-              try:
-                  return received()
-              except (OSError, ValueError, IndexError, StopIteration, subprocess.CalledProcessError):
-                  return None
-
-          before = counter()
+          before = sample["received"]()
           start = time.monotonic()
           subprocess.run(['brew', 'tap', 'parasxos/tap'], check=True)
           repo = read('brew', '--repository', 'parasxos/tap')
@@ -59,11 +46,21 @@ jobs:
           subprocess.run(['git', '-C', repo, 'checkout', '--detach', pin], check=True)
           tap = time.monotonic() - start
           result = json.loads(read('python3', '-IB', 'macos/package/dev/first_result.py', '--install'))
-          after = counter()
+          after = sample["received"]()
           if result['version'] != '0.4.2' or result['source'] != '5682cfff3f6e0c4182c35f7bc048be98712c1c17':
               raise SystemExit('unexpected release')
           result.update(tap_seconds=round(tap, 3),
                         with_tap_seconds=round(tap + result['install_to_result_seconds'], 3),
-                        interface_received_bytes=after[1]-before[1] if before and after and before[0] == after[0] and after[1] >= before[1] else None)
+                        including_tap_received_bytes=sample["incoming"](before, after))
+          result['runner'] = 'GitHub macos-26'
           print(json.dumps(result, indent=2))
+          PY
+      - name: Run the library and AppKit examples after timing
+        run: |
+          python3 -IB - <<'PY'
+          import json, os, pathlib, runpy, subprocess, tempfile
+          sample = runpy.run_path("macos/package/dev/first_result.py")
+          prefix = subprocess.check_output(["brew", "--prefix", "rattle-arm64"], text=True).strip()
+          with tempfile.TemporaryDirectory() as work:
+              print(json.dumps(sample["scenarios"](pathlib.Path(prefix), pathlib.Path(work), os.environ)))
           PY

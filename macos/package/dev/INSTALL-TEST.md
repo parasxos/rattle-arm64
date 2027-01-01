@@ -149,8 +149,11 @@ refuses that option if Rattle is already present. The fetch uses a new
 Homebrew download cache. Total time includes fetching, installation, locating
 the kit and the first checked result. A fetch can include Homebrew work
 and installation can still need the network. The cache byte count is the
-size of regular files left in its downloads directory. Actual network
-traffic is unknown. A build alone leaves install and transfer fields null.
+size of regular files left in its downloads directory. The interface
+counter includes all inbound traffic on the default interface, including
+other applications. It stays empty if the interface changes, the counter
+resets or the OS supplies no figure. Bytes attributable solely to the
+download remain unknown. A build alone leaves transfer fields empty.
 
 The goals on a base M series Mac are under 300 seconds overall and under
 30 seconds for the checked command. The JSON includes the chip, macOS
@@ -162,3 +165,32 @@ busy M2 Max with macOS 27.3. The starting one minute load average was
 31.09. All seven library records were reused. The kit contained
 774,628,677 bytes of regular files. This missed 30 seconds in that run.
 Install time, network traffic and the base Mac result remain unmeasured.
+
+
+### Compare the same work across Macs
+
+For an installed kit, use a checkout containing the comparison fixtures.
+
+```sh
+python3 -IB macos/package/dev/first_result.py --scenarios > mac-result.json
+```
+
+Add `--install` for the first installation only. After timing the checked
+program, this checks the [multiply library](../../../community/mac-comparison/fixtures/library.crates)
+and asks the installed AppKit counter to process one click. The library
+check emits no executable. A click must leave the counter at 10.
+Neither is included in the hello time.
+
+Keep base chips, Pro, Max and Ultra results separate. The timer reports
+architecture, page and memory sizes, and the OS hypervisor flag combined
+with the hardware model to classify a run as physical, virtual or unknown.
+This is a local observation. Hosted jobs have a separate marker.
+Neither a virtual guest nor a hosted job establishes a physical Mac trial.
+The memory size reports installed capacity. It cannot establish a test
+under memory pressure. The command uploads nothing.
+
+On the [M2 Max run](first-m2-max-20270101.json) the library check passed
+and the counter went to 10 on macOS 27.3. The first checked command took
+175.63 seconds under a one minute load average of 252.58. That missed
+the time goal. This was an existing kit with 16 KiB pages and 64 GiB of
+physical memory. No base model or new installation was measured here.

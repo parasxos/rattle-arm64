@@ -1,0 +1,31 @@
+{
+  "chip": "Apple M2 Max",
+  "base_model": false,
+  "machine": "physical",
+  "github_actions": false,
+  "arch": "arm64",
+  "page_bytes": 16384,
+  "memory_bytes": 68719476736,
+  "macos": "27.3",
+  "load_1m": 252.58,
+  "fetch_seconds": null,
+  "install_seconds": null,
+  "install_to_result_seconds": null,
+  "cache_download_bytes": null,
+  "network_bytes": null,
+  "interface_received_bytes": null,
+  "version": "0.4.2",
+  "source": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "installed_bytes": 774628677,
+  "checked": true,
+  "proof_reuse": "Proof cache reused 7 of 7 crates, 28 steps (core by packing, os by packing, access by packing, global by packing, alloc by packing, heap by packing, std by packing)",
+  "first_result_seconds": 175.63,
+  "under_30_seconds": false,
+  "library": "multiply checked",
+  "live_state": 10,
+  "live_events": [
+    "building",
+    "activated",
+    "stopped"
+  ]
+}
