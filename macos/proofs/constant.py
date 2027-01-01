@@ -3,6 +3,7 @@
 """Check startup through the exit request in one pinned build, then observe its exit on Apple Silicon."""
 import argparse
 import json
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -14,7 +15,7 @@ from install import digest, native, rejected
 
 HERE = Path(__file__).resolve().parent
 PROJECT = HERE / "constant"
-ROOT = entry.PREFIX + "Constant.answer"
+ROOT = entry.PREFIX + "ConstantGenerator.joined"
 TRIAL = "Constant.trial"
 
 
@@ -63,7 +64,10 @@ def regenerate(kit, files):
         raise ValueError("the baseline emitter did not reproduce the image's guest text")
     print("rattle-emit SHA256", digest(emitter))
     print(f"kept MIR reproduced {size // 4} guest words including {calls} translated calls")
-    return size
+    # The first seven words set up the frame and check the stack.
+    # Take the next six directly from the emitter, before reading the Mach-O.
+    emitted = tuple(int(line.removeprefix(".long ")) for line in guest[8:14])
+    return size, emitted
 
 
 def observed(files, size):
@@ -122,16 +126,67 @@ def control(work, files, fields, size):
     return mutations
 
 
+def other_mir(kit, work, original):
+    """Check a second application returning 43. Only substitute its verdict MIR."""
+    other = work / "other"
+    other.mkdir()
+    (other / "app.crates").write_bytes((PROJECT / "app.crates").read_bytes())
+    source = (PROJECT / "main.rt").read_text().replace("42", "43")
+    (other / "main.rt").write_text(source)
+    mir, record = other / "app.mir", other / "record.json"
+    subprocess.run([kit / "bin/rattle-mac", other / "app.crates", "--record", record,
+                    "--keep-mir", mir, "-o", other / "app"], check=True)
+    inputs = json.loads(record.read_bytes())["inputs"]
+    changed = mir.read_bytes()
+    if (digest(mir) != inputs["verdict.mir"] or inputs["source/app"] != digest(other / "main.rt")
+            or len(original) != 117 or len(changed) != 117 or changed[69] != 43
+            or changed[:-8] != original[:69] + bytes([43]) + original[70:-8]):
+        raise ValueError("expected only the MIR literal and checksum to change")
+    print("checked control MIR SHA256", digest(mir))
+    return tuple(changed)
+
+
+def generator(work):
+    """Mount the baseline's actual virtual lowering alongside its A64 target."""
+    virtual = runtime.ARCH / "virtual"
+    target = work / "virtual"
+    target.mkdir()
+    for name in ("Instructions.antt", "Lanes.antt", "Lowering.antt"):
+        source = (virtual / "specs" / name).read_text()
+        (target / name).write_text(source.replace("Rattle.assembler.types", "Rattle.assembler.specs.Types")
+                                        .replace("Rattle.a64_assembler.types", "Rattle.a64_assembler.specs.Types"))
+    mounts = entry.ROOT / "rattle/bootstrap/mounts"
+    awk = (mounts / "types.awk").read_text()
+    expr = 'kind[name] == "enum" ? "data" : "record"'
+    source = (virtual / "src/instruction.rt").read_text()
+    # Omit the diagnostic string in Unfaithful. It is not an instruction type.
+    names = re.findall(r"^pub (?:struct|enum) (\w+)", source, re.M)
+    names.remove("Unfaithful")
+    types = subprocess.run(["awk", awk.replace(expr, f"({expr})")], check=True, text=True,
+                           input="#file instruction-. " + "|".join(names) + "\n" + source,
+                           capture_output=True).stdout
+    imports = (mounts / "stand-ins/assembler/types.antt").read_text()
+    (target / "Types.antt").write_text(
+        imports.replace("Rattle.a64_assembler.types", "Rattle.a64_assembler.specs.Types")
+        + "from Prim.Native.Nat use ℕ\nfrom RattleIntegers.Integer use ℤ\n"
+        + "from std.Bool use Bool\nfrom std.List use List\n" + types)
+    return [("assembler", target)]
+
+
 def replay(kit, work, fields, mutations):
-    inputs = [runtime.module(work, fields), HERE / "Runtime.antt", HERE / "Constant.antt"]
-    out = entry.elaborate(kit, work, runtime.processor(work), inputs)
+    inputs = [runtime.module(work, fields), HERE / "Runtime.antt", HERE / "Constant.antt",
+              entry.COMPILER / "mir/specs/Internal/Parser.antt", PROJECT / "ConstantGenerator.antt"]
+    out = entry.elaborate(kit, work, runtime.processor(work) + generator(work), inputs)
     entry.modules(out, work / "modules", [ROOT])
     checker = kit / "bin/antt-core"
     print("antt-core SHA256", digest(checker))
     proof = (PROJECT / "answer.core.antt").read_text()
-    for name in (None, *mutations):
+    controls = {f"{value:#x} in place of {fields[name]:#x}":
+                proof.replace(str(fields[name]), str(value)) for name, value in mutations.items()}
+    controls["verified MIR returning 43"] = proof.replace("Observed.mir", "Observed.other")
+    for name, term in [(None, proof), *controls.items()]:
         test = work / "trial.core.antt"
-        test.write_text(proof if name is None else proof.replace(str(fields[name]), str(mutations[name])))
+        test.write_text(term)
         run = subprocess.run([checker, "--kernel", "new", "--allow-native-ext", "nat,char,string",
                               "-j", "3", "--show", TRIAL, "modules", test.name],
                              cwd=work, capture_output=True, text=True)
@@ -144,7 +199,7 @@ def replay(kit, work, fields, mutations):
             print("\n".join(lines[:4] + lines[-3:]))
         else:
             reason = rejected(run.returncode, run.stdout + run.stderr, TRIAL)
-            print(f"refused {mutations[name]:#x} in place of {fields[name]:#x} at {TRIAL} ({reason})")
+            print(f"refused {name} at {TRIAL} ({reason})")
             print((run.stdout + run.stderr).strip().splitlines()[-1])
 
 
@@ -154,8 +209,10 @@ def check(kit, work, candidate):
     if candidate:
         match(candidate, expected)
     files = build(kit, work)
-    size = regenerate(kit, files)
+    size, emitted = regenerate(kit, files)
     fields = observed(files, size)
+    mir = files["verdict.mir"].read_bytes()
+    fields.update(mir=tuple(mir), emitted=emitted, other=other_mir(kit, work, mir))
     mutations = control(work, files, fields, size)
     replay(kit, work, fields, mutations)
     match(files["output"], expected)

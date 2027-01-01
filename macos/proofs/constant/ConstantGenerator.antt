@@ -1,0 +1,83 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Translation validation for the one closed body in constant/main.rt.
+use Rattle.macho_writer.specs.Observed as O
+use Rattle.macho_writer.specs.Parser as P
+from Rattle.macho_writer.specs.Constant use Claim, answer
+use Rattle.assembler.specs.Instructions as V
+from Rattle.assembler.specs.Lowering use lower_spec
+use Rattle.a64_assembler.specs.Instructions as A
+use Rattle.a64_assembler.specs.Encoding as E
+from RattleIntegers.Integer use negsuc, pos
+from RattleLanguage.Syntax use Body, assign, constant, copy, int, operand, return, seq, skip, u8
+from RattleLemmas.Digits use to_le_bytes
+from RattleLemmas.Widths use w64
+from Prim.Native.Nat use zero, ℕ, ◌<◌
+from native.List use drop, take
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- The packed function starts at byte 36. After its signature, variables
+-- and Start tag, the raw body is a counted list of two statements.
+-- The tags are Statement.Assign, local 0, Rvalue.Operand, Operand.Constant,
+-- Ty.Int, IntTy.U8, eight little endian bytes, Statement.Return, Copy 0.
+abbrev pub statements : ℕ → List ℕ
+statements n = [ 0, 0, 0, 1, 6, 0 ] ++ to_le_bytes w64 n ++ [ 13, 0, 0 ]
+
+-- Both copies of the item ID must match. The name is app::main.
+abbrev pub header : List ℕ
+header =
+    let id = [ 25, 181, 254, 53, 104, 7, 114, 179 ] in
+    [ 128, 0, 0, 0 ] ++ id ++ [ 2, 1 ] ++ id ++ [ 9, 97, 112, 112, 58, 58, 109, 97, 105, 110 ]
+
+-- No generics, no parameters, result u8, nine locals (local 0 is u8), Start.
+abbrev pub signature : List ℕ
+signature = [ 0, 0, 0, 6, 0, 10, 11, 0, 0, 0, 6, 0, 5, 5, 2, 6, 2, 0, 4, 5, 5, 0 ]
+
+abbrev pub function : List ℕ → List ℕ
+function mir = (P.counted_bytes.run (drop 32 mir)).0
+
+abbrev pub packed : List ℕ → P.Raw × List ℕ
+packed mir = P.raw.run (drop 22 (function mir))
+
+abbrev pub literal : List ℕ → ℕ
+literal mir = (P.u64.run (drop 6 (packed mir).0.bytes)).0
+
+abbrev pub body : ℕ → Body
+body n = seq (assign 0 (operand (constant (int u8) n))) (seq (return (copy 0)) skip)
+
+-- Local zero has the 64-bit home [fp - 24] in this frame. Specialize
+-- load_scalar, store_scalar and the return to this one MIR shape.
+abbrev pub select : Body → List V.Instruction
+select (seq (assign zero (operand (constant (int u8) n))) (seq (return (copy zero)) skip)) =
+    let home : V.Address = record { base = V.Rbp; offset = negsuc 23 } in
+    [ V.Mov V.Rax (V.Imm (pos n)), V.Store V.Bits64 home V.Rax,
+      V.Mov V.Rax (V.Mem home), V.LeaveFrame ]
+select _ = []
+
+abbrev pub lower : List V.Instruction → List A.Instruction
+lower [] = []
+lower (i ∷ rest) = lower_spec i ++ lower rest
+
+abbrev pub Generated : List ℕ → ℕ → ℕ → Type 0
+Generated mir n mov =
+    (take 32 mir ≡ header)
+    × (take 22 (function mir) ≡ signature)
+    × ((packed mir).1 ≡ [])
+    × ((packed mir).0.count ≡ 2)
+    × ((packed mir).0.bytes ≡ statements n)
+    × (literal mir ≡ n)
+    × (n < 256)
+    × (map E.encode (lower (select (body (literal mir)))) ≡ map E.word O.emitted)
+    × (O.emitted ≡ mov ∷ O.tail)
+
+pub generated : Generated O.mir 42 O.mov
+unfolding P.raw P.u32 P.byte P.four_bytes P.u64 P.counted_bytes P.take_bytes P.return P.◌>>=◌
+    lower_spec E.encode E.encode_word E.access E.scaled E.unscaled E.pair E.pair_offset
+generated = (refl, refl, refl, refl, refl, refl, omega, refl, refl)
+
+abbrev pub Joined : List ℕ → ℕ → ℕ → ℕ → Type 0
+Joined mir patch mov result = Generated mir result mov × Claim patch mov result
+
+pub joined : Joined O.mir O.sysinfo O.mov 42
+joined = (generated, answer)

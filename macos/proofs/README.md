@@ -153,19 +153,37 @@ are outside this proof. The first three conjuncts retain the separate
 [Runtime](Runtime.antt) slide results and the call example with SP
 `0x200000000`, X27 `0x1ff800010` and arbitrary TPIDRRO_EL0.
 
-The [core term](constant/answer.core.antt) exposes both the first startup
-patch and the MOV that loads 42. The controls change one bit at a time,
-redirecting the `sysinfo` branch one instruction before its stub or loading
-43. Each altered Mach-O must fail the digest and file checks. Substituting
-each changed word alone in the claim must give a kernel type mismatch.
-[Recorded output](constant/check.txt) includes the words, kernel summary,
-root and refusals. The observed exit was 42 with no output.
+[ConstantGenerator.joined](constant/ConstantGenerator.antt) connects the
+verified MIR to the six instructions from the constant load through RET.
+It checks both copies of the main item ID, the name, the packed signature,
+and the exact two statements assigning a u8 constant to local zero and
+returning it. The [MIR parser primitives](../../rattle/compiler/mir/specs/Internal/Parser.antt)
+read the counted function, raw body and little endian operand from the
+117 bytes of the fresh verdict. The operand supplies the value for a
+specialized instruction selection with local zero at FP minus 24.
+The repository's [lowering](../../rattle/compiler/backend/aarch64/virtual/specs/Lowering.antt)
+and [encoder](../../rattle/compiler/backend/aarch64/assembler/specs/Encoding.antt)
+compute the six words. They must equal the emitter output and the same
+Mach-O words that `Constant.answer` executes. The decoded value and the
+argument to the exit request must both equal 42.
 
-**The process theorem remains open.** The comparison trusts the tools and
-extraction. It supplies no proof connecting the verdict MIR through the
-baseline generator to these bytes. The model assumes instruction placement
-and flat memory. It does not derive this launch state from `LC_MAIN`,
-establish a concrete
+The [core term](constant/answer.core.antt) names the MIR bytes, the first
+startup patch and the MOV. A second verified build changes the contract
+and implementation to 43. Only the literal and the checksum change in its
+MIR. Substituting that MIR alone must fail at the kernel. Two other
+controls redirect the `sysinfo` branch by one word or load 43. Each
+altered Mach-O must fail the digest and file checks, and substituting
+either instruction must give a kernel type mismatch.
+[Recorded output](constant/check.txt) includes the MIR, words, kernel
+summary, root and refusals. The observed exit was 42 with no output.
+
+**The process theorem remains open.** This is translation validation
+for one function. It trusts the application verdict, file extraction,
+and the interpretation of the fixed MIR tags and frame layout.
+It does not verify the general MIR decoder, compiler implementation,
+or generation of the prologue, startup and stubs. The model assumes
+instruction placement and flat memory. It does not derive this launch
+state from `LC_MAIN`, establish a concrete
 [MacLaunch](../../rattle/compiler/backend/aarch64/proofs/refinement/macrun_theorem/README.md),
 or prove the operating system carries out the exit request.
 
