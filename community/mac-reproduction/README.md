@@ -1,5 +1,9 @@
 # Check the Mac 0.4.2 build inputs
 
+To build the commands and libraries, follow the [0.4.2 rebuild](REBUILD.md).
+It compares a fresh kit with the public distribution, then checks whether
+the host can repeat locally with a fixed compiler date and build directory.
+
 Run this in a clone containing the release tag. The checker works from Git
 objects, so your current branch can be ahead of the release.
 
@@ -97,8 +101,8 @@ The local 26.5 SDK matched. The default 27.3 SDK from `xcrun` failed
 this check. [The Mach-O builder](../../macos/macho.py) can select a
 Command Line Tools SDK for compatibility with the linker. The digest
 covers the settings file alone. It cannot identify every header, the
-exact Xcode build or the SDK used by every later command. A separate
-rebuild with fully pinned tools is still needed.
+exact Xcode build or the SDK used by every later command. The [rebuild
+record](REBUILD.md) describes the tools used for a new build.
 
 ## Compare every installed file with the published archives
 

@@ -1,0 +1,162 @@
+{
+  "date": "2027-01-01",
+  "os": "macOS 27.3",
+  "cpu": "Apple M2 Max",
+  "release": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "profile": "0.4.2.json",
+  "tools": "toolchain.json",
+  "reference": "0.4.2-delivery.json",
+  "compiler_generations": [
+    {
+      "seed": "0a416750014e169ecde5270f6138c363ff739d710b13c27dc1f6beba2c0e5236",
+      "output": "3e58d3b5affb01d3e256103bde583e33b62d1a8690eeef71f329cd6cd4b65492",
+      "receipt": "8b0f21738bfb0b5ad6e8c5efbc0c7f52589a67900f7b45677dd338467ca021b1"
+    },
+    {
+      "seed": "3e58d3b5affb01d3e256103bde583e33b62d1a8690eeef71f329cd6cd4b65492",
+      "output": "85080cc4ad3d9c9afecc5060d79aad4d741ebfdaa9bd465e471cf704ba55eaaf",
+      "receipt": "f176cd174134e778c371f6a6e0aab58f5310cf7f3d97a1f1cfabfac52890054a"
+    }
+  ],
+  "tagged_build": {
+    "kit_files": 39,
+    "different_from_release": {
+      "bin/antt-core": "cfef55cb96db9bc0872e7c5e1f0acce3830a681d6eab185568244d7b773d34e7",
+      "bin/rattle-host": "1acf36b2c4c96328cf8311d07625f37a70be3b1ce63a9ace12da161c23a0a1e6"
+    },
+    "resources": {
+      "rattle-tahoe-0.4.2.tar.gz": "982e36588b857eefc3de6a2e2ed8580ecd936e828645d565c868dec9dd893616",
+      "rattle-host-0.4.2.tar.xz.a": "cccb78ad8a08d12fd0586adfbcd2b0eed6601bc382dec8b1a5f95a33d5ac7663",
+      "rattle-host-0.4.2.tar.xz.b": "eec8e08edb403470b78b5e16d23ad45c65db46cd8c5d0c6404e44030e51720fc",
+      "rattle-host-0.4.2.tar.xz.c": "672a3cefbe46f06a7258594c0bd5cc96299bc9b25ab9d8ff63d6a3496620d50d",
+      "rattle-host-0.4.2.tar.xz.d": "51acc4829137afc1ce5a81243af4ce907613781dc6c27e53762ce36de91e169e",
+      "rattle-driver-0.4.2.tar.gz": "e8c566c05e4c79d7f18f7224ccfaeab45a4de533f7110dbdc85914dd0cbd7ea3"
+    }
+  },
+  "tagged_steps": [
+    {
+      "step": "01-source-id",
+      "returncode": 1,
+      "seconds": 4
+    },
+    {
+      "step": "02-generation",
+      "returncode": 0,
+      "seconds": 391
+    },
+    {
+      "step": "03-generation-again",
+      "returncode": 0,
+      "seconds": 405
+    },
+    {
+      "step": "04-sources",
+      "returncode": 0,
+      "seconds": 3
+    },
+    {
+      "step": "05-inputs",
+      "returncode": 0,
+      "seconds": 2
+    },
+    {
+      "step": "06-compile",
+      "returncode": 0,
+      "seconds": 289
+    },
+    {
+      "step": "07-host-archive",
+      "returncode": 0,
+      "seconds": 17
+    },
+    {
+      "step": "08-parts",
+      "returncode": 0,
+      "seconds": 0
+    },
+    {
+      "step": "09-driver-archive",
+      "returncode": 0,
+      "seconds": 1
+    },
+    {
+      "step": "10-seed",
+      "returncode": 0,
+      "seconds": 764
+    },
+    {
+      "step": "11-base-archive",
+      "returncode": 0,
+      "seconds": 3
+    },
+    {
+      "step": "12-git-init",
+      "returncode": 0,
+      "seconds": 0
+    },
+    {
+      "step": "13-git-add",
+      "returncode": 0,
+      "seconds": 2
+    },
+    {
+      "step": "14-git-commit",
+      "returncode": 0,
+      "seconds": 0
+    },
+    {
+      "step": "15-formula",
+      "returncode": 0,
+      "seconds": 0
+    },
+    {
+      "step": "16-install",
+      "returncode": 0,
+      "seconds": 6
+    },
+    {
+      "step": "17-one-source",
+      "returncode": 0,
+      "seconds": 2
+    },
+    {
+      "step": "18-control",
+      "returncode": 0,
+      "seconds": 57
+    },
+    {
+      "step": "19-smoke",
+      "returncode": 0,
+      "seconds": 21
+    },
+    {
+      "step": "20-tests",
+      "returncode": 0,
+      "seconds": 4
+    }
+  ],
+  "fixed_host": {
+    "workspace": "/private/tmp/rattle-0.4.2-rebuild",
+    "source_date_epoch": 1798727033,
+    "compiler_script_sha256": "e0b58de31e5492ac264a25ee68b151e30c9420336bc956b38319661f1571cdf4",
+    "host_builds": 2,
+    "physical_macs": 1,
+    "shared_inputs": "Both generations, library inputs and base compiler build",
+    "payload": {
+      "kit_files": 39,
+      "different_from_release": {
+        "bin/rattle-host": "116707cf2b08bee46c26464eb478373b9c93a2c582949e1c004c2627f69d7f04"
+      },
+      "resources": {
+        "rattle-tahoe-0.4.2.tar.gz": "982e36588b857eefc3de6a2e2ed8580ecd936e828645d565c868dec9dd893616",
+        "rattle-host-0.4.2.tar.xz.a": "034b287c6915e0169271d4b051aa80c6c12ed2b936b478baf769e41816ee6589",
+        "rattle-host-0.4.2.tar.xz.b": "e3f92ea21675c22d795d6958989cac0d522fe8cbe116082013906e1848e2e589",
+        "rattle-host-0.4.2.tar.xz.c": "157f98d003476177efaa457a820e7815fd8e5654f78f3bb985cf889a49fad92d",
+        "rattle-host-0.4.2.tar.xz.d": "6bf8b9cccc8ab16027c0d96a4d62134b2a8e6cc2421743992bca60098518365b",
+        "rattle-driver-0.4.2.tar.gz": "e8c566c05e4c79d7f18f7224ccfaeab45a4de533f7110dbdc85914dd0cbd7ea3"
+      }
+    },
+    "identical_installed_files": 5039,
+    "sorted_file_manifest_sha256": "dfb7135692bccc979b44957655d10eafaacb03219d43338fc8817de72ec34311"
+  }
+}
