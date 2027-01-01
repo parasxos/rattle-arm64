@@ -8,6 +8,8 @@
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from Rattle.linux.specs.Lemmas.Services use argument_register, services
+from Rattle.macrun.specs.Lemmas.Commands use descriptor
+from Rattle.macrun.specs.Trusted use copy_out, nonblocking, query_lock, set_lock
 from Rattle.macrun.specs.Lemmas.NoBuffer use call
 from Rattle.macrun.specs.Lemmas.Outputs use clock_gettime, getentropy, transfer
 from Rattle.macrun.specs.Lemmas.Positional use pread, pwrite
@@ -217,7 +219,84 @@ pub reads_nanosleep_null : read_call 101 [ 4096, 0 ]
 unfolding services Gpr-number call_table
 reads_nanosleep_null = refl
 
--- `F_GETLK` writes the lock that it finds: the gate reads it, and it isn't a turn of a Mac chain.
+-- Check both halves of each example. The guest registers must decode to
+-- the specified footprint and the Mac must admit precisely that transfer.
+-- F_GETFL has runtime form 7. F_SETFL lacks a guest row altogether.
+pub flags_stop : (read_call 25 [ 3, 3 ] ≡ none) × (read_call 25 [ 3, 4, 0 ] ≡ none)
+unfolding services Gpr-number call_table
+flags_stop = (refl, refl)
+
+pub reads_fcntl_getlk :
+    let it = descriptor "fcntl_getlk" 3 5 4096 query_lock in
+    (read_call 25 [ 3, 5, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_fcntl_getlk = (refl, refl)
+
+pub reads_fcntl_setlk :
+    let it = descriptor "fcntl_setlk" 3 6 4096 set_lock in
+    (read_call 25 [ 3, 6, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_fcntl_setlk = (refl, refl)
+
+pub reads_fcntl_setlkw :
+    let it = descriptor "fcntl_setlkw" 3 7 4096 set_lock in
+    (read_call 25 [ 3, 7, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_fcntl_setlkw = (refl, refl)
+
+pub reads_fcntl_ofd_getlk :
+    let it = descriptor "fcntl_ofd_getlk" 3 36 4096 query_lock in
+    (read_call 25 [ 3, 36, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_fcntl_ofd_getlk = (refl, refl)
+
+pub reads_fcntl_ofd_setlk :
+    let it = descriptor "fcntl_ofd_setlk" 3 37 4096 set_lock in
+    (read_call 25 [ 3, 37, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_fcntl_ofd_setlk = (refl, refl)
+
+pub reads_fcntl_ofd_setlkw :
+    let it = descriptor "fcntl_ofd_setlkw" 3 38 4096 set_lock in
+    (read_call 25 [ 3, 38, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_fcntl_ofd_setlkw = (refl, refl)
+
+pub reads_ioctl_tiocoutq :
+    let it = descriptor "ioctl_tiocoutq" 3 0x5411 4096 (copy_out 4) in
+    (read_call 29 [ 3, 0x5411, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_ioctl_tiocoutq = (refl, refl)
+
+pub reads_ioctl_tiocgwinsz :
+    let it = descriptor "ioctl_tiocgwinsz" 3 0x5413 4096 (copy_out 8) in
+    (read_call 29 [ 3, 0x5413, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_ioctl_tiocgwinsz = (refl, refl)
+
+pub reads_ioctl_fionread :
+    let it = descriptor "ioctl_fionread" 3 0x541b 4096 (copy_out 4) in
+    (read_call 29 [ 3, 0x541b, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_ioctl_fionread = (refl, refl)
+
+pub reads_ioctl_fionbio :
+    let it = descriptor "ioctl_fionbio" 3 0x5421 4096 nonblocking in
+    (read_call 29 [ 3, 0x5421, 4096 ] ≡ some (finds_transfer λ _. some it))
+    × (is_moved it ≡ true)
+unfolding services Gpr-number call_table
+reads_ioctl_fionbio = (refl, refl)
+
+-- `F_GETLK` at address 3 is unaligned for the native lock structure.
 pub lock_query_is_not_listed :
     elim (told (read_at 25 5)) [ some it ↦ not it.2 | none ↦ false ] ≡ true
 unfolding services Gpr-number

@@ -53,7 +53,7 @@ pub admitted : (fd start count offset : ℕ)
     × (is_moved (pwrite fd start count offset) ≡ true)
 admitted fd start count offset =
     let same : eqb count count ≡ true = grind_qf in
-    (grind_qf only same, same)
+    (grind_qf only same, grind_qf only same)
 
 -- Use the thread machine's actual copying function on both sides. A pread fills
 -- program memory. A pwrite takes the reported prefix of the gathered buffer.

@@ -1,0 +1,152 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Guest transfers for the command dependent arguments of macos/io.h.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from Prim.Native.String use String
+from Rattle.macrun.specs.Lemmas.Positional use byte_at, size_of_bytes
+from Rattle.macrun.specs.Trusted use
+    Argument, command, copy_out, fcntl, invalid_fcntl, translated_getfl,
+    ioctl, is_command, is_moved, no_setfl_row, nonblocking, probe_or_enotty, query_lock, set_lock
+from RattleLanguage.Bytes use Range, in_range, range
+from RattleThreads.Kernel use
+    Transfer, bytes_in, filled_with, fits_buffers, kernel_reads, kernel_writes, plainly, transfers
+from native.Bool use eqb, leb, ltb
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌∷◌
+from std.Option use none
+from std.Path use refl, ◌∙◌, ◌≡◌
+
+abbrev pub descriptor : String → (fd n address : ℕ) → Argument → Transfer
+descriptor name fd n address arg = record {
+  name = name;
+  arguments = elim arg [ copy_out _ ↦ [ fd, n ] | _ ↦ [ fd, n, 1 ] ];
+  sent = elim arg [
+    | query_lock ↦ [ range address 32 ]
+    | set_lock ↦ [ range address 32 ]
+    | nonblocking ↦ [ range address 4 ]
+    | _ ↦ []
+  ];
+  filled = elim arg [
+    | query_lock ↦ [ range address 32 ]
+    | copy_out size ↦ [ range address size ]
+    | _ ↦ []
+  ];
+  unshown = 0; lent = none; shown = plainly;
+}
+
+-- A default fcntl returns -EINVAL. A default ioctl first probes F_GETFD and
+-- returns its translated error, or -ENOTTY. F_SETFL lacks a guest trace row.
+pub stopped :
+    (command fcntl 3 ≡ translated_getfl)
+    × (command fcntl 4 ≡ no_setfl_row)
+    × (command fcntl 1031 ≡ invalid_fcntl)
+    × (command ioctl 0x5401 ≡ probe_or_enotty)
+    × (command ioctl 0x40049409 ≡ probe_or_enotty)
+stopped = (refl, refl, refl, refl, refl)
+
+-- The read and write footprints are those enforced by the thread machine.
+-- In particular, a setter never grants a write and FIONBIO is an input.
+abbrev pub reads : Argument → ℕ
+reads query_lock = 32
+reads set_lock = 32
+reads nonblocking = 4
+reads (copy_out _) = 0
+
+abbrev pub writes : Argument → ℕ
+writes query_lock = 32
+writes set_lock = 0
+writes nonblocking = 0
+writes (copy_out size) = size
+
+pub footprint : (name : String) (fd n address : ℕ) (arg : Argument) (a : ℕ)
+    → let service = transfers (descriptor name fd n address arg) in
+      (kernel_reads service a ≡ in_range (range address (reads arg)) a)
+      × (kernel_writes service a ≡ in_range (range address (writes arg)) a)
+footprint name fd n address query_lock a = (grind_qf, grind_qf)
+footprint name fd n address set_lock a = (grind_qf, grind_qf)
+footprint name fd n address nonblocking a = (grind_qf, grind_qf)
+footprint name fd n address (copy_out size) a = (grind_qf, grind_qf)
+
+-- Any fitting reply leaves everything outside the output untouched, including
+-- all memory for setters. This applies also to a reply shorter than the loan.
+pub frame : (name : String) (fd n address : ℕ) (arg : Argument) (received : List (List ℕ))
+    (old : ℕ → ℕ) (a : ℕ)
+    → let it = descriptor name fd n address arg in
+      fits_buffers it.filled received ≡ true
+      → in_range (range address (writes arg)) a ≡ false
+      → filled_with it.filled received old a ≡ old a
+frame _ _ _ _ query_lock [] _ _ _ _ = refl
+frame _ _ _ _ (copy_out _) [] _ _ _ _ = refl
+frame _ _ _ _ query_lock (bytes ∷ rest) _ _ fit outside = grind_qf
+frame _ _ _ _ set_lock _ _ _ _ _ = refl
+frame _ _ _ _ nonblocking _ _ _ _ _ = refl
+frame _ _ _ _ (copy_out size) (bytes ∷ rest) _ _ fit outside = grind_qf
+
+-- rat_lock converts fields rather than copying Darwin's flock. On a conflict
+-- the type, whence, start, length and pid may change. The two padding words
+-- cannot change. With F_UNLCK only the 16 bit type becomes 2. Errors write none.
+pub data LockReply : Type 0 where
+  failed unlocked : LockReply
+  conflict : (translated : ℕ → ℕ) → LockReply
+
+abbrev pub lock_byte : LockReply → (i old : ℕ) → ℕ
+lock_byte failed _ old = old
+lock_byte unlocked i old = cond (eqb i 0) 2 (cond (eqb i 1) 0 old)
+lock_byte (conflict translated) i old =
+    cond (ltb i 4 || leb 8 i && ltb i 28) (translated i) old
+
+abbrev pub lock_result : LockReply → (start : ℕ) (old : ℕ → ℕ) → List (List ℕ)
+lock_result answer start old =
+    [ bytes_in (λ i. lock_byte answer i (old (start + i))) 0 32 ]
+
+pub query_result : (answer : LockReply) (start : ℕ) (old : ℕ → ℕ) (i : ℕ)
+    → i < 32
+    → filled_with [ range start 32 ] (lock_result answer start old) old (start + i)
+        ≡ lock_byte answer i (old (start + i))
+query_result answer start old i inside =
+    let source : ℕ → ℕ = λ j. lock_byte answer j (old (start + j)) in
+    let at = byte_at source 0 32 i inside in
+    grind_qf only (size_of_bytes source 0 32, at, inside)
+
+pub padding : (answer : LockReply) (start : ℕ) (old : ℕ → ℕ) (i : ℕ)
+    → i < 4
+    → let new = filled_with [ range start 32 ] (lock_result answer start old) old in
+      (new (start + (4 + i)) ≡ old (start + (4 + i)))
+      × (new (start + (28 + i)) ≡ old (start + (28 + i)))
+padding answer start old i inside =
+    (query_result answer start old (4 + i) omega ∙ keep answer (4 + i) _ omega omega,
+     query_result answer start old (28 + i) omega ∙ tail answer (28 + i) _ omega)
+  where
+    keep : (r : LockReply) (j b : ℕ) → 4 ≤ j → j < 8 → lock_byte r j b ≡ b
+    keep failed _ _ _ _ = refl
+    keep unlocked j b lo hi = grind_qf
+    keep (conflict _) j b lo hi = grind_qf
+    tail : (r : LockReply) (j b : ℕ) → 28 ≤ j → lock_byte r j b ≡ b
+    tail failed _ _ _ = refl
+    tail unlocked j b lo = grind_qf
+    tail (conflict _) j b lo = grind_qf
+
+-- A command number alone is never permission to use a pointer.
+pub malformed :
+    let query = descriptor "fcntl_getlk" 3 5 4096 query_lock in
+    let size = descriptor "ioctl_tiocgwinsz" 3 0x5413 4096 (copy_out 8) in
+    (is_moved (record query { filled = [ range 4104 32 ]; }) ≡ false)
+    × (is_moved (record query { arguments = [ 3, 5, 0 ]; }) ≡ false)
+    × (is_moved (record query { name = "fcntl_setlk"; }) ≡ false)
+    × (is_moved (record size { filled = [ range 4096 4 ]; }) ≡ false)
+    × (is_moved (record size { arguments = [ 3, 0x541b ]; }) ≡ false)
+    × (is_moved (descriptor "ioctl_fionbio" 3 0x5421 4096 (copy_out 4)) ≡ false)
+    × (is_moved (descriptor "ioctl_tcgets" 3 0x5401 4096 (copy_out 36)) ≡ false)
+malformed = (refl, refl, refl, refl, refl, refl, refl)
+
+-- Every other command takes the appropriate default branch of io.h.
+pub other_fcntl : (n : ℕ)
+    → (eqb n 0 || eqb n 1 || eqb n 2 || eqb n 3 || eqb n 4 || eqb n 5 || eqb n 6 || eqb n 7
+        || eqb n 36 || eqb n 37 || eqb n 38 || eqb n 1030) ≡ false
+    → command fcntl n ≡ invalid_fcntl
+other_fcntl n absent = grind_qf
+
+pub other_ioctl : (n : ℕ)
+    → (eqb n 0x5411 || eqb n 0x5413 || eqb n 0x541b || eqb n 0x5421) ≡ false
+    → command ioctl n ≡ probe_or_enotty
+other_ioctl n absent = grind_qf

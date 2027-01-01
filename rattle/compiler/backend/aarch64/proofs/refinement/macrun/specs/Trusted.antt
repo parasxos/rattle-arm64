@@ -314,9 +314,69 @@ is_sendto it =
     same_name it.name "sendto" && sendto_form it.arguments it.sent
     && eqb it.unshown 0 && is_empty it.filled && not (is_some it.lent)
 
+-- rat_fcntl and rat_ioctl in macos/io.h, after narrowing the command to 32 bits.
+-- The two namespaces are distinct. A refusal here stops the trace, even where
+-- the shim itself could return a Linux error.
+pub data Family : Type 0 where
+  fcntl ioctl : Family
+
+pub data Argument : Type 0 where
+  query_lock set_lock nonblocking : Argument
+  copy_out : (size : ℕ) → Argument
+
+pub data Command : Type 0 where
+  already_plain : Command
+  argument_of : String → Argument → Command
+  translated_getfl no_setfl_row invalid_fcntl probe_or_enotty : Command
+
+abbrev pub command : Family → ℕ → Command
+command fcntl n =
+    cond (eqb n 0 || eqb n 1 || eqb n 2 || eqb n 1030) already_plain
+    (cond (eqb n 3) translated_getfl
+    (cond (eqb n 4) no_setfl_row
+    (cond (eqb n 5) (argument_of "fcntl_getlk" query_lock)
+    (cond (eqb n 6) (argument_of "fcntl_setlk" set_lock)
+    (cond (eqb n 7) (argument_of "fcntl_setlkw" set_lock)
+    (cond (eqb n 36) (argument_of "fcntl_ofd_getlk" query_lock)
+    (cond (eqb n 37) (argument_of "fcntl_ofd_setlk" set_lock)
+    (cond (eqb n 38) (argument_of "fcntl_ofd_setlkw" set_lock) invalid_fcntl))))))))
+command ioctl n =
+    cond (eqb n 0x5411) (argument_of "ioctl_tiocoutq" (copy_out 4))
+    (cond (eqb n 0x5413) (argument_of "ioctl_tiocgwinsz" (copy_out 8))
+    (cond (eqb n 0x541b) (argument_of "ioctl_fionread" (copy_out 4))
+    (cond (eqb n 0x5421) (argument_of "ioctl_fionbio" nonblocking) probe_or_enotty)))
+
+-- rat_lock dereferences a native pointer to a guest lock with two int64_t
+-- fields. The lock and input ioctl rows use a presence bit for the pointer.
+abbrev pub lock_room : Range → Bool
+lock_room r = not (eqb r.start 0) && eqb (r.start % 8) 0 && eqb r.size 32
+
+abbrev pub has_argument : Argument → List ℕ → List Range → List Range → Bool
+has_argument query_lock (present ∷ []) (r ∷ []) (s ∷ []) =
+    eqb present 1 && lock_room r && eqb r.start s.start && eqb s.size 32
+has_argument set_lock (present ∷ []) (r ∷ []) [] = eqb present 1 && lock_room r
+has_argument nonblocking (present ∷ []) (r ∷ []) [] =
+    eqb present 1 && not (eqb r.start 0) && eqb r.size 4
+has_argument (copy_out size) [] [] (r ∷ []) = eqb r.size size
+has_argument _ _ _ _ = false
+
+abbrev pub matches_command : Transfer → List ℕ → Command → Bool
+matches_command it rest (argument_of name arg) =
+    same_name it.name name && has_argument arg rest it.sent it.filled
+matches_command _ _ _ = false
+
+abbrev pub named_command : Transfer → List ℕ → Bool
+named_command it (fd ∷ n ∷ rest) =
+    matches_command it rest (command fcntl n)
+    || leb fd 0x7fff_ffff && matches_command it rest (command ioctl n)
+named_command _ _ = false
+
+abbrev pub is_command : Transfer → Bool
+is_command it = eqb it.unshown 0 && not (is_some it.lent) && named_command it it.arguments
+
 abbrev pub is_moved : Transfer → Bool
 is_moved it = is_write it || is_read it || is_report it || is_output it || is_plain it
-    || is_sendto it || is_sleep it || is_positional it
+    || is_sendto it || is_sleep it || is_command it || is_positional it
 
 -- A Mac turn never drops a call half way.
 abbrev pub is_under_way : Phase → Bool

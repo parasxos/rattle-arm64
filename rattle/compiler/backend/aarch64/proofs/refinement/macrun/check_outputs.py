@@ -5,6 +5,7 @@
 The optional --plant asks for a write one byte past the entropy output and must fail.
 --plant-position advances the pwrite cursor and must fail at effects.
 --plant-sendto claims an invalid destination length, result or retry and must fail.
+--plant-command grants a setter write access and must fail at malformed_setter.
 """
 import argparse
 from pathlib import Path
@@ -23,6 +24,7 @@ def main():
     parser.add_argument("--plant", action="store_true")
     parser.add_argument("--plant-position", action="store_true")
     parser.add_argument("--plant-sendto", choices=("length", "result", "retry"))
+    parser.add_argument("--plant-command", action="store_true")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
@@ -49,7 +51,7 @@ def main():
         calls = "\n".join(line for line in lines if not line.startswith(
             "from Rattle.macrun.specs.Lemmas.Events ")) + "\n"
         (specs / "Lemmas/Calls.antt").write_text(calls)
-        for name in ("NoBuffer", "Moved", "Sleep"):
+        for name in ("Inputs", "NoBuffer", "Moved", "Sleep"):
             rel = f"Lemmas/{name}.antt"
             shutil.copyfile(HERE / "specs" / rel, specs / rel)
         outputs = (HERE / "specs/Lemmas/Outputs.antt").read_text()
@@ -75,6 +77,16 @@ past_output = refl
             }[args.plant_sendto]
             sendto += f"\npub wrong_sendto : {claim}\nwrong_sendto = refl\n"
         (specs / "Lemmas/SendTo.antt").write_text(sendto)
+        commands = (HERE / "specs/Lemmas/Commands.antt").read_text()
+        if args.plant_command:
+            commands += """
+pub malformed_setter :
+    is_moved (record (descriptor "fcntl_setlk" 3 6 4096 set_lock) {
+      filled = [ range 4096 32 ];
+    }) ≡ true
+malformed_setter = refl
+"""
+        (specs / "Lemmas/Commands.antt").write_text(commands)
         modules = sorted((specs / "Lemmas").glob("*.antt"))
         (specs / "Lemmas.antt").write_text("".join(f"pub mod {p.stem}\n" for p in modules))
         print("Mac trace modules:", ", ".join(p.stem for p in modules), flush=True)

@@ -297,8 +297,7 @@ program (`is_plain` in `specs/Trusted.antt`), so the Mac theorem covers a run pa
 `specs/Lemmas/Calls.antt` has `answered_call`, the four turns of one of these calls, which add its
 request and its reply, and `unlisted_is_silent`: a call that `is_moved` doesn't name adds no event.
 `macrun_theorem/specs/Lemmas/Descriptors.antt` reads each call from the number in `x8`, with its
-arguments, and states that each name has a row for its replies. `fcntl` with a lock command, such as
-`F_GETLK`, writes memory and isn't listed. `F_GETFL` and `F_SETFL` aren't either. The shim swaps
+arguments, and states that each name has a row for its replies. The shim swaps
 `lseek`'s 3 and 4 and masks `F_SETFD`'s argument; neither translation is modelled.
 
 The premise is `MacAnswers`: what macOS answers, translated by the gate and the shim, is a reply that
@@ -321,6 +320,43 @@ answers: the trap, the four turns, the way back and the `neg x1, x0` that reads 
 before. The error is the result in the thread's `x0`: macOS's `errno`, which the shim reads and
 turns into that number, is inside `MacAnswers`. The words are written out, no program's file, and
 nothing here ran on a Mac.
+
+## Descriptor commands
+
+`Trusted.command` distinguishes the command numbers in the two namespaces
+of `macos/io.h`. In addition to the four plain `fcntl` cases above, the
+trace admits the following arguments. A present input pointer contributes
+a 1 after the descriptor and command. Output only pointers contribute no
+scalar argument. The ranges carry the addresses.
+
+| Call | Command | Guest memory |
+| --- | --- | --- |
+| 25 | 5 and 36, GETLK and OFD_GETLK | Read and update the same 32 byte lock |
+| 25 | 6, 7, 37 and 38, SETLK and SETLKW and their OFD forms | Read a 32 byte lock |
+| 29 | 0x5411 TIOCOUTQ and 0x541b FIONREAD | Write up to 4 bytes |
+| 29 | 0x5413 TIOCGWINSZ | Write up to 8 bytes |
+| 29 | 0x5421 FIONBIO | Read 4 bytes |
+
+The lock pointer must be nonnull and aligned to eight bytes for the shim's
+native structure access. The earlier rejected GETLK at address 3 stays
+rejected. The guest ioctl row requires a nonnegative descriptor.
+
+The decoder stops at F_GETFL because runtime form 7 needs a translation
+outside its scope. F_SETFL lacks a guest row. Other unlisted commands
+stop the trace even when the shim has an error path. Its default fcntl
+returns EINVAL. Its default ioctl probes F_GETFD and returns the translated
+probe error or ENOTTY.
+
+`Descriptors.antt` checks the ten transfers against guest registers.
+`Lemmas/Commands.antt` proves the memory ranges and preservation outside them.
+The more precise lock reply models the shim's field assignments, including
+the untouched padding and a change of only the type on an unlocked result.
+That choice of reply is a host assumption. The thread machine alone grants
+the entire 32 byte output. No OS behavior or file locking is proved.
+
+This check must reject a setter that requests write access.
+
+    python3 -B check_outputs.py --kit "$KIT" --plant-command
 
 ## Past a thread's last instruction
 
