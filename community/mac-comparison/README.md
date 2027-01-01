@@ -1,5 +1,8 @@
 # Compare two Mac kits on the same project
 
+[Read the results from one M2 Max](measured.md), including the warm edit,
+proof settings, failures and live counter.
+
 Use the [frozen inputs](pins.json) for Rattle ARM64 0.4.2 and Rattle MPE
 2026.12.30. Both ports provide a command called `rattle-mac`. Select the
 two absolute paths explicitly and use a separate work directory for each.

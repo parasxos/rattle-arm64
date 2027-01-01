@@ -1,0 +1,778 @@
+{
+  "date": "2027-01-01",
+  "machine": {
+    "chip": "Apple M2 Max",
+    "memory": "68719476736",
+    "arch": "arm64",
+    "macos": "27.3",
+    "build": "26C62",
+    "sdk": "27.3",
+    "sdk_build": "26C57",
+    "xcode": "Xcode 27.3\nBuild version 27C47",
+    "inputs": {
+      "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+      "caller.rt": "c823af0f8275d814a74a11d2085f6f9e2b7542a003bd11a3a151e5874116835d",
+      "fail.rt": "b492790291e506c79f3bbb205ea5ea8f353577e061f7dd88d38bcc92e5f2e353",
+      "hello.rt": "7037d1b7c35b563ba2141620bd892e60f0626849bcc6c3ded5bd308ad835faf3",
+      "library.crates": "daa21009ca70ef8d459d18ed80da5f725bf0da669337da302e2e48657bca9382",
+      "live.json": "3b8ca60aed2b2e14f685e0952d594814454d9e909187f1c805f4fae076545e6e",
+      "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9",
+      "wrong.crates": "42c71c39d4a31385bfee111a3e418f2dbfdc0a98eef2f4d27f51529e16262879",
+      "wrong.rt": "b55387470d868a7863d4c73f7652f4c4b7ec289d2826f89b567f776e83e9df56"
+    },
+    "versions": {
+      "ours": {
+        "version": "0.4.2",
+        "source": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+        "formula": "https://raw.githubusercontent.com/parasxos/homebrew-tap/0e910d7d09197437dfda7b296394e79f55ab779c/Formula/rattle-arm64.rb",
+        "sha256": "72a111c6b37e74c18753771eb380c32b9dcc4fc9631511f2f7251a6c7ecf5588"
+      },
+      "mpe": {
+        "version": "2026.12.30",
+        "source": "c676bd1a9c7bed3dc210485ce60e24fa589e6dcb",
+        "formula": "https://raw.githubusercontent.com/punnerud/homebrew-rattle/5033c7079cc144a4806085d04f101d0661576787/Formula/rattle-macos.rb",
+        "sha256": "92b9cfa499bab2ccebbcddd047a60396bb44ccdca359f9aeb2a4db32086e33d3"
+      }
+    },
+    "load_1m": 45.947265625
+  },
+  "runs": [
+    {
+      "port": "ours",
+      "case": "project",
+      "mode": "default",
+      "step": "first",
+      "command": [
+        "app.crates",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c823af0f8275d814a74a11d2085f6f9e2b7542a003bd11a3a151e5874116835d",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 53.6285,
+        "cpu_seconds": 62.49,
+        "peak_rss_bytes": 1097252864,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "MIR checked",
+      "outcome": "matched",
+      "bytes": 421020,
+      "run": {
+        "exit": 0,
+        "seconds": 0.052,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1802240,
+        "stdout_sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469"
+      }
+    },
+    {
+      "port": "ours",
+      "case": "project",
+      "mode": "default",
+      "step": "edit",
+      "command": [
+        "app.crates",
+        "-o",
+        "second"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c92b177c49be30f5c66acb236a1e56dc738701f717960b917aa1ec998fff266f",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 31.2602,
+        "cpu_seconds": 41.94,
+        "peak_rss_bytes": 1086308352,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "MIR checked",
+      "outcome": "matched",
+      "bytes": 421020,
+      "run": {
+        "exit": 0,
+        "seconds": 0.1619,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1818624,
+        "stdout_sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"
+      }
+    },
+    {
+      "port": "mpe",
+      "case": "project",
+      "mode": "default",
+      "step": "first",
+      "command": [
+        "app.crates",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c823af0f8275d814a74a11d2085f6f9e2b7542a003bd11a3a151e5874116835d",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 4.6943,
+        "cpu_seconds": 3.2,
+        "peak_rss_bytes": 41435136,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (documented default)",
+      "outcome": "matched",
+      "bytes": 504040,
+      "run": {
+        "exit": 0,
+        "seconds": 0.1648,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1851392,
+        "stdout_sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469"
+      }
+    },
+    {
+      "port": "mpe",
+      "case": "project",
+      "mode": "default",
+      "step": "edit",
+      "command": [
+        "app.crates",
+        "-o",
+        "second"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c92b177c49be30f5c66acb236a1e56dc738701f717960b917aa1ec998fff266f",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 3.7099,
+        "cpu_seconds": 3.72,
+        "peak_rss_bytes": 41320448,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (documented default)",
+      "outcome": "matched",
+      "bytes": 504040,
+      "run": {
+        "exit": 0,
+        "seconds": 0.2111,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1835008,
+        "stdout_sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"
+      }
+    },
+    {
+      "port": "mpe",
+      "case": "project",
+      "mode": "unchecked",
+      "step": "first",
+      "command": [
+        "app.crates",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c823af0f8275d814a74a11d2085f6f9e2b7542a003bd11a3a151e5874116835d",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 2.9563,
+        "cpu_seconds": 2.93,
+        "peak_rss_bytes": 41779200,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (documented default)",
+      "outcome": "matched",
+      "bytes": 504040,
+      "run": {
+        "exit": 0,
+        "seconds": 0.0535,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1851392,
+        "stdout_sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469"
+      }
+    },
+    {
+      "port": "mpe",
+      "case": "project",
+      "mode": "unchecked",
+      "step": "edit",
+      "command": [
+        "app.crates",
+        "-o",
+        "second"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c92b177c49be30f5c66acb236a1e56dc738701f717960b917aa1ec998fff266f",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 3.5954,
+        "cpu_seconds": 3.6,
+        "peak_rss_bytes": 41615360,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (documented default)",
+      "outcome": "matched",
+      "bytes": 504040,
+      "run": {
+        "exit": 0,
+        "seconds": 0.0539,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1835008,
+        "stdout_sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"
+      }
+    },
+    {
+      "port": "ours",
+      "case": "project",
+      "mode": "unchecked",
+      "step": "first",
+      "command": [
+        "app.crates",
+        "--unproved",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c823af0f8275d814a74a11d2085f6f9e2b7542a003bd11a3a151e5874116835d",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 3.3436,
+        "cpu_seconds": 3.0,
+        "peak_rss_bytes": 61227008,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (requested)",
+      "outcome": "matched",
+      "bytes": 421020,
+      "run": {
+        "exit": 0,
+        "seconds": 0.1591,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1802240,
+        "stdout_sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469"
+      }
+    },
+    {
+      "port": "ours",
+      "case": "project",
+      "mode": "unchecked",
+      "step": "edit",
+      "command": [
+        "app.crates",
+        "--unproved",
+        "-o",
+        "second"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c92b177c49be30f5c66acb236a1e56dc738701f717960b917aa1ec998fff266f",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 3.3194,
+        "cpu_seconds": 3.08,
+        "peak_rss_bytes": 61194240,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (requested)",
+      "outcome": "matched",
+      "bytes": 421020,
+      "run": {
+        "exit": 0,
+        "seconds": 0.1617,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1802240,
+        "stdout_sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"
+      }
+    },
+    {
+      "port": "ours",
+      "case": "project",
+      "mode": "prove",
+      "step": "first",
+      "command": [
+        "app.crates",
+        "--prove",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c823af0f8275d814a74a11d2085f6f9e2b7542a003bd11a3a151e5874116835d",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 48.7493,
+        "cpu_seconds": 61.42,
+        "peak_rss_bytes": 1097105408,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "MIR checked",
+      "outcome": "matched",
+      "bytes": 421020,
+      "run": {
+        "exit": 0,
+        "seconds": 0.0666,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1802240,
+        "stdout_sha256": "917df3320d778ddbaa5c5c7742bc4046bf803c36ed2b050f30844ed206783469"
+      }
+    },
+    {
+      "port": "ours",
+      "case": "project",
+      "mode": "prove",
+      "step": "edit",
+      "command": [
+        "app.crates",
+        "--prove",
+        "-o",
+        "second"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c92b177c49be30f5c66acb236a1e56dc738701f717960b917aa1ec998fff266f",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 30.4844,
+        "cpu_seconds": 41.48,
+        "peak_rss_bytes": 1083768832,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "MIR checked",
+      "outcome": "matched",
+      "bytes": 421020,
+      "run": {
+        "exit": 0,
+        "seconds": 0.3531,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1818624,
+        "stdout_sha256": "a1fb50e6c86fae1679ef3351296fd6713411a08cf8dd1790a4fd05fae8688164"
+      }
+    },
+    {
+      "port": "mpe",
+      "case": "project",
+      "mode": "prove",
+      "step": "first",
+      "command": [
+        "app.crates",
+        "--prove",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "app.crates": "72fdc3424b1f3602cde8c27163c9346948b6bbac6c7f5f9d8610e0871fa4e676",
+        "caller.rt": "c823af0f8275d814a74a11d2085f6f9e2b7542a003bd11a3a151e5874116835d",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 5,
+        "seconds": 2.3837,
+        "cpu_seconds": 1.82,
+        "peak_rss_bytes": 15859712,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "not reached",
+      "outcome": "missing staged source",
+      "bytes": null
+    },
+    {
+      "port": "mpe",
+      "case": "hello",
+      "mode": "default",
+      "step": "first",
+      "command": [
+        "hello.rt",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "hello.rt": "7037d1b7c35b563ba2141620bd892e60f0626849bcc6c3ded5bd308ad835faf3"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 0.2862,
+        "cpu_seconds": 0.22,
+        "peak_rss_bytes": 28114944,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (formula)",
+      "outcome": "matched",
+      "bytes": 311844,
+      "run": {
+        "exit": 0,
+        "seconds": 0.6319,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1769472,
+        "stdout_sha256": "e06d50240e9870bd2d4235eab50cef9113d16636b761e14f7297524bedfe29e0"
+      }
+    },
+    {
+      "port": "ours",
+      "case": "hello",
+      "mode": "default",
+      "step": "first",
+      "command": [
+        "hello.rt",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "hello.rt": "7037d1b7c35b563ba2141620bd892e60f0626849bcc6c3ded5bd308ad835faf3"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 29.708,
+        "cpu_seconds": 38.88,
+        "peak_rss_bytes": 1020002304,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "MIR checked",
+      "outcome": "matched",
+      "bytes": 288924,
+      "run": {
+        "exit": 0,
+        "seconds": 0.0589,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1720320,
+        "stdout_sha256": "e06d50240e9870bd2d4235eab50cef9113d16636b761e14f7297524bedfe29e0"
+      }
+    },
+    {
+      "port": "ours",
+      "case": "hello",
+      "mode": "unchecked",
+      "step": "first",
+      "command": [
+        "hello.rt",
+        "--unproved",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "hello.rt": "7037d1b7c35b563ba2141620bd892e60f0626849bcc6c3ded5bd308ad835faf3"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 0.2513,
+        "cpu_seconds": 0.16,
+        "peak_rss_bytes": 26738688,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (requested)",
+      "outcome": "matched",
+      "bytes": 288924,
+      "run": {
+        "exit": 0,
+        "seconds": 0.1659,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1687552,
+        "stdout_sha256": "e06d50240e9870bd2d4235eab50cef9113d16636b761e14f7297524bedfe29e0"
+      }
+    },
+    {
+      "port": "mpe",
+      "case": "hello",
+      "mode": "unchecked",
+      "step": "first",
+      "command": [
+        "hello.rt",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "hello.rt": "7037d1b7c35b563ba2141620bd892e60f0626849bcc6c3ded5bd308ad835faf3"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 0.3552,
+        "cpu_seconds": 0.23,
+        "peak_rss_bytes": 28114944,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (formula)",
+      "outcome": "matched",
+      "bytes": 311844,
+      "run": {
+        "exit": 0,
+        "seconds": 0.0666,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1769472,
+        "stdout_sha256": "e06d50240e9870bd2d4235eab50cef9113d16636b761e14f7297524bedfe29e0"
+      }
+    },
+    {
+      "port": "mpe",
+      "case": "hello",
+      "mode": "prove",
+      "step": "first",
+      "command": [
+        "hello.rt",
+        "--prove",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "hello.rt": "7037d1b7c35b563ba2141620bd892e60f0626849bcc6c3ded5bd308ad835faf3"
+      },
+      "build": {
+        "exit": 2,
+        "seconds": 0.0103,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 4702208,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "not started",
+      "outcome": "single-file proof unsupported",
+      "bytes": null
+    },
+    {
+      "port": "ours",
+      "case": "hello",
+      "mode": "prove",
+      "step": "first",
+      "command": [
+        "hello.rt",
+        "--prove",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "hello.rt": "7037d1b7c35b563ba2141620bd892e60f0626849bcc6c3ded5bd308ad835faf3"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 28.8083,
+        "cpu_seconds": 38.14,
+        "peak_rss_bytes": 1038385152,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "MIR checked",
+      "outcome": "matched",
+      "bytes": 288924,
+      "run": {
+        "exit": 0,
+        "seconds": 0.0575,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 1720320,
+        "stdout_sha256": "e06d50240e9870bd2d4235eab50cef9113d16636b761e14f7297524bedfe29e0"
+      }
+    },
+    {
+      "port": "ours",
+      "case": "contract",
+      "mode": "default",
+      "step": "first",
+      "command": [
+        "wrong.crates",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "wrong.crates": "42c71c39d4a31385bfee111a3e418f2dbfdc0a98eef2f4d27f51529e16262879",
+        "wrong.rt": "b55387470d868a7863d4c73f7652f4c4b7ec289d2826f89b567f776e83e9df56"
+      },
+      "build": {
+        "exit": 1,
+        "seconds": 12.9786,
+        "cpu_seconds": 13.94,
+        "peak_rss_bytes": 647692288,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "failed obligation",
+      "outcome": "contract rejected",
+      "bytes": null
+    },
+    {
+      "port": "mpe",
+      "case": "contract",
+      "mode": "default",
+      "step": "first",
+      "command": [
+        "wrong.crates",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "wrong.crates": "42c71c39d4a31385bfee111a3e418f2dbfdc0a98eef2f4d27f51529e16262879",
+        "wrong.rt": "b55387470d868a7863d4c73f7652f4c4b7ec289d2826f89b567f776e83e9df56"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 2.9639,
+        "cpu_seconds": 2.43,
+        "peak_rss_bytes": 40517632,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "none (documented default)",
+      "outcome": "built despite false contract",
+      "bytes": 160168
+    },
+    {
+      "port": "mpe",
+      "case": "contract",
+      "mode": "prove",
+      "step": "first",
+      "command": [
+        "wrong.crates",
+        "--prove",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "wrong.crates": "42c71c39d4a31385bfee111a3e418f2dbfdc0a98eef2f4d27f51529e16262879",
+        "wrong.rt": "b55387470d868a7863d4c73f7652f4c4b7ec289d2826f89b567f776e83e9df56"
+      },
+      "build": {
+        "exit": 5,
+        "seconds": 1.682,
+        "cpu_seconds": 1.6,
+        "peak_rss_bytes": 15581184,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "not reached",
+      "outcome": "missing staged source",
+      "bytes": null
+    },
+    {
+      "port": "ours",
+      "case": "contract",
+      "mode": "prove",
+      "step": "first",
+      "command": [
+        "wrong.crates",
+        "--prove",
+        "-o",
+        "first"
+      ],
+      "inputs": {
+        "wrong.crates": "42c71c39d4a31385bfee111a3e418f2dbfdc0a98eef2f4d27f51529e16262879",
+        "wrong.rt": "b55387470d868a7863d4c73f7652f4c4b7ec289d2826f89b567f776e83e9df56"
+      },
+      "build": {
+        "exit": 1,
+        "seconds": 12.3913,
+        "cpu_seconds": 13.96,
+        "peak_rss_bytes": 646316032,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "failed obligation",
+      "outcome": "contract rejected",
+      "bytes": null
+    },
+    {
+      "port": "ours",
+      "case": "library",
+      "mode": "prove",
+      "step": "first",
+      "command": [
+        "library.crates",
+        "--prove",
+        "--library"
+      ],
+      "inputs": {
+        "library.crates": "daa21009ca70ef8d459d18ed80da5f725bf0da669337da302e2e48657bca9382",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 0,
+        "seconds": 21.6961,
+        "cpu_seconds": 23.43,
+        "peak_rss_bytes": 567214080,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "crate checked",
+      "outcome": "checked"
+    },
+    {
+      "port": "mpe",
+      "case": "library",
+      "mode": "prove",
+      "step": "first",
+      "command": [
+        "library.crates",
+        "--prove",
+        "--library"
+      ],
+      "inputs": {
+        "library.crates": "daa21009ca70ef8d459d18ed80da5f725bf0da669337da302e2e48657bca9382",
+        "multiply.rt": "acf0a459e3188a839dc509f15bfd6ab5a92a741d84d8e20d37a9900b946971f9"
+      },
+      "build": {
+        "exit": 1,
+        "seconds": 0.0218,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 4816896,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "not started",
+      "outcome": "--library expects a directory"
+    },
+    {
+      "port": "mpe",
+      "case": "test",
+      "mode": "default",
+      "step": "first",
+      "command": [
+        "test",
+        "fail.rt"
+      ],
+      "inputs": {
+        "fail.rt": "b492790291e506c79f3bbb205ea5ea8f353577e061f7dd88d38bcc92e5f2e353"
+      },
+      "build": {
+        "exit": 2,
+        "seconds": 0.0202,
+        "cpu_seconds": 0.0,
+        "peak_rss_bytes": 4767744,
+        "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "proof": "not started",
+      "outcome": "test command refused"
+    },
+    {
+      "port": "ours",
+      "case": "test",
+      "mode": "default",
+      "step": "first",
+      "command": [
+        "test",
+        "fail.rt"
+      ],
+      "inputs": {
+        "fail.rt": "b492790291e506c79f3bbb205ea5ea8f353577e061f7dd88d38bcc92e5f2e353"
+      },
+      "build": {
+        "exit": 1,
+        "seconds": 0.7767,
+        "cpu_seconds": 0.5,
+        "peak_rss_bytes": 30932992,
+        "stdout_sha256": "51ecf54c427f5ef45c8acbbe9274b624a7b33178e4c3606c9c5ad5ad292d2253"
+      },
+      "proof": "none (test)",
+      "outcome": "expected failure"
+    }
+  ]
+}
