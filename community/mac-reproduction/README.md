@@ -135,3 +135,40 @@ This checks the delivered contents. It excludes file modes, the two
 external tool links and Homebrew wrappers outside `libexec`. It does
 not check the proofs again or establish that a second build from source
 produces the same release.
+
+## Compare a second Mac with the M2 Max
+
+The [first receipt](builder-m2-max-20270101.json) came from one M2 Max.
+To compare another machine, start the [frozen build](REBUILD.md#run-the-frozen-recipe)
+there with the same trusted inputs. Keep its output on that Mac. Run
+these commands on that machine using the same Python, Rust and Apple tools.
+
+```sh
+(
+  set -e
+  export PATH="$(brew --prefix rust)/bin:$(brew --prefix python@3.15)/bin:$PATH"
+  d=community/mac-reproduction
+  dir=$(mktemp -d)
+  git -C "$(brew --repository parasxos/tap)" show \
+    0e910d7d09197437dfda7b296394e79f55ab779c:Formula/rattle-arm64.rb > "$dir/formula.rb"
+  python3.15 -IB "$d/builders.py" record /private/tmp/rattle-0.4.2-rebuild \
+    "$dir/formula.rb" "$dir/second.json"
+  echo "$dir/second.json"
+  python3.15 -IB "$d/builders.py" compare "$d/builder-m2-max-20270101.json" "$dir/second.json"
+)
+```
+
+[The reader](builders.py) ties the formula digest and all seven resource
+pins to the distribution record. It records the six rebuilt resources
+separately. The proof download is outside this build. It verifies the
+five ad hoc signatures in the rebuilt kit and compares the command,
+library and host files before Homebrew wraps them. The file inventory
+covers names and contents, excluding timestamps. The published host
+still differs because the earlier build used a different path.
+
+The receipt contains model, chip, page size, OS version, stage times and
+hashes. It omits the computer name, serial number and local paths. Nothing
+is uploaded. Only exchange records with permission. The comparison rejects
+a duplicate record. Different records alone cannot demonstrate separate
+physical machines. Check with both operators which machine ran the full
+recipe and whether they reused any build outputs.
