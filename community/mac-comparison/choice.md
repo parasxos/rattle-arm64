@@ -59,7 +59,29 @@ It times a checked hello, checks a library and clicks a counter. It uses
 the Homebrew installation. The temporary kit above stays separate.
 The [full rebuild comparison](../mac-reproduction/README.md#compare-a-second-mac-with-the-m2-max)
 requires the same tool versions as the reference Mac.
+If you want to observe [memory pressure](pressure.md) during the hardware
+check, use the sampling command there in place of the installed Mac test.
+Leave your usual apps running. There is no need to force memory pressure.
 
 For a project with its own tests, see the [Maraca example](../maraca/README.md).
 Keep the project's revision and the kit version with the result. A project
 build or a hardware measurement counts separately from a compiler choice.
+
+## Try a change from another Mac
+
+The [sample change](../../macos/page/exchange-example.json) edits two files
+and migrates a counter. Review it first. To try it from the checkout root
+with Homebrew 0.4.2, use the repository's [receiver](../../macos/page/test_exchange.py).
+It works on a temporary project and needs no server.
+
+```sh
+export RATTLE_PREFIX="$(brew --prefix rattle-arm64)/libexec"
+echo '089cb983957fd2ba9d1355fdd47d1499668985a87fd4d91d2b4361d5c456c88a  macos/page/exchange-example.json' | shasum -a 256 -c - &&
+  "$RATTLE_PREFIX/tools/python3" -B macos/page/test_exchange.py --receive macos/page/exchange-example.json
+```
+
+Look for a refused wrong base, an unchanged preview, a migration of local
+data and then restoration of the files, program and data. A kit with the
+[installed exchange command](../../macos/package/dev/live/README.md) can
+also run the same receiver with `--installed`. The two runs exercise
+different launchers. Keep the kit version and command with your result.
