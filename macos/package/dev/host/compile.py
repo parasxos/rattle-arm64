@@ -6,6 +6,7 @@ python3 -IB macos/package/dev/host/compile.py PREFIX --generation GENERATION \
     --receipt-sha256 TRUSTED_SHA256_OF_GENERATION_JSON --vendor LOCKED_CARGO_VENDOR
 """
 import argparse
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -149,6 +150,22 @@ def assemble(args):
     driver_files.stage(repo, host)
 
 
+@contextmanager
+def host_work(prefix, fixed):
+    # The elaborator includes the literal Rust path remapping flags in its
+    # source stamp. A random directory changes the stamp on every build.
+    if not fixed:
+        with tempfile.TemporaryDirectory(dir=prefix) as tmp:
+            yield Path(tmp).resolve()
+        return
+    work = prefix.resolve() / "host-build"
+    work.mkdir(mode=0o700)
+    try:
+        yield work
+    finally:
+        shutil.rmtree(work)
+
+
 def build_host(args, chain, repo, generation, report, prefix):
     vendor = args.vendor.resolve(strict=True)
     receipt = generation / "generation.json"
@@ -156,8 +173,7 @@ def build_host(args, chain, repo, generation, report, prefix):
     out.mkdir(exist_ok=True, parents=True)
     for name in ("rattle-host", "antt-core"):
         required(not os.path.lexists(out / name), f"{name} already installed")
-    with tempfile.TemporaryDirectory(dir=prefix) as tmp:
-        work = Path(tmp).resolve()
+    with host_work(prefix, args.fixed_workdir) as work:
         source, root, run = work / "source", work / "stage", work / "link"
         root.mkdir()
         run.mkdir()
@@ -199,5 +215,7 @@ if __name__ == "__main__":
     mode.add_argument("--vendor", type=Path)
     mode.add_argument("--emitter-only", action="store_true",
                       help="build only the proof driver and its native MIR emitter")
+    parser.add_argument("--fixed-workdir", action="store_true",
+                        help="use a fresh PREFIX/host-build for repeat builds at identical absolute paths")
     parser.add_argument("--receipt-sha256", required=True)
     assemble(parser.parse_args())
