@@ -6,6 +6,9 @@ references ([below](#floats-chars-records-and-optional-references)). Python chec
 before starting the child. Use trusted code. Process isolation lets Python
 survive a panic or a crash. It does not sandbox file access or other effects.
 
+[Try the event selection notebook](notebook/selection.ipynb) to check a batch
+against Python and see which input breaks an edited energy cut.
+
 ## Install the bridge
 
 Use macOS 26 or newer on Apple Silicon with native arm64 Python 3.9 or later
