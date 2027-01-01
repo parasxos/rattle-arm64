@@ -16,6 +16,11 @@ button:disabled{background:#dce4f6;color:#677797;cursor:default}#status{margin-l
 <h1>Run the program</h1>
 <label>Arguments as a JSON list<input id="args" spellcheck="false"></label>
 <label>Standard input<textarea id="stdin" rows="3" spellcheck="false"></textarea></label>
+<details style="margin-bottom:1.2rem"><summary>Environment and input folder</summary>
+<label>Environment as a JSON object<input id="env" spellcheck="false" value="{}"></label>
+<label>Read-only folder<input id="files" type="file" webkitdirectory multiple></label>
+<small>Use relative paths from inside this folder. Up to 16 MiB and 512 files. Only select files the program may read.</small>
+<button id="clear" type="button">Clear files</button></details>
 <div><button id="run">Run</button><button id="stop" disabled>Stop</button><output id="status">Ready</output></div>
 <pre id="stdout" aria-label="Standard output"></pre><p id="error" role="alert"></p>
 <small>Runs locally with fresh memory on each run. Input files are in memory. No proof covers this build.</small>
@@ -41,8 +46,15 @@ const source = js("const runtime = '"+urls['./host.mjs']+"';\n"+String.raw`
 self.onmessage = async ({data}) => {
   try {
     const { Host } = await import(runtime);
+    const files = Object.create(null);
+    for (const file of data.files) {
+      const path = file.webkitRelativePath || file.name;
+      const name = path.slice(path.indexOf('/')+1);
+      if (!name || name in files || name.split('/').includes('..')) throw Error('Invalid or duplicate file path.');
+      files[name] = new Uint8Array(await file.arrayBuffer());
+    }
     let count = 0;
-    const host = new Host({args:['program', ...data.args], stdin:new TextEncoder().encode(data.input),
+    const host = new Host({files, readOnly:true, env:data.env, args:['program', ...data.args], stdin:new TextEncoder().encode(data.input),
       maxBytes:128 << 20, onOutput(_, part) {
         count += part.byteLength;
         if (count > 1024 * 1024) throw Error('Output exceeded 1 MiB');
@@ -66,10 +78,17 @@ function finish(status, error='', out='') {
   $('status').textContent = status;
 }
 $('stop').onclick = () => finish('Stopped');
+$('clear').onclick = () => { $('files').value = ''; };
 $('run').onclick = () => {
   try {
     const args = JSON.parse($('args').value);
     if (!Array.isArray(args) || args.some(s => typeof s !== 'string' || s.includes('\0'))) throw Error('Enter a list of strings.');
+    const env = JSON.parse($('env').value);
+    if (!env || typeof env !== 'object' || Array.isArray(env) || Object.entries(env).some(
+      ([k,v]) => !k || /[=\0]/.test(k) || typeof v !== 'string' || v.includes('\0'))) throw Error('Enter environment names and string values.');
+    const files = Array.from($('files').files);
+    if (files.length > 512 || files.reduce((total,file)=>total+file.size,0) > 16*1024*1024)
+      throw Error('Choose a smaller folder.');
     finish('Running');
     $('run').disabled = true;
     $('stop').disabled = false;
@@ -77,7 +96,7 @@ $('run').onclick = () => {
     timer = setTimeout(() => finish('Timed out'), 15000);
     job.onerror = e => { if (worker === job) finish('Failed',e.message || 'Browser could not start the worker.'); };
     job.onmessage = ({data}) => { if (worker === job) finish(data.status, data.error, data.out); };
-    job.postMessage({args, input:$('stdin').value, wasm:bytes(data.wasm)});
+    job.postMessage({args, files, env, input:$('stdin').value, wasm:bytes(data.wasm)});
   } catch (e) { finish('Failed', e.message); }
 };
 </script></html>

@@ -60,11 +60,12 @@ function fusedMultiplyAdd(a, b, c, precision, least) {
 }
 
 export class Host {
-  constructor({ stdin = new Uint8Array(), files = {}, onOutput = null, maxBytes = MAX_BYTES, args = ['program'], env = {} } = {}) {
+  constructor({ stdin = new Uint8Array(), files = {}, readOnly = false, onOutput = null, maxBytes = MAX_BYTES, args = ['program'], env = {} } = {}) {
     this.args = args;
     this.env = env;
     this.stdin = stdin;
     this.files = new Map(Object.entries(files));
+    this.readOnly = readOnly;
     this.output = [[], []];
     this.onOutput = onOutput;
     this.maxBytes = maxBytes;
@@ -107,16 +108,18 @@ export class Host {
 
   slice(at, size) {
     const from = Number(at), length = Number(size);
-    if (from + length > this.memory.buffer.byteLength) throw new Trap('memory fault');
+    if (!Number.isSafeInteger(from) || !Number.isSafeInteger(length) || from < 0 ||
+        length < 0 || from > this.memory.buffer.byteLength - length) throw new Trap('memory fault');
     return this.bytes.subarray(from, from + length);
   }
 
   // A path, ended by a zero byte.
   path(at) {
     const all = this.bytes;
-    let end = Number(at);
-    while (all[end]) end++;
-    return new TextDecoder().decode(all.slice(Number(at), end));
+    this.slice(at, 1);
+    const end = all.indexOf(0, Number(at));
+    if (end === -1) throw new Trap('unterminated path');
+    return new TextDecoder().decode(all.subarray(Number(at), end));
   }
 
   // What the standard library reads: the 144 bytes of an x86-64 `struct stat`,
@@ -163,6 +166,7 @@ export class Host {
         const [, pathAt, flags] = a;
         const path = this.path(pathAt);
         const access = Number(flags & 3n), create = !!(flags & 0o100n), truncate = !!(flags & 0o1000n);
+        if (this.readOnly && (access !== 0 || create || truncate)) return -30n;
         let bytes = this.files.get(path);
         if (bytes !== undefined && create && flags & 0o200n) return -17n;
         if (bytes === undefined && !create) return -2n;
@@ -222,7 +226,7 @@ export class Host {
         view.setBigUint64(to + 40, BigInt(bytes.length), true);
         return 0n;
       }
-      case 'unlinkat': return this.files.delete(this.path(a[1])) ? 0n : -2n;
+      case 'unlinkat': return this.readOnly ? -30n : this.files.delete(this.path(a[1])) ? 0n : -2n;
       case 'close': return this.open.delete(Number(a[0])) ? 0n : -9n;
       case 'lseek': {
         const [fd, offset, whence] = a;
@@ -346,6 +350,7 @@ export class Host {
     const size = (list) => list.reduce((n, s) => n + s.length, 0);
     const strings = size(args) + size(env), pointers = (strings + 7) & ~7;
     const start = Number(this.map(pointers + 8 * (args.length + env.length + 2)));
+    if (!start) throw new Trap('heap overflow');
     let at = start, pointer = start + pointers;
     const write = (list) => {
       for (const s of list) {

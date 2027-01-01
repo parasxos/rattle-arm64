@@ -60,6 +60,27 @@ three arguments including a space, a flag and π, the square project,
 and an exit status of 17. Offline Chromium ran both exported pages and
 preserved a changed argument containing HTML markup as literal text.
 
+### Import a folder into an offline page
+
+Export [guest-input.rt](fixtures/guest-input.rt) to HTML. In a new folder
+make `data/words.txt` with the six bytes `sample`. Select the parent of
+`data` under **Environment and input folder**. Enter `{"TEAM":"Rattle"}`
+as the environment, `["demo"]` as arguments and `good` on standard input.
+Click Run. Expect `Rattle 6 4 4` and exit 0. Clear files and run again to
+see the missing input reported as a panic.
+
+A run reads a private copy of the selected folder, up to 512 files and
+16 MiB. The program can read every file you select. Paths are relative
+to the folder, with exact spelling. The page refuses creation, writing
+and removal. It inherits no variables from the computer. These inputs
+are chosen at run time and are absent from the exported file. The Node
+host still supports writable scratch files in memory.
+
+Use `node macos/mir/test-import.mjs` to check the guest and host ranges.
+The existing application test also checks refusals for threads, sockets
+and C code. The host checks its byte ranges. This does not change the
+address width or prove memory safety of a WebAssembly program.
+
 ## Integers and branches
 
 ```sh

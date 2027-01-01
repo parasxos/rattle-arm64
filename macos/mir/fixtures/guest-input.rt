@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: Apache-2.0
+#![dialect(Rust)]
+
+use std::env;
+use std::fs;
+use std::io;
+
+fn main() -> u8 {
+    let path = "data/words.txt";
+    let text = fs::read_to_string(path).unwrap();
+    let mut buffer = [0u8; 64];
+    let count = match io::read(0, &mut buffer) {
+        Ok(n) => n,
+        Err(_) => return 3,
+    };
+    let who = env::var("TEAM").unwrap();
+    let mut args = env::args();
+    args.next_bytes();
+    let key = args.next_bytes().unwrap().len();
+    let bytes = text.into_bytes();
+    println!("{who} {} {count} {key}", bytes.len());
+    if fs::write(path, b"changed").is_ok() { return 1; }
+    if fs::write("created", b"new").is_ok() { return 2; }
+    0
+}
