@@ -122,30 +122,52 @@ compares its guest text with the ELF. Each of the 9,628 words must agree,
 with 22 system calls rendered as branches and return labels. The kit's
 file reader must accept the Mach-O beside that ELF.
 
-[Constant.answer](Constant.antt) combines three facts about the extracted
-words. The first two use [Runtime](Runtime.antt) with the same assumptions
-as above. The launcher reaches the guest entry, and the exit patch and
-stub reach the named gate. The third starts at the call to `main` in
-`_start`, at slide zero with SP `0x200000000` and X27 `0x1ff800010`.
-For arbitrary remaining state and TPIDRRO_EL0, 26 steps in flat memory
-reach `_rat_gate` with X8 equal to 94 (`exit_group`) and X0 equal to 42.
-The return address passes through the stack. Each branch has to reach
-the next block without resetting the PC.
+[Constant.answer](Constant.antt) checks a continuous path from
+`_rat_enter` to the exit request under four modeled replies. The final
+conjunct, `from_launch`, checks 220 instruction steps at slide zero.
 
-[The core term](constant/answer.core.antt) names the actual MOV word and
-the expected status. Change one bit in the executable to load 43. The
-digest comparison and file reader must both refuse it. Substituting that
-word in the claim with the proof unchanged must give a type mismatch.
+* X0 supplies the new SP (`0x1ffffffc0`), X1 points to the launcher,
+  and `__rmeta` holds the recorded distance. The stack contains one
+  argument `x`, an empty environment, a null auxiliary vector and a second
+  copy of `x` for the path. TPIDRRO_EL0 is `0x300000000`, the key offset is
+  16 and that slot points to the frame at `0x300004000`. The remaining
+  state is arbitrary.
+* The ten trampoline and launcher words lead into 144 guest startup steps,
+  including the string scans, stack calculation and branches. Each of four
+  patches runs ten more stub words. At the gate, `service` checks the
+  frame pointer, saved X0, call number and arguments. It resumes at the
+  address read back from the stub's store at frame offset 152.
+* At `BL main` the proof checks PC `0x100020280`, SP `0x1ffffffc0` and
+  X27 `0x1fc004010`. It passes that state directly to `status`. The final
+  26 steps include the return through the stack and all ten exit stub
+  words. They reach `_rat_gate` with X8 equal to 94 (`exit_group`) and X0
+  equal to 42.
+
+The modeled gate replies preserve the remaining state and cover only
+the effects used by this path. They supply 8 GiB of RAM and no swap for
+`sysinfo`, a 64 MiB soft limit for `getrlimit`, `-22` for the stack
+probe at `0x1fc002000`, and success for the SIGPIPE request. The
+[shim](../../rattle/compiler/backend/aarch64/macos/shim.c) and
+[gate](../../rattle/compiler/backend/aarch64/macos/gate.s) implementations
+are outside this proof. The first three conjuncts retain the separate
+[Runtime](Runtime.antt) slide results and the call example with SP
+`0x200000000`, X27 `0x1ff800010` and arbitrary TPIDRRO_EL0.
+
+The [core term](constant/answer.core.antt) exposes both the first startup
+patch and the MOV that loads 42. The controls change one bit at a time,
+redirecting the `sysinfo` branch one instruction before its stub or loading
+43. Each altered Mach-O must fail the digest and file checks. Substituting
+each changed word alone in the claim must give a kernel type mismatch.
 [Recorded output](constant/check.txt) includes the words, kernel summary,
 root and refusals. The observed exit was 42 with no output.
 
 **The process theorem remains open.** The comparison trusts the tools and
 extraction. It supplies no proof connecting the verdict MIR through the
-baseline generator to these bytes. Neither a concrete
-[MacLaunch](../../rattle/compiler/backend/aarch64/proofs/refinement/macrun_theorem/README.md)
-nor a proof that startup reaches this call with this stack follows from
-the launcher PC. The gate, shim and operating system still have to carry
-out the request. The kernel result ends at the gate.
+baseline generator to these bytes. The model assumes instruction placement
+and flat memory. It does not derive this launch state from `LC_MAIN`,
+establish a concrete
+[MacLaunch](../../rattle/compiler/backend/aarch64/proofs/refinement/macrun_theorem/README.md),
+or prove the operating system carries out the exit request.
 
 The [branch and local call example](branch/README.md) checks both outcomes
 of a linked conditional branch, both returns and a changed destination.

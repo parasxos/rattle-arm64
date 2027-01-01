@@ -1,15 +1,20 @@
+Proof cache hit logic checked by packing
+core excluded modules: any-outline-unproved, mem-unproved, object-unproved, slice-disjoint-unproved
+Proof cache hit core proved by packing
 Rattle theorem app
 Rattle verdict app
 Rattle verdict app, baseline
 Proof cache reused 1 of 1 crates, 4 steps (core by packing)
 Program MIR checked. No Mac process theorem covers the executable.
 checked MIR SHA256 bae12c16d3b4ab99b072ccfcfe08872b0250c0a6838b1c6bea1f4b05ea5f0a62
-image SHA256 0fbb6fed5d17b782b1ec933f5b9da984112190b5e82b2b2200cb2a67f23e0f6c
-Mach-O SHA256 eb502f1690882b85538d40c343ae2a79e16592898348dae004130868ab984e3e
 rattle-emit SHA256 ca036c7df5fdde39c0f10d909c497360aa1342b36259a1d8bcdd518ff8a2287c
 kept MIR reproduced 9628 guest words including 22 translated calls
+image SHA256 0fbb6fed5d17b782b1ec933f5b9da984112190b5e82b2b2200cb2a67f23e0f6c
+Mach-O SHA256 eb502f1690882b85538d40c343ae2a79e16592898348dae004130868ab984e3e
 rattle-mac-check accepted the baseline image and file
-refused changed file: Mach-O SHA256 differs from the checked baseline build
+refused changed sysinfo file: Mach-O SHA256 differs from the checked baseline build
+rattle-mac-check: the written file's code is wrong
+refused changed mov file: Mach-O SHA256 differs from the checked baseline build
 rattle-mac-check: the written file's segments differ from the image
 enter 0x100005658
 start 0x100005668
@@ -36,14 +41,20 @@ stack 0x9100013f
 mov 0xd2800549
 tail [ 0xf81e83a9, 0xf85e83a9, 0x910003bf, 0xa8c17bfd, 0xd65f03c0 ]
 exit [ 0xaa0903e0, 0xd2800bc8, 0x14002521 ]
+argv [ 0x910003f3, 0x91002260, 0xaa0003e5, 0xf9400002, 0xd2800001, 0xf9400009, 0x91002000, 0xeb01013f, 0x9a818121, 0xb4000049, 0x17fffffb, 0xaa0103e4, 0x39400029, 0x91000421, 0xb4000049, 0x17fffffd, 0xaa0103e3, 0xaa0003e6, 0xaa0403e1, 0xf9400009, 0x91002000, 0xeb01013f, 0x9a818121, 0xb4000049, 0x17fffffb, 0x39400029, 0x91000421, 0xb4000049, 0x17fffffd, 0xaa0103e4, 0x39400029, 0x91000421, 0xb4000049, 0x17fffffd, 0x91400821, 0x91100021, 0xd34cfc21, 0xd374cc21, 0xaa0103fd, 0xb0080089, 0x91024129, 0xf9000122, 0xf9000523, 0xf9000924, 0xf9000d25, 0xf9001126, 0xf9001520, 0xb000008a, 0x9100014a, 0xaa0a03e0, 0xd2801668 ]
+sysinfo 0x14002559
+startup [ 0xaa0003e9, 0xd2a01015, 0xf940115c, 0xf9402149, 0x8b09039c, 0xeb15039f, 0x9a9c32bc, 0xd2955543, 0xf2a55343, 0xf2c55543, 0xeb03039f, 0x9a9c807c, 0xd2800060, 0xaa0a03e1, 0xd2801468, 0x14002553, 0xaa0003e9, 0xf9400154, 0xf100013f, 0x9a94b2b4, 0xeb1c029f, 0x9a948394, 0xaa1403fc, 0x9a9c82bc, 0xaa1403e1, 0xd350fc21, 0xd370bc21, 0xcb0103b3, 0xaa1303e1, 0x91400673, 0x91400663, 0x91004063, 0x91004063, 0x910003f1, 0xeb11007f, 0x54000049, 0x14000012, 0xd2800060, 0xd2800002, 0xd2800103, 0xd28010e8, 0x14002543, 0xaa0003e9, 0xb100593f, 0x54000041, 0x14000005, 0xd341fe94, 0xeb15029f, 0x9a9482b4, 0x17ffffe7, 0xaa1303f5, 0xeb1c029f, 0x9a948394, 0x14000002, 0x1400002a, 0xb0000080, 0x91000000, 0x91020009, 0xd2a20003, 0xf9000009, 0xf9000403, 0xf9000814, 0x90ffff93, 0x91000273, 0xb0ffff81, 0x91000021, 0xb0ffff80, 0x91000000, 0xeb00003f, 0x54000041, 0x14000008, 0xf9400029, 0xf9400823, 0x8b130129, 0x8b130063, 0xf9000123, 0x91006021, 0x17fffff7, 0xaa1503f3, 0x9140067b, 0x9100437b, 0xd280001d, 0xd280001c, 0xd28001a0, 0x90000001, 0x9123c021, 0xd2800002, 0xd2800103, 0xd28010c8, 0x1400251d, 0xaa0003e9, 0xd5033bbf ]
+stubs [ 0xd53bd070, 0x927df210, 0xf0ffff11, 0xf942ae31, 0xf8716a10, 0xf9000200, 0xf0ffffb1, 0x91044231, 0xf9004e11, 0x17ff6f5c, 0xd53bd070, 0x927df210, 0xf0ffff11, 0xf942ae31, 0xf8716a10, 0xf9000200, 0xf0ffffb1, 0x91054231, 0xf9004e11, 0x17ff6f52, 0xd53bd070, 0x927df210, 0xf0ffff11, 0xf942ae31, 0xf8716a10, 0xf9000200, 0xf0ffffb1, 0x9106e231, 0xf9004e11, 0x17ff6f48, 0xd53bd070, 0x927df210, 0xf0ffff11, 0xf942ae31, 0xf8716a10, 0xf9000200, 0xf0ffffb1, 0x9109e231, 0xf9004e11, 0x17ff6f3e ]
 antt-core SHA256 c0f6ce1cc5b3f9bc7f0ae5441d4507d3ed4e3f6d1649f8fc44dc797253da5ec1
 kernel: new
 "modules": 125 modules checked; not checked: 0 files with statements alone, 0 second files with the same items; not read: 0 other files
-checked: 9221 items
-native extensions enabled: nat, char, string; items that took an answer from native code: 1682
-"Constant.trial" : "Rattle-macho_writer-specs.Constant.Claim" (\nat 3531605321) (\nat 42)
--- it rests on 1973 other items; items that took an answer from native code: 468; axioms: none
+checked: 9234 items
+native extensions enabled: nat, char, string; items that took an answer from native code: 1695
+"Constant.trial" : "Rattle-macho_writer-specs.Constant.Claim" (\nat 335553881) (\nat 3531605321) (\nat 42)
+-- it rests on 1986 other items; items that took an answer from native code: 481; axioms: none
 passed
+refused 0x14002558 in place of 0x14002559 at Constant.trial (TypeMismatch)
+antt-core: "trial.core.antt": "Constant.trial": 1:1: TypeMismatch: in the check of `Constant.trial`: the kernel refuses this (TypeMismatch)
 refused 0xd2800569 in place of 0xd2800549 at Constant.trial (TypeMismatch)
 antt-core: "trial.core.antt": "Constant.trial": 1:1: TypeMismatch: in the check of `Constant.trial`: the kernel refuses this (TypeMismatch)
 observed exit 42, no output. No Mac process theorem.

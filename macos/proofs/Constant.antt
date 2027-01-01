@@ -1,16 +1,15 @@
 -- SPDX-License-Identifier: Apache-2.0
 
--- One path in the baseline build of constant/main.rt. Begin at the call
--- in _start. This does not claim that startup reaches that instruction.
+-- One baseline build of constant/main.rt, including its guest startup.
 use Rattle.macho_writer.specs.Observed as O
 from Rattle.macho_writer.specs.Runtime use Gate, at, block, connected, darwin, enter
 from A64.Base use load, stored
-from A64.State use State, set_gpr_zr
+from A64.State use State, set_gpr_zr, store_bytes
 from A64.Step use run_word
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
 from native.Bool use eqb
 from native.List use take, drop
-from std.Bool use cond
+from std.Bool use Bool, cond, true, ◌&&◌
 from std.List use [], ◌++◌, ◌∷◌
 from std.Option use Option, some, none
 from std.Path use refl, ◌≡◌
@@ -31,17 +30,102 @@ status mov s tpidrro =
 abbrev pub initial : State → State
 initial s = record (set_gpr_zr 27 0x1ff800010 s) { pc = O.call; sp = 0x200000000 }
 
--- Independent observations of the same words. No reachability from
--- O.entry to O.call is asserted here. Expose the MOV for substitution.
-abbrev pub Claim : ℕ → ℕ → Type 0
-Claim mov result =
+-- One unslid launch. The shim has packed argv = ["x"], no environment,
+-- a null auxv and another copy of "x" immediately below 0x200000000.
+-- The two words for the thread lookup belong to a separate mapping.
+abbrev pub sp0 : ℕ
+sp0 = 0x1ffffffc0
+
+abbrev pub thread : ℕ
+thread = 0x300000000
+
+abbrev pub frame : ℕ
+frame = 0x300004000
+
+abbrev pub launch : State → State
+launch s =
+    let a = store_bytes 8 O.meta O.distance s in
+    let b = store_bytes 8 O.key 16 (store_bytes 8 (thread + 16) frame a) in
+    let c = store_bytes 8 sp0 1 (store_bytes 8 (sp0 + 8) 0x1fffffffc (store_bytes 32 (sp0 + 16) 0 b)) in
+    let d = store_bytes 4 0x1fffffffc 0x00780078 c in
+    record (set_gpr_zr 0 sp0 (set_gpr_zr 1 O.start d)) { pc = O.enter }
+
+-- Intervals are byte offsets from the start of the actual guest text.
+-- The argv, environment and path scans revisit words, including back edges.
+abbrev pub run : (patch lo hi : ℕ) → State → (State → Option ℕ) → Option ℕ
+run patch lo hi =
+    let code = O.argv ++ (patch ∷ O.startup) in
+    block run_word (O.main + lo) (take ((hi - lo) / 4) (drop ((lo - 0x40) / 4) code))
+
+abbrev pub scan : ℕ → State → (State → Option ℕ) → Option ℕ
+scan patch s k =
+    block run_word O.enter (O.trampoline ++ O.launcher) (launch s)
+      (λ a. run patch 0x40 0x6c a
+      (λ b. run patch 0x54 0x68 b
+      (λ c. run patch 0x6c 0x80 c
+      (λ d. run patch 0x70 0x7c d
+      (λ e. run patch 0x80 0xa0 e
+      (λ f. run patch 0xa4 0xb4 f
+      (λ g. run patch 0xa4 0xb0 g
+      (λ h. run patch 0xb4 0xc8 h
+      (λ i. run patch 0xb8 0xc4 i
+      (λ j. run patch 0xc8 0x110 j k))))))))))
+
+-- Execute the ten words of each startup stub. Model the gate and C
+-- reply only at the named gate, with the expected request and saved X0.
+-- Resume at the address read back from the stub's store to the frame.
+abbrev pub service : (index number arg0 result : ℕ) → (State → Bool) → (State → State)
+    → State → (State → Option ℕ) → Option ℕ
+service index number arg0 result args writes s k =
+    let pc = O.stub - 160 + 40 * index in
+    let words = drop (10 * index) O.stubs in
+    block (darwin thread) pc (take 2 words) s
+      (λ a. block run_word (pc + 8) (take 8 (drop 2 words)) a
+      (λ b. cond (eqb b.pc O.rat_gate && eqb (b.x 8) number && eqb (b.x 16) frame
+                  && eqb (b.x 0) arg0 && eqb (load 8 (b.x 16) b.bytes) arg0 && args b)
+        (k (record (set_gpr_zr 0 result (writes b)) { pc = load 8 (b.x 16 + 152) b.bytes }))
+        none))
+
+-- The two sysinfo fields read by _start report 8 GiB and no swap.
+-- The soft stack limit is 64 MiB. The probe lies inside a 128 MiB
+-- stack region ending at 0x200004000. Return -EINVAL and ignore SIGPIPE.
+abbrev pub startup : ℕ → State → (State → Option ℕ) → Option ℕ
+startup patch initial_state k =
+    scan patch initial_state
+      (λ a. service 0 179 0x100031000 0 (λ _. true)
+          (λ s. store_bytes 8 (s.x 0 + 32) 0x200000000 (store_bytes 8 (s.x 0 + 64) 0 s)) a
+      (λ b. run patch 0x110 0x150 b
+      (λ c. service 1 163 3 0 (λ s. eqb (s.x 1) 0x100031000)
+          (λ s. store_bytes 8 (s.x 1) 0x4000000 s) c
+      (λ d. run patch 0x150 0x1a0 d
+      (λ e. run patch 0x1a4 0x1b8 e
+      (λ f. service 2 135 3 (2 ^ 64 - 22)
+          (λ s. eqb (s.x 1) 0x1fc002000 && eqb (s.x 2) 0 && eqb (s.x 3) 8) (λ s. s) f
+      (λ g. run patch 0x1b8 0x1c8 g
+      (λ h. run patch 0x1d8 0x1e8 h
+      (λ i. run patch 0x1ec 0x22c i
+      (λ j. run patch 0x248 0x278 j
+      (λ l. service 3 134 13 0
+          (λ s. eqb (s.x 1) 0x1000208f0 && eqb (s.x 2) 0 && eqb (s.x 3) 8) (λ s. s) l
+      (λ m. run patch 0x278 0x280 m k))))))))))))
+
+abbrev pub from_launch : ℕ → ℕ → State → Option ℕ
+from_launch patch mov initial_state =
+    startup patch initial_state (λ s. cond (eqb s.pc O.call && eqb s.sp sp0 && eqb (s.x 27) 0x1fc004010)
+      (status mov s thread) none)
+
+-- Preserve the separate slide and call results. The last conjunct starts
+-- earlier, with a different stack, and checks the call state in flight.
+abbrev pub Claim : ℕ → ℕ → ℕ → Type 0
+Claim patch mov result =
     ((s : State) (slide : ℕ) → slide % 16384 ≡ 0 → slide < 2 ^ 45
       → s.x 1 ≡ O.start + slide → load 8 (O.meta + slide) s.bytes ≡ O.distance
       → at (O.enter + slide) (O.trampoline ++ O.launcher) (record s { pc = O.enter + slide })
         ≡ some (O.base + O.entry + slide))
     × Gate O.rat_gate
     × ((s : State) (tpidrro : ℕ) → status mov (initial s) tpidrro ≡ some result)
+    × ((s : State) → from_launch patch mov s ≡ some result)
 
-pub answer : Claim O.mov 42
+pub answer : Claim O.sysinfo O.mov 42
 unfolding A64.Insn.Atomic.first load stored
-answer = (enter, connected, λ s tpidrro. refl)
+answer = (enter, connected, λ s tpidrro. refl, λ s. refl)

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check two paths in one pinned baseline build, then observe its exit on Apple Silicon."""
+"""Check startup through the exit request in one pinned build, then observe its exit on Apple Silicon."""
 import argparse
 import json
 from pathlib import Path
@@ -66,47 +66,76 @@ def regenerate(kit, files):
     return size
 
 
+def observed(files, size):
+    """Read the whole startup and its four inline stubs from this Mach-O."""
+    program = files["output"]
+    fields = runtime.extract(files["image"], program, constant=True)
+    data = program.read_bytes()
+    segments, _ = runtime.holds.mach(data)
+
+    def words(first, end):
+        offset = runtime.holds.offset_of(segments, first, end - first)
+        return struct.unpack_from(f"<{(end - first) // 4}I", data, offset)
+
+    main = fields["main"]
+    start = fields["base"] + fields["entry"]
+    patch = main + 0x10c
+    if start != main + 0x40 or fields["call"] != main + 0x280 or fields["stub"] != main + size + 160:
+        raise ValueError("unexpected constant startup layout")
+    # Keep the first patched branch separate for substitution in the claim.
+    fields.update(argv=words(start, patch), sysinfo=words(patch, patch + 4)[0],
+                  startup=words(patch + 4, fields["call"]), stubs=words(main + size, fields["stub"]))
+    return fields
+
+
 def control(work, files, fields, size):
-    """Change MOV X9, #42 to MOV X9, #43. Keep the ELF and the proof."""
+    """Move the sysinfo branch back one instruction, then separately change 42 to 43."""
     program, image = files["output"], files["image"]
     args = ["0", str(size), str(fields["rat_gate"]), str(fields["key"])]
     subprocess.run([files["checker"], image, program, *args], check=True)
     print("rattle-mac-check accepted the baseline image and file")
-    data = bytearray(program.read_bytes())
-    segments, _ = runtime.holds.mach(data)
-    offset = runtime.holds.offset_of(segments, fields["main"] + 28, 4)
-    if fields["mov"] != 0xd2800549:
-        raise ValueError("missing MOV X9, #42")
-    data[offset] ^= 32
-    changed = work / "changed"
-    changed.write_bytes(data)
-    try:
-        match(changed, digest(program))
-    except ValueError as error:
-        print("refused changed file:", error)
-    else:
-        raise ValueError("changed executable accepted")
-    run = subprocess.run([files["checker"], image, changed, *args], capture_output=True, text=True)
-    if run.returncode != 1 or "segments differ from the image" not in run.stderr:
-        raise ValueError(f"expected a file mismatch, got {run}")
-    print(run.stderr.strip())
-    return struct.unpack_from("<I", changed.read_bytes(), offset)[0]
+    original = program.read_bytes()
+    segments, _ = runtime.holds.mach(original)
+    mutations = {}
+    for name, position, expected, bit, diagnostic in (
+        ("sysinfo", 0x10c, 0x14002559, 1, "code is wrong"),
+        ("mov", 28, 0xd2800549, 32, "segments differ from the image"),
+    ):
+        offset = runtime.holds.offset_of(segments, fields["main"] + position, 4)
+        if fields[name] != expected or struct.unpack_from("<I", original, offset)[0] != expected:
+            raise ValueError(f"unexpected {name} instruction")
+        data = bytearray(original)
+        data[offset] ^= bit
+        changed = work / f"changed-{name}"
+        changed.write_bytes(data)
+        try:
+            match(changed, digest(program))
+        except ValueError as error:
+            print(f"refused changed {name} file:", error)
+        else:
+            raise ValueError("changed executable accepted")
+        run = subprocess.run([files["checker"], image, changed, *args], capture_output=True, text=True)
+        if run.returncode != 1 or diagnostic not in run.stderr:
+            raise ValueError(f"expected a file mismatch, got {run}")
+        print(run.stderr.strip())
+        mutations[name], = struct.unpack_from("<I", changed.read_bytes(), offset)
+    return mutations
 
 
-def replay(kit, work, fields, changed):
+def replay(kit, work, fields, mutations):
     inputs = [runtime.module(work, fields), HERE / "Runtime.antt", HERE / "Constant.antt"]
     out = entry.elaborate(kit, work, runtime.processor(work), inputs)
     entry.modules(out, work / "modules", [ROOT])
     checker = kit / "bin/antt-core"
     print("antt-core SHA256", digest(checker))
     proof = (PROJECT / "answer.core.antt").read_text()
-    for word in (fields["mov"], changed):
+    for name in (None, *mutations):
         test = work / "trial.core.antt"
-        test.write_text(proof.replace(str(fields["mov"]), str(word)))
+        test.write_text(proof if name is None else proof.replace(str(fields[name]), str(mutations[name])))
         run = subprocess.run([checker, "--kernel", "new", "--allow-native-ext", "nat,char,string",
                               "-j", "3", "--show", TRIAL, "modules", test.name],
                              cwd=work, capture_output=True, text=True)
-        if word == fields["mov"]:
+        if name is None:
             lines = run.stdout.splitlines()
             if (run.returncode or len(lines) < 7 or lines[-1] != "passed"
                     or lines[-3] != proof.splitlines()[0] or not lines[-2].endswith("; axioms: none")):
@@ -115,7 +144,7 @@ def replay(kit, work, fields, changed):
             print("\n".join(lines[:4] + lines[-3:]))
         else:
             reason = rejected(run.returncode, run.stdout + run.stderr, TRIAL)
-            print(f"refused {word:#x} in place of {fields['mov']:#x} at {TRIAL} ({reason})")
+            print(f"refused {mutations[name]:#x} in place of {fields[name]:#x} at {TRIAL} ({reason})")
             print((run.stdout + run.stderr).strip().splitlines()[-1])
 
 
@@ -125,10 +154,10 @@ def check(kit, work, candidate):
     if candidate:
         match(candidate, expected)
     files = build(kit, work)
-    fields = runtime.extract(files["image"], files["output"], constant=True)
     size = regenerate(kit, files)
-    changed = control(work, files, fields, size)
-    replay(kit, work, fields, changed)
+    fields = observed(files, size)
+    mutations = control(work, files, fields, size)
+    replay(kit, work, fields, mutations)
     match(files["output"], expected)
     run = subprocess.run([files["output"]], capture_output=True, timeout=10)
     if run.returncode != 42 or run.stdout or run.stderr:
