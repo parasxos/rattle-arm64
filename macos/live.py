@@ -26,6 +26,8 @@ Use --editor NAME to stage a proposal instead of activating a build.
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing, contextmanager
+from contextvars import ContextVar
+from functools import lru_cache
 import errno
 import hashlib
 import json
@@ -73,14 +75,58 @@ def started(command, data, timeout, executable):
             time.sleep(0.001)
 
 
-def transition(code, state, words, timeout, confine=False):
-    if confine:
-        sandbox.probe()  # Raises rather than run without the policy.
+# Only an unconfined local page opts in. A reference held through the child
+# lifetime keeps an active file alive even when another thread evicts it.
+_images = ContextVar("live_images", default=None)
+
+
+class _Image:
+    def __init__(self, code):
+        self.work = tempfile.TemporaryDirectory(prefix="rattle-action-")
+        self.path = Path(self.work.name).resolve() / "app"
+        self.path.write_bytes(code)
+        self.path.chmod(0o500)
+
+    def __del__(self):
+        if hasattr(self, "work"):
+            self.work.cleanup()
+
+
+class PageImages:
+    def __init__(self):
+        self.file = lru_cache(maxsize=4)(_Image)
+
+    @contextmanager
+    def use(self):
+        token = _images.set(self)
+        try:
+            yield
+        finally:
+            _images.reset(token)
+
+
+@contextmanager
+def _executable(code, confine):
+    images = _images.get()
+    if not confine and images is not None and len(code) <= 4 * 1024 * 1024:
+        image = images.file(code)
+        if (image.path.is_symlink() or not image.path.is_file() or
+                image.path.stat().st_size != len(code) or image.path.read_bytes() != code):
+            images.file.cache_clear()
+            raise ValueError("the page executable changed on disk")
+        yield image.path
+        return
     with tempfile.TemporaryDirectory(prefix="rattle-action-") as work:
-        # The policy names the real path, and /var is a link to /private/var.
         executable = Path(work).resolve() / "app"
         executable.write_bytes(code)
         executable.chmod(0o700)
+        yield executable
+
+
+def transition(code, state, words, timeout, confine=False):
+    if confine:
+        sandbox.probe()  # Raises rather than run without the policy.
+    with _executable(code, confine) as executable:
         data = (state + "\n").encode()
         if confine:
             result = run("action", sandbox.invocation(str(executable), list(words)), data,

@@ -37,6 +37,9 @@ The score should be 10. Change `AWARD` in `main.rt` to 20 and save. Wait for
 `python3 "$tool" undo` to restore the previous program while keeping 30.
 Another win now adds 10. Stop watching with Ctrl-C.
 
+See [live page tap timings](pauses/README.md) for what happens to a
+button press during a schema change, including the slowest state size.
+
 ## What runs
 
 * The first argument is `migrate` or the action name. Further words from

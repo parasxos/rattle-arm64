@@ -281,12 +281,17 @@ class Local(ThreadingHTTPServer):
 
 class Server(Local):
     def __init__(self, app, port=0):
+        self.images = live.PageImages()
         super().__init__(("127.0.0.1", port), Handler)
         self.app, self.token = app, secrets.token_urlsafe(32)
         self.host = f"127.0.0.1:{self.server_address[1]}"
         self.origin = f"http://{self.host}"
         self.url = f"{self.origin}/#{self.token}"
         self.refused = []
+
+    def server_close(self):
+        super().server_close()
+        self.images.file.cache_clear()
 
     def handle_error(self, request, client_address):
         if not isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
@@ -358,7 +363,8 @@ class Handler(BaseHTTPRequestHandler):
                 body = json.loads(self.rfile.read(length) or b"{}")
                 if not isinstance(body, dict):
                     raise ValueError("expected an object")
-            self.route(body)
+            with self.server.images.use():
+                self.route(body)
         except live.ERRORS + (KeyError, TypeError) as error:
             self.reply(409, {"error": str(error)})
 

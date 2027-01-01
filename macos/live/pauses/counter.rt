@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+#![dialect(Rust)]
+
+// Both versions can read each other's state. Only the counter changes shape.
+const WRAP: bool = false;
+
+fn main() -> u8 {
+    let mut args = std::env::args();
+    let _ = args.next();
+    let action = args.next().unwrap();
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    let input = if line.trim() == "null" { "[0,\"\"]" } else { line.trim() };
+    let inner = input.strip_prefix("[").unwrap().strip_suffix("]").unwrap();
+    let (value, payload) = inner.split_once(',').unwrap();
+    let digits = if let Some(text) = value.strip_prefix("[") {
+        text.strip_suffix("]").unwrap()
+    } else {
+        value
+    };
+    let mut count = digits.parse::<u64>().unwrap();
+    match action.as_str() {
+        "migrate" => {}
+        "add" => count += 1,
+        "seed" => {
+            let size = args.next().unwrap().parse::<usize>().unwrap();
+            println!("[0,\"{}\"]", "x".repeat(size));
+            return 0;
+        }
+        "view" => {
+            println!("{{\"elements\":[{{\"kind\":\"button\",\"action\":\"add\",\"text\":\"{count}\"}}]}}");
+            return 0;
+        }
+        _ => return 2,
+    }
+    if WRAP {
+        println!("[[{count}],{payload}]");
+    } else {
+        println!("[{count},{payload}]");
+    }
+    0
+}

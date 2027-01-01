@@ -49,6 +49,40 @@ def request(server, method, path, headers, body=None):
     return answer
 
 
+class Images(unittest.TestCase):
+    def test_scoped_reuse_and_eviction(self):
+        cache = serve.live.PageImages()
+        self.addCleanup(cache.file.cache_clear)
+        executable = serve.live._executable
+        with cache.use(), executable(b"one", False) as first:
+            with executable(b"one", False) as same:
+                self.assertEqual(first, same)
+            with executable(b"one", True) as confined:
+                self.assertNotEqual(first, confined)
+            for i in range(5):
+                with executable(bytes([i]), False) as added:
+                    self.assertNotEqual(first, added)
+            self.assertEqual(first.read_bytes(), b"one")
+            self.assertEqual(cache.file.cache_info().currsize, 4)
+        self.assertFalse(first.exists())
+        with executable(b"one", False) as standalone:
+            self.assertNotEqual(standalone, first)
+        self.assertFalse(standalone.exists())
+
+    def test_refuse_changed_image(self):
+        cache = serve.live.PageImages()
+        self.addCleanup(cache.file.cache_clear)
+        with cache.use():
+            with serve.live._executable(b"one", False) as path:
+                path.chmod(0o700)
+                path.write_bytes(b"two")
+            with self.assertRaisesRegex(ValueError, "changed on disk"):
+                with serve.live._executable(b"one", False):
+                    self.fail("unexpectedly accepted different bytes")
+            with serve.live._executable(b"one", False) as fresh:
+                self.assertEqual(fresh.read_bytes(), b"one")
+
+
 @unittest.skipUnless(PREFIX, "set RATTLE_PREFIX to a Rattle installation")
 class Page(unittest.TestCase):
     def setUp(self):
