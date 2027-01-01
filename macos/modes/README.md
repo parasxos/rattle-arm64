@@ -110,11 +110,59 @@ Strict still refuses the fallback. Other unexplained entries keep the
 On the 0.4.2 hello build, all nine such entries had one or two generic
 parameters. For example, two entries named `os::thread_local::destroy`
 had different addresses. Only the one with a baseline frame got this
-reason. For 15 library entries the report says `quick or o3`. The
-[compiler](../../rattle/compiler/backend/build/specializing/src/backend.rt)
-can offer [library functions](../../rattle/compiler/backend/build/specializing/src/offers.rt)
-to O3 first. Neither the receipt nor the entry pattern identifies which
-generator took each of those functions.
+reason.
+
+## Which library functions did O3 take in a Quick build?
+
+The [compiler](../../rattle/compiler/backend/build/specializing/src/backend.rt)
+offers some [library functions](../../rattle/compiler/backend/build/specializing/src/offers.rt)
+to O3 first. Quick can still take them if O3 declines. At entry,
+[Quick](../../rattle/compiler/backend/aarch64/quick/src/emit/frame.rt)
+pushes saved registers in pairs. [O3](../../rattle/compiler/backend/aarch64/o3/assemble/src/control.rt)
+saves x30 in the last word of the frame with a single store.
+The reader recognizes small immediate frames, with or without O3's
+[stack check](../../rattle/compiler/backend/aarch64/o3/emit/src/rewrite.rt).
+It leaves other ambiguous entries marked `quick or o3`.
+
+In hello this identifies 13 O3 functions. Two leaf functions remain.
+Both generators emitted exactly `mov x9,x0` followed by `ret` for an
+identity function, and just `ret` for a function returning unit in a
+separate test. The bytes alone cannot identify either generator there.
+
+For a logged replay from the checkout, set `GEN` to the matching trusted
+[compiler generation](../hosted/GENERATIONS.md) with its `generation.json`,
+`rattle` executable and `objects/`. These build inputs are separate from
+the installed kit. The command includes `--functions` and accepts `--strict`.
+
+```sh
+build_rattle_mode -g quick --replay-generation "$GEN" "$out/hello.rt" \
+  -o "$out/traced" > "$out/traced.json"
+```
+
+[The helper](replay.py) uses the kit's checked driver and keeps its
+verdict MIR and optimization hints for [a separate replay](replay.rt).
+It compares the compiler's guest data and code through the end of guest
+text, excluding the relocated syscall stubs. It checks each reused
+object, interface and copied source against the generation manifest.
+Only a temporary copy of the specializing crate and a small diagnostic
+program are compiled. The latter runs one worker and logs the item ID
+when O3 succeeds or Quick accepts or declines. The replay has no proof.
+
+The ordered crate graph must match the checkout and kit. Use a first
+attempt success. Both the transformed MIR and the entire replay ELF must
+match the checked receipt by SHA256. A successful O3 item must match a
+unique name and size in the image. Ambiguous results and mismatches
+stop the command before the output is published. `replay.log` records
+the decisions and `replay_item` joins each matched row to that log.
+The signed output is always the checked driver's own file.
+
+On the 0.4.2 hello replay, O3 took all 15 library functions, including
+the eight byte `core::num::bits::impl-u64::scatter` and four byte
+`os::thread_local::destroy`. The latter had item ID
+`14066779538132931534`. Quick declined the shared body with the same
+name and ID `13747982801555108542`. The remaining entries were one
+Quick main, nine baseline fallbacks, three baseline thunks and 438
+runtime routines. See [the recorded decisions](hello-replay.json).
 
 ## Mix crates
 

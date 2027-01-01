@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Replay one checked Quick build with a single worker. This diagnostic
+//! program has no theorem. See compiler/cli/rattle/src/proved.rt.
+#![targets("aarch64-linux")]
+use base::{IdVec, ItemId};
+use codegen::Unit;
+use limits::CompilationConfig;
+use mir_library::Bodies;
+use object::Rope;
+
+type MirFile = ((CompilationConfig, ItemId), (IdVec<(), Unit>, Rope));
+
+#[unconfined]
+fn main() -> u8 {
+    let Ok(input) = std::fs::read("replay.mir") else { return 1; };
+    let Ok(((limits, main), (crates, _))) = encoding::from_bytes::<MirFile>(&input) else { return 2; };
+    let mut bodies = Vec::new();
+    let Ok(paths) = std::fs::read_to_string("hints.txt") else { return 3; };
+    for path in paths.lines() {
+        let Ok((_, krate)) = cli::disk::read_with_limits::<Bodies>(path, cli::header::Kind::Bodies, limits) else { return 3; };
+        bodies.push(krate);
+    }
+    let program = backend::Program {
+        crates: crates.as_slice(), hints: &bodies, assembly: &[], main, limits,
+        runtime: codegen::runtime_config().with_stack_size(limits::DEFAULT_STACK_BYTES),
+    };
+    let config = backend::Config::dev_over_optimized_library(backend::DEFAULT_FUEL).keeping_mir();
+    let mut workers = o3_worker::Worker::several(1);
+    if workers.is_empty() { return 4; }
+    let pool = pool::Pool::new(1);
+    let Ok(built) = backend::build(program, config, &mut workers, &pool) else { return 5; };
+    if !built.retries.is_empty() { return 6; }
+    if std::fs::write("transformed.mir", &built.mir).is_err() { return 7; }
+    if std::fs::write("replay.elf", &built.bytes.to_vec()).is_err() { return 8; }
+    0
+}

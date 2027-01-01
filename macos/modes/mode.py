@@ -79,6 +79,31 @@ def generic_functions(mir):
     return generic
 
 
+def library_generator(code):
+    """Recognize the two disjoint AArch64 link register saves, at entry only."""
+    if len(code) < 4 or len(code) % 4:
+        return "quick or o3"
+    words = struct.unpack_from(f"<{min(6, len(code) // 4)}I", code)
+    # quick/src/emit/frame.rt save_all pushes an ordered subsequence of
+    # these registers in pairs, using xzr to pad the final pair.
+    saved = (19, 29, 20, 21, 30, 31)
+    first, second = words[0] & 31, (words[0] >> 10) & 31
+    if (words[0] & 0xFFFF83E0 == 0xA9BF03E0 and first in saved
+            and second in saved[saved.index(first) + 1:]):
+        return "quick"
+    # o3/emit/src/rewrite.rt optionally checks the stack limit first.
+    # o3/assemble/src/control.rt enter then emits sub sp,sp,#size and
+    # str x30,[sp,#size-8]. Recognize only the single immediate form.
+    checked = len(words) == 6 and words[1:3] == (0xEB1B013F, 0x5400004A) and words[3] >> 26 == 5
+    start = 4 if checked else 0
+    size = (words[start] >> 10) & 4095
+    if (size and size % 16 == 0 and words[start] == 0xD10003FF | (size << 10)
+            and (not checked or words[0] == 0xD10003E9 | (size << 10))
+            and len(words) > start + 1 and words[start + 1] == 0xF90003FE | ((size // 8 - 1) << 10)):
+        return "o3"
+    return "quick or o3"
+
+
 def classify(name, code, address, level, notes, generic=()):
     """Distinguish a generator change from a thunk or an inlining decision."""
     plain = name.partition("#")[0]
@@ -96,10 +121,10 @@ def classify(name, code, address, level, notes, generic=()):
         if level == "quick" and not reason and "#" not in name and name in generic:
             reason = "Quick declines shared generic bodies (verdict MIR, no compiler note)"
         return "baseline", "fallback", reason or "baseline entry sequence, no compiler note"
-    # build/specializing/src/offers.rt and backend.rt offer library
-    # functions to O3 first. Neither the entry nor the notes tell who won.
+    # In a Quick build O3 can accept an offered library function or
+    # leave it to Quick. Only attribute it when the two encodings differ.
     if level == "quick" and name.partition("::")[0] in ("core", "os", "access", "heap", "global", "alloc", "std"):
-        return "quick or o3", "function", None
+        return library_generator(code), "function", None
     return level, "function", None
 
 
@@ -205,6 +230,10 @@ def run(args):
     if len(args.generator) > 1:
         raise ValueError("choose a single generator or use mixed with --crate")
     level = args.generator[0] if args.generator else "baseline"
+    if args.replay_generation and (level != "quick" or args.unproved):
+        raise ValueError("--replay-generation needs a checked Quick build")
+    if args.replay_generation:
+        args.functions = True
     if args.strict and level not in ("quick", "o3"):
         raise ValueError("--strict needs a checked Quick or O3 build")
     if (args.functions or args.strict) and (args.unproved or level not in NATIVE):
@@ -254,10 +283,17 @@ def run(args):
                 flags += ["--no-fallback"]
             if level == "quick" and not args.unproved:
                 flags.append("--prove")
-            subprocess.run([args.kit / "bin/rattle-mac", source, "-o", binary, *NATIVE[level], *flags],
-                           check=True, stdout=sys.stderr)
+            if args.replay_generation:
+                sys.path.insert(0, str(MAC / "modes"))
+                import replay
+                receipt, info["replay"] = replay.checked(
+                    args.kit, args.replay_generation.resolve(strict=True), source, work, binary, args.strict)
+            else:
+                subprocess.run([args.kit / "bin/rattle-mac", source, "-o", binary, *NATIVE[level], *flags],
+                               check=True, stdout=sys.stderr)
+                if not args.unproved:
+                    receipt = json.loads(record.read_text())
             if not args.unproved:
-                receipt = json.loads(record.read_text())
                 if receipt["level"] != level or receipt["writer"] != "rattle-native":
                     raise ValueError("unexpected generator or linker in the build record")
                 info.update(linker=receipt["writer"], proof=receipt["verified"], record=receipt)
@@ -266,6 +302,9 @@ def run(args):
                     info.update(functions=rows, strict=args.strict, signature_verified=True,
                                 attribution="pre-link ELF symbols, generator entry patterns and compiler notes"
                                 + (", verdict MIR generics" if mir else ""))
+                    if args.replay_generation:
+                        replay.apply(rows, info["replay"]["log"])
+                        info["attribution"] += ", matching backend replay"
             elif level == "baseline":
                 receipt = json.loads(record.read_text())
                 info.update(linker=receipt["writer"], record=receipt)
@@ -277,7 +316,10 @@ def run(args):
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(prog="rattle-mac mode", description=__doc__, allow_abbrev=False)
+    cli.set_defaults(replay_generation=None)
     if (MAC / "package/dev/rattle-mac").is_file():
+        cli.add_argument("--replay-generation", type=Path,
+                         help="checked Quick with logged replay using a trusted release generation")
         cli.add_argument("--kit", type=Path, default=KIT, help="installed kit for a source checkout")
     else:
         cli.set_defaults(kit=KIT)

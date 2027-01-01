@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 import mode
+import replay
 
 
 class Choices(unittest.TestCase):
@@ -53,6 +54,45 @@ class Choices(unittest.TestCase):
         for name in ("app::main", "app::dup", "app::shared#123", "app::unknown"):
             self.assertEqual(entry(name)[2], "baseline entry sequence, no compiler note")
 
+    def test_library_generators(self):
+        def entry(*words):
+            code = struct.pack(f"<{len(words)}I", *words)
+            return mode.classify("std::f", code, 0, "quick", {})[0]
+
+        # From checked hello, with and without a stack limit test.
+        checked = [0xD10103E9, 0xEB1B013F, 0x5400004A, 0x140014B1, 0xD10103FF, 0xF9001FFE]
+        self.assertEqual(entry(*checked), "o3")
+        self.assertEqual(entry(0xD10043FF, 0xF90007FE), "o3")
+        self.assertEqual(entry(0xA9BF7FFE, 0xD10303FF), "quick")  # stp x30,xzr
+        self.assertEqual(entry(0xA9BF77F3), "quick")  # stp x19,x29
+        # A different frame size, stack check, offset, register or order
+        # is insufficient evidence, as is a matching sequence in the body.
+        for index, bit in enumerate([1 << 14, 1, 1, 1 << 31, 1 << 14, 1 << 10]):
+            changed = checked.copy()
+            changed[index] ^= bit
+            self.assertEqual(entry(*changed), "quick or o3")
+        for words in ((0xD10043FF,), (0xD10043FF, 0xF90007FD), (0xA9BF4FFD,),
+                      (mode.RET, *checked), (mode.RET,), (0xAA0003E9, mode.RET)):
+            self.assertEqual(entry(*words), "quick or o3")
+
+    def test_logged_replay(self):
+        def row(size, generator="quick or o3"):
+            return dict(name="os::destroy", size=size, generator=generator)
+
+        lines = ["Name 11 os::destroy", "Name 12 os::destroy", "O3 11 4", "Quick 12 false"]
+        rows = [row(4), row(760, "baseline")]
+        replay.apply(rows, lines)
+        self.assertEqual(rows[0], dict(row(4, "o3"), replay_item="11"))
+        self.assertEqual(rows[1], row(760, "baseline"))
+        rows = [row(8)]
+        replay.apply(rows, ["Name 13 os::destroy", "Quick 13 true"])
+        self.assertEqual(rows[0], dict(row(8, "quick"), replay_item="13"))
+        for rows, trace in (([row(8)], lines), ([row(4), row(4)], lines),
+                            ([row(4, "baseline")], lines), ([row(4)], lines + lines),
+                            ([row(4)], lines[:2]), ([row(4)], lines + ["Quick 11 true"])):
+            with self.assertRaises(ValueError):
+                replay.apply(rows, trace)
+
     def test_graph(self):
         crates = [("core", None, ()), ("helper", None, ("core",)), ("app", None, ("core", "helper"))]
         for a, b, c in itertools.product(mode.NATIVE, repeat=3):
@@ -73,6 +113,8 @@ class Choices(unittest.TestCase):
             src.write_text("fn main() {}")
             for flags, message in [
                     ("-g quick --unproved --functions", "checked native build"),
+                    ("-g quick --unproved --replay-generation .", "checked Quick"),
+                    ("-g o3 --replay-generation .", "checked Quick"),
                     ("-g mixed --unproved --functions", "checked native build"),
                     ("--strict", "checked Quick or O3"),
                     ("-g llvm", "no proof path"),
