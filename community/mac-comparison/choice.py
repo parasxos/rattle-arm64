@@ -2,22 +2,47 @@
 # SPDX-License-Identifier: Apache-2.0
 """Try both installed Mac kits in the assigned order. Print a local result only."""
 import argparse
+import json
 import os
 from pathlib import Path
 import tempfile
 
 from compare import trial
-from freeze import CASES, HERE, verify
+from freeze import CASES, HERE, MPE_COMPILER, digest, verify
 from import_project import snapshot
 
 
-def run(first, arm64, mpe):
+def paths(arm64, mpe):
     drivers = {"arm64": arm64, "mpe": mpe}
     if not all(p.is_absolute() and p.is_file() and os.access(p, os.X_OK)
                for p in drivers.values()):
         raise ValueError("use absolute paths to both installed drivers")
     if arm64.samefile(mpe):
         raise ValueError("choose two different drivers")
+    return drivers
+
+
+def check(arm64, mpe):
+    """Check trusted installations locally, without running a driver or starting the trial."""
+    paths(arm64, mpe)
+    pins = verify(HERE)
+    delivery = json.loads((HERE.parent / "mac-reproduction/0.4.2-delivery.json").read_bytes())
+    lib = arm64.resolve().parent.parent / "libexec"
+    if (not (lib / "SOURCE").is_file() or
+            (lib / "SOURCE").read_text().strip() != pins["ours"]["source"] or
+            delivery["source"] != pins["ours"]["source"]):
+        raise ValueError("the ARM64 path must point to the 0.4.2 kit's bin/rattle-mac")
+    for item in ("bin/rattle-host", "bin/rattle-mac"):
+        if not (lib / item).is_file() or digest(lib / item) != delivery["installed"][item]:
+            raise ValueError("the ARM64 compiler or internal launcher differs from 0.4.2")
+    other = mpe.resolve().with_name("rattle")
+    if not other.is_file() or digest(other) != MPE_COMPILER:
+        raise ValueError("the MPE compiler beside the launcher differs from 2026.12.30")
+    print("Both compiler files match the trial. No build was run.")
+
+
+def run(first, arm64, mpe):
+    drivers = paths(arm64, mpe)
     pins = verify(HERE)
     order = [first, "mpe" if first == "arm64" else "arm64"]
     for kit in order:
@@ -41,11 +66,16 @@ def run(first, arm64, mpe):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--first", required=True, choices=["arm64", "mpe"])
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--first", choices=["arm64", "mpe"])
+    action.add_argument("--check", action="store_true", help="check the two compiler files without building")
     parser.add_argument("--arm64", required=True, type=Path)
     parser.add_argument("--mpe", required=True, type=Path)
     args = parser.parse_args()
     try:
-        run(args.first, args.arm64, args.mpe)
+        if args.check:
+            check(args.arm64, args.mpe)
+        else:
+            run(args.first, args.arm64, args.mpe)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

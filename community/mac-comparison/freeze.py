@@ -7,6 +7,7 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+MPE_COMPILER = "274b46b2d893382dedff5abef9397cde5f6ad26276fe2449c755410e29572f64"
 CASES = {
     "hello": (["hello.rt"], "Hello from a Mac followed by newline, exit 0"),
     "contract": (["wrong.crates", "wrong.rt"], "prove must reject 43 against 42, no output file"),

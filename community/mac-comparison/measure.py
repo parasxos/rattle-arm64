@@ -17,7 +17,7 @@ import tempfile
 import time
 
 from compare import proof
-from freeze import CASES, HERE, digest, verify
+from freeze import CASES, HERE, MPE_COMPILER, digest, verify
 
 PORTS = ("ours", "mpe")
 NAMES = {"hello": "hello.rt", "contract": "wrong.crates", "project": "app.crates",
@@ -149,7 +149,7 @@ def metadata(ours, mpe):
     source = (ours_root / "libexec/SOURCE").read_text().strip()
     if source != pin["ours"]["source"] or ours_root.name != pin["ours"]["version"]:
         raise ValueError("select the pinned Homebrew release of Rattle ARM64")
-    if digest(mpe.parent / "rattle") != "274b46b2d893382dedff5abef9397cde5f6ad26276fe2449c755410e29572f64":
+    if digest(mpe.parent / "rattle") != MPE_COMPILER:
         raise ValueError("unexpected MPE compiler")
 
     def output(*cmd):
