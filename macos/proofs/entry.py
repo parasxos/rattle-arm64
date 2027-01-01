@@ -20,7 +20,7 @@ ROOTS = [PREFIX + name for name in (
     "MacFileCases.displaced", "MacFileCases.truncated")]
 
 
-def elaborate(kit, work):
+def elaborate(kit, work, extra_crates=(), extra_modules=()):
     """The kit supplies the logic. Mount the reader and its compiler dependencies as specs."""
     refinement = COMPILER / "backend/refinement"
     crates = {name: refinement / name.lower() / "src"
@@ -39,21 +39,25 @@ def elaborate(kit, work):
             shutil.copyfile(source / (name + ".antt"), path)
     (crates["Lemmas"] / "Proofs.antt").write_text("pub mod Lists\n")
     (crates["Lemmas"] / "Proofs/Lists.antt").write_text("pub mod Appending\n")
+    for path in extra_modules:
+        shutil.copyfile(path, specs / path.name)
     command = [sys.executable, "-B", ROOT / "arm64-evidence/wc/macho/check_antt.py",
                "--kit", kit, "--keep", f"macho_writer={specs}"]
     for name, folder in crates.items():
         command += ["--on", f"Rattle{name}={folder}", "--rename", f"Rattle{name}=Rattle{name}"]
+    for name, folder in extra_crates:
+        command += ["--on", f"{name}={folder}", "--rename", f"{name}={name}"]
     subprocess.run(command, env={**os.environ, "TMPDIR": str(work)}, check=True)
     out, = work.glob("check_antt.*/out")
     return out
 
 
-def modules(out, target):
+def modules(out, target, roots=ROOTS):
     """Copy the whole modules reachable from the roots, including indirect name lookups."""
     target.mkdir()
     files = {path.stem: path for folder in [out / "checked", *out.glob("*.contracts.cache")]
              for path in folder.glob("*.oantt")}
-    todo = {name.rsplit(".", 1)[0] for name in ROOTS}
+    todo = {name.rsplit(".", 1)[0] for name in roots}
     while todo:
         path = files[todo.pop()]
         if (target / path.name).exists():

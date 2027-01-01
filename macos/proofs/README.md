@@ -51,6 +51,47 @@ checks the extra facts for the example. It does not derive the intended
 values from arbitrary builds, prove the runtime's jump to the guest, or
 make a claim about dyld, signing or actual execution.
 
+## From the launcher to the guest, and a stub to its gate
+
+```sh
+python3 -B macos/proofs/runtime.py --kit "$(brew --prefix rattle-arm64)/libexec"
+```
+
+This checks one fresh build of [hello](../hello.rt) with inline stubs. The
+script links its baseline ELF image with `rattle-native --checked` and reads
+the resulting files without running them. It prints their hashes and the
+inputs it gives the kernel. The baseline build is unproved. The extraction
+by [runtime.py](runtime.py), [holds.py](../../arm64-evidence/wc/relax/holds.py)
+and `nm` is trusted.
+
+[Runtime.antt](Runtime.antt) uses the [A64 decoder and steps](../../rattle/compiler/backend/aarch64/model/a64/src/Step.antt).
+It checks the PC at every word and requires every step to succeed. Assume
+the loader places the recorded instructions at their virtual addresses plus
+one common 16 KiB aligned slide below 2^45, rebases the plain `_rat_entry`
+pointer and preserves the eight bytes at `__TEXT,__rmeta`.
+
+* Start at [`_rat_enter`](../../rattle/compiler/backend/aarch64/macos/gate.s)
+  with the rebased pointer in X1, as the [C shim](../../rattle/compiler/backend/aarch64/macos/shim.c)
+  passes it. The four instructions there and the six [launcher](../native/runtime.s)
+  words reach the slid guest base plus the ELF entry. The path from
+  `LC_MAIN` through C to that call remains outside the proof.
+* At the first patched system call the branch reaches the first inline
+  stub. All ten stub words match the writer's `stub_words`. The two signed
+  displacements in the runtime metadata resolve to the independently read
+  symbols `_rat_key_offset` and [`_rat_gate`](../../rattle/compiler/backend/aarch64/macos/gate.s).
+  The last word branches directly, without a dyld import slot.
+* From word three the remaining eight steps reach `_rat_gate`. The kernel
+  must reject substituting the address of `_rat_resume` for that symbol
+  at `Runtime.gate`. The binding and branch are also proved separately to
+  disagree with the substitution.
+
+There is a gap at the first two stub words. The theorem `missing` checks
+that the current decoder returns `none` for both `0xd53bd070` (the read
+of TPIDRRO_EL0) and `0x927df210` (the immediate mask). No step across
+them is assumed. The suffix result concerns control flow in A64's flat
+memory. It establishes no access permissions, valid thread frame, gate
+behavior, or execution on macOS.
+
 ## Build on Apple Silicon
 
 Use a trusted checkout, Python 3, Xcode command line tools and the Rust

@@ -1,0 +1,96 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Observed contains the words and addresses extracted by runtime.py.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.MacFile use stub_words
+from A64.Base use load
+from A64.State use State, stepped, trapped, faulted
+from A64.Step use decode, run_word
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from native.Bool use eqb, ltb
+from native.List use drop, get_or
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+-- Use only the model's decoder and single step. Each word must be at the
+-- current PC. A fault, trap or early jump cannot skip a word.
+abbrev pub at : ℕ → List ℕ → State → Option ℕ
+at pc [] s = some s.pc
+at pc (w ∷ rest) s = cond (eqb s.pc pc) (elim (run_word w s) [
+  | stepped next ↦ at (pc + 4) rest next
+  | trapped _ _ ↦ none
+  | faulted _ ↦ none
+]) none
+
+-- The C shim calls rat_enter(sp, rat_entry). In this file its four words
+-- directly precede the launcher. Check the jump and all six following PCs.
+pub enter : (s : State) (slide : ℕ) → slide % 16384 ≡ 0 → slide < 2 ^ 45
+    → s.x 1 ≡ O.start + slide → load 8 (O.meta + slide) s.bytes ≡ O.distance
+    → at (O.enter + slide) (O.trampoline ++ O.launcher) (record s { pc = O.enter + slide })
+      ≡ some (O.base + O.entry + slide)
+unfolding A64.Insn.Atomic.first
+enter s slide aligned small pointer loaded = grind_qf only (aligned, small, pointer, loaded)
+
+-- The runtime has entered the launcher through the rebased _rat_entry.
+-- Its one load reads the file's distance from __TEXT,__rmeta.
+pub launch : (s : State) (slide : ℕ) → slide % 16384 ≡ 0 → slide < 2 ^ 45
+    → load 8 (O.meta + slide) s.bytes ≡ O.distance
+    → at (O.start + slide) O.launcher (record s { pc = O.start + slide })
+      ≡ some (O.base + O.entry + slide)
+unfolding A64.Insn.Atomic.first
+launch s slide aligned small loaded = grind_qf only (aligned, small, loaded)
+
+pub patch : (s : State) (slide : ℕ) → slide < 2 ^ 45
+    → at (O.site + slide) [ O.patch ] (record s { pc = O.site + slide })
+      ≡ some (O.stub + slide)
+unfolding A64.Insn.Atomic.first
+patch s slide small = grind_qf only small
+
+-- Signed 32 bit displacement from L_info, as written by runtime.s.
+abbrev pub binding : ℕ → ℕ
+binding d = cond (ltb d (2 ^ 31)) (O.meta + d) (O.meta + d - 2 ^ 32)
+
+-- The stub branches directly. There is no dyld import slot for _rat_gate.
+-- Match all ten words, including the references to the key and return address.
+abbrev pub Bound : ℕ → Type 0
+Bound target =
+    (binding O.gate_delta ≡ target)
+    × (binding O.key_delta ≡ O.key)
+    × (O.words ≡ stub_words O.stub (O.site + 4) target O.key)
+
+pub bound : Bound O.rat_gate
+bound = (refl, refl, refl)
+
+pub substituted : ¬ Bound O.rat_resume
+substituted claim = absurd (omega only claim.0)
+
+-- The first two words, MRS TPIDRRO_EL0 and AND immediate, have no
+-- instructions in this decoder. Do not model them as no-ops.
+pub missing : (decode (get_or O.words 0 0) ≡ none) × (decode (get_or O.words 1 0) ≡ none)
+unfolding A64.Insn.Atomic.first A64.Insn.Vector.decode_shift A64.Insn.Vector.decode_permute
+    A64.Insn.Vector.decode_floats A64.Insn.Vector.decode_narrow A64.Insn.Permute.decode
+missing = (refl, refl)
+
+-- A separate result, starting at word three. No register or memory
+-- assumptions are needed for this control transfer in A64's flat memory.
+pub to_gate : (s : State) (slide : ℕ) → slide < 2 ^ 45
+    → at (O.stub + 8 + slide) (drop 2 O.words) (record s { pc = O.stub + 8 + slide })
+      ≡ some (O.rat_gate + slide)
+unfolding A64.Insn.Atomic.first
+to_gate s slide small = grind_qf only small
+
+-- Both the runtime's signed displacement and the actual last branch name
+-- this same destination. Substituting another symbol fails both tests.
+abbrev pub Gate : ℕ → Type 0
+Gate target = Bound target × ((s : State) (slide : ℕ) → slide < 2 ^ 45
+    → at (O.stub + 8 + slide) (drop 2 O.words) (record s { pc = O.stub + 8 + slide })
+      ≡ some (target + slide))
+
+pub connected : Gate O.rat_gate
+connected = (bound, to_gate)
+
+pub wrong_branch : (s : State)
+    → ¬ (at (O.stub + 8) (drop 2 O.words) (record s { pc = O.stub + 8 }) ≡ some O.rat_resume)
+wrong_branch s claimed = grind_qf only (to_gate s 0 omega, claimed)
