@@ -670,7 +670,7 @@ def imports(directory, **options):
         sys.meta_path.remove(loader)
 
 
-def _platform(program):
+def _platform(program, *, dylib=False):
     if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
         raise ValueError("native wheels require Apple Silicon")
     with program.open("rb") as source:
@@ -678,8 +678,8 @@ def _platform(program):
         if len(header) != 32:
             raise ValueError("missing Mach-O header")
         magic, cpu, _, kind, count, size, _, _ = struct.unpack("<8I", header)
-        if (magic, cpu, kind) != (0xfeedfacf, 0x100000c, 2):
-            raise ValueError("expected a thin arm64 Mach-O executable")
+        if (magic, cpu, kind) != (0xfeedfacf, 0x100000c, 6 if dylib else 2):
+            raise ValueError("unexpected thin arm64 Mach-O file type")
         if size > 16 * 1024 * 1024:
             raise ValueError("oversized load commands")
         commands = source.read(size)
@@ -699,7 +699,11 @@ def _platform(program):
         raise ValueError("missing deployment target")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(program)], check=True)
     deps = subprocess.check_output(["/usr/bin/otool", "-L", str(program)], text=True)
-    for dep in deps.splitlines()[1:]:
+    linked = deps.splitlines()[1:]
+    if dylib:
+        if not linked or not linked.pop(0).strip().startswith(f"@rpath/{program.name} ("):
+            raise ValueError("unexpected dynamic library install name")
+    for dep in linked:
         if not dep.strip().startswith(("/usr/lib/", "/System/Library/")):
             raise ValueError("native wheel has a non-system library dependency")
     major = version >> 16

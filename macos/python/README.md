@@ -51,6 +51,52 @@ To select a [local bootstrap](../bootstrap/README.md) instead, set
 `RATTLE_PY_NATIVE` to its prefix and `RATTLE_PY_DRIVER` to the absolute path
 of `macos/bootstrap/build.py`. Unset both to return to automatic discovery.
 
+## Ship a checked library to another Mac
+
+Build the [admission example](../library/checked/policy.rt) from this
+checkout with Python 3.13, the Apple command line tools and the Mac kit
+on PATH. The build uses a private copy of the library folder. Keep it
+self-contained and free of symlinks. Use a fresh output directory.
+
+```sh
+python3.13 -IB macos/python/library_wheel.py macos/library/checked/policy.crates --name admission -o dist
+```
+
+On another Apple Silicon Mac with macOS 26 or newer, use a fresh native
+Python environment. Only the wheel is needed for these commands.
+
+```sh
+python3 -m pip install --no-index --no-deps ./admission-*.whl
+python3 -c 'from admission import decide; print(decide(3, 7, 10, 5))'
+```
+
+Zero means the request fits. The library runs inside the Python process.
+Only load trusted wheels. A native panic can end the interpreter.
+
+The wheel contains an arm64 dylib, Python bindings, type stubs,
+`py.typed` and `proof-scope.json`. The latter records the compiler and
+library digests, MIR digests, assumptions and exclusions. A failed
+library proof stops the build before any wheel is written. The
+[checker](../library/verify.py) checks contracts, theorems and typing.
+Code generation runs separately on the same snapshot with proofs off.
+No theorem covers the dylib, its C interface or Python calls.
+
+To test a second Mac, copy [this script](test_library_wheel.py) alongside
+the wheel. Its consumer mode installs into a temporary directory, checks
+the type stub and proof record and calls the library. Running the script
+without arguments in the checkout also builds the wheel and checks that
+a false postcondition blocks packaging.
+
+```sh
+python3 -IB test_library_wheel.py --consumer ./admission-*.whl
+```
+
+On 1 January 2027 the 0.4.2 kit on macOS 27.3 built the wheel.
+In a fresh Python 3.13 environment the three calls returned 0, 1 and 2
+with network and kit reads denied by the macOS sandbox. Changing the
+postcondition to `result ≡ 8` produced a proof error and no wheel.
+This was one physical Mac. A second Mac remains untested.
+
 ## Choose where a call runs
 
 | Call | Where it runs | What happens on failure |
