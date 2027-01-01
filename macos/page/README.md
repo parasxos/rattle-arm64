@@ -126,6 +126,37 @@ kills a worker after its first file exchange and resumes it. It also checks
 later inputs, conflicting and independent saves, journal replay and a receipt
 written to a local file.
 
+## Take a reviewed change to another Mac
+
+Stop both pages. On the first Mac export the ticket you previewed. Copy only
+`change.json` to a Mac with the same project and its own page database.
+
+```sh
+python3 -B macos/page/exchange.py --native "$RATTLE_PREFIX" app.crates export change.json --ticket "$ticket"
+```
+
+Read the JSON before previewing. It holds the changed files in full, the two
+source fingerprints and instructions to run the candidate's `migrate` on
+apply and the base's `migrate` on undo. It contains no executable, ticket or
+page data. Use trusted sources only. The compiler runs unconfined and the
+fingerprints cannot identify who wrote the change.
+
+```sh
+python3 -B macos/page/exchange.py --native "$RATTLE_PREFIX" app.crates preview change.json
+python3 -B macos/page/change.py --native "$RATTLE_PREFIX" app.crates apply "$local_ticket"
+python3 -B macos/page/change.py --native "$RATTLE_PREFIX" app.crates undo "$local_ticket"
+```
+
+Preview checks the active build, local files and proposed sources before
+compiling. It builds locally and checks both migrations on this Mac's data.
+Use its returned `ticket` as `local_ticket` above. The same project limits
+and `--db` option apply. Neither Mac needs a running server.
+
+With `RATTLE_PREFIX` set, run `python3 -B macos/page/test_exchange.py --send change.json`
+on one Mac and `python3 -B macos/page/test_exchange.py --receive change.json`
+on the other. Compare the printed SHA256 values. Without arguments the test
+uses two temporary projects on a single Mac.
+
 ## A trial of several editors, gated on a proof
 
 A project with a `proof.crates` manifest gets a trial: each editor build is
