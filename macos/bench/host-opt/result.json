@@ -1,0 +1,203 @@
+{
+  "chain": {
+    "guest": {
+      "elf_bytes": 261872,
+      "elf_sha256": "4afc94b54b9078b39d8b0e1c7e88390453786192179589c8abe0315143ea68f0",
+      "text_bytes": 120560,
+      "text_sha256": "abab7d8568ba1cec060506ee71a451209f95fdf5b891b345d0b8809f32603983"
+    },
+    "inputs": {
+      "crates": 1,
+      "files": 1,
+      "lines": 7167,
+      "sha256": "322d5f9a1ae4feb83aa56926103d5222c758576f4b90a8d168227ea807d5c7e2"
+    },
+    "ran": {
+      "executable_sha256": "31c03ea40e83dc99834df0e572a751a597d43c7ad42928a00bca8a0475901996",
+      "exit": 42,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "samples": [
+      {
+        "cpu_ns": 557513000,
+        "elapsed_ns": 1314950958,
+        "host": "release",
+        "pair": 0
+      },
+      {
+        "cpu_ns": 246838000,
+        "elapsed_ns": 278245000,
+        "host": "tuned",
+        "pair": 0
+      },
+      {
+        "cpu_ns": 233034000,
+        "elapsed_ns": 302625250,
+        "host": "tuned",
+        "pair": 1
+      },
+      {
+        "cpu_ns": 534214000,
+        "elapsed_ns": 645793958,
+        "host": "release",
+        "pair": 1
+      },
+      {
+        "cpu_ns": 576294000,
+        "elapsed_ns": 1678045208,
+        "host": "release",
+        "pair": 2
+      },
+      {
+        "cpu_ns": 228687000,
+        "elapsed_ns": 368537000,
+        "host": "tuned",
+        "pair": 2
+      },
+      {
+        "cpu_ns": 204128000,
+        "elapsed_ns": 335293500,
+        "host": "tuned",
+        "pair": 3
+      },
+      {
+        "cpu_ns": 510298000,
+        "elapsed_ns": 949893708,
+        "host": "release",
+        "pair": 3
+      },
+      {
+        "cpu_ns": 517226000,
+        "elapsed_ns": 584593041,
+        "host": "release",
+        "pair": 4
+      },
+      {
+        "cpu_ns": 192411000,
+        "elapsed_ns": 231410500,
+        "host": "tuned",
+        "pair": 4
+      }
+    ],
+    "summary": {
+      "release": {
+        "mad_ns": 182650333.5,
+        "median_cpu_ns": 525720000.0,
+        "median_ns": 797843833.0
+      },
+      "tuned": {
+        "mad_ns": 32955875.0,
+        "median_cpu_ns": 216407500.0,
+        "median_ns": 318959375.0
+      }
+    }
+  },
+  "compress": {
+    "guest": {
+      "elf_bytes": 887192,
+      "elf_sha256": "f01595bb2168170890a0c12384ed28f639db0deac11be3a2741d99ac12989e51",
+      "text_bytes": 670432,
+      "text_sha256": "3934c2a38531d2d7c44058cf3c11910bbb9fe1c43ce0bb216eea0d372bdc727b"
+    },
+    "inputs": {
+      "crates": 19,
+      "files": 856,
+      "lines": 147260,
+      "sha256": "2f1cea3c9540763a7547af5c923768497fe531ce33cc2f64aed4015adaf4e1bd"
+    },
+    "ran": {
+      "executable_sha256": "f47f402ad1990f9e119c691a1d554cd4e7cd9ed23ff90cab111824234a37f306",
+      "exit": 0,
+      "stdout_sha256": "1eae1cae8742933f667d6c2380b15f85df0f7adec1529a8b5b434cedd431f447"
+    },
+    "samples": [
+      {
+        "cpu_ns": 54300679000,
+        "elapsed_ns": 119466607375,
+        "host": "release",
+        "pair": 0
+      },
+      {
+        "cpu_ns": 13269755000,
+        "elapsed_ns": 22548405667,
+        "host": "tuned",
+        "pair": 0
+      },
+      {
+        "cpu_ns": 12748510000,
+        "elapsed_ns": 23742472541,
+        "host": "tuned",
+        "pair": 1
+      },
+      {
+        "cpu_ns": 52419079000,
+        "elapsed_ns": 91505662958,
+        "host": "release",
+        "pair": 1
+      },
+      {
+        "cpu_ns": 52991602000,
+        "elapsed_ns": 79039973000,
+        "host": "release",
+        "pair": 2
+      },
+      {
+        "cpu_ns": 13300532000,
+        "elapsed_ns": 12107375333,
+        "host": "tuned",
+        "pair": 2
+      }
+    ],
+    "summary": {
+      "release": {
+        "mad_ns": 6232844979.0,
+        "median_cpu_ns": 52705340500.0,
+        "median_ns": 85272817979.0
+      },
+      "tuned": {
+        "mad_ns": 5817548604.0,
+        "median_cpu_ns": 13024521000.0,
+        "median_ns": 17924923937.0
+      }
+    }
+  },
+  "cpu": "Apple M2 Max",
+  "hosts": {
+    "release": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+    "tuned": "35f04a883b1aa873e70b84cbfc81a12ff51beea1fb3a8aaff2e463a308577407"
+  },
+  "link_sha256": "c86614453d02a942287f16c39db71548242a69806d91083a808c1845fde1d400",
+  "load_after": [
+    208.03,
+    216.42,
+    166.27
+  ],
+  "load_before": [
+    196.43,
+    199.7,
+    136.07
+  ],
+  "macos": "27.3",
+  "theorems": {
+    "release": {
+      "headers_sha256": "a6f564f5ad40aa799d1c59ffda232339faa84f98d64b94a0268c4183840a0441",
+      "modules": 51,
+      "sha256": "5cde0f376ac075a3ffce92c723aa8bac4b9c0dcd278fbae73e8d71d0fa22f00b"
+    },
+    "tuned": {
+      "headers_sha256": "a6f564f5ad40aa799d1c59ffda232339faa84f98d64b94a0268c4183840a0441",
+      "modules": 51,
+      "sha256": "ed1617274a3551aec936b91693f785e46da27e16a499eb213f9b1f262cb664a2"
+    }
+  },
+  "threads": 2,
+  "verdicts": {
+    "app": "d0ae0554fabfd7205a1771c57dc8734f346f5e64a352e4316673fcdb803eab46",
+    "app.elf": "b26a3656179f443eb590d0d46c4e06fb37ec7628b8617d5a640927eab7a02215",
+    "app.mir": "b7bdd12324ad2d9a8182b411e18fe35e7278657ca4ec53685b65fe25090c15fe",
+    "bad.rt": "3fd7fd23e745deaac017ce859049c11ddc60655fe82a7b20b66c2b7957f7ff6e",
+    "exit": 42,
+    "main.rt": "d882c53f2f6153755a883baf377277cefdbf9bb0d4296ff8adbdc9988cd784b0",
+    "rejected_exit": 1
+  }
+}

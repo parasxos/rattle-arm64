@@ -1,0 +1,66 @@
+{
+  "bytes": 154629392,
+  "generation": "f176cd174134e778c371f6a6e0aab58f5310cf7f3d97a1f1cfabfac52890054a",
+  "host": "35f04a883b1aa873e70b84cbfc81a12ff51beea1fb3a8aaff2e463a308577407",
+  "imports": 149,
+  "link": {
+    "descriptor": "a8bd324addad85083357aa0479c762d42ddc326385770ee49075eb58f1ab12b0",
+    "gate.o": "8ec59540b218acfe6f3c86919db51ecc611c4ea22e04c9e295e43414a9ff2537",
+    "image.o": "109d18a6971f878c01e5bd4f76514747de50442930af3ff639e1ac67ace1d33c",
+    "joined": "53ec83bba1c5af7abcb29c01605268ef50e9b782f1c63588bf3ff63cf16a55dd",
+    "program.elf": "9fdd9e2e5d8715e6198e0ee31193018a5931be0c807b7452adfa772ee5b8d91c",
+    "program.s": "ae33827272406a93da348759887f405b0bd714c565c2e048f9d744a0debba167",
+    "shim.o": "cc82885ca0cf7ea0083f8b07a65fa4d36dcb4d7e71d32f2e3f058489626c02d1",
+    "table.o": "fab292e6eb35a77fd8a7162449a919e5aca76ba6af30818d7c58b5658ff87805",
+    "translator": "0fbe5d6e9001745d934a5374988ffa6f4ad44245376db54c35f3849ce2786202"
+  },
+  "quick": {
+    "access": "adba0ec1ea0f41161670db5b41a78a178c6f7fe39c4533df83a966e83c263032",
+    "alloc": "dafa653a5b557a9f138c72fd1567d8209c69af557dc6df019aed3a08248dbd01",
+    "base": "b36b3abc2600648a9e799b7ca84214a4fee51c1b96cb34c3822e7fcfcd890d16",
+    "body": "550042937f0bb0986d5126fa7835119d64d8b48891fabf767f1c901834a7d2fb",
+    "borrowck": "3846bca0c59099a8fae73eaffef57f93df98915566025ca180b9e9dc70b49430",
+    "core": "40cc1ba0a674dd536f271ea5d67f94c37cc47769288b1aadc97bf120b6774357",
+    "encoding": "f248f79991590d1b4b1e285d44377625c7cd2b20616bdc6bc0d5dfae0932039e",
+    "expansion": "09bd54a821342aff82c9d79bfd0492d1829c83104357b6ca156d922c05df66a3",
+    "field_order": "505be45d47aab53e9dcf6fbc91737c3efdc97b10b68b4dd2fe7cd6a1ebce893a",
+    "foreign": "52ff55259b26c2c293e02552f040e69be19580970c4b01d60eebe229c9962a90",
+    "global": "fa4529e5675b643f648246ac2162167bfee5b2408367507da4dd0e57c279edb8",
+    "goal_lemmas": "61fe83236bc813eec0f8ff392be64b5c44ebc6436041d707f4d5313a60140ae4",
+    "heap": "25445c81ccc1a806ed1b4928aad8f22b178e361e636c5c33c98554a4e184519b",
+    "known": "f3b577ffee849bd5467cb03396a7ed2afa7f52222277b376aae10a59c7fc1afa",
+    "layout": "695aeb37a8a738e3fcde4de92f010039232bff94192b874fb5e115f91bf6834d",
+    "limits": "e312d13f9c88c6824c2acf21a69bb8addfef6eba5eb83ec02b55e995f000a4f4",
+    "memo": "d8e4151da444a6a2c12c8032e4e8bc9d22d2f2f8837c3bb20265030feff67841",
+    "mir": "e9ee5bf29fc71effd7c46846d222fee4963f2fb6cf6c36cfb6fc01f7263536cd",
+    "os": "c8cd081ff9f420ba3115cd96e794b27e75d1e54df81d78b49aa8731f88ebc4d2",
+    "parallel": "c80c09d647e6f8e636c3b5284da1da9ebc60b5824b7565ee465e3bd56c7712f5",
+    "pool": "9a70f870393b3b50c978ffe85e605d2e74fb92447ff9279e46bcf7439d7aaf57",
+    "resolve": "14b232a345bf82d9fe435613d61f4aae94faf3be78fb52078ac36af7e89c4574",
+    "stack": "1fdf523a10d9c1972655bb97e568639996819b77b554f272e06ee77bfe02f839",
+    "std": "0e53e174b1aacb149d7ec866312c3b9d71511c11acab714a8f4685b248c1052d",
+    "std_lemmas": "f4c08433f29b9a0c575aa25a2412a79df567b9c2338f3c12a6f9130aac5d2e84",
+    "syntax": "c6ce180380f5b363cad4c982457b41dfee78a2e88517f8a8b4b86ae506197531",
+    "traits": "fd2248a84622df73556f8b390e250af668d988e5093661773a8fb17a35df173a",
+    "typeck": "5a46151506a489844d6ff6278a94bd36539654d4342638f44fc6a72bf33f20df",
+    "types": "23b4633b74413eac510b2baf56003dec0e92e8b751233234e3dce4e3a17ae426",
+    "walk": "794c25c9b3e4a1f2c6b8af9dadc66b4cc56670036ce28167b72c9618e070f7e4"
+  },
+  "rust": {
+    "mode": "supplied",
+    "rustc": "unknown for supplied archive",
+    "same_comment": true,
+    "sha256": "164d63d0318eda21542db7d5af88b738ae9a32cbbedab3ed57af4e9033d04b89",
+    "shims_sha256": "76df0453892dd62eb9e6a73e65508c536a7666a4ed3854fa63ef16d51850629b"
+  },
+  "rustflags": [
+    "-Ctarget-cpu=native"
+  ],
+  "verified": {
+    "gap": 16512,
+    "stub_segment": "__RTEXT",
+    "syscalls": 323,
+    "text_size": 63094656
+  },
+  "writer_source": "ae6a9d6c05a1e806485792d311bf4c90a0ef3f5eb519e61de9a954f5093123bf"
+}
