@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: Apache-2.0
+//! lost-end.c with a nonblocking reader and a bounded wait on the Mac port's kqueue.
+#![dialect(Rust)]
+
+use std::io::{ErrorKind, Read, Write};
+use std::net::Shutdown;
+use std::os::fd::AsRawFd;
+use std::os::linux;
+use std::os::unix::net::UnixStream;
+use std::thread;
+use std::time::{Duration, Instant};
+
+const IN: u32 = 1;
+const RDHUP: u32 = 0x2000;
+
+fn register(ep: u32, reader: &UnixStream) {
+    // The guest ABI packs one event into 12 bytes, even on Apple Silicon.
+    let mut event = [0u8; 12];
+    event[..4].copy_from_slice(&(IN | RDHUP).to_le_bytes());
+    assert_eq!(linux::epoll_ctl_add(ep, 1, reader.as_raw_fd() as u32, Some(&event)), 0);
+}
+
+fn wait(ep: u32, millis: u32) -> u32 {
+    let mut event = [0u8; 12];
+    let count = linux::epoll_wait(ep, &mut event, 1, millis);
+    if count == 0 {
+        return 0;
+    }
+    assert_eq!(count, 1);
+    let mask = u32::from_le_bytes([event[0], event[1], event[2], event[3]]);
+    assert_ne!(mask & IN, 0);
+    mask
+}
+
+// Even if the notification was lost, check the socket once more at timeout.
+// Only a read into a nonempty buffer can establish EOF.
+fn receive(ep: u32, reader: &mut UnixStream, expected: &[u8], limit: u32) -> bool {
+    let start = Instant::now();
+    let mut bytes = [0u8; 8192];
+    let mut got = 0;
+    loop {
+        let spent = start.elapsed().as_millis();
+        let mask = if spent < limit as u128 { wait(ep, limit - spent as u32) } else { 0 };
+        match reader.read(&mut bytes) {
+            Ok(0) => {
+                assert_eq!(got, expected.len());
+                return true;
+            }
+            Ok(n) => {
+                assert_eq!(&bytes[..n], &expected[got..got + n]);
+                got += n;
+            }
+            Err(error) => {
+                assert_eq!(error.kind(), ErrorKind::WouldBlock);
+                if mask == 0 {
+                    return false;
+                }
+            }
+        }
+    }
+}
+
+fn controls(ep: u32) {
+    let (mut reader, mut writer) = UnixStream::pair().unwrap();
+    reader.set_nonblocking(true).unwrap();
+    register(ep, &reader);
+    let start = Instant::now();
+    assert!(!receive(ep, &mut reader, b"", 20));
+    assert!(start.elapsed() >= Duration::from_millis(20));
+    println!("idle: timeout, still open");
+
+    let sender = thread::spawn(move || {
+        thread::sleep(Duration::from_millis(20));
+        writer.write_all(b"x").unwrap();
+        writer
+    });
+    assert_eq!(wait(ep, 2000), IN);
+    assert_eq!(reader.read(&mut []).unwrap(), 0);
+    let mut byte = [0u8; 1];
+    reader.read_exact(&mut byte).unwrap();
+    assert_eq!(byte[0], b'x');
+    let mut writer = sender.join().unwrap();
+    println!("data wakeup: empty read kept the byte");
+
+    writer.shutdown(Shutdown::Write).unwrap();
+    assert_eq!(wait(ep, 2000), IN | RDHUP);
+    assert_eq!(reader.read(&mut byte).unwrap(), 0);
+    reader.write_all(b"y").unwrap();
+    writer.read_exact(&mut byte).unwrap();
+    assert_eq!(byte[0], b'y');
+    println!("half-close: EOF, reverse direction open");
+
+    // Leave the next pair unregistered to force a timeout with data and EOF pending.
+    assert_eq!(linux::epoll_ctl_del(ep, 2, reader.as_raw_fd() as u32), 0);
+    let (mut idle, mut peer) = UnixStream::pair().unwrap();
+    idle.set_nonblocking(true).unwrap();
+    peer.write_all(b"last").unwrap();
+    peer.shutdown(Shutdown::Write).unwrap();
+    let start = Instant::now();
+    assert!(receive(ep, &mut idle, b"last", 20));
+    assert!(start.elapsed() >= Duration::from_millis(20));
+    println!("no notification: recovered data and EOF at timeout");
+}
+
+fn main() {
+    let set = linux::epoll_create1(0);
+    assert!(set >= 0);
+    let ep = set as u32;
+    controls(ep);
+    for round in 0..256 {
+        let (mut reader, mut writer) = UnixStream::pair().unwrap();
+        reader.set_nonblocking(true).unwrap();
+        register(ep, &reader);
+        let data = vec![round as u8; 1 + (round * 997) % 4000];
+        // Keep both ends open until the reader sees shutdown, as in lost-end.c.
+        thread::scope(|scope| {
+            let recv = scope.spawn(|| receive(ep, &mut reader, &data, 2000));
+            writer.write_all(&data).unwrap();
+            writer.shutdown(Shutdown::Write).unwrap();
+            assert!(recv.join().unwrap());
+        });
+    }
+    assert_eq!(unsafe { linux::close(ep) }, 0);
+    println!("256 races: all bytes, then EOF");
+}
