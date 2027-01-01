@@ -1,0 +1,98 @@
+--- a/proofs.rt
++++ b/proofs.rt
+@@ -515,6 +515,15 @@
+ pub fn verdict(arguments: &Arguments<'_>, pool: &Pool) -> Result<(), String>
+     panics_only_if { AnttMayPanic }
+ {
++    let pair = arguments.output == "paired.elf" && !arguments.writes_mir;
++    if pair {
++        if !matches!(arguments.level(), cli::arguments::Level::Baseline)
++            || !arguments.bodies.is_empty() || arguments.transformed.is_some()
++        {
++            return Err(String::from("error: paired output needs baseline with no hints"));
++        }
++        disk::remove_old_output("paired.mir")?;
++    }
+     let (prover, known) = start(arguments)?;
+     let (theorems, proved, ids) = read_theorems(arguments, &known, pool)?;
+
+@@ -542,12 +551,19 @@
+     }
+
+     list_axioms(arguments.output, &described)?;
+-    let written = if arguments.writes_mir {
+-        crate::proved::write_mir(arguments, verdict, ids)
++    if pair {
++        list_axioms("paired.mir", &described)?;
++    }
++    let written = if arguments.writes_mir {
++        crate::proved::write_mir(arguments, verdict, ids, arguments.output)
+     } else {
+-        crate::proved::write_executable(arguments, &verdict, ids, config, pool)
++        crate::proved::write_executable(arguments, verdict, ids, config, pool, pair)
+     };
+     if let Err(message) = written {
++        if pair {
++            disk::remove_old_output("paired.mir")?;
++            disk::remove_old_output(arguments.output)?;
++        }
+         disk::remove_old(&disk::axioms_beside(arguments.output))?;
+         return Err(message);
+     }
+--- a/proved.rt
++++ b/proved.rt
+@@ -31,26 +31,31 @@
+ #[unconfined]
+ pub fn write_executable(
+     arguments: &Arguments<'_>,
+-    verdict: &Verdict,
++    verdict: Verdict,
+     ids: Ids,
+     config: RuntimeConfig,
+     pool: &Pool,
++    pair: bool,
+ ) -> Result<(), String> {
+     // `check_processor` has refused these, since an `asm fn`'s machine code is x86-64's.
+     if IS_AARCH64 && !verdict.assembly().is_empty() {
+         return Err(String::from("error: an `asm fn` has machine code of x86-64"));
+     }
+
+-    let bytes = executable(arguments, verdict, config, pool)?;
+-    ids.with_own()?;
++    let bytes = executable(arguments, &verdict, config, pool)?;
++    let ids = ids.with_own()?;
+
+     let (mut file, partial) = disk::begin_executable(arguments.output)?;
+-    let outcome = write_built(&mut file, &bytes, verdict, config).map_err(|error| disk::cannot(
++    let outcome = write_built(&mut file, &bytes, &verdict, config).map_err(|error| disk::cannot(
+         "write",
+         arguments.output,
+         &error,
+     ));
+-    disk::end_executable(arguments.output, file, &partial, outcome)
++    disk::end_executable(arguments.output, file, &partial, outcome)?;
++    if pair {
++        write_mir(arguments, verdict, ids, "paired.mir")?;
++    }
++    Ok(())
+ }
+
+ /// The last `requires` is for a verdict with an `asm fn`.
+@@ -88,7 +93,7 @@
+ /// For another backend. It is trusted that the file has the verdict's crates, `main` and limits.
+ #[never_panics]
+ #[unconfined]
+-pub fn write_mir(arguments: &Arguments<'_>, verdict: Verdict, ids: Ids) -> Result<(), String> {
++pub fn write_mir(arguments: &Arguments<'_>, verdict: Verdict, ids: Ids, output: &str) -> Result<(), String> {
+     if !verdict.assembly().is_empty() {
+         return Err(String::from("error: a file of MIR can't hold an `asm fn`'s machine code"));
+     }
+@@ -97,7 +102,7 @@
+     let hints = bodies::read_all(&arguments.bodies, limits)?;
+     let file = mir_file::to_bytes(verdict.into_crates(), &hints, main, limits);
+     ids.with_own()?;
+-    disk::write(arguments.output, &file)
++    disk::write(output, &file)
+ }
+
+ /// The second clause is for a verdict with an `asm fn`.

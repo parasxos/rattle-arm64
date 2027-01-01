@@ -1,0 +1,62 @@
+{
+  "macos": "27.3",
+  "cpu": "Apple M2 Max",
+  "threads": 2,
+  "load_1m": 184.24,
+  "verdicts": {
+    "release": {
+      "app.mir": {
+        "seconds": 6.6204,
+        "cpu_seconds": 2.0905
+      },
+      "app.elf": {
+        "seconds": 2.9655,
+        "cpu_seconds": 2.1198
+      }
+    },
+    "separate": {
+      "app.mir": {
+        "seconds": 3.5034,
+        "cpu_seconds": 2.1275
+      },
+      "app.elf": {
+        "seconds": 4.5618,
+        "cpu_seconds": 2.0517
+      }
+    },
+    "paired": {
+      "paired.elf": {
+        "seconds": 2.3933,
+        "cpu_seconds": 1.9858
+      }
+    }
+  },
+  "theorems": {
+    "release": {
+      "host": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+      "sha256": "eb2b6ddce11eac6680681cdf5790e4d66e8fbd94e7e0977b1883bff643b7fe61",
+      "modules": 11,
+      "headers": "d333700d152dc789ff25f4d4d69def32943c764efe404d2be3a972fb1d9095f9"
+    },
+    "experiment": {
+      "host": "ca3158cae6b04f5d690dd31ca78d056237b355ea4ce020f6ecbbd508820ee78c",
+      "sha256": "6e224cb3b6177f09511fbc27912169b65da18501a2f26723317e5c4d008876ec",
+      "modules": 11,
+      "headers": "d333700d152dc789ff25f4d4d69def32943c764efe404d2be3a972fb1d9095f9"
+    }
+  },
+  "matches": {
+    ".mir": "c254586e92c14b130b0e9f7437851251875c8846f96a27c222b010a25d988505",
+    ".elf": "0fbb6fed5d17b782b1ec933f5b9da984112190b5e82b2b2200cb2a67f23e0f6c",
+    "main.rt": "b6abbeb27850a21ab9afd75d26d0bddb5ef04f0500c15375a414fd66ee9ae158",
+    "bad.rt": "3fd7fd23e745deaac017ce859049c11ddc60655fe82a7b20b66c2b7957f7ff6e",
+    "refusal": "6479f7ae86f7cf765c81d751c1928cc1bb0faf882c7bfaf37f517de309c81034",
+    "macho": "eb502f1690882b85538d40c343ae2a79e16592898348dae004130868ab984e3e"
+  },
+  "signed_exit": 42,
+  "false_contract_exit": 1,
+  "foreign_theorem_exit": 1,
+  "generation": "f176cd174134e778c371f6a6e0aab58f5310cf7f3d97a1f1cfabfac52890054a",
+  "bridge": "164d63d0318eda21542db7d5af88b738ae9a32cbbedab3ed57af4e9033d04b89",
+  "patch": "276f7faa40d81e10adba8f54feefc963fd839870f48ea00219ecb86f3923f396"
+}
