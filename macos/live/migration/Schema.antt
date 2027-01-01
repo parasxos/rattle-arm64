@@ -1,0 +1,21 @@
+-- SPDX-License-Identifier: Apache-2.0
+from Prim.Native.Nat use ℕ
+
+-- The two admitted JSON shapes. The first load from null precedes the fork.
+pub data State : Type 0 where
+  scalar singleton : ℕ → State
+
+abbrev pub count : State → ℕ
+count (scalar n) = n
+count (singleton n) = n
+
+pub data Session : Type 0 where
+  busy idle : Session
+
+pub data Event : Type 0 where
+  applied : Session → ℕ → Event
+  activated undone : Session → ℕ → ℕ → Event  -- previous, active
+  forked : Session → ℕ → Session → ℕ → Event
+
+pub data Call : Type 0 where
+  first second : State → State → Call

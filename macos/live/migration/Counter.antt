@@ -1,39 +1,52 @@
 -- SPDX-License-Identifier: Apache-2.0
--- A scalar in first.rt, a singleton array in second.rt.
 from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
 from std.List use List, [], ◌∷◌
-from std.Option use Option, some, none
 from std.Path use refl, ◌≡◌
+from Rattle.migration.specs.Schema use
+    State, scalar, singleton, Event, applied, activated, undone, forked, busy, idle, Call, first, second
+use Rattle.migration.specs.Observed as O
 
-abbrev pub migrate : ℕ → List ℕ
-migrate x = [ x ]
+-- The four functions in Observed come from the two programs' output expressions.
+abbrev pub held : ℕ → State
+held x = O.first_add (scalar x)
 
-pub undo : List ℕ → Option ℕ
-undo [] = none
-undo (x ∷ []) = some x
-undo (x ∷ (y ∷ rest)) = none
+abbrev pub moved : ℕ → State
+moved x = O.second_migrate (held x)
 
-pub edit : List ℕ → List ℕ
-edit [] = []
-edit (x ∷ xs) = (x + 100) ∷ xs
+abbrev pub edited : ℕ → State
+edited x = O.second_add (moved x)
 
--- The admitted range leaves room for +1 before migration, +100 in
--- the second program, and one more +1 in the first program after undo.
+abbrev pub back : ℕ → State
+back x = O.first_migrate (edited x)
+
+-- The bound pays for the held request, the intervening edit and the next request.
 abbrev pub Preserves : Type 0
 Preserves = (x : ℕ) → x < 18446744073709551514 →
-    undo (edit (migrate (x + 1))) ≡ some ((x + 1) + 100)
+    (x + 1 < 18446744073709551616) × (x + 101 < 18446744073709551616) ×
+    (x + 102 < 18446744073709551616) ×
+    (held x ≡ scalar (x + 1)) × (moved x ≡ singleton (x + 1)) ×
+    (edited x ≡ singleton ((x + 1) + 100)) × (back x ≡ scalar ((x + 1) + 100)) ×
+    (O.first_add (back x) ≡ scalar (((x + 1) + 100) + 1)) ×
+    (O.first_migrate (O.second_migrate (scalar x)) ≡ scalar x)
 
 pub preserves : Preserves
-unfolding undo edit
-preserves x bound = refl
+preserves x bound = (omega, omega, omega, refl, refl, refl, refl, refl, refl)
 
-abbrev pub Trace : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
-Trace start held moved changed back next idle completions =
-    Preserves × (completions ≡ 1) × (held ≡ start + 1) ×
-    (migrate held ≡ [ moved ]) × (edit [ moved ] ≡ [ changed ]) ×
-    (undo [ changed ] ≡ some back) × (next ≡ back + 1) ×
-    (undo (migrate start) ≡ some idle)
+-- One fresh database. Versions 1 and 2 precede the change, 3 and 4 follow.
+-- Equality checks the entire ordered log, including the resumed request.
+abbrev pub Trace : List Event → List Call → List State → Type 0
+Trace log calls states =
+    let x = O.start in
+    let old = scalar x in
+    let newer = O.second_migrate old in
+    Preserves × (x < 18446744073709551514) ×
+    (log ≡ [ activated busy 0 1, applied busy 1, forked busy 1 idle 2,
+             applied busy 1, activated busy 1 3, activated idle 2 4, applied busy 3,
+             undone busy 3 1, undone idle 4 2, applied busy 1 ]) ×
+    (calls ≡ [ second (held x) (moved x), second old newer,
+               first (edited x) (back x), first newer (O.first_migrate newer) ]) ×
+    (states ≡ [ old, old, moved x, newer, edited x, newer, back x, old,
+                O.first_add (back x), old ])
 
-pub observed : Trace 1 2 2 102 102 103 1 1
-unfolding undo edit
-observed = (preserves, refl, refl, refl, refl, refl, refl, refl)
+pub observed : Trace O.journal O.calls O.states
+observed = (preserves, omega, refl, refl, refl)
