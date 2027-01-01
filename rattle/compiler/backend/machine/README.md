@@ -35,11 +35,11 @@ A `bl` reaches 128 MiB. The compiler is about a million lines, and a stage-1 `bo
 
 - `Code::with_stubs` in `object/src/stubs.rt` gives each `Branch26` a veneer after the function: `adrp x16, target`, `add x16, x16, target`, `br x16`. The `b` or `bl` keeps its opcode and gets the distance to its veneer, and the veneer has a `Page21` and a `Low12` relocation to the target. `x16` is a scratch register, as `PORT.md` says. The veneer works for a jump as well as a call, since it leaves `x30` alone.
 - Code stays as it is if it has no `Branch26`, if its veneers would be out of the branch's own reach (`DIRECT_REACH`), or if a branch isn't at a word. The link then fails with `TooFar` and the item's name, since `reach::check_batch` counts a `Branch26` that is left as one that doesn't reach.
-- An executable of more than 4 GiB, what an `adrp` reaches, fails with `TooLarge` in `link`, the function with the theorem. `link_far`, which has none, adds far stubs (`object/src/far_stubs.rt`), up to 5459 GiB. A build with `--unproved` uses it then.
+- In an executable of more than 4 GiB, what an `adrp` reaches, `link` adds far stubs (`object/src/far_stubs.rt`) in place of veneers, up to 5459 GiB. The linker's theorem covers both.
 - Below 128 MiB of code nothing changes: no veneers, and no extra jump.
-- Above it, each batch of definitions that has a `Branch26` gets veneers for all its code, so each call costs one more jump. Relinking after an edit takes a whole link, as it does for x86-64 past 2 GiB, and past 4 GiB that is `link_far`'s.
+- Above it, each batch of definitions that has a `Branch26` gets veneers for all its code, so each call costs one more jump. Relinking after an edit takes a whole link, as it does for x86-64 past 2 GiB.
 
-The linker's theorem covers images with veneers (`aarch64/PORT.md`, What the linker's proof owes), and the link test `on_aarch64_a_call_goes_through_a_veneer` runs only on AArch64.
+The linker's theorem covers images with veneers and with far stubs (`aarch64/PORT.md`, What the linker's proof owes), and the link test `on_aarch64_a_call_goes_through_a_veneer` runs only on AArch64.
 
 ## Build levels on AArch64
 
