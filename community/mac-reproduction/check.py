@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import sys
 
 HERE = Path(__file__).resolve().parent
 TAG = "refs/tags/v0.4.2"
@@ -81,11 +82,36 @@ def check_host(trial, rust):
                 "Expected " + tool + " " + rust)
 
 
+def check_generation_tools():
+    """Compare the settings selected by the actual compiler recipe to both receipts."""
+    tools = json.loads((HERE / "0.4.2-delivery.json").read_text())
+    require(tools["source"] == COMMIT, "Unexpected delivery record source")
+    # Use the working tree, only when its tool selection matches the release.
+    mac = HERE.parents[1] / "macos"
+    for name in ("hosted/generations.py", "macho.py"):
+        require((mac / name).read_bytes() == git("show", COMMIT + ":macos/" + name),
+                f"Tool selection has changed in macos/{name}. Use the matching revision.")
+    sys.path.insert(0, str(mac / "hosted"))
+    import generations
+    try:
+        actual = generations.toolchain()
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError) as error:
+        raise SystemExit(f"Could not identify compiler tools: {error}") from error
+    expected_tools = tools["generation_tools"]
+    print("Selected SDK:", generations.macho.sdk().resolve())
+    different = [key for key in sorted(actual.keys() | expected_tools.keys())
+                 if key not in actual or key not in expected_tools or actual[key] != expected_tools[key]]
+    require(not different, "Compiler generation differs in " + ", ".join(different))
+    print("All recorded compiler generation tool fields match.")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=HERE / "0.4.2.json")
     parser.add_argument("--host", action="store_true", help="Also check the trial tool versions on PATH")
     parser.add_argument("--inputs", type=Path, help="Parent of kit, bundle, antt, vendor and notices")
+    parser.add_argument("--generation-tools", action="store_true",
+                        help="Check all tool fields recorded for the two compiler generations")
     args = parser.parse_args()
     manifest = json.loads(args.manifest.read_text())
     require(manifest == expected(), "Manifest differs from the frozen recipe")
@@ -96,4 +122,6 @@ if __name__ == "__main__":
     if args.host:
         check_host(manifest["trial_host_only"], manifest["rustc_rustdoc_cargo"])
         print("Trial tool versions match.")
+    if args.generation_tools:
+        check_generation_tools()
     print("Release Xcode and SDK builds are unknown. No binaries rebuilt.")

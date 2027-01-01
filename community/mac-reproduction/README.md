@@ -24,11 +24,34 @@ nor executes the tagged Python file.
   The trial specifies a candidate environment for another build.
   The release builder's Xcode and SDK identities remain unknown.
 
+## Check the compiler tools before a rebuild
+
+Run this from a trusted checkout with the recorded Python 3.15.2 on
+Apple Silicon. It loads the local compiler builder to select its tools.
+It stops if the two tool selection scripts differ from 0.4.2.
+
+```sh
+python3.15 -IB community/mac-reproduction/check.py --host --generation-tools
+```
+
+The two checks answer different questions. On 1 January 2027 the host
+matched the trial with Xcode 27.3 and the 27.3 default SDK. The compiler
+builder chose the Command Line Tools 26.5 SDK for its linker. All seven
+[recorded fields](0.4.2-delivery.json) matched both compiler generations,
+including the selected SDK settings and the linker binary by SHA256.
+
+On that same Mac this control still passed the host check and failed
+the compiler check at `sdk_sha256`.
+
+```sh
+SDKROOT="$(xcrun --show-sdk-path)" python3.15 -IB community/mac-reproduction/check.py --host --generation-tools
+```
+
 For an actual rebuild, use a separate full, clean checkout of `v0.4.2`
-on macOS 26 or newer. The recipe also relies on the local Python,
-Apple build and signing tools, Darwin LLD and Rust binaries. Their exact
-executable hashes remain unpinned. The checker cannot establish seed
-provenance, rebuild the CLI or establish library or executable equality.
+on macOS 26 or newer. The exact binaries for Python, Rust and the Apple
+compiler and signing tools remain unpinned. Matching these records cannot
+establish seed provenance, rebuild the CLI or establish library or
+executable equality.
 
 ## Compare the installed files to the release staging directory
 
