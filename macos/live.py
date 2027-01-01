@@ -151,20 +151,43 @@ def operate(args, code=None, digest=None):
             raise ValueError("editors may stage and compare only")
         if getattr(args, "show_state", False):
             raise ValueError("editors cannot request private state")
-    if code is None and not args.db.is_file():
-        raise ValueError("no program yet, use build or load")
-    if not args.db.exists():
-        args.db.touch(mode=0o600, exist_ok=True)
-    with closing(sqlite3.connect(str(args.db), timeout=30)) as db, db:
-        setup(db)
-        # Once asked for, confinement stays with the database: every later
-        # action, migration, undo and trial of every session runs confined.
-        if getattr(args, "confine", False):
-            db.execute("INSERT OR IGNORE INTO policy VALUES ('confine')")
-        confine = db.execute("SELECT 1 FROM policy WHERE name='confine'").fetchone() is not None
+    return _transaction(args, code, digest, [session])[0]
+
+
+def migrate_sessions(database, sessions, executable, *, timeout=5):
+    """Replace the program of existing sessions together. Save the events for undo_migration."""
+    if isinstance(sessions, str):
+        raise ValueError("supply a collection of session names")
+    names = [identifier(name) for name in sessions]
+    code = read_executable(Path(executable))
+    args = argparse.Namespace(db=Path(database), editor=None, mode="load", timeout=seconds(timeout))
+    return _transaction(args, code, hashlib.sha256(code).hexdigest(), names, migration=True)
+
+
+def undo_migration(database, events, *, timeout=5):
+    """Reverse a group migration, keeping edits but refusing a newer activation."""
+    names, expected = [], {}
+    for item in events:
+        name = identifier(item["session"])
+        names.append(name)
+        expected[name] = (item["version"], item["previous"])
+    args = argparse.Namespace(db=Path(database), editor=None, mode="undo", timeout=seconds(timeout))
+    return _transaction(args, None, None, names, migration=True, expected=expected)
+
+
+def _transaction(args, code, digest, sessions, *, migration=False, expected=None):
+    if not sessions or len(set(sessions)) != len(sessions):
+        raise ValueError("give each session once and at least one session")
+    editor = args.editor
+
+    def apply(session, digest):
         rows = db.execute("SELECT id,state,digest FROM versions WHERE session=? "
                           "ORDER BY id DESC LIMIT 2", (session,)).fetchall()
         current, state, source = rows[0] if rows else (None, "null", None)
+        if migration and not current:
+            raise ValueError(f"no active version in session {session}")
+        if expected is not None and tuple(row[0] for row in rows) != expected[session]:
+            raise ValueError(f"activation changed in session {session}")
         result = {"session": session, "version": current, "source": source}
 
         def record(kind, **fields):
@@ -282,6 +305,19 @@ def operate(args, code=None, digest=None):
         journal(current, args.action, after)
         return record("applied")
 
+    if (migration or code is None) and not args.db.is_file():
+        raise ValueError("no program yet, use build or load")
+    if not args.db.exists():
+        args.db.touch(mode=0o600, exist_ok=True)
+    with closing(sqlite3.connect(str(args.db), timeout=30)) as db, db:
+        setup(db)
+        # Once asked for, confinement stays with the database: every later
+        # action, migration, undo and trial of every session runs confined.
+        if getattr(args, "confine", False):
+            db.execute("INSERT OR IGNORE INTO policy VALUES ('confine')")
+        confine = db.execute("SELECT 1 FROM policy WHERE name='confine'").fetchone() is not None
+        return [apply(session, digest) for session in sessions]
+
 
 def editor_request(database, session, editor, operation, *, executable=None,
                    ticket=None, action=None, words=(), migrated=False, after=0, timeout=5):
@@ -371,12 +407,16 @@ def build(args, digest, commit=None):
         return (commit or install)(args, binary, digest)
 
 
-def install(args, binary, digest=None):
+def read_executable(binary):
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise ValueError("expected an executable file")
     if binary.stat().st_size > 256 * 1024 * 1024:
         raise ValueError("executable exceeds 256 MiB")
-    code = binary.read_bytes()
+    return binary.read_bytes()
+
+
+def install(args, binary, digest=None):
+    code = read_executable(binary)
     return operate(args, code, digest or hashlib.sha256(code).hexdigest())
 
 

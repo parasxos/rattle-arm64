@@ -36,6 +36,7 @@ for script in \
     macos/declarations/test_audit.py \
     macos/raytracer/test_check.py \
     macos/live/test_mcp.py \
+    macos/live/test_migration.py \
     macos/live/test_step.py \
     macos/page/test_keep.py \
     macos/pauses/test_measure.py \

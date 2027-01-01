@@ -107,6 +107,43 @@ The Python function `editor_request` in [live.py](../live.py) supports
 Approval and rejection remain with the local owner. This API limits commands.
 It cannot restrict a caller that can run arbitrary code or edit the database.
 
+## Change a schema across sessions
+
+In a checkout, the local owner can load a trusted executable into several
+existing sessions in one SQLite transaction. Save the returned events for
+rollback. For example, with sessions named `busy` and `idle` in the same file,
+run this from the checkout root in Python.
+
+```python
+from macos import live
+
+db = ".rattle-live.sqlite"
+changes = live.migrate_sessions(db, ["busy", "idle"], "./next")
+# Continue sending actions to either session. To go back later, use
+live.undo_migration(db, changes)
+```
+
+The migration waits for a running action to commit or fail. It holds the
+database write lock while each program converts its session's current state.
+Other writers may time out after 30 seconds. Each conversion has a separate
+timeout of five seconds by default. Undo asks each previous program to convert
+the latest state back. A refused conversion in either direction leaves every
+session and its history unchanged. Undo also refuses a different activation
+in any selected session. The events contain version IDs local to this database.
+
+Run the [migration test](test_migration.py) with a native bootstrap installation.
+
+```sh
+RATTLE_LIVE_NATIVE="$PREFIX" python3 -B macos/live/test_migration.py
+```
+
+The test holds a native request open until SQLite sees the migration attempt.
+It checks that one addition commits before the busy session changes from
+`2` to `[2]` and the idle session from `1` to `[1]`. Another addition gives
+`[102]`. Undo keeps `102` and the next addition gives `103`. The check covers
+a single submitted request. Retrying a request after losing its response
+can still apply the action twice.
+
 ## Check the implementation
 
 Run `python3 -B macos/test_live.py -v` from the checkout root. Tests compile
