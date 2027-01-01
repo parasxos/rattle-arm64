@@ -17,6 +17,9 @@ FILES = (
     *("macos/mir/" + name for name in (
         "rattle-wasm.mjs", "project.mjs", "build.mjs", "compile.mjs", "cfg.mjs", "layout.mjs",
         "program.mjs", "read.mjs", "wasm.mjs", "host.mjs", "standalone.mjs", "standalone.html")),
+    *("macos/redundant/" + name for name in (
+        "README.md", "lib.crates", "src/lib.rt", "specs/Lib.antt", "proofs/Lib.antt",
+        "demo.crates", "example/main.rt", "example/proofs/Lib.antt")),
     "macos/bootstrap/explain.py",
     "macos/dialect/differential.py",
     "macos/modes/mode.py", "macos/llvm/main.c",

@@ -1,0 +1,77 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Two ways to double a number, plus a deliberately faulty third computation.
+#![total]
+
+use redundant::{compare_three, compare_two, run_three, run_two, Outlier, Pair, Run, Vote};
+
+#[derive(Clone, Copy)]
+struct Add { x: u32 }
+
+impl Run for Add {
+    ghost answer = { λ s. s.x + s.x };
+
+    fn run(&self) -> u64 {
+        let n = self.x as u64;
+        n + n
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Multiply { x: u32 }
+
+impl Run for Multiply {
+    ghost answer = { λ s. s.x * 2 };
+
+    fn run(&self) -> u64 {
+        (self.x as u64) * 2
+    }
+}
+
+#[derive(Clone, Copy)]
+struct OffByOne { x: u32 }
+
+impl Run for OffByOne {
+    ghost answer = { λ s. s.x * 2 + 1 };
+
+    fn run(&self) -> u64 {
+        (self.x as u64) * 2 + 1
+    }
+}
+
+fn main() -> u8
+    ensures { result ≡ 0 }
+{
+    let add = Add { x: 21 };
+    let mul = Multiply { x: 21 };
+    let bad = OffByOne { x: 21 };
+
+    match run_two(&add, &bad) {
+        Pair::Disagree(42, 43) => {},
+        _ => return 1,
+    }
+    match run_three(&add, &bad, &mul) {
+        Vote::Majority(42, Outlier::Second, 43) => {},
+        _ => return 2,
+    }
+    match compare_two(0, 0) {
+        Pair::Agree(0) => {},
+        _ => return 3,
+    }
+    match compare_three(0, u64::MAX, u64::MAX) {
+        Vote::Majority(u64::MAX, Outlier::First, 0) => {},
+        _ => return 4,
+    }
+    match compare_three(42, 42, 0) {
+        Vote::Majority(42, Outlier::Third, 0) => {},
+        _ => return 5,
+    }
+    match compare_three(1, 2, 3) {
+        Vote::Split(1, 2, 3) => {},
+        _ => return 6,
+    }
+    // A shared error passes unanimously.
+    match run_three(&bad, &bad, &bad) {
+        Vote::Unanimous(43) => 0,
+        _ => 7,
+    }
+}

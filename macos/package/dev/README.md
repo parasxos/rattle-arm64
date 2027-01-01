@@ -30,6 +30,9 @@ program without proof checking. Newer development kits also support
 [Compare a Rust program with rustc](../../dialect/README.md) using
 `rattle-mac compare-rust --unproved main.rs` in a development kit.
 
+Development kits also include a [Rattle library for redundant computation](../../redundant/README.md).
+Its sample injects an incorrect answer and identifies which run disagreed.
+
 ### Identify a development kit
 
 Kits built from this checkout add `--version` to `rattle`, `rattle-mac`,

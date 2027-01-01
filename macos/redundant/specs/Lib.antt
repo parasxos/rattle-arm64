@@ -1,0 +1,14 @@
+-- SPDX-License-Identifier: Apache-2.0
+from RattleGenerated.Prelude use cond, eqb, ℕ
+from Rattle.redundant.types use
+    Agree, Disagree, First, Majority, Pair, Second, Split, Third, Unanimous, Vote
+
+abbrev pub pair : ℕ → ℕ → Pair
+pair a b = cond (eqb a b) (Agree a) (Disagree a b)
+
+abbrev pub vote : ℕ → ℕ → ℕ → Vote
+vote a b c =
+  cond (eqb b c)
+    (cond (eqb a b) (Unanimous a) (Majority b First a))
+    (cond (eqb a c) (Majority a Second b)
+      (cond (eqb a b) (Majority a Third c) (Split a b c)))

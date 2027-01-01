@@ -1,0 +1,79 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Compare exact u64 answers. No result value is reserved for failure.
+
+#[derive(Clone, Copy)]
+pub enum Pair {
+    Agree(u64),
+    Disagree(u64, u64),
+}
+
+#[derive(Clone, Copy)]
+pub enum Outlier {
+    First,
+    Second,
+    Third,
+}
+
+#[derive(Clone, Copy)]
+pub enum Vote {
+    Unanimous(u64),
+    // Majority answer, position of dissenting run, dissenting answer.
+    Majority(u64, Outlier, u64),
+    Split(u64, u64, u64),
+}
+
+#[total]
+pub fn compare_two(a: u64, b: u64) -> Pair
+    ensures { result ≡ specs.pair a b }
+{
+    if a == b { Pair::Agree(a) } else { Pair::Disagree(a, b) }
+}
+
+#[total]
+pub fn compare_three(a: u64, b: u64, c: u64) -> Vote
+    ensures { result ≡ specs.vote a b c }
+{
+    if a == b {
+        if a == c {
+            Vote::Unanimous(a)
+        } else {
+            Vote::Majority(a, Outlier::Third, c)
+        }
+    } else if a == c {
+        Vote::Majority(a, Outlier::Second, b)
+    } else if b == c {
+        Vote::Majority(b, Outlier::First, a)
+    } else {
+        Vote::Split(a, b, c)
+    }
+}
+
+/// A computation together with its input. Each implementation specifies its own answer.
+pub trait Run {
+    ghost answer: { Self → ℕ };
+
+    fn run(&self) -> u64
+        ensures { result ≡ answer self.now };
+}
+
+pub fn run_two<A: Run, B: Run>(a: &A, b: &B) -> Pair
+    ensures { result ≡ specs.pair (A-Run.answer a.now) (B-Run.answer b.now) }
+    total_if { A-Run.run-total_if this-call a × B-Run.run-total_if this-call b }
+    panics_only_if { A-Run.run-allows this-call a panic ⊎ B-Run.run-allows this-call b panic }
+{
+    compare_two(a.run(), b.run())
+}
+
+pub fn run_three<A: Run, B: Run, C: Run>(a: &A, b: &B, c: &C) -> Vote
+    ensures { result ≡ specs.vote (A-Run.answer a.now) (B-Run.answer b.now) (C-Run.answer c.now) }
+    total_if {
+        A-Run.run-total_if this-call a × B-Run.run-total_if this-call b × C-Run.run-total_if this-call c
+    }
+    panics_only_if {
+        A-Run.run-allows this-call a panic
+        ⊎ B-Run.run-allows this-call b panic
+        ⊎ C-Run.run-allows this-call c panic
+    }
+{
+    compare_three(a.run(), b.run(), c.run())
+}

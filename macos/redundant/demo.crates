@@ -1,0 +1,2 @@
+redundant src/lib.rt
+app example/main.rt redundant
