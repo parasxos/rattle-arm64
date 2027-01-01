@@ -1,0 +1,125 @@
+{
+  "source": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "macos": "27.3",
+  "arch": "arm64",
+  "regular_files": 8251,
+  "libexec_files": 8243,
+  "changed_or_missing_delivery_pins": [],
+  "expected_executable_layout": true,
+  "native": {
+    "libexec/bin/antt-core": {
+      "sha256": "c0f6ce1cc5b3f9bc7f0ae5441d4507d3ed4e3f6d1649f8fc44dc797253da5ec1",
+      "executable": true,
+      "signature": "ad hoc",
+      "status": 0,
+      "hardened_runtime": false,
+      "requirement_status": -67050,
+      "developer_id": false
+    },
+    "libexec/bin/rattle-bootstrap": {
+      "sha256": "197bc82044b0b6b62010c936e3a2c2f9e28223d4d4f0ba70be104cc949d432f2",
+      "executable": true,
+      "signature": "ad hoc",
+      "status": 0,
+      "hardened_runtime": false,
+      "requirement_status": -67050,
+      "developer_id": false
+    },
+    "libexec/bin/rattle-host": {
+      "sha256": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+      "executable": true,
+      "signature": "ad hoc",
+      "status": 0,
+      "hardened_runtime": false,
+      "requirement_status": -67050,
+      "developer_id": false
+    },
+    "libexec/bin/rattle-native": {
+      "sha256": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+      "executable": true,
+      "signature": "ad hoc",
+      "status": 0,
+      "hardened_runtime": false,
+      "requirement_status": -67050,
+      "developer_id": false
+    },
+    "libexec/share/rattle/host/rattle-emit": {
+      "sha256": "ca036c7df5fdde39c0f10d909c497360aa1342b36259a1d8bcdd518ff8a2287c",
+      "executable": true,
+      "signature": "ad hoc",
+      "status": 0,
+      "hardened_runtime": false,
+      "requirement_status": -67050,
+      "developer_id": false
+    },
+    "libexec/share/rattle/host/rattle-mac-check": {
+      "sha256": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+      "executable": true,
+      "signature": "ad hoc",
+      "status": 0,
+      "hardened_runtime": false,
+      "requirement_status": -67050,
+      "developer_id": false
+    }
+  },
+  "executable_scripts": [
+    "bin/rattle-live",
+    "bin/rattle-mac",
+    "bin/rattle-trace",
+    "libexec/bin/rattle-baseline",
+    "libexec/bin/rattle-live",
+    "libexec/bin/rattle-mac",
+    "libexec/bin/rattle-trace",
+    "libexec/libexec/rattle/compiler/backend/aarch64/macos/link.sh",
+    "libexec/share/rattle/rattle/compiler/backend/aarch64/macos/link.sh"
+  ],
+  "other_script_sources": [
+    "libexec/libexec/macos/bootstrap/build.py",
+    "libexec/libexec/macos/bootstrap/cache.py",
+    "libexec/libexec/macos/cross.py",
+    "libexec/libexec/macos/doctor.py",
+    "libexec/libexec/macos/macho.py",
+    "libexec/notices/rattle/bootstrap/notices-test.sh",
+    "libexec/notices/rattle/bootstrap/notices.sh",
+    "libexec/share/rattle/host/build.py",
+    "libexec/share/rattle/host/elf.py",
+    "libexec/share/rattle/host/install_proofs.py",
+    "libexec/share/rattle/host/proof.py",
+    "libexec/share/rattle/host/proof_cache.py",
+    "libexec/share/rattle/host/proof_inputs.py",
+    "libexec/share/rattle/host/tests/starter.py",
+    "libexec/share/rattle/host/tests/test_runner.py",
+    "libexec/share/rattle/macos/bootstrap/build.py",
+    "libexec/share/rattle/macos/bootstrap/cache.py",
+    "libexec/share/rattle/macos/compare.py",
+    "libexec/share/rattle/macos/cross.py",
+    "libexec/share/rattle/macos/live/app.py",
+    "libexec/share/rattle/macos/live/step.py",
+    "libexec/share/rattle/macos/live.py",
+    "libexec/share/rattle/macos/llvm/lower.py",
+    "libexec/share/rattle/macos/macho.py",
+    "libexec/share/rattle/macos/trace/rat_trace.py",
+    "libexec/share/rattle/macos/trace/sources.py",
+    "libexec/share/rattle/macos/trials/trial.py",
+    "libexec/share/rattle/macos/validate.py"
+  ],
+  "python_bytecode": [
+    "libexec/share/rattle/host/__pycache__/build.cpython-315.pyc",
+    "libexec/share/rattle/host/__pycache__/proof_cache.cpython-315.pyc",
+    "libexec/share/rattle/host/__pycache__/proof_inputs.cpython-315.pyc",
+    "libexec/share/rattle/macos/__pycache__/cross.cpython-315.pyc"
+  ],
+  "unknown_executables": [],
+  "links": {
+    "bin/rattle": "../libexec/bin/rattle-host",
+    "bin/rattle-bootstrap": "../libexec/bin/rattle-bootstrap",
+    "libexec/tools/bash": "../../../../bash/5.3.20/bin/bash",
+    "libexec/tools/python3": "../../../../python@3.13/3.13.18/bin/python3.13"
+  },
+  "signatures_valid": true,
+  "required_team": null,
+  "all_match_developer_id": false,
+  "native_signature_gate": false,
+  "notarization": "not assessed",
+  "distribution": "not assessed"
+}
