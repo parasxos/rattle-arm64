@@ -2,7 +2,9 @@
 -- A real Quick copy. The call site is a placeholder until the linker
 -- resolves its relocation against the definition in the second batch.
 use Rattle.macho_writer.specs.Observed as O
-from Rattle.macho_writer.specs.Shared use Layout, placed, start, finish
+from Rattle.macho_writer.specs.Shared use First, Layout, placed, start, finish
+from Rattle.macho_writer.specs.Instance use Form, form, source, crate, instance_id
+from RattleGuarantees.Crates use CrateCode
 from Rattle.macho_writer.specs.Specialized use Claim, linked
 from Rattle.macho_writer.specs.Pack use Bytes, le, concat
 from Rattle.macho_writer.specs.Runtime use block
@@ -19,12 +21,13 @@ from text.TextBytes use bytes
 
 abbrev pub File : Bytes → Type 0
 File obj =
-    let id = take 8 (drop 91 obj) in
+    let id = le 8 instance_id in
     (take 29 obj ≡ [ 1, 0 ] ++ le 8 12930405624297993497 ++ [ 9 ] ++ bytes "app::main"
          ++ [ 0, 0, 0, 0, 0 ] ++ le 4 48)
     × (take 28 (drop 29 obj) ≡ concat word O.head ++ word 0x14000000 ++ word O.argument ++ word 0x94000000)
     × (take 20 (drop 57 obj) ≡ concat word O.tail)
     × (take 14 (drop 77 obj) ≡ [ 2 ] ++ le 4 16 ++ [ 8, 3, 1 ] ++ le 4 24 ++ [ 8, 0 ])
+    × (take 8 (drop 91 obj) ≡ id)
     × (take 33 (drop 107 obj) ≡ [ 1, 0 ] ++ id ++ [ 13 ] ++ bytes "app::identity"
          ++ [ 0, 0, 0, 0, 0 ] ++ le 4 12)
     × (take 13 (drop 140 obj) ≡ word O.extend ++ word O.move ++ word O.ret ++ [ 0 ])
@@ -33,7 +36,7 @@ File obj =
     × (O.base + O.entry ≡ O.main + 64)
 
 pub captured : File O.captured
-captured = (refl, refl, refl, refl, refl, refl, refl, refl, refl)
+captured = (refl, refl, refl, refl, refl, refl, refl, refl, refl, refl)
 
 abbrev pub run : State → Option ℕ
 run s =
@@ -43,10 +46,11 @@ run s =
       (λ c. block run_word O.instance [ O.extend, O.move, O.ret ] c
       (λ d. block run_word (O.main + 28) O.tail d finish))))
 
-abbrev pub Joined : Bytes → ℕ → Type 0
-Joined obj n =
-    File obj × Layout × Claim O.bl O.move n × ((s : State) → run s ≡ some n)
+abbrev pub Joined : CrateCode → CrateCode → Bytes → Bytes → Bytes → Bytes → Bytes → ℕ → Type 0
+Joined app core obj attempt versions worker instance n =
+    First attempt × Form app core obj versions worker instance n
+      × File obj × Layout × Claim O.bl O.move n × ((s : State) → run s ≡ some n)
 
-pub joined : Joined O.captured 42
+pub joined : Joined source (crate []) O.captured O.attempt O.versions O.worker O.instance_worker 42
 unfolding A64.Insn.Atomic.first load stored
-joined = (captured, placed, linked, λ s. refl)
+joined = (refl, form, captured, placed, linked, λ s. refl)

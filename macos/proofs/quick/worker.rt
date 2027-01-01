@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// At Worker::add. Keep the whole MIR even when Quick keeps only a summary.
+        let code = compiled.as_ref().expect("direct Quick code");
+        let mut out = Vec::new();
+        out.extend_from_slice(&id.to_bits().to_le_bytes());
+        out.extend_from_slice(&origin.to_bits().to_le_bytes());
+        out.extend_from_slice(&encoding::to_payload(&written.pack()));
+        out.extend_from_slice(code.bytes());
+        std::fs::write(&format!("worker-{}", id.to_bits()), &out).expect("worker output");
+        eprintln!("Made {} {}", id.to_bits(), name.as_str());

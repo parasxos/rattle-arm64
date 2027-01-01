@@ -1,0 +1,233 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- A concrete Quick program. The instance id below occurs in the verdict's
+-- share, in both workers and in the relocation and its target definition.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.Clauses use
+    AreInstances, CallsInstance, DeclaresAmong, Instances, Starts, only_kept
+from Rattle.macho_writer.specs.Foreign use no_code_is_tame
+from Rattle.macho_writer.specs.Pack use Bytes, item, le
+from Rattle.macho_writer.specs.Shared use packed
+from Prim.Native.Nat use ℕ, ◌<◌
+from Prim.Native.String use String
+from RattleDenotation.Context use Context, has_type
+from RattleDenotation.Denotation use
+    and_then, finish_with, or_fault, reserving, returned_value, run_body
+from RattleDenotation.Operations use Call, Op, Invocation, call as invoke, for_frame, for_tables
+from RattleDenotation.Platform use SystemCall
+from RattleDenotation.Program use Program, enter
+from RattleGuarantees.Crates use CrateCode, link
+from RattleGuarantees.Guarantee use main_call
+from RattleInstances.Program use no_instances
+from RattleIntegers.Integer use pos
+from RattleLanguage.Syntax use
+    Function, Ty, int, u8, u32, constant, generic, type_term, assign, operand, copy, return,
+    skip, non_null, usize, unit, raw_pointer, call, function, known, local_types, ◌⨾◌
+from RattleLanguage.Target use aarch64
+from RattleLanguage.Types use scalar
+from RattleLanguage.Value use Callee, Value, int as number
+from RattleTrees.Proofs.Tree use pure-bind, node-bind, trigger-bind
+from RattleTrees.Tree use Tree, node, pure, op, ◌⊕◌, ◌>>=◌
+from native.Bool use eqb
+from native.List use get_elem?, take, drop
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Logic use inr
+from std.Option use Option, some, none, none-ne-some
+from std.Path use refl, ◌≡◌
+from text.TextBytes use bytes
+
+abbrev pub main : ℕ
+main = 12930405624297993497
+
+abbrev pub origin : ℕ
+origin = 12331758005275093208
+
+abbrev pub instance_id : ℕ
+instance_id = 890338538787183432
+
+abbrev locals : List Ty
+locals = [ non_null, non_null, usize, int u32, unit, raw_pointer, non_null, non_null ]
+
+abbrev generic_body : Function
+generic_body = record {
+  generics = record { parameter_count = 1; terms = [] };
+  parameters = [ generic 0 ]; result = generic 0; variables = generic 0 ∷ locals;
+  body = assign 1 (operand (copy 0)) ⨾ return (copy 1) ⨾ skip;
+}
+
+abbrev given : Function
+given = record {
+  generics = record { parameter_count = 0; terms = [ type_term (int u8) ] };
+  parameters = []; result = int u8; variables = int u8 ∷ locals;
+  body = call 0 (function origin [ known 0 ]) [ constant (int u8) 42 ] ⨾ return (copy 0) ⨾ skip;
+}
+
+abbrev made : Function
+made = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = [ int u8 ]; result = int u8; variables = [];
+  body = return (copy 0) ⨾ skip;
+}
+
+abbrev caller : Function
+caller = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = []; result = int u8; variables = [ int u8 ];
+  body = call 0 (function instance_id []) [ constant (int u8) 42 ] ⨾ return (copy 0) ⨾ skip;
+}
+
+abbrev pub crate : List (ℕ × Function) → CrateCode
+crate fs = record { types = []; impls = []; functions = fs; statics = []; thread_locals = [] }
+
+abbrev pub source : CrateCode
+source = crate [ (origin, generic_body), (main, given) ]
+
+abbrev pub emitted : CrateCode
+emitted = crate [ (main, caller), (instance_id, made) ]
+
+-- The specializer receives the same application, after one empty crate.
+abbrev inputs : Bytes
+inputs =
+    [ 2 ] ++ item origin (bytes "app::identity") generic_body ++ item main (bytes "app::main") given
+      ++ [ 0, 0, 0 ]
+
+-- The direct path keeps summaries in the verdict and code in the workers.
+-- One share contains the two sources and versions, no declarations or
+-- thunks, and one called instance with the same description as its version.
+abbrev accepted : Bytes
+accepted =
+    let description : Function = record given {
+      result = unit; variables = []; body = call 0 (function origin [ known 0 ]) [] ⨾ skip;
+    } in
+    let calls : Function = record caller {
+      variables = []; body = call 0 (function instance_id []) [] ⨾ skip;
+    } in
+    let body : Function = record made { body = skip } in
+    [ 0, 0, 1, 2 ] ++ le 8 origin ++ packed generic_body ++ le 8 main ++ packed given ++ [ 0, 2 ]
+      ++ le 8 main ++ le 8 main ++ [ 1, 0, 0 ] ++ packed calls
+      ++ le 8 instance_id ++ le 8 origin ++ [ 1, 0, 1 ] ++ packed description ++ packed body
+      ++ [ 1 ] ++ le 8 instance_id ++ packed description
+
+abbrev byte : ℕ → Value
+byte n = number u8 (pos n)
+
+abbrev before : ℕ → Invocation
+before n = invoke (record { id = origin; generic_args = [ scalar (int u8) ] })
+    [ byte n ] (scalar (int u8))
+
+abbrev after : ℕ → Invocation
+after n = invoke (record { id = instance_id; generic_args = [] }) [ byte n ] (scalar (int u8))
+
+abbrev Trace : Type 0
+Trace = Tree (Op ⊕ Call) Value
+
+abbrev start : Bool → Trace → Trace
+start tables t = reserving true for_frame (reserving tables for_tables t)
+
+-- Observe both the argument at the call and what the caller does with its return.
+abbrev Returns : Program → Bool → Invocation → Value → Type 0
+Returns p tables it v = (k : Value → Trace)
+    × (enter p (main_call main) ≡ start tables (node (op (inr it) k)))
+    × (enter p it ≡ start tables (pure v))
+    × (k v ≡ pure v)
+
+abbrev resume : Context → Function → Value → Trace
+resume ctx f v = finish_with ctx (local_types f) (get_elem? []) 0 v
+    >>= and_then (run_body ctx (local_types f) (return (copy 0) ⨾ skip))
+    >>= λ flow. or_fault (returned_value ctx f.result flow)
+
+abbrev Calls : Type 0
+Calls = String → Option SystemCall
+
+abbrev program : Calls → List CrateCode → Program
+program = link aarch64 (record { max_type_depth = 128 })
+
+-- Unreached functions are kept in the specialized program until pruning.
+abbrev specialized : CrateCode
+specialized = crate [ (main, caller), (instance_id, made), (origin, generic_body) ]
+
+abbrev keep : ℕ → Bool
+keep id = eqb main id || eqb instance_id id
+
+abbrev at_byte : Callee
+at_byte = record { id = origin; generic_args = [ scalar (int u8) ] }
+
+abbrev instances : Instances
+instances id = cond (eqb instance_id id) (some at_byte) none
+
+-- The quoted source, the accepted versions, both complete worker bodies
+-- and the two unrelocated code spans all refer to this one change.
+pub record Form (app core : CrateCode) (obj versions worker instance : Bytes) (n : ℕ) : Type 0 where
+  pub quoted : app ≡ source
+  pub library : core ≡ crate []
+  pub verdict : O.before ≡ le 4 128 ++ le 8 main ++ [ 2 ] ++ inputs
+      ++ [ 1 ] ++ le 8 9 ++ [ 0, 52, 63, 40, 19, 211, 129, 182, 175 ] ++ le 8 0
+  pub transformed : O.after ≡ [ 3, 0, 0 ] ++ inputs
+  pub share : versions ≡ accepted
+  pub compiled_main : worker ≡ le 8 main ++ le 8 main ++ packed caller ++ take 48 (drop 29 obj)
+  pub compiled_copy : instance ≡ le 8 instance_id ++ le 8 origin ++ packed made ++ take 12 (drop 140 obj)
+  pub fresh : (sys : Calls) → AreInstances (program sys [ app, core ]) instances
+  pub no_tables : DeclaresAmong instances no_instances
+  pub replaces : (i : ℕ) → CallsInstance instances (after i) (before i)
+  pub starts : (sys : Calls) →
+      let d = (program sys [ app, core ]).declarations in
+      Starts d generic_body at_byte.generic_args [ some (scalar (int u8)) ]
+      × Starts d made [] [] × Starts d given [] [ some (scalar (int u8)) ] × Starts d caller [] []
+  pub lookup : (sys : Calls) →
+      let f = (program sys [ specialized ]).functions in
+      (f origin ≡ some generic_body) × (f main ≡ some caller) × (f instance_id ≡ some made)
+      × ((id : ℕ) → only_kept keep f id ≡ (program sys [ emitted ]).functions id)
+  pub calls : (sys : Calls) → Returns (program sys [ app, core ]) true (before n) (byte n)
+  pub generated : (sys : Calls) → Returns (program sys [ emitted ]) false (after n) (byte n)
+  pub all_bytes : (sys : Calls) (i : ℕ) → i < 256 →
+      (enter (program sys [ app, core ]) (before i) ≡ start true (pure (byte i)))
+      × (enter (program sys [ emitted ]) (after i) ≡ start false (pure (byte i)))
+
+pub form : Form source (crate []) O.captured O.versions O.worker O.instance_worker 42
+form = record {
+  quoted = refl;
+  library = refl;
+  verdict = refl;
+  transformed = refl;
+  share = refl;
+  compiled_main = refl;
+  compiled_copy = refl;
+  fresh = λ sys. record {
+    are_new = λ id callee p. grind_qf only p;
+    are_unused = λ _ _ _. refl;
+    of_the_source = λ id callee p. grind_qf only p;
+    is_tame = no_code_is_tame;
+  };
+  no_tables = λ _ id (_, p). absurd (none-ne-some id p);
+  replaces = λ i. (instance_id, at_byte, [ byte i ], scalar (int u8), refl, refl, refl);
+  starts = λ _.
+      (record { has_terms = refl; has_layouts = refl },
+       record { has_terms = refl; has_layouts = refl },
+       record { has_terms = refl; has_layouts = refl },
+       record { has_terms = refl; has_layouts = refl });
+  lookup = λ _. (refl, refl, refl, λ id. grind_qf only);
+  calls = λ sys.
+      let ctx : Context = record {
+        declarations = (program sys [ source, crate [] ]).declarations;
+        environment = [ some (scalar (int u8)) ];
+      } in
+      (resume ctx given, simp (pure-bind, trigger-bind, node-bind), simp pure-bind, simp pure-bind);
+  generated = λ sys.
+      let ctx : Context = record {
+        declarations = (program sys [ emitted ]).declarations;
+        environment = [];
+      } in
+      (resume ctx caller, simp (pure-bind, trigger-bind, node-bind), simp pure-bind, simp pure-bind);
+  all_bytes = λ sys i bounded.
+      let old : Context = record {
+        declarations = (program sys [ source, crate [] ]).declarations;
+        environment = [ some (scalar (int u8)) ];
+      } in
+      let new : Context = record {
+        declarations = (program sys [ emitted ]).declarations;
+        environment = [];
+      } in
+      let a : has_type old (byte i) (generic 0) ≡ true = grind_qf only bounded in
+      let b : has_type new (byte i) (int u8) ≡ true = grind_qf only bounded in
+      (simp (pure-bind, a), simp (pure-bind, b));
+}

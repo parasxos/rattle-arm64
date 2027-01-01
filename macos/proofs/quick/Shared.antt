@@ -4,6 +4,8 @@ use Rattle.macho_writer.specs.Observed as O
 from Rattle.macho_writer.specs.MacFile use field, little
 from Rattle.macho_writer.specs.MacFileEntry use section_from
 from Rattle.macho_writer.specs.Runtime use block, darwin
+from Rattle.macho_writer.specs.Pack use Bytes, item
+from RattleLanguage.Syntax use Function
 from Rattle.macho_writer.specs.Startup use frame, sp0, startup, thread
 from A64.Base use load
 from A64.State use State
@@ -15,6 +17,14 @@ from std.Bool use cond, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, some, none
 from std.Path use refl, ◌≡◌
+
+-- Quick requested, attempt one, zero retries and zero fallbacks.
+abbrev pub First : Bytes → Type 0
+First run = run ≡ [ 1, 1, 0, 0 ]
+
+-- encoding::to_payload for a PackedFunction, without the id or name.
+abbrev pub packed : Function → Bytes
+packed f = drop 9 (item 0 [] f)
 
 abbrev pub Layout : Type 0
 Layout =

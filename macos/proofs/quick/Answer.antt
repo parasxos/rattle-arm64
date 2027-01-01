@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
--- A Quick build of the baseline constant keeps the original function.
+-- The worker eliminates the local and returns the constant directly.
 use Rattle.macho_writer.specs.Observed as O
-from Rattle.macho_writer.specs.Shared use Layout, placed, start, finish
+from Rattle.macho_writer.specs.Shared use First, Layout, packed, placed, start, finish
 from Rattle.macho_writer.specs.Pack use Bytes, item, le
 from Rattle.macho_writer.specs.Runtime use Gate, connected, block
 from Rattle.a64_assembler.specs.Instructions use MovZero, X9, Ret
@@ -62,6 +62,25 @@ Translation app core n =
 pub translated : Translation (crate [ (main, original 42) ]) (crate []) 42
 translated = (refl, refl, refl, refl, λ calls. simp pure-bind, λ calls. simp pure-bind)
 
+abbrev pub emitted : ℕ → Function
+emitted n = record {
+  generics = record { parameter_count = 0; terms = [] };
+  parameters = []; result = int u8; variables = [];
+  body = return (constant (int u8) n) ⨾ skip;
+}
+
+-- One direct version of main, no descriptor and no further calls.
+abbrev pub Build : Bytes → Bytes → Bytes → ℕ → Type 0
+Build versions worker obj n =
+    let signature : Function = record (emitted n) { body = skip } in
+    (versions ≡ [ 0, 0, 1, 1 ] ++ le 8 main ++ packed (original n) ++ [ 0, 1 ]
+         ++ le 8 main ++ le 8 main ++ [ 1, 0, 0 ] ++ packed signature ++ [ 0 ])
+    × (worker ≡ le 8 main ++ le 8 main ++ packed (emitted n) ++ take 8 (drop 29 obj))
+    × Returns [ crate [ (main, emitted n) ] ] n
+
+pub built : Build O.versions O.worker O.captured 42
+built = (refl, refl, λ calls. simp pure-bind)
+
 abbrev pub File : Bytes → ℕ → Type 0
 File obj n =
     (take 29 obj ≡ [ 1, 0 ] ++ le 8 main ++ [ 9 ] ++ bytes "app::main" ++ [ 0, 0, 0, 0, 0 ] ++ le 4 8)
@@ -74,8 +93,11 @@ pub file : File O.captured 42
 unfolding encode encode_word A64.Insn.Atomic.first load stored
 file = (refl, refl, refl, refl, λ s. refl)
 
-abbrev pub Joined : CrateCode → CrateCode → Bytes → ℕ → Type 0
-Joined app core obj n = Translation app core n × Layout × Gate O.rat_gate × File obj n
+abbrev pub Joined : CrateCode → CrateCode → Bytes → Bytes → Bytes → Bytes → ℕ → Type 0
+Joined app core obj attempt versions worker n =
+    First attempt × Translation app core n × Build versions worker obj n
+      × Layout × Gate O.rat_gate × File obj n
 
-pub joined : Joined (crate [ (main, original 42) ]) (crate []) O.captured 42
-joined = (translated, placed, connected, file)
+pub joined : Joined (crate [ (main, original 42) ]) (crate []) O.captured
+    O.attempt O.versions O.worker 42
+joined = (refl, translated, built, placed, connected, file)

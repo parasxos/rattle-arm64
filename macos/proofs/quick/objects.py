@@ -33,17 +33,38 @@ def traced_link(sources, work, record):
     return source
 
 
+def traced_worker(folder):
+    for name, point, code in (
+        ("worker.rt", "        let (item, compiled) = self.compile(written, is_offered);",
+         (HERE / "worker.rt").read_text()),
+        ("lib.rt", "    executable_beside(crates, main, limits, &linked)?;",
+         "    capture_versions(&linked, &fallbacks);"),
+    ):
+        path = folder / name
+        text = path.read_text()
+        if text.count(point) != 1:
+            raise ValueError(f"unexpected {name} trace site")
+        text = text.replace(point, point + "\n" + code)
+        if name == "lib.rt":
+            text += "\n" + (HERE / "versions.rt").read_text()
+        path.write_text(text)
+
+
 def capture(kit, generation, work, record):
     if replay.digest(generation / "generation.json") != GENERATION:
         raise ValueError("use the second generation recorded for 0.4.2")
     sources = generation.parent / "sources"
     result = replay.trace(kit, generation, work, record, sources=sources,
+                          traced_worker=traced_worker,
                           traced_link=lambda w, r: traced_link(sources, w, r))
     sizes = [int(s[7:]) for s in result["log"] if s.startswith("Inputs ")]
     if len(sizes) != 1 or sizes[0] < 1:
         raise ValueError("expected exactly one link with objects")
-    result["log"] = [s for s in result["log"] if not s.startswith("Inputs ")]
-    if replay.digest(work / "relinked.elf") != record["inputs"]["image"]:
-        raise ValueError("link of decoded objects differs from the original verdict image")
+    if result["log"][-2:] != [f"Inputs {sizes[0]}", "Accepted"]:
+        raise ValueError("expected successful specialization verdict after the captured link")
+    result["log"] = result["log"][:-2]
+    for name in ("relinked.elf", "accepted.elf"):
+        if replay.digest(work / name) != record["inputs"]["image"]:
+            raise ValueError(f"{name} differs from the original verdict image")
     result["objects"] = [replay.digest(work / f"input-{i}.object") for i in range(sizes[0])]
     return result

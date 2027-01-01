@@ -58,7 +58,7 @@ def guest(path, size):
     return result
 
 
-def trace(kit, generation, work, receipt, *, sources=None, traced_link=None):
+def trace(kit, generation, work, receipt, *, sources=None, traced_link=None, traced_worker=None):
     """Log specialization and optionally capture the inputs to the link."""
     from mode import first_quick
     compiler = kit / "bin/rattle-host"
@@ -91,6 +91,9 @@ def trace(kit, generation, work, receipt, *, sources=None, traced_link=None):
         if digest(path) != record["sources"][src + "/" + str(path.relative_to(folder))]:
             raise ValueError(f"source differs from release: {path.name}")
     instrument(folder)
+    if traced_worker is not None:
+        traced_worker(folder)
+        graph["specializing"] = [*graph["specializing"], "encoding"]
 
     def run(*cmd, **opts):
         return subprocess.run(cmd, check=True, cwd=work, stdin=subprocess.DEVNULL, **opts)

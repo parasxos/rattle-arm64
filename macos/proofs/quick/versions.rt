@@ -1,0 +1,44 @@
+// SPDX-License-Identifier: Apache-2.0
+// Inserted in a private copy of specializing, immediately after executable_beside.
+#[unconfined]
+fn capture_versions(linked: &Linked, fallbacks: &[Fallback]) {
+    let mut out = Vec::new();
+    out.push(short_count(fallbacks.len()));
+    out.push(short_count(linked.one_pass_functions().len()));
+    out.push(short_count(linked.shares().len()));
+    for share in linked.shares() {
+        out.push(short_count(share.sources().len()));
+        for (id, body) in share.sources() {
+            out.extend_from_slice(&id.to_bits().to_le_bytes());
+            out.extend_from_slice(&encoding::to_payload(body));
+        }
+        out.push(short_count(share.declarations().len()));
+        out.push(short_count(share.versions().len()));
+        for version in share.versions() {
+            let item = version.shown();
+            out.extend_from_slice(&item.id().to_bits().to_le_bytes());
+            out.extend_from_slice(&version.origin().to_bits().to_le_bytes());
+            out.push(version.is_direct() as u8);
+            out.push(version.has_thunk() as u8);
+            out.push(version.description().is_some() as u8);
+            if let Some(desc) = version.description() {
+                out.extend_from_slice(&encoding::to_payload(desc));
+            }
+            out.extend_from_slice(&encoding::to_payload(item.item()));
+        }
+        out.push(short_count(share.called().len()));
+        for (id, body) in share.called() {
+            out.extend_from_slice(&id.to_bits().to_le_bytes());
+            out.extend_from_slice(&encoding::to_payload(body));
+        }
+    }
+    std::fs::write("versions", &out).expect("verdict");
+    std::fs::write("accepted.elf", &linked.code().bytes().to_vec()).expect("accepted image");
+    eprintln!("Accepted");
+}
+
+#[unconfined]
+fn short_count(n: usize) -> u8 {
+    assert!(n < 256);
+    n as u8
+}
