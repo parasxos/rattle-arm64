@@ -1,0 +1,39 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- A scalar in first.rt, a singleton array in second.rt.
+from Prim.Native.Nat use ℕ, ◌+◌, ◌<◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, some, none
+from std.Path use refl, ◌≡◌
+
+abbrev pub migrate : ℕ → List ℕ
+migrate x = [ x ]
+
+pub undo : List ℕ → Option ℕ
+undo [] = none
+undo (x ∷ []) = some x
+undo (x ∷ (y ∷ rest)) = none
+
+pub edit : List ℕ → List ℕ
+edit [] = []
+edit (x ∷ xs) = (x + 100) ∷ xs
+
+-- The admitted range leaves room for +1 before migration, +100 in
+-- the second program, and one more +1 in the first program after undo.
+abbrev pub Preserves : Type 0
+Preserves = (x : ℕ) → x < 18446744073709551514 →
+    undo (edit (migrate (x + 1))) ≡ some ((x + 1) + 100)
+
+pub preserves : Preserves
+unfolding undo edit
+preserves x bound = refl
+
+abbrev pub Trace : ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Type 0
+Trace start held moved changed back next idle completions =
+    Preserves × (completions ≡ 1) × (held ≡ start + 1) ×
+    (migrate held ≡ [ moved ]) × (edit [ moved ] ≡ [ changed ]) ×
+    (undo [ changed ] ≡ some back) × (next ≡ back + 1) ×
+    (undo (migrate start) ≡ some idle)
+
+pub observed : Trace 1 2 2 102 102 103 1 1
+unfolding undo edit
+observed = (preserves, refl, refl, refl, refl, refl, refl, refl)

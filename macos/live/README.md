@@ -112,6 +112,9 @@ It cannot restrict a caller that can run arbitrary code or edit the database.
 
 ## Change a schema across sessions
 
+See [Undo keeps the new score](migration/README.md) to replay the
+two-session example against its AnTT model.
+
 In a checkout, the local owner can load a trusted executable into several
 existing sessions in one SQLite transaction. Save the returned events for
 rollback. For example, with sessions named `busy` and `idle` in the same file,
