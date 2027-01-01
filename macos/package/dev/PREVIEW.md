@@ -110,12 +110,44 @@ alone does not include replay.
 
 To test refusals in a separate disposable preview, run this from the
 checkout root. It tests a changed file, a matching change to the record,
-and a substituted file reader with matching changes to the record and
-manifest.
+a changed stub address in the receipt and a substituted file reader with
+matching changes to the record and manifest.
 
 ```sh
 python3 -IB macos/native/check_replay.py --kit "$(brew --prefix rattle-arm64)/libexec"
 ```
+
+### Keep the UDP relay and its receipt together
+
+The [relay](../../observe/service/README.md) forwards datagrams to stdout.
+From a full trusted checkout with the preview selected, build it with the
+packed library proofs. Keep its executable, image, MIR and receipt together.
+Both expected hashes below come from the checkout, independently of the
+files in `out`.
+
+```sh
+project=macos/observe/service
+out=$(mktemp -d)
+rattle-mac "$project/app.crates" -o "$out/relay" --record "$out/build.json" \
+  --keep-image "$out/image.elf" --keep-mir "$out/relay.mir" &&
+codesign --verify --strict "$out/relay" &&
+rattle-mac replay "$out/build.json" "$out/relay" \
+  --expect "$(shasum -a 256 "$project/record.json" | cut -d' ' -f1)" \
+  --image "$out/image.elf" --mir "$out/relay.mir" -o "$out/receipt.json" &&
+rattle-mac replay "$out/receipt.json" "$out/relay" \
+  --expect "$(shasum -a 256 "$project/receipt.json" | cut -d' ' -f1)" \
+  --image "$out/image.elf" --mir "$out/relay.mir"
+```
+
+The [receipt](../../observe/service/receipt.json) matched a fresh local
+preview on macOS 27.3. The build reused all seven packed library proofs
+and matched the [original record](../../observe/service/record.json).
+Replay checked 13,412 guest words and 24 static call sites. It leaves the
+link from the accepted MIR to the baseline image unproved. Gate execution
+and the relay's protocol model are separate from these file checks.
+
+To run the same five refusal checks on the relay in a disposable preview,
+add `--relay` to the `check_replay.py` command above.
 
 ## Take the preview to a second Mac
 

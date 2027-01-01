@@ -62,6 +62,9 @@ are Darwin errno values. The relay uses only the sign of a failure.
 
 On 1 January 2027, macOS 27.3 (26C62), Apple M2 Max, the signed baseline
 SHA256 was `d7489361793698948c8b673897803d858aff273b9de733fd6f3231e5c7ca3380`.
+The [receipt](receipt.json) records the release checker, static gate checks
+and proof assumptions for that executable. [Install the local preview and
+replay it](../../package/dev/PREVIEW.md#keep-the-udp-relay-and-its-receipt-together).
 
 | Input and condition | Events | Output | Exit |
 | --- | ---: | --- | ---: |

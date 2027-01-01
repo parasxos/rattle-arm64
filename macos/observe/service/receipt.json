@@ -1,0 +1,150 @@
+{
+  "attempt": 1,
+  "compiled_by": "rattle-host verdict --baseline",
+  "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "coverage": "No Mac process theorem covers the executable.",
+  "fallbacks": [],
+  "file_check": true,
+  "inputs": {
+    "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+    "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+    "image": "e67b218c0fda5018620a458a447f4f01a6f9ecf4e5ce1b627e6ad2a73682b27a",
+    "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+    "output": "d7489361793698948c8b673897803d858aff273b9de733fd6f3231e5c7ca3380",
+    "source/app": "43ea11c73f7cef13f019d6b9ae328edc0dc42ee15773fbe1031d5e2faa13b4ac",
+    "verdict.mir": "eb8c1316e4d5ad65a75fe0496099de8938444376423fc0246b7ae4a6b1e133b5"
+  },
+  "level": "baseline",
+  "replay": {
+    "active_assumptions": [
+      "The original driver, verdict and library proof records are trusted. Replay only hashes the MIR.",
+      "The release binaries implement their sources. The file reader binary was built without a proof run.",
+      "The loader starts this file as modeled. The thread frame, gate, shim and operating system behave as required."
+    ],
+    "checker": {
+      "path": "share/rattle/host/rattle-mac-check",
+      "result": "accepted byte-identical relink",
+      "sha256": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032"
+    },
+    "first_missing_link": "No proof connects the accepted MIR to the baseline image.",
+    "gate_coverage": {
+      "_rat_gate": "0x100005404",
+      "_rat_key_offset": "0x10000c558",
+      "guest_words": 13412,
+      "scope": "Branches and key loads in symbol-table functions. No gate execution or return checked.",
+      "site_stub_pairs": [
+        [
+          "0x100023bec",
+          "0x10002d190"
+        ],
+        [
+          "0x100023c2c",
+          "0x10002d1b8"
+        ],
+        [
+          "0x100023c94",
+          "0x10002d1e0"
+        ],
+        [
+          "0x100023d54",
+          "0x10002d208"
+        ],
+        [
+          "0x100023d6c",
+          "0x10002d230"
+        ],
+        [
+          "0x100023dc0",
+          "0x10002d258"
+        ],
+        [
+          "0x100023e08",
+          "0x10002d280"
+        ],
+        [
+          "0x100023e7c",
+          "0x10002d2a8"
+        ],
+        [
+          "0x100023ef0",
+          "0x10002d2d0"
+        ],
+        [
+          "0x100023f20",
+          "0x10002d2f8"
+        ],
+        [
+          "0x100023f2c",
+          "0x10002d320"
+        ],
+        [
+          "0x100024058",
+          "0x10002d348"
+        ],
+        [
+          "0x1000240a4",
+          "0x10002d370"
+        ],
+        [
+          "0x1000240ec",
+          "0x10002d398"
+        ],
+        [
+          "0x100024160",
+          "0x10002d3c0"
+        ],
+        [
+          "0x1000241d4",
+          "0x10002d3e8"
+        ],
+        [
+          "0x100024314",
+          "0x10002d410"
+        ],
+        [
+          "0x100024324",
+          "0x10002d438"
+        ],
+        [
+          "0x100024374",
+          "0x10002d460"
+        ],
+        [
+          "0x100024388",
+          "0x10002d488"
+        ],
+        [
+          "0x1000243bc",
+          "0x10002d4b0"
+        ],
+        [
+          "0x100024450",
+          "0x10002d4d8"
+        ],
+        [
+          "0x100024478",
+          "0x10002d500"
+        ],
+        [
+          "0x10002449c",
+          "0x10002d528"
+        ]
+      ],
+      "static_svc_sites": 24
+    },
+    "mir_verdict": "recorded only",
+    "process_theorem": "not established",
+    "release": {
+      "manifest_sha256": "abafac7343eb6c3fab84e6a581356ed882a4d5a38ea98973269f3756ff8467db",
+      "source": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+      "version": "0.4.2"
+    }
+  },
+  "retries": [],
+  "settings": [
+    "--baseline"
+  ],
+  "thread_starts": [],
+  "verified": "the program's MIR, under the ARM64 Linux model",
+  "writer": "rattle-native"
+}

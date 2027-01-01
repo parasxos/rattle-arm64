@@ -15,12 +15,13 @@ sys.path.insert(0, str(MAC / "package/dev"))
 import preview
 
 PROJECT = MAC / "proofs/constant"
+RELAY = MAC / "observe/service"
 
 
-def controls(kit, work):
+def controls(kit, work, project=PROJECT):
     driver = kit / "bin/rattle-mac"
     record, program = work / "record.json", work / "app"
-    original = (PROJECT / "record.json").read_bytes()
+    original = (project / "record.json").read_bytes()
     if record.read_bytes() != original:
         raise ValueError("the application record differs from the checked fixture")
     files = ["--mir", work / "app.mir", "--image", work / "image.elf"]
@@ -29,13 +30,16 @@ def controls(kit, work):
                     "--expect", hashlib.sha256(original).hexdigest()], check=True)
     evidence = json.loads(receipt.read_bytes())["replay"]
     gates = evidence["gate_coverage"]
+    words, calls = (13412, 24) if project == RELAY else (9628, 22)
     if (gates["guest_words"], gates["static_svc_sites"], len(gates["site_stub_pairs"]),
-            gates["_rat_gate"], gates["_rat_key_offset"]) != (9628, 22, 22, "0x100005404", "0x10000c558"):
+            gates["_rat_gate"], gates["_rat_key_offset"]) != (words, calls, calls, "0x100005404", "0x10000c558"):
         raise ValueError("unexpected gate coverage")
-    result = subprocess.check_output([driver, "replay", receipt, program, *files])
+    expected = (RELAY / "receipt.json").read_bytes() if project == RELAY else receipt.read_bytes()
+    result = subprocess.check_output([driver, "replay", receipt, program, *files,
+                                      "--expect", hashlib.sha256(expected).hexdigest()])
     if result != receipt.read_bytes():
         raise ValueError("replaying the extended record changed it")
-    print("Replayed 9,628 guest words and 22 static calls.", evidence["first_missing_link"])
+    print(f"Replayed {words:,} guest words and {calls} static calls.", evidence["first_missing_link"])
 
     def refused(why, entry=record, app=program):
         result = subprocess.run([driver, "replay", entry, app, *files], capture_output=True, text=True)
@@ -52,6 +56,10 @@ def controls(kit, work):
     claim["inputs"]["output"] = hashlib.sha256(changed.read_bytes()).hexdigest()
     forged.write_text(json.dumps(claim))
     refused("checked relink differs", forged, changed)
+    claim = json.loads(receipt.read_bytes())
+    claim["replay"]["gate_coverage"]["site_stub_pairs"][0][1] = "0x0"
+    forged.write_text(json.dumps(claim))
+    refused("recorded replay differs from fresh checks", forged)
 
     # Replace even the hash in the application record, then in the kit's
     # manifest. The trust anchor has to be outside both of those files.
@@ -78,16 +86,18 @@ def controls(kit, work):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kit", required=True, type=Path, help="Homebrew 0.4.2 libexec")
+    parser.add_argument("--relay", action="store_true", help="match the UDP relay's installed receipt")
     args = parser.parse_args()
+    project = RELAY if args.relay else PROJECT
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp).resolve()
         kit = preview.preview(args.kit, work / "kit")
         env = dict(os.environ, RATTLE_PROOF_CACHE=str(work / "cache"),
                    PATH=f"{kit}/tools:{os.environ['PATH']}")
-        subprocess.run([kit / "bin/rattle-mac", PROJECT / "app.crates", "-o", work / "app",
+        subprocess.run([kit / "bin/rattle-mac", project / "app.crates", "-o", work / "app",
                         "--record", work / "record.json", "--keep-mir", work / "app.mir",
                         "--keep-image", work / "image.elf"], env=env, check=True)
-        controls(kit, work)
+        controls(kit, work, project)
 
 
 if __name__ == "__main__":
