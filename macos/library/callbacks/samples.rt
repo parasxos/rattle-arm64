@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: Apache-2.0
+// Rust dialect so an out of range index panics with a diagnostic.
+#![dialect(Rust)]
+
+use std::alloc::Heap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+#[global_allocator]
+static HEAP: Heap = Heap;
+
+static ENDED: AtomicU64 = AtomicU64::new(0);
+
+struct Visit;
+
+impl Drop for Visit {
+    fn drop(&mut self) {
+        ENDED.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+thread_local! {
+    static VISIT: Visit = const { Visit };
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ended() -> u64 {
+    ENDED.load(Ordering::SeqCst)
+}
+
+// The last two samples occupy adjacent narrow slots on the Darwin stack.
+#[unsafe(no_mangle)]
+pub extern "C" fn sample_at(index: usize, a: u16, b: u16, c: u16, d: u16, e: u16,
+                            f: u16, g: u16, h: u16, i: u16) -> u16 {
+    VISIT.with(|_| ());
+    [a, b, c, d, e, f, g, h, i][index]
+}

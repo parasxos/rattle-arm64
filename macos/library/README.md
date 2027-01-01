@@ -122,6 +122,10 @@ A buffer has to be contiguous, aligned, of one dimension and of exactly this ele
 
 ## A panic that the host survives
 
+[Run the SQLite callback example](callbacks/README.md) to see a guest panic
+become an SQL error on a new pthread. The next call on the same prepared
+statement uses a spare copy of the dylib.
+
 With `--contain` the host gets `bool try_NAME(..., result *)` in place of each function `NAME`, and `const char *LIBRARY_panic(void)`. A panic in such a call makes it false. The library is then retired: `LIBRARY_panic` has the message, which also went to standard error, every later call is false without entering the library, and as threads end their locals there aren't dropped. Other libraries in the process, and other copies of this one, go on. 
 
 What this costs and doesn't do:
