@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Same values and print order as linux-arm64/c-abi/main.c, through values.py's adapters.
+mod values;
+
+use values::*;
+
+fn main() {
+    let p = F4 { a: 1.5, b: -2.25, c: 3.0, d: 4.5 };
+    let q = D3 { x: 10.5, y: -20.25, z: 30.0 };
+    let r = F4 { a: -5.0, b: 6.0, c: -7.5, d: 8.0 };
+    let s = D2 { x: -40.5, y: 50.0 };
+    let h = Big { a: 101, b: 102, c: 103, d: 104, e: 105 };
+    let two = Pair { a: 201, b: 202 };
+    let a = Odd { a: 7, b: 1.25, c: 9 };
+    let b = Odd { a: 11, b: -2.5, c: 200 };
+    let x = (5u128 << 64) | 9;
+    let y = (1u128 << 63) | 3;
+    let z = (2u128 << 96) | 4;
+
+    unsafe {
+        println!(" {}", c_ints(-1, 65535, -2000000000, 3000000000, -5, 255, -32768,
+                              4000000000, -9000000000, -128, 40000, -12));
+        println!(" {}", c_floats(1.5, -2.5, 3.25, -4.125, 5.5, 6.75, -7.0, 8.5, 9.25, -10.5, 11.75));
+        println!(" {}", c_mixed(1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5, 10, 10.5));
+        let quad = c_quad(p, 2.0);
+        println!(" {} {} {} {}", quad.a, quad.b, quad.c, quad.d);
+        let triple = c_homogeneous(p, q, r, s, 60.5);
+        println!(" {} {} {}", triple.x, triple.y, triple.z);
+        let big = c_big(1, 2, 3, 4, 5, 6, 7, h, 8);
+        println!(" {} {} {} {} {}", big.a, big.b, big.c, big.d, big.e);
+        let pair = c_straddle(1, 2, 3, 4, 5, 6, 7, two, 8);
+        println!(" {} {}", pair.a, pair.b);
+        let odd = c_odd(a, b, 3);
+        println!(" {} {} {}", odd.a, odd.b, odd.c);
+        let wide = c_wide(1, x, 2, y, 3, 4, z, 5);
+        println!(" {}:{}", wide >> 64, wide & 0xffff_ffff_ffff_ffffu128);
+        println!(" {}", c_narrow_signed(3));
+        println!(" {}", c_narrow_unsigned(64000));
+        println!(" {}", c_truth(9, false) as u8);
+        println!(" {}", c_truth(9, true) as u8);
+    }
+}

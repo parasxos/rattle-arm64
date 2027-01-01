@@ -24,6 +24,43 @@ before this feature, it also requires `hello` to be the same file from both.
 kit's linker takes no C functions. With the C object in `RATTLE_OBJECTS` it links functions that are
 not libSystem's.
 
+## Fixed calls through Clang
+
+For more than eight arguments, floats or structs by value, [values.py](values.py) generates an
+explicit adapter. The program calls a Rattle wrapper with typed arguments. The wrapper lends the
+addresses of its local arguments and result to a C function through one `usize`. Clang compiles
+that function's call to the provider with the full Darwin signature. Direct declarations in the
+compiler still have the limits above.
+
+Use an input file containing only public `#[repr(C)]` structs and one `unsafe extern "C"` block.
+Write each function as `safe fn example(x: f32, y: Pair) -> Pair;` with a fixed, nonempty list of
+named parameters. The types can be integers, Booleans, floats or earlier structs. Use a matching
+C header with named struct tags. The generated C checks field types, offsets, sizes, alignments
+and prototypes against that header. Variadics and the runtime's reserved names are refused.
+The generated wrappers are unsafe. Use only a trusted provider that implements its header, returns
+valid values and returns normally. No proof covers this path.
+
+For example, build the shared ABI fixture from the repository root with a Mac kit in `KIT`.
+Use a fresh `OUT` directory whose path contains no spaces, as `RATTLE_OBJECTS` separates paths
+with spaces.
+
+```sh
+abi=linux-arm64/c-abi
+sed '/safe fn c_slice/,$d' "$abi/shapes.rt" > "$OUT/fixed.rt"
+echo '}' >> "$OUT/fixed.rt"
+python3 -B macos/declared/values.py "$OUT/fixed.rt" -o "$OUT/src"
+cp macos/declared/by_value.rt "$OUT/src/main.rt"
+xcrun clang -O2 -Werror -include "$abi/abi.h" -c "$OUT/src/values.c" -o "$OUT/values.o"
+xcrun clang -O2 -Werror -c "$abi/callee.c" -o "$OUT/callee.o"
+RATTLE_OBJECTS="$OUT/values.o $OUT/callee.o" python3 -B macos/bootstrap/build.py \
+    "$KIT" "$OUT/src/main.rt" -o "$OUT/program"
+"$OUT/program"
+```
+
+[The comparison with Clang](../library/test_abi.py) runs this program and a C host calling
+Rattle exports. Use `python3 -B macos/library/test_abi.py --kit "$KIT"` with a kit that has
+`rattle-mac staticlib`.
+
 ## The adapters' words
 
 ```sh

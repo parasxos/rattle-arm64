@@ -148,7 +148,16 @@ python3 macos/library/verify.py ~/rattle-kit parser.crates -o report
 
 It doesn't write the MIR of the whole library as one verified file, and it says nothing about the code that a compiler makes. The sources are read as text to find the exports, as for `build.py`, so an export that a macro writes is missed.
 
-`python3 macos/library/test_abi.py --image MY_IMAGE` calls the functions of [the Linux ABI check](../../linux-arm64/c-abi/shapes.rt) as exports from C, with the preserved registers, and compares with the same C program written in C. A swapped pair of struct fields is noticed. The calls from Rattle to C with these shapes aren't run on a Mac: a library's exports call no foreign code, and a program's declared C functions take up to eight integers. It was run on macOS 27.3 with a current compiler at the baseline, Quick and `-O3`.
+`python3 macos/library/test_abi.py --image MY_IMAGE` calls the functions of [the Linux ABI check](../../linux-arm64/c-abi/shapes.rt) as exports from C, with the preserved registers, and compares with the same C program written in C. A swapped pair of struct fields is noticed. The inbound check was run on macOS 27.3 at the baseline, Quick and `-O3`.
+
+With a kit that has `rattle-mac staticlib`, run `python3 -B macos/library/test_abi.py --kit PREFIX`.
+It also builds a separate Rattle program calling C through [generated adapters](../declared/README.md#fixed-calls-through-clang).
+Both directions use Clang's answers for the same fixed signatures. These include 12 integer,
+11 floating point and 20 mixed arguments, narrow signed and unsigned results, homogeneous
+float structs, a pair that spills to the stack and a 40 byte struct. The C host checks x19
+through x28 and d8 through d15 with sentinels. Both programs are scanned for X18/W18 with
+the [smoke check](../smoke/registers.py). A variadic declaration, a mismatched provider
+header, reserved names and an object defining `calloc` must fail.
 
 `python3 macos/library/test_decide.py ~/rattle-kit -o out` proves the decision function of `checked/`, writes the [bodies](from_bodies.py) of the sources that were proved, moves the sources away and compiles the bodies to a static and a dynamic library. A table of 16 inputs, with [answers worked out by hand](tests/table.c), runs from C through each. `test_decide.py --linux RATTLE out`, on ARM64 Linux, makes two more formats from the same sources: the archive of a relocatable object, and a shared library, with the proved MIR but for the compiler's name in it. The proof and the table are two results: the proof is about the Rattle source and its MIR, which has to be the same file for the bodies, and no theorem covers the libraries, whose 16 rows are a test. One changed operation gives another MIR and SHA-256. A function that admits a request that doesn't fit is refused by the proof, and its libraries for both systems miss rows.
 
