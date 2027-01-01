@@ -11,6 +11,17 @@ python3 -B macos/observe/run.py CHECK --kit "$(brew --prefix rattle-arm64)/libex
 the Xcode command line tools. They print the macOS build that they ran on. The results below are
 from macOS 27.3 (26C62) on an M2 Max with kit 0.3.2.
 
+## Follow a running program with 0.4.2
+
+Three separate checks connect observations to statements checked by AnTT.
+Each page gives the command and the assumptions that connect the two.
+
+| Question | What the check covers |
+| --- | --- |
+| [Can the parent see the result?](handoff.md) | A thread hands six words to its child and reads the result after the child publishes it. |
+| [Which bytes can appear first?](writers/README.md) | Two writers retry short writes. Their bytes can interleave until the join. |
+| [What happens if a write fails halfway?](service/README.md) | At any point in the relay model, the bytes written plus the pending suffix equal the payloads received so far. |
+
 ## symbols
 
 A program reaches Darwin's services by name, through the runtime's calls into `libSystem`. This
