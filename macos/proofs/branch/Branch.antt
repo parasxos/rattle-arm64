@@ -4,6 +4,7 @@ use Rattle.macho_writer.specs.Observed as O
 from Rattle.macho_writer.specs.MacFile use field, little
 from Rattle.macho_writer.specs.MacFileEntry use section_from
 from Rattle.macho_writer.specs.Runtime use Gate, block, connected, darwin
+from Rattle.macho_writer.specs.Startup use sp0, startup, thread
 from A64.Base use load, stored
 from A64.State use State, set_gpr_zr
 from A64.Step use run_word
@@ -29,15 +30,16 @@ Layout =
     × (O.main + 84 ≤ O.choose)
     × (O.main + O.choose_offset ≡ O.choose + O.offset)
     × (O.choose + 40 ≤ O.base + O.entry)
-    × (O.base + O.entry ≤ O.call)
+    × (O.base + O.entry ≡ O.main + 0x90)
+    × (O.call ≡ O.main + 0x658)
     × (O.call + 12 ≡ O.site)
     × (O.site + 4 ≤ O.main + O.code)
-    × (O.main + O.code ≤ O.stub)
+    × (O.main + O.code + 160 ≡ O.stub)
     × (O.stub + 40 ≤ O.main + span)
 
 pub placed : Layout
 unfolding section_from little
-placed = (refl, omega, omega, omega, refl, refl, omega, refl, omega, omega, refl, omega, omega, omega)
+placed = (refl, omega, omega, omega, refl, refl, omega, refl, omega, refl, refl, refl, omega, refl, omega)
 
 -- Use the decoded branch's actual successor PC to choose the next block.
 -- Each block checks that PC again, so an address inside either arm fails.
@@ -63,10 +65,10 @@ calls branch s k =
       (λ a. block run_word O.main (take 5 O.caller) a
       (λ b. block run_word (O.main + 24) (take 2 (drop 6 O.caller)) b
       (λ c. choose branch c
-      (λ d. cond (eqb (d.x 9) 17)
+      (λ d. cond (eqb (c.x 0) 0 && eqb (d.x 9) 17 && eqb d.sp c.sp)
         (block run_word (O.main + 32) (take 5 (drop 8 O.caller)) d
         (λ e. choose branch e
-        (λ f. cond (eqb (f.x 9) 25)
+        (λ f. cond (eqb (e.x 0) 26 && eqb (f.x 9) 25 && eqb f.sp e.sp)
           (block run_word (O.main + 52) (drop 13 O.caller) f k) none))) none))))
 
 abbrev pub initial : State → State
@@ -82,8 +84,28 @@ exit tpidrro s =
       (λ b. block run_word (O.stub + 8) (drop 2 O.words) b
       (λ c. cond (eqb c.pc O.rat_gate && eqb (c.x 8) 94) (some (c.x 0)) none)))
 
+-- Check the stack bound at BL main. Carry the actual state through
+-- both calls, the stack spill and the return to _start, without initial.
+abbrev pub from_launch : ℕ → ℕ → State → Option ℕ
+from_launch patch branch s =
+    startup patch s
+      (λ a. cond (eqb a.pc O.call && eqb a.sp sp0 && eqb (a.x 27) 0x1fc004010)
+        (calls branch a (λ b. cond (eqb b.sp sp0 && eqb (b.x 9) 42) (exit thread b) none)) none)
+
+-- Keep this root separate so changing either branch in the kernel trial
+-- tests the continuous path alone, independently of the callee checks.
+abbrev pub Path : ℕ → ℕ → Type 0
+Path patch branch = (s : State) → from_launch patch branch s ≡ some 42
+
+pub continuous : Path O.sysinfo O.branch
+unfolding A64.Insn.Atomic.first load stored
+continuous s = refl
+
 abbrev pub Claim : ℕ → Type 0
 Claim branch = Layout × Gate O.rat_gate
+    × Path O.sysinfo branch
+    × ((s : State) → from_launch O.redirected branch s ≡ none)
+    × ((s : State) → from_launch O.sysinfo O.changed s ≡ none)
     × ((s : State) → outcome branch 0 (O.main + 32) s ≡ some 17)
     × ((s : State) → outcome branch 26 (O.main + 52) s ≡ some 25)
     × ((s : State) → outcome O.changed 26 (O.main + 52) s ≡ none)
@@ -95,5 +117,6 @@ same_stack sp result = grind_qf
 
 pub both : Claim O.branch
 unfolding A64.Insn.Atomic.first load stored
-both = (placed, connected, λ s. same_stack s.sp 17, λ s. same_stack s.sp 25,
-        λ s. refl, λ s. refl, λ s tpidrro. refl)
+both = (placed, connected, continuous, λ s. refl, λ s. refl,
+        λ s. same_stack s.sp 17, λ s. same_stack s.sp 25, λ s. refl,
+        λ s. refl, λ s tpidrro. refl)

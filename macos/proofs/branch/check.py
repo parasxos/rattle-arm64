@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check both paths through one linked local function and reject a retargeted B.NE."""
+"""Check Quick startup, both paths of a linked function and the exit request."""
 import argparse
 import json
 from pathlib import Path
@@ -43,6 +43,7 @@ def checked(kit, work):
     if {key: digest(path) for key, path in files.items()} != record["inputs"]:
         raise ValueError("the files differ from the build record")
     subprocess.run(["/usr/bin/codesign", "--verify", "--strict", program], check=True)
+    print("checked Quick build record and strict signature")
     return files
 
 
@@ -57,7 +58,19 @@ def observed(image, program):
     symbols = {name: (fields["base"] + addr, size) for name, addr, size in validate.symbols(image)}
     if symbols["app::main"] != (fields["main"], 84) or symbols["app::choose"][1] != 40:
         raise ValueError("unexpected main or choose symbol")
-    words, calls, _ = runtime.holds.check(image.read_bytes(), data, native=True)
+    words, calls, segments = runtime.holds.check(image.read_bytes(), data, native=True)
+    main = fields["main"]
+
+    def text(lo, hi):
+        offset = runtime.holds.offset_of(segments, main + lo, hi - lo)
+        return struct.unpack_from(f"<{(hi - lo) // 4}I", data, offset)
+
+    # _start follows choose. A null auxiliary vector jumps over the vDSO
+    # lookup. Keep the first patch separate for the kernel control.
+    fields.update(argv=text(0x90, 0x15c), sysinfo=text(0x15c, 0x160)[0],
+                  auxv=text(0x160, 0x1a0), setup=text(0x4e0, 0x658),
+                  stubs=text(4 * words, 4 * words + 160))
+
     at = 32
     commands = []
     for _ in range(runtime.holds.number(data, 16, 4)):
@@ -76,47 +89,61 @@ def observed(image, program):
 
 
 def control(work, files, fields):
-    """Retarget B.NE from the subtraction to the following MOV. Never run this copy."""
-    data = bytearray(files["output"].read_bytes())
-    at = fields["choose_offset"] + 16
-    if fields["branch"] != 0x54000061:
-        raise ValueError("expected B.NE +12")
-    struct.pack_into("<I", data, at, fields["branch"] + (1 << 5))
-    changed = work / "changed"
-    changed.write_bytes(data)
+    """Retarget one instruction per copy. Neither copy is executed."""
+    original = files["output"].read_bytes()
     command = [files["checker"], files["image"]]
     args = ["0", str(fields["code"]), str(fields["rat_gate"]), str(fields["key"])]
     subprocess.run([*command, files["output"], *args], check=True)
-    run = subprocess.run([*command, changed, *args], capture_output=True, text=True)
-    if run.returncode != 1 or "segments differ from the image" not in run.stderr:
-        raise ValueError(f"expected a file mismatch, got {run}")
-    print(run.stderr.strip())
-    return struct.unpack_from("<I", changed.read_bytes(), at)[0]
+    print("rattle-mac-check accepted the Quick image and file")
+    changes = {}
+    for name, at, expected, delta, diagnostic in (
+        ("sysinfo", fields["offset"] + 0x15c, 0x140031c9, -1, "code is wrong"),
+        ("branch", fields["choose_offset"] + 16, 0x54000061, 1 << 5, "segments differ from the image"),
+    ):
+        if fields[name] != expected or struct.unpack_from("<I", original, at)[0] != expected:
+            raise ValueError(f"unexpected {name} instruction")
+        data = bytearray(original)
+        struct.pack_into("<I", data, at, expected + delta)
+        changed = work / f"changed-{name}"
+        changed.write_bytes(data)
+        run = subprocess.run([*command, changed, *args], capture_output=True, text=True)
+        if run.returncode != 1 or diagnostic not in run.stderr:
+            raise ValueError(f"expected a file mismatch, got {run}")
+        print(run.stderr.strip())
+        changes[name], = struct.unpack_from("<I", changed.read_bytes(), at)
+    return changes
 
 
-def replay(kit, work, fields, changed):
-    fields["changed"] = changed
-    specs = [runtime.module(work, fields), HERE.parent / "Runtime.antt", HERE / "Branch.antt"]
+def replay(kit, work, fields, changes):
+    fields.update(changed=changes["branch"], redirected=changes["sysinfo"])
+    specs = [runtime.module(work, fields), HERE.parent / "Runtime.antt",
+             HERE / "Startup.antt", HERE / "Branch.antt"]
     out = entry.elaborate(kit, work, runtime.processor(work), specs)
     entry.modules(out, work / "modules", [ROOT + "both"])
     checker = kit / "bin/antt-core"
     print("antt-core SHA256", digest(checker))
     trial = work / "trial.core.antt"
-    for word in (fields["branch"], changed):
-        goal = f'"{TRIAL}" : "{ROOT}Claim" (\\nat {word})'
-        trial.write_text(f'{goal}\n"{TRIAL}" = "{ROOT}both"\n')
+    for name in (None, "sysinfo", "branch"):
+        words = [changes[key] if key == name else fields[key] for key in ("sysinfo", "branch")]
+        goal = f'"{TRIAL}" : "{ROOT}Path" (\\nat {words[0]}) (\\nat {words[1]})'
+        trial.write_text(f'{goal}\n"{TRIAL}" = "{ROOT}continuous"\n')
         run = subprocess.run([checker, "--kernel", "new", "--allow-native-ext", "nat,char,string",
-                              "-j", "3", "--show", TRIAL, "modules", trial.name],
+                              "-j", "3", "--show", ROOT + "both", "--show", TRIAL, "modules", trial.name],
                              cwd=work, capture_output=True, text=True)
-        if word == fields["branch"]:
+        if name is None:
             lines = run.stdout.splitlines()
-            if (run.returncode or len(lines) < 3 or lines[-1] != "passed"
-                    or lines[-3] != goal or not lines[-2].endswith("; axioms: none")):
+            # Each --show first lists that root's entire dependency closure.
+            both = f'"{ROOT}both" : "{ROOT}Claim" "{entry.PREFIX}Observed.branch"'
+            if (run.returncode or len(lines) < 9 or lines[-1] != "passed"
+                    or lines[-3] != goal or not lines[-2].endswith("; axioms: none")
+                    or both not in lines or not lines[lines.index(both) + 1].endswith("; axioms: none")):
                 raise ValueError(f"branch proof failed\n{run.stdout[-800:]}\n{run.stderr[-800:]}")
-            print("\n".join(lines[:2] + lines[-3:]))
+            first = lines.index(both)
+            print("\n".join(lines[:4] + lines[first:first + 2] + lines[-3:]))
         else:
             reason = rejected(run.returncode, run.stdout + run.stderr, TRIAL)
-            print(f"refused B.NE +16 ({word:#x}) at {TRIAL} ({reason})")
+            print(f"refused {name} {changes[name]:#x} in place of {fields[name]:#x} at {TRIAL} ({reason})")
+            print((run.stdout + run.stderr).strip().splitlines()[-1])
 
 
 def check(kit, work):

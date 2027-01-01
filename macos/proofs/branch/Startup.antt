@@ -1,0 +1,105 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Quick's _start scans the auxiliary vector after sysinfo. The launch
+-- state and gate replies use the same model as ../Constant.antt.
+use Rattle.macho_writer.specs.Observed as O
+from Rattle.macho_writer.specs.Runtime use block, darwin
+from A64.Base use load
+from A64.State use State, set_gpr_zr, store_bytes
+from A64.Step use run_word
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
+from native.Bool use eqb
+from native.List use take, drop
+from std.Bool use Bool, cond, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none
+
+-- One unslid launch. The shim has packed argv = ["x"], no environment,
+-- a null auxv and another copy of "x" immediately below 0x200000000.
+-- The two words for the thread lookup belong to a separate mapping.
+abbrev pub sp0 : ℕ
+sp0 = 0x1ffffffc0
+
+abbrev pub thread : ℕ
+thread = 0x300000000
+
+abbrev pub frame : ℕ
+frame = 0x300004000
+
+abbrev pub launch : State → State
+launch s =
+    let a = store_bytes 8 O.meta O.distance s in
+    let b = store_bytes 8 O.key 16 (store_bytes 8 (thread + 16) frame a) in
+    let c = store_bytes 8 sp0 1 (store_bytes 8 (sp0 + 8) 0x1fffffffc (store_bytes 32 (sp0 + 16) 0 b)) in
+    let d = store_bytes 4 0x1fffffffc 0x00780078 c in
+    record (set_gpr_zr 0 sp0 (set_gpr_zr 1 O.start d)) { pc = O.enter }
+
+-- Half-open byte offsets in __RTEXT. The code slices begin at base.
+-- block checks every PC, including both ends of each back edge.
+abbrev pub run : ℕ → List ℕ → ℕ → ℕ → State → (State → Option ℕ) → Option ℕ
+run base code lo hi =
+    block run_word (O.main + lo) (take ((hi - lo) / 4) (drop ((lo - base) / 4) code))
+
+abbrev pub scan : ℕ → State → (State → Option ℕ) → Option ℕ
+scan patch s k =
+    let step = run 0x90 (O.argv ++ [ patch ]) in
+    block run_word O.enter (O.trampoline ++ O.launcher) (launch s)
+      (λ a. step 0x90 0xbc a
+      (λ b. step 0xa4 0xb8 b
+      (λ c. step 0xbc 0xd0 c
+      (λ d. step 0xc0 0xcc d
+      (λ e. step 0xd0 0xf0 e
+      (λ f. step 0xf4 0x104 f
+      (λ g. step 0xf4 0x100 g
+      (λ h. step 0x104 0x118 h
+      (λ i. step 0x108 0x114 i
+      (λ j. step 0x118 0x160 j k))))))))))
+
+-- Execute the ten words of each startup stub. Model the gate and C
+-- reply only at the named gate, with the expected request and saved X0.
+-- Resume at the address read back from the stub's store to the frame.
+abbrev pub service : (index number arg0 result : ℕ) → (State → Bool) → (State → State)
+    → State → (State → Option ℕ) → Option ℕ
+service index number arg0 result args writes s k =
+    let pc = O.stub - 160 + 40 * index in
+    let words = drop (10 * index) O.stubs in
+    block (darwin thread) pc (take 2 words) s
+      (λ a. block run_word (pc + 8) (take 8 (drop 2 words)) a
+      (λ b. cond (eqb b.pc O.rat_gate && eqb (b.x 8) number && eqb (b.x 16) frame
+                  && eqb (b.x 0) arg0 && eqb (load 8 (b.x 16) b.bytes) arg0 && args b)
+        (k (record (set_gpr_zr 0 result (writes b)) { pc = load 8 (b.x 16 + 152) b.bytes }))
+        none))
+
+-- After sysinfo, follow argv again, then envp and auxv. AT_NULL
+-- branches directly from 0x19c to 0x4e0, skipping the vDSO lookup.
+abbrev pub auxv : State → (State → Option ℕ) → Option ℕ
+auxv s k =
+    let step = run 0x160 O.auxv in
+    step 0x160 0x17c s
+      (λ a. step 0x16c 0x178 a
+      (λ b. step 0x17c 0x188 b
+      (λ c. step 0x18c 0x1a0 c k)))
+
+-- Model 8 GiB of RAM, no swap, a 64 MiB soft limit, -EINVAL
+-- from the stack probe and a successful SIGPIPE request.
+abbrev pub startup : ℕ → State → (State → Option ℕ) → Option ℕ
+startup patch initial_state k =
+    let step = run 0x4e0 O.setup in
+    scan patch initial_state
+      (λ a. service 0 179 0x100031000 0 (λ _. true)
+          (λ s. store_bytes 8 (s.x 0 + 32) 0x200000000 (store_bytes 8 (s.x 0 + 64) 0 s)) a
+      (λ b. auxv b
+      (λ c. step 0x4e0 0x528 c
+      (λ d. service 1 163 3 0 (λ s. eqb (s.x 1) 0x100031000)
+          (λ s. store_bytes 8 (s.x 1) 0x4000000 s) d
+      (λ e. step 0x528 0x578 e
+      (λ f. step 0x57c 0x590 f
+      (λ g. service 2 135 3 (2 ^ 64 - 22)
+          (λ s. eqb (s.x 1) 0x1fc002000 && eqb (s.x 2) 0 && eqb (s.x 3) 8) (λ s. s) g
+      (λ h. step 0x590 0x5a0 h
+      (λ i. step 0x5b0 0x5c0 i
+      (λ j. step 0x5c4 0x604 j
+      (λ l. step 0x620 0x650 l
+      (λ m. service 3 134 13 0
+          (λ s. eqb (s.x 1) 0x100020cd0 && eqb (s.x 2) 0 && eqb (s.x 3) 8) (λ s. s) m
+      (λ n. step 0x650 0x658 n k)))))))))))))
