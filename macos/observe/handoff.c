@@ -38,18 +38,24 @@ static int create(pthread_t *thread, const pthread_attr_t *attr, void *(*run)(vo
     return pthread_create(thread, attr, run, frame);
 }
 
+// Darwin thread IDs are also what LLDB reports for the stopped thread.
+static uint64_t thread_id(void) {
+    uint64_t id;
+    return pthread_threadid_np(NULL, &id) ? 0 : id;
+}
+
 static int adopt(pthread_key_t key, const void *frame) {
     int result = pthread_setspecific(key, frame);
     void *back = __builtin_return_address(0);
     if (!result && !pthread_main_np() && ours(back))
-        sample("adopt", frame, (uintptr_t)back, (uintptr_t)pthread_self());
+        sample("adopt", frame, (uintptr_t)back, (uintptr_t)thread_id());
     return result;
 }
 
 static int wake(void *at, size_t bytes, os_sync_wake_by_address_flags_t flags) {
     // The guest may already have freed the flag. Never dereference it here.
     if (!pthread_main_np() && ours(__builtin_return_address(0)))
-        fprintf(stderr, "wake %p %p %zx\n", (void *)pthread_self(), at, bytes);
+        fprintf(stderr, "wake %llx %p %zx\n", thread_id(), at, bytes);
     return os_sync_wake_by_address_all(at, bytes, flags);
 }
 

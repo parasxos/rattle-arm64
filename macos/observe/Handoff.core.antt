@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: Apache-2.0
--- A finite projection of overlap.rt. Positions count guest instructions in
--- replay order. The extractor checks that there are no other overlapping
--- accesses in these allocation lifetimes. No event here models a scheduler.
+-- Two finite projections of overlap.rt. Positions count guest instructions
+-- in replay order or LLDB observations in one native process. Only the replay
+-- checks for all overlapping accesses. No event here models a scheduler.
 Nat : Type 0
 Nat = "Prim.Native.Nat.ℕ"
 
@@ -58,7 +58,7 @@ upper : Nat → Nat
 upper = λ x. "Prim.Native.Nat.shift_right" x (\nat 32)
 
 -- Linked pthread call and callback, clone, descriptor, scoped::run,
--- replay argument and source value read by the parent.
+-- job argument and source value.
 data Sites : Type 0 where
   sites : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Sites
 
@@ -79,7 +79,7 @@ data Receipt : Type 0 where
   receipt : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Receipt
 
 -- Job allocation, clone, child start, job free, allocation and free positions
--- for the flag and result, flag initialization and child wake in the replay.
+-- for the flag and result, flag initialization and child wake.
 data Lifetime : Type 0 where
   lifetime : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Access → Nat → Nat → Lifetime
 
@@ -115,3 +115,13 @@ data Handoff : Sites → Lifetime → Boundary → Receipt → Nat → Nat → T
             macHeap (\nat 1) macStack source (\nat 0)))
         (receipt (plus call (\nat 4)) callback thread thread (plus macHeap flagOff) (\nat 4) (upper source))
         run (plus macHeap jobOff)
+
+-- Different clocks and heap bases. Require both proofs to name the same
+-- linked sites, source, OS boundary and receipt. The native transfer's
+-- job address must be the one restored by the sampled frame.
+data Matched : Sites → Lifetime → Lifetime → Boundary → Receipt → Type 0 where
+  matched : (call callback clonePC entry run guest native source : Nat)
+    (replay live : Lifetime) (samples : Boundary) (out : Receipt)
+    → Handoff (sites call callback clonePC entry run guest source) replay samples out run native
+    → Handoff (sites call callback clonePC entry run native source) live samples out run native
+    → Matched (sites call callback clonePC entry run guest source) replay live samples out
