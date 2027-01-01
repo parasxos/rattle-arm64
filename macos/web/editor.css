@@ -38,3 +38,10 @@ details a { display: inline-block; margin: 0 1.5rem .7rem 0; color: var(--blue) 
   .controls span { font-size: .83rem }
   .result { min-height: 8rem }
 }
+
+.picker {display:flex;align-items:center;gap:1rem;margin-top:1.6rem;font-weight:600}
+.picker select {min-width:0;max-width:100%;font:inherit;background:white;color:var(--ink);border:1px solid #aeb8cc;border-radius:.45rem;padding:.45rem}
+#aux {border-block:1px solid #ffffff3d;padding:.8rem 1.4rem;margin-bottom:.6rem}
+#aux label {font-size:.875rem;color:#d7e3ff}
+#sample {display:block;width:100%;max-width:100%;padding:.55rem;color:white;background:#202d41;border:0;resize:vertical;font:1rem/1.35 monospace}
+.command {overflow-x:auto;background:#101725;color:white;padding:.9rem 1.2rem;border-radius:.45rem}

@@ -33,8 +33,8 @@ export async function compileSource(assets, source) {
 
 // Runs a module. `status` is what the native build's process would give: 132
 // for a panic, 133 for the other faults.
-export async function runModule(wasm, { input = '', onOutput = null } = {}) {
-  const host = new Host({ stdin: new TextEncoder().encode(input), onOutput });
+export async function runModule(wasm, { input = '', files, onOutput = null } = {}) {
+  const host = new Host({ stdin: new TextEncoder().encode(input), files, readOnly: files !== undefined, onOutput });
   await host.load(wasm);
   const ended = host.call('main');
   const status = ended.status === 'trap' ? (ended.reason === 'abort' ? 132 : 133) : ended.status || Number(ended.value ?? 0);

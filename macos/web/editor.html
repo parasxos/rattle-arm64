@@ -17,7 +17,17 @@
 </header>
 <main class="wrap">
   <h1>Rattle playground</h1>
-  <p>Run the program. Change <code>5</code> to <code>6</code> and run it again. How many tiles did you add?</p>
+  <label class="picker">Example
+    <select id="example" disabled>
+      <option value="tiles" selected>Count tiles</option>
+      <option value="proof">Check a promise</option>
+      <option value="folder">Read a file</option>
+      <option value="reverse">Reverse the input</option>
+      <option value="overflow">Overflow a byte</option>
+      <option value="ownership">Use a string twice</option>
+    </select>
+  </label>
+  <p id="question">Run the program. Change <code>5</code> to <code>6</code> and run it again. How many tiles did you add?</p>
   <div class="bench">
     <div class="file">
       <div class="bar"><label for="source">app.rt</label><button id="save" type="button" disabled>Save app.rt</button></div>
@@ -31,6 +41,10 @@ fn main() {
     let side = 5;
     println!("{}", tiles(side));
 }</textarea>
+      <div id="aux" hidden>
+        <label id="filename" for="sample">Standard input</label>
+        <textarea id="sample" spellcheck="false" rows="3"></textarea>
+      </div>
       <div class="controls">
         <button id="run" type="button" disabled>Compile and run</button>
         <button id="stop" type="button" disabled>Stop</button>
@@ -44,7 +58,15 @@ fn main() {
       <div id="tiles" aria-hidden="true"></div>
     </div>
   </div>
-  <p class="scope">This browser build uses WebAssembly. It checks syntax and types and skips proofs. For a type error, try <code>tiles(true)</code>.</p>
+  <p class="scope">This browser build uses WebAssembly. It checks syntax and types and skips proofs.</p>
+  <details>
+    <summary>Check the same file on your Mac</summary>
+    <p>Choose “Check a promise” and save <code>app.rt</code>. In its folder, with Rattle 0.4.2 on Apple Silicon and macOS 26 or newer, run</p>
+    <pre class="command">rattle-mac app.rt --prove -o answer
+./answer</pre>
+    <p>Expect 42. Change the return value to 43 and keep the promise at 42. The browser prints 43. The Mac proof check rejects the edit. Use a new output name for the second build. The promise applies to <code>answer</code>. The <code>main</code> function may print freely. The verdict covers program MIR and excludes the running Mac executable.</p>
+    <p>Save downloads exactly the current source. Inputs and the sample file stay in this tab. Choose what to share yourself.</p>
+  </details>
   <details>
     <summary>What can I run?</summary>
     <p>Use a single file with a <code>main</code> function. Functions, loops and collections work. Threads, foreign calls and some system calls are unsupported. Files live in memory. Stop interrupts the worker. Runs stop after 90 seconds or 65,536 characters of output.</p>

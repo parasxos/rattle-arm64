@@ -11,7 +11,7 @@ self.onmessage = async ({ data }) => {
     if (built.kind !== 'module') return;
     const decoders = [new TextDecoder(), new TextDecoder()];
     const ended = await runModule(built.wasm, {
-      input: data.input,
+      input: data.input, files: data.files,
       onOutput: (stream, bytes) => self.postMessage({ type: 'output', stream, text: decoders[stream].decode(bytes, { stream: true }) }),
     });
     self.postMessage({ type: 'ended', ...ended });

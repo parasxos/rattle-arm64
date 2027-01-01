@@ -53,6 +53,15 @@ Run the program, change five to six and run again. The helper computes the
 area of a square. The grid draws whatever small integer the program prints.
 Use `tiles(true)` to see the compiler's type diagnostic.
 
+The menu has six programs. Try the tile counter, read an in-memory file,
+reverse standard input, overflow a byte, reuse a moved string or
+[check a promise](https://parasxos.github.io/rattle-arm64/editor.html#proof).
+In the last example, change only the return value to 43. The browser
+prints 43. Save the source and build it in a fresh directory with
+`rattle-mac app.rt --prove -o answer`. On Apple Silicon with version 0.4.2
+the original passes and the edit fails. The check covers the program's
+intermediate representation. The download contains only the source.
+
 **Compile and run** (Command or Control + Enter) downloads 9.4 MB of compiler
 and library data on first use. Later runs reuse those assets in the tab. A worker
 checks the source, generates WebAssembly and runs the result. Editing clears
