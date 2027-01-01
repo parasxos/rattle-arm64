@@ -11,7 +11,8 @@ use std::io::{self, Read};
 use std::mem::{offset_of, size_of};
 use std::os::fd::AsRawFd;
 use std::os::unix::ffi::OsStringExt;
-use std::os::unix::fs::MetadataExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::time::{Duration, UNIX_EPOCH};
 
 // `open` and `openat` take a third argument only through `...`, which a declaration can't say. With O_RDONLY
 // there is none, so the two named arguments are the whole call. A new file is made with `creat`.
@@ -23,6 +24,10 @@ unsafe extern "C" {
     pub safe fn read(descriptor: i32, bytes: usize, count: usize) -> isize;
     pub safe fn fstat(descriptor: i32, status: usize) -> i32;
     pub safe fn stat(path: usize, status: usize) -> i32;
+    pub safe fn lstat(path: usize, status: usize) -> i32;
+    pub safe fn readlink(path: usize, bytes: usize, count: usize) -> isize;
+    pub safe fn copyfile(from: usize, to: usize, state: usize, flags: u32) -> i32;
+    pub safe fn rename(from: usize, to: usize) -> i32;
     pub safe fn mkdir(path: usize, mode: u16) -> i32;
     pub safe fn rmdir(path: usize) -> i32;
     pub safe fn unlink(path: usize) -> i32;
@@ -38,6 +43,13 @@ const EBADF: i32 = 9;
 const EEXIST: i32 = 17;
 const ENOTDIR: i32 = 20;
 const ENOTEMPTY: i32 = 66;
+const ELOOP: i32 = 62;
+const ENAMETOOLONG: i32 = 63;
+const NAME_MAX: usize = 255;
+const PATH_MAX: usize = 1024;
+const COPYFILE_STAT: u32 = 2;
+const COPYFILE_DATA: u32 = 8;
+const DT_LNK: u8 = 10;
 const S_IFMT: u16 = 0o170000;
 const S_IFDIR: u16 = 0o040000;
 const S_IFREG: u16 = 0o100000;
@@ -120,8 +132,14 @@ fn list(path: &[u8]) -> Result<Vec<(Vec<u8>, u8)>, i32> {
     }
     let mut names = Vec::new();
     loop {
+        unsafe { *(__error() as *mut i32) = 0; }
         let entry = readdir(directory);
         if entry == 0 {
+            let error = errno();
+            if error != 0 {
+                closedir(directory);
+                return Err(error);
+            }
             break;
         }
         let header = entry as *const Entry;
@@ -168,6 +186,13 @@ fn layout() {
     println!("EEXIST {}", EEXIST);
     println!("ENOTDIR {}", ENOTDIR);
     println!("ENOTEMPTY {}", ENOTEMPTY);
+    println!("ELOOP {}", ELOOP);
+    println!("ENAMETOOLONG {}", ENAMETOOLONG);
+    println!("NAME_MAX {}", NAME_MAX);
+    println!("PATH_MAX {}", PATH_MAX);
+    println!("COPYFILE_STAT {}", COPYFILE_STAT);
+    println!("COPYFILE_DATA {}", COPYFILE_DATA);
+    println!("DT_LNK {}", DT_LNK);
     println!("S_IFMT {}", S_IFMT);
     println!("S_IFDIR {}", S_IFDIR);
     println!("S_IFREG {}", S_IFREG);
@@ -258,15 +283,7 @@ fn library() {
     println!("same modification time {}", metadata.mtime() == status.st_mtimespec.seconds
         && metadata.mtime_nsec() == status.st_mtimespec.nanoseconds);
 
-    let mut entries = Vec::new();
-    for entry in fs::read_dir("library").unwrap() {
-        let entry = entry.unwrap();
-        let kind = entry.file_type().unwrap();
-        let kind = if kind.is_dir() { DT_DIR } else if kind.is_file() { DT_REG } else { 0 };
-        entries.push((entry.file_name().into_vec(), kind));
-    }
-    entries.sort();
-    println!("same names and types {} of {}", entries == list(&folder).unwrap(), entries.len());
+    compare_entries("library");
 
     both("ENOENT", File::open("library/missing"), done(open(missing.as_ptr() as usize, O_RDONLY)));
     both("EEXIST", fs::create_dir("library/inner"), done(mkdir(inner.as_ptr() as usize, 0o700)));
@@ -289,6 +306,117 @@ fn library() {
     println!("removed {}", status_at(&folder).err() == Some(ENOENT));
 }
 
+fn compare_entries(path: &str) {
+    let mut entries = Vec::new();
+    for entry in fs::read_dir(path).unwrap() {
+        let entry = entry.unwrap();
+        let kind = entry.file_type().unwrap();
+        let kind = if kind.is_dir() { DT_DIR } else if kind.is_file() { DT_REG } else if kind.is_symlink() { DT_LNK } else { 0 };
+        entries.push((entry.file_name().into_vec(), kind));
+    }
+    entries.sort();
+    println!("same names and types {} of {}", entries == list(&text(path)).unwrap(), entries.len());
+}
+
+/// Compare all four times, including subsecond fields. Set two different times so a swap cannot pass.
+fn times(path: &str) {
+    let accessed = UNIX_EPOCH + Duration::new(1700000000, 111222333);
+    let modified = UNIX_EPOCH + Duration::new(1700000001, 444555666);
+    let file = File::open(path).unwrap();
+    file.set_times(fs::FileTimes::new().set_accessed(accessed).set_modified(modified)).unwrap();
+    let m = fs::metadata(path).unwrap();
+    let s = status_at(&text(path)).unwrap();
+    println!("same owner, group, links and blocks {}", m.uid() == s.st_uid && m.gid() == s.st_gid
+        && m.nlink() == s.st_nlink as u64 && m.blocks() == s.st_blocks as u64 && m.blksize() == s.st_blksize as u64);
+    println!("same access time {}", m.accessed().unwrap() == accessed && m.atime() == s.st_atimespec.seconds
+        && m.atime_nsec() == s.st_atimespec.nanoseconds);
+    println!("same write time {}", m.modified().unwrap() == modified && m.mtime() == s.st_mtimespec.seconds
+        && m.mtime_nsec() == s.st_mtimespec.nanoseconds);
+    println!("same change time {}", m.ctime() == s.st_ctimespec.seconds && m.ctime_nsec() == s.st_ctimespec.nanoseconds);
+    let born = m.created().unwrap().duration_since(UNIX_EPOCH).unwrap();
+    println!("same birth time {}", born.as_secs() as i64 == s.st_birthtimespec.seconds
+        && born.subsec_nanos() as i64 == s.st_birthtimespec.nanoseconds);
+}
+
+fn copies() {
+    let folder = "δοκιμή files";
+    let source = "δοκιμή files/猫 data";
+    let copied = "δοκιμή files/second copy";
+    let native = "δοκιμή files/native copy";
+    let moved = "δοκιμή files/renamed β";
+    let other = "δοκιμή files/renamed γ";
+    let link = "δοκιμή files/a link";
+    let bytes = b"abc\0\xff";
+    fs::create_dir(folder).unwrap();
+    fs::write(source, bytes).unwrap();
+    fs::set_permissions(source, fs::Permissions::from_mode(0o640)).unwrap();
+    for path in [copied, native, moved, other] {
+        fs::write(path, b"longer old contents").unwrap();
+    }
+    let from = text(source);
+    let to = text(native);
+    done(copyfile(from.as_ptr() as usize, to.as_ptr() as usize, 0, COPYFILE_STAT | COPYFILE_DATA)).unwrap();
+    let count = fs::copy(source, copied).unwrap();
+    let before = fs::metadata(copied).unwrap();
+    let control = status_at(&to).unwrap();
+    println!("copy bytes, size and mode {}", fs::read(copied).unwrap() == fs::read(native).unwrap()
+        && fs::read(native).unwrap() == bytes.to_vec() && count == bytes.len() as u64
+        && count == before.len() && count == control.st_size as u64 && before.mode() == control.st_mode as u32
+        && before.mode() & 0o777 == 0o640 && before.ino() != status_at(&from).unwrap().st_ino);
+    let dest = text(other);
+    done(rename(to.as_ptr() as usize, dest.as_ptr() as usize)).unwrap();
+    fs::rename(copied, moved).unwrap();
+    println!("rename replaces and keeps inode {}", status_at(&to).err() == Some(ENOENT)
+        && status_at(&text(copied)).err() == Some(ENOENT) && status_at(&dest).unwrap().st_ino == control.st_ino
+        && status_at(&text(moved)).unwrap().st_ino == before.ino() && fs::read(moved).unwrap() == fs::read(other).unwrap());
+    times(moved);
+
+    symlink("猫 data", link).unwrap();
+    let name = text(link);
+    let mut status = Stat::default();
+    done(lstat(name.as_ptr() as usize, &mut status as *mut Stat as usize)).unwrap();
+    let meta = fs::symlink_metadata(link).unwrap();
+    let mut target = [0u8; 64];
+    let length = readlink(name.as_ptr() as usize, target.as_mut_ptr() as usize, target.len());
+    println!("link bytes and inode {}", length > 0 && meta.is_symlink() && meta.ino() == status.st_ino
+        && meta.mode() == status.st_mode as u32 && meta.len() == length as u64
+        && fs::read_link(link).unwrap().into_os_string().into_vec() == target[..length as usize].to_vec()
+        && &target[..length as usize] == "猫 data".as_bytes());
+    let followed = status_at(&name).unwrap();
+    println!("follow link {}", followed.st_ino == status_at(&from).unwrap().st_ino
+        && fs::metadata(link).unwrap().ino() == followed.st_ino && followed.st_ino != status.st_ino);
+
+    // Enough long names to cross read_dir's 4096 byte buffer.
+    let mut stem = String::new();
+    for _ in 0..220 { stem.push('x'); }
+    for i in 0..20 { fs::write(format!("{folder}/{stem} {i}"), b"").unwrap(); }
+    compare_entries(folder);
+    fs::remove_file(source).unwrap();
+    both("dangling link", File::open(link), done(open(name.as_ptr() as usize, O_RDONLY)));
+    println!("link survives {}", fs::symlink_metadata(link).unwrap().ino() == status.st_ino);
+    symlink("猫 data", source).unwrap();
+    both("ELOOP", File::open(source), done(open(from.as_ptr() as usize, O_RDONLY)));
+    fs::remove_dir_all(folder).unwrap();
+}
+
+/// Test the final legal byte and the first excess byte, for a single component and for a whole path.
+fn limits() {
+    let mut component = String::new();
+    for _ in 0..NAME_MAX { component.push('x'); }
+    let mut path = String::new();
+    for _ in 0..(PATH_MAX - 2) / 2 { path.push_str("./"); }
+    path.push('x');
+    for mut name in [component, path] {
+        fs::write(&name, b"limit").unwrap();
+        let status = status_at(&text(&name)).unwrap();
+        println!("accepted {} bytes {}", name.len(), fs::metadata(&name).unwrap().ino() == status.st_ino);
+        fs::remove_file(&name).unwrap();
+        name.push('x');
+        let over = text(&name);
+        both("ENAMETOOLONG", File::open(&name), done(open(over.as_ptr() as usize, O_RDONLY)));
+    }
+}
+
 fn main() {
     let folder = text(&env::args().nth(1).unwrap());
     let what = env::args().nth(2).unwrap();
@@ -298,5 +426,7 @@ fn main() {
         env::set_current_dir(String::from_utf8(folder[..folder.len() - 1].to_vec()).unwrap()).unwrap();
         files();
         library();
+        copies();
+        limits();
     }
 }

@@ -4,6 +4,7 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -34,6 +35,23 @@ static DIR *my_fdopendir(int descriptor) {
     return fdopendir(descriptor);
 }
 
+static int my_renameat(int from_dir, const char *from, int to_dir, const char *to) {
+    SAY("renameat");
+    return renameat(from_dir, from, to_dir, to);
+}
+static int my_symlinkat(const char *target, int folder, const char *path) {
+    SAY("symlinkat");
+    return symlinkat(target, folder, path);
+}
+static ssize_t my_readlinkat(int folder, const char *path, char *bytes, size_t count) {
+    SAY("readlinkat");
+    return readlinkat(folder, path, bytes, count);
+}
+static int my_futimens(int descriptor, const struct timespec times[2]) {
+    SAY("futimens");
+    return futimens(descriptor, times);
+}
+
 #define INTERPOSE(name) \
     __attribute__((used)) static const struct { const void *new, *old; } pair_##name \
         __attribute__((section("__DATA,__interpose"))) = { (const void *)my_##name, (const void *)name }
@@ -42,3 +60,7 @@ INTERPOSE(fstatat);
 INTERPOSE(mkdirat);
 INTERPOSE(unlinkat);
 INTERPOSE(fdopendir);
+INTERPOSE(renameat);
+INTERPOSE(symlinkat);
+INTERPOSE(readlinkat);
+INTERPOSE(futimens);

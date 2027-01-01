@@ -37,3 +37,20 @@ open in the library, to the declared call true
 dropped Some(9)
 the number is free again true
 removed true
+copy bytes, size and mode true
+rename replaces and keeps inode true
+same owner, group, links and blocks true
+same access time true
+same write time true
+same change time true
+same birth time true
+link bytes and inode true
+follow link true
+same names and types true of 24
+dangling link: NotFound 2 declared 2
+link survives true
+ELOOP: Uncategorized 40 declared 62
+accepted 255 bytes true
+ENAMETOOLONG: InvalidFilename 36 declared 63
+accepted 1023 bytes true
+ENAMETOOLONG: InvalidFilename 36 declared 63

@@ -19,8 +19,8 @@ sys.path[:0] = [str(HERE.parent / "declared"), str(HERE.parent / "observe")]
 import common  # noqa: E402
 import words  # noqa: E402
 
-NAMES = ["__error", "close", "closedir", "creat", "fstat", "mkdir", "open", "opendir", "read", "readdir", "rmdir",
-         "stat", "unlink", "write"]
+NAMES = ["__error", "close", "closedir", "copyfile", "creat", "fstat", "lstat", "mkdir", "open", "opendir",
+         "read", "readdir", "readlink", "rename", "rmdir", "stat", "unlink", "write"]
 ASSUMED = "assumed C functions, whose contracts nothing checks: "
 
 
@@ -136,8 +136,10 @@ def check(here, names, includes, broken, prefix, reached=(), planted=None):
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
-    check(HERE, NAMES, ["dirent.h", "errno.h", "fcntl.h", "stddef.h", "sys/stat.h"], "opendir", sys.argv[1],
-          reached=("openat", "fstatat", "mkdirat", "unlinkat", "fdopendir"),
+    check(HERE, NAMES, ["copyfile.h", "dirent.h", "errno.h", "fcntl.h", "limits.h", "stddef.h", "sys/stat.h"],
+          "opendir", sys.argv[1],
+          reached=("openat", "fstatat", "mkdirat", "unlinkat", "fdopendir", "renameat", "symlinkat", "readlinkat",
+                   "futimens"),
           planted=("metadata.len() as i64 == status.st_size", "metadata.len() as i64 == status.st_blocks", "same size"))
 
 
