@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 """Shipping test: python3 -B macos/python/test_discovery.py --installed"""
+from http.client import HTTPConnection
 import json
 import os
 from pathlib import Path
+import select
+import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from urllib.parse import urlsplit
 
 from rattle_py import _kit
 
@@ -45,6 +50,46 @@ class Discovery(unittest.TestCase):
                 _kit.discover()
 
 
+def live_command(py, work, env):
+    """Run the wheel's CLI on a copy of the demo and use the loopback page it starts."""
+    shutil.copytree(HERE.parent / "page/demo", work / "demo")
+    cmd = [py, "-IB", "-m", "rattle_py", "live", "demo/app.crates"]
+    with subprocess.Popen(cmd, cwd=work, env=env, stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE, text=True) as server:
+        try:
+            if not select.select([server.stdout], [], [], 660)[0]:
+                raise TimeoutError("live did not print its address")
+            line = server.stdout.readline()
+            if not line:
+                raise RuntimeError("live stopped before serving the project")
+            url = urlsplit(json.loads(line)["url"])
+            if url.scheme != "http" or url.hostname != "127.0.0.1" or not url.port or not url.fragment:
+                raise ValueError("expected a local live page")
+            conn = HTTPConnection("127.0.0.1", url.port, timeout=30)
+            try:
+                conn.request("GET", "/")
+                page = conn.getresponse()
+                if page.status != 200 or b"<title>Rattle live page</title>" not in page.read():
+                    raise RuntimeError("the installed wheel did not serve its page")
+                headers = {"Origin": f"http://127.0.0.1:{url.port}", "X-Rattle-Token": url.fragment}
+                conn.request("POST", "/api/action", json.dumps({"action": "add"}), headers)
+                result = conn.getresponse()
+                if result.status != 200 or json.load(result)["view"]["elements"][0]["text"] != "count 10":
+                    raise RuntimeError("unexpected page after add")
+            finally:
+                conn.close()
+        finally:
+            server.send_signal(signal.SIGINT)
+            try:
+                server.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                server.kill()
+                raise
+        if server.returncode:
+            raise RuntimeError(f"live exited with {server.returncode}")
+    print("live served the page and add showed count 10")
+
+
 def installed(native_package=None):
     """Only PATH from the user's shell is needed to locate the compiler."""
     with tempfile.TemporaryDirectory(prefix="rattle wheel ") as tmp:
@@ -54,17 +99,19 @@ def installed(native_package=None):
         def run(*args):
             subprocess.run(args, cwd=tmp, env=env, stdin=subprocess.DEVNULL, check=True)
 
+        env["PIP_CONFIG_FILE"] = os.devnull
         env["PYTHONDONTWRITEBYTECODE"] = "1"
         run(sys.executable, "-I", "-m", "venv", "venv")
         py = tmp / "venv/bin/python"
-        run(py, "-I", "-m", "pip", "wheel", "--no-index", "--no-deps", "--no-build-isolation",
-            "--no-cache-dir", HERE)
-        artifact, = tmp.glob("rattle_arm64_py-*.whl")
-        run(py, "-I", "-m", "pip", "install", "--no-index", "--no-deps", artifact)
+        pip = [py, "-I", "-m", "pip", "--isolated", "--disable-pip-version-check", "--no-cache-dir"]
+        run(*pip, "wheel", "--no-index", "--no-deps", "--no-build-isolation", "-w", "wheels", HERE)
+        run(*pip, "install", "--no-index", "--no-deps", "--find-links", "wheels", "rattle-arm64-py==0.1.0")
         run(py, "-I", "-m", "rattle_py", "doctor")
         run(py, "-I", "-c", """
+from importlib.metadata import version
 from pathlib import Path
 import platform, rattle_py, sys
+assert version("rattle-arm64-py") == "0.1.0"
 assert platform.machine() == "arm64"
 assert Path(rattle_py.__file__).is_relative_to(sys.prefix)
 with rattle_py.imports(Path(rattle_py.__file__).parent / "examples"):
@@ -103,6 +150,8 @@ with rattle_py.imports(Path(rattle_py.__file__).parent / "examples"):
         test.assertEqual(native.halved(5.0), 2.5)
         print("Direct dylib calls returned False and 2.5")
 """, *([native_package] if native_package else []))
+        if native_package is None:
+            live_command(py, tmp, env)
 
 
 if __name__ == "__main__":

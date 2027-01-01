@@ -16,8 +16,8 @@ def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
     native = macos / "library/python/calls.py"
     if native.is_file():
         files["rattle_py/_native.py"] = (native.read_bytes(), 0o644)
-    for part in ("live.py", "compare.py", "trials/trial.py", "trials/restrict.sb", "trace/sources.py",
-                  "page/page.html", "page/*.py"):
+    for part in ("live.py", "compare.py", "trials/trial.py", "trials/restrict.sb",
+                  "trace/clicks.py", "trace/sources.py", "page/page.html", "page/*.py"):
         for path in macos.glob(part):
             if not path.name.startswith("test_"):
                 files[f"rattle_py/_macos/{path.relative_to(macos)}"] = (path.read_bytes(), 0o644)
