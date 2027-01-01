@@ -48,28 +48,28 @@ instance_id = 890338538787183432
 abbrev locals : List Ty
 locals = [ non_null, non_null, usize, int u32, unit, raw_pointer, non_null, non_null ]
 
-abbrev generic_body : Function
+abbrev pub generic_body : Function
 generic_body = record {
   generics = record { parameter_count = 1; terms = [] };
   parameters = [ generic 0 ]; result = generic 0; variables = generic 0 ∷ locals;
   body = assign 1 (operand (copy 0)) ⨾ return (copy 1) ⨾ skip;
 }
 
-abbrev given : Function
+abbrev pub given : Function
 given = record {
   generics = record { parameter_count = 0; terms = [ type_term (int u8) ] };
   parameters = []; result = int u8; variables = int u8 ∷ locals;
   body = call 0 (function origin [ known 0 ]) [ constant (int u8) 42 ] ⨾ return (copy 0) ⨾ skip;
 }
 
-abbrev made : Function
+abbrev pub made : Function
 made = record {
   generics = record { parameter_count = 0; terms = [] };
   parameters = [ int u8 ]; result = int u8; variables = [];
   body = return (copy 0) ⨾ skip;
 }
 
-abbrev caller : Function
+abbrev pub caller : Function
 caller = record {
   generics = record { parameter_count = 0; terms = [] };
   parameters = []; result = int u8; variables = [ int u8 ];
@@ -108,17 +108,17 @@ accepted =
       ++ le 8 instance_id ++ le 8 origin ++ [ 1, 0, 1 ] ++ packed description ++ packed body
       ++ [ 1 ] ++ le 8 instance_id ++ packed description
 
-abbrev byte : ℕ → Value
+abbrev pub byte : ℕ → Value
 byte n = number u8 (pos n)
 
-abbrev before : ℕ → Invocation
+abbrev pub before : ℕ → Invocation
 before n = invoke (record { id = origin; generic_args = [ scalar (int u8) ] })
     [ byte n ] (scalar (int u8))
 
-abbrev after : ℕ → Invocation
+abbrev pub after : ℕ → Invocation
 after n = invoke (record { id = instance_id; generic_args = [] }) [ byte n ] (scalar (int u8))
 
-abbrev Trace : Type 0
+abbrev pub Trace : Type 0
 Trace = Tree (Op ⊕ Call) Value
 
 abbrev start : Bool → Trace → Trace
@@ -131,28 +131,28 @@ Returns p tables it v = (k : Value → Trace)
     × (enter p it ≡ start tables (pure v))
     × (k v ≡ pure v)
 
-abbrev resume : Context → Function → Value → Trace
+abbrev pub resume : Context → Function → Value → Trace
 resume ctx f v = finish_with ctx (local_types f) (get_elem? []) 0 v
     >>= and_then (run_body ctx (local_types f) (return (copy 0) ⨾ skip))
     >>= λ flow. or_fault (returned_value ctx f.result flow)
 
-abbrev Calls : Type 0
+abbrev pub Calls : Type 0
 Calls = String → Option SystemCall
 
-abbrev program : Calls → List CrateCode → Program
+abbrev pub program : Calls → List CrateCode → Program
 program = link aarch64 (record { max_type_depth = 128 })
 
 -- Unreached functions are kept in the specialized program until pruning.
-abbrev specialized : CrateCode
+abbrev pub specialized : CrateCode
 specialized = crate [ (main, caller), (instance_id, made), (origin, generic_body) ]
 
-abbrev keep : ℕ → Bool
+abbrev pub keep : ℕ → Bool
 keep id = eqb main id || eqb instance_id id
 
-abbrev at_byte : Callee
+abbrev pub at_byte : Callee
 at_byte = record { id = origin; generic_args = [ scalar (int u8) ] }
 
-abbrev instances : Instances
+abbrev pub instances : Instances
 instances id = cond (eqb instance_id id) (some at_byte) none
 
 -- The quoted source, the accepted versions, both complete worker bodies

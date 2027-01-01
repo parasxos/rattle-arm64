@@ -15,6 +15,7 @@ MAC = HERE.parents[1]
 SAMPLE = MAC / "modes/quick"
 BASE = HERE.parent / "constant"
 sys.path[:0] = [str(HERE), str(HERE.parent), str(MAC)]
+import derive
 import objects
 import entry
 import mode
@@ -194,7 +195,8 @@ def proof(kit, work, fields, case):
     specs = [runtime.module(work, fields), HERE.parent / "Runtime.antt",
              MAC / "modes/optimised/Pack.antt", HERE.parent / "branch/Startup.antt", HERE / "Shared.antt"]
     if not simple:
-        specs.extend([*clauses(work), SAMPLE / "Specialized.antt", HERE / "Instance.antt"])
+        specs.extend([*clauses(work), *derive.predicates(work), SAMPLE / "Specialized.antt",
+                      HERE / "Instance.antt", HERE / "Derive.antt"])
     specs.append(HERE / (name + ".antt"))
     out = entry.elaborate(kit, work, runtime.processor(work), specs)
     roots = []

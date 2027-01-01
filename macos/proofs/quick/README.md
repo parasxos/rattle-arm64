@@ -81,6 +81,19 @@ and pruning of the specialized program for every function id. It checks
 the actual call and return for 42 and both bodies for every byte argument.
 The source reserves a frame and tables. The direct code needs just a frame.
 
+[Derive.specialization](Derive.antt) supplies the specialization and
+pruning fields of [`AreBuiltFast`](../../../rattle/compiler/backend/aarch64/proofs/specialized/specs/Driver.antt)
+for that identity example. [The checker](derive.py) mounts the compiler's
+`Specializes`, `AreSpecialized`, `Improves`, `Replaces` and `Hides` definitions,
+including the full operation relation. Both direct versions refine their
+source functions for every argument list, expected result type and set of
+known blocks. The caller changes its call target and checks the byte
+returned. The copy needs no temporary local. The proof includes bad
+arguments, incorrect return types and bad answers to the call.
+`KeepsDeclared` uses the compiler's reachability rules and the empty
+instance table. The two retained functions satisfy `CallOnly` for every
+choice of admitted calls.
+
 [Identity](Identity.antt) checks both code spans at object offsets 29
 and 140, the call placeholder, relocation and target definition. The
 linked call advances six words to the copy. The [machine proof](../../modes/quick/Specialized.antt)
@@ -106,5 +119,7 @@ cannot recover the original invocation's private objects. The proof
 checks this concrete program and link through the exit request. It does
 not prove macOS behavior or establish the compiler's general
 [`HasQuickForm`](../../../rattle/compiler/backend/aarch64/proofs/refinement/macquick/README.md).
-In particular, checking the two denotations and relinking the four
-objects does not supply `AreBuiltFast` or `IsLinkedBody`.
+The open field of `AreBuiltFast` is `hold`. It requires
+[`HoldsProgram`](../../../rattle/compiler/backend/aarch64/codegen/lemmas/Linking/Program.antt)
+for these objects, including the code plans, runtime and table fills.
+The link comparison also leaves `IsLinkedBody` open.

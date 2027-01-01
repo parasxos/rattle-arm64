@@ -1,0 +1,282 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- The two direct workers of the first Quick attempt implement versions
+-- of their source functions, for every argument list and result layout.
+from Rattle.macho_writer.specs.Instance use
+    form, source, crate, generic_body, given, made, caller, byte, before, after, Trace,
+    resume, Calls, program, specialized, instances, keep, at_byte, main, instance_id, origin
+from Rattle.macho_writer.specs.Hiding use
+    Hides, Keeps, SameKnown, Secrets, KnowsValue, KnowsValues, Relation, no_secrets, knowing,
+    source_faults, both_return, both_call
+from Rattle.macho_writer.specs.Refinement use Setting, Root
+from Rattle.macho_writer.specs.Versions use
+    IsIn, IsVersion, Specializes, calling, setting_of, after_prologue
+from Rattle.macho_writer.specs.Clauses use DeclaresAmong, only_kept
+from Rattle.macho_writer.specs.Inlined use with_functions
+from Rattle.macho_writer.specs.Names use in_function
+from Rattle.macho_writer.specs.Pruning use IsRoot, KeepsDeclared, main_is_root, instance_is_root
+from Rattle.macho_writer.specs.Reaching use
+    Reaches, is_main, from_static, from_function, from_type, from_impl, from_thread_local
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from RattleDenotation.Program use Program
+from RattleGuarantees.Crates use CrateCode
+from RattleInstances.Calls use CallOnly
+from RattleInstances.Program use no_instances
+from RattleDenotation.Context use Context, has_type
+from RattleLanguage.Syntax use Function, int, u8, generic
+from RattleLanguage.Types use Concrete, scalar, same_type
+from RattleLanguage.Value use Value, to_values
+from RattleTrees.Node use fault, op, ret
+from RattleTrees.Proofs.Tree use root-node, pure-bind, node-bind, trigger-bind, fault-bind
+from RattleTrees.Tree use node, pure, root
+from native.Bool use eqb
+from std.Bool use Bool, false, true
+from std.List use List, [], ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use some, none, none-ne-some
+from std.Path use ap, refl, subst, sym, ◌≡◌, ◌∙◌
+
+abbrev old : Calls → Context
+old sys = record {
+  declarations = (program sys [ source, crate [] ]).declarations;
+  environment = [ some (scalar (int u8)) ];
+}
+
+abbrev direct : Calls → Context
+direct sys = record (old sys) { environment = [] }
+
+abbrev setting : Calls → Setting
+setting sys = setting_of (program sys [ source, crate [] ]) (calling instances)
+
+-- A call may fault on a bad operand, or return the value it received.
+abbrev End : Relation Trace Trace
+End now t s =
+    (root s ≡ fault) ⊎ ((v : Value) × (root t ≡ ret v) × (root s ≡ ret v) × KnowsValue now.known v)
+
+abbrev Step : Relation Trace Trace
+Step now t s =
+    End now t s ⊎ ((k : Value → Trace) × (l : Value → Trace)
+      × (root t ≡ op (inr (after 42)) k)
+      × (root s ≡ op (inr (before 42)) l)
+      × ((later : Secrets) (v : Value) → KnowsValue later.known v → End later (k v) (l v)))
+
+at_roots : (sys : Calls) (now : Secrets) (t s : Trace) {a b : Root Value}
+    → root t ≡ a → root s ≡ b
+    → Keeps (setting sys) SameKnown Step now a b
+    → Keeps (setting sys) SameKnown Step now (root t) (root s)
+at_roots sys now t s {a} p q h =
+    subst (λ it. Keeps (setting sys) SameKnown Step now it (root s)) (sym p)
+      (subst (Keeps (setting sys) SameKnown Step now a) (sym q) h)
+
+advance : (sys : Calls) (now : Secrets) (t s : Trace)
+    → Step now t s → Keeps (setting sys) SameKnown Step now (root t) (root s)
+advance sys now t s (inl (inl bad)) =
+    at_roots sys now t s refl bad (source_faults now _)
+advance sys now t s (inl (inr (v, p, q, known))) =
+    at_roots sys now t s p q (both_return now v v (refl, known))
+advance sys now t s (inr (k, l, p, q, next)) =
+    at_roots sys now t s p q
+      (both_call now (after 42) (before 42) k l (form.replaces 42)
+        ((tt, tt), (tt, tt)) (λ more v _ known. inl (next (knowing now more) v known)))
+
+cases : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+cases true = inl refl
+cases false = inr refl
+
+bad : {now : Secrets} {t s : Trace} → s ≡ node fault → End now t s
+bad p = inl (ap root p ∙ root-node _)
+
+good : {now : Secrets} {t s : Trace} (v : Value)
+    → KnowsValue now.known v → t ≡ pure v → s ≡ pure v → End now t s
+good v known p q = inr (v, ap root p ∙ root-node _, ap root q ∙ root-node _, known)
+
+-- The caller checks the returned value against its byte slot before use.
+resume_at : (sys : Calls) (now : Secrets) (v : Value)
+    → KnowsValue now.known v
+    → End now (resume (direct sys) caller v) (resume (old sys) given v)
+resume_at sys now v known = elim (cases (has_type (old sys) v (int u8))) [
+  | inl passed ↦
+      let fresh : has_type (direct sys) v (int u8) ≡ true = passed in
+      good {now = now} v known (simp (pure-bind, fresh)) (simp (pure-bind, passed))
+  | inr refused ↦ bad {now = now} (simp (fault-bind, refused))
+]
+
+main_step : (sys : Calls) (now : Secrets) (vs : List Value) (r : Concrete)
+    → Step now
+        (after_prologue (old sys).declarations caller [] vs r)
+        (after_prologue (old sys).declarations given [] vs r)
+main_step sys now vs r = elim (cases (same_type (scalar (int u8)) r)) [
+  | inr mismatch ↦ inl (bad {now = now} (simp (pure-bind, mismatch, fault-bind)))
+  | inl match_result ↦ ready sys now vs r match_result
+]
+  where
+    ready : (sys : Calls) (now : Secrets) (vs : List Value) (r : Concrete)
+        → same_type (scalar (int u8)) r ≡ true
+        → Step now
+            (after_prologue (old sys).declarations caller [] vs r)
+            (after_prologue (old sys).declarations given [] vs r)
+    ready _ now (_ ∷ _) _ ok = inl (bad {now = now} (simp (pure-bind, ok, fault-bind)))
+    ready sys now [] r ok =
+        inr (resume (direct sys) caller, resume (old sys) given,
+          simp (pure-bind, ok, node-bind, trigger-bind, root-node),
+          simp (pure-bind, ok, node-bind, trigger-bind, root-node), resume_at sys)
+
+copy_step : (sys : Calls) (now : Secrets) (vs : List Value) (r : Concrete)
+    → KnowsValues now.known (to_values vs)
+    → Step now
+        (after_prologue (old sys).declarations made [] vs r)
+        (after_prologue (old sys).declarations generic_body at_byte.generic_args vs r)
+copy_step sys now vs r known = elim (cases (same_type (scalar (int u8)) r)) [
+  | inr mismatch ↦ inl (bad {now = now} (simp (pure-bind, mismatch, fault-bind)))
+  | inl match_result ↦ ready sys now vs r known match_result
+]
+  where
+    ready : (sys : Calls) (now : Secrets) (vs : List Value) (r : Concrete)
+        → KnowsValues now.known (to_values vs)
+        → same_type (scalar (int u8)) r ≡ true
+        → Step now
+            (after_prologue (old sys).declarations made [] vs r)
+            (after_prologue (old sys).declarations generic_body at_byte.generic_args vs r)
+    ready _ now [] _ _ ok = inl (bad {now = now} (simp (pure-bind, ok, fault-bind)))
+    ready sys now (v ∷ rest) r known ok = elim (cases (has_type (old sys) v (generic 0))) [
+      | inr refused ↦ inl (bad {now = now} (simp (pure-bind, ok, refused, fault-bind)))
+      | inl passed ↦ size sys now v rest r known ok passed
+    ]
+      where
+        size : (sys : Calls) (now : Secrets) (v : Value) (rest : List Value) (r : Concrete)
+            → KnowsValues now.known (to_values (v ∷ rest))
+            → same_type (scalar (int u8)) r ≡ true
+            → has_type (old sys) v (generic 0) ≡ true
+            → Step now
+                (after_prologue (old sys).declarations made [] (v ∷ rest) r)
+                (after_prologue (old sys).declarations generic_body at_byte.generic_args (v ∷ rest) r)
+        size _ now _ (_ ∷ _) _ _ ok passed =
+            inl (bad {now = now} (simp (pure-bind, ok, passed, fault-bind)))
+        size sys now v [] r known ok passed =
+            let fresh : has_type (direct sys) v (int u8) ≡ true = passed in
+            inl (good {now = now} v known.0
+              (simp (pure-bind, ok, fresh)) (simp (pure-bind, ok, passed)))
+
+version_main : (sys : Calls)
+    → IsVersion (program sys [ source, crate [] ]) instances
+        (record { id = main; generic_args = [] }) caller
+version_main sys = record {
+  old = given;
+  old_terms = (old sys).environment;
+  new_terms = [];
+  is_old = refl;
+  old_starts = record { has_terms = refl; has_layouts = refl };
+  new_starts = record { has_terms = refl; has_layouts = refl };
+  refines = λ vs r. record {
+    from = λ known _. record {
+      Related = Step;
+      start = main_step sys (no_secrets known) vs r;
+      keeps = advance sys;
+    };
+  };
+}
+
+version_copy : (sys : Calls)
+    → IsVersion (program sys [ source, crate [] ]) instances at_byte made
+version_copy sys = record {
+  old = generic_body;
+  old_terms = (old sys).environment;
+  new_terms = [];
+  is_old = refl;
+  old_starts = record { has_terms = refl; has_layouts = refl };
+  new_starts = record { has_terms = refl; has_layouts = refl };
+  refines = λ vs r. record {
+    from = λ known args. record {
+      Related = Step;
+      start = copy_step sys (no_secrets known) vs r args;
+      keeps = advance sys;
+    };
+  };
+}
+
+-- Keep the generic function until pruning. Outside the two recorded
+-- workers, every identifier retains its source lookup.
+abbrev Required : Calls → Type 1
+Required sys =
+    Specializes (program sys [ source, crate [] ]) (program sys [ specialized ]).functions main
+
+pub derived : (sys : Calls) → Required sys
+derived sys = record {
+  functions = record {
+    instances = instances;
+    are_instances = form.fresh sys;
+    changed = [ main, instance_id ];
+    others = λ id. elim (cases (eqb main id)) [
+      | inl caller_id ↦ inl (inl (grind_qf only caller_id))
+      | inr other ↦ elim (cases (eqb instance_id id)) [
+        | inl copy_id ↦ inl (inr (inl (grind_qf only copy_id)))
+        | inr rest ↦ inr (grind_qf only rest, grind_qf only (other, rest))
+      ]
+    ];
+    versions = λ id listed. elim listed [
+      | inl entry ↦ rw entry (caller, refl, version_main sys)
+      | inr rest ↦ elim rest [
+        | inl copy_id ↦ rw copy_id (made, refl, version_copy sys)
+        | inr never ↦ absurd never
+      ]
+    ];
+  };
+  has_signature = λ f found. grind_qf only found;
+}
+
+abbrev linked : Calls → Program
+linked sys =
+    with_functions (program sys [ source, crate [] ]) (program sys [ specialized ]).functions
+
+mentioned : (f : Function) (id : ℕ)
+    → (f ≡ caller) ⊎ ((f ≡ made) ⊎ (f ≡ generic_body))
+    → IsIn id (in_function f)
+    → keep id ≡ true
+mentioned f id (inl same) names = elim (rw same at names) [
+  | inl is_copy ↦ rw is_copy
+  | inr never ↦ absurd never
+]
+mentioned f id (inr (inl same)) names = absurd (rw same at names)
+mentioned f id (inr (inr same)) names = absurd (rw same at names)
+
+reached : (sys : Calls) {id : ℕ} → Reaches (linked sys) main id → keep id ≡ true
+reached _ is_main = refl
+reached _ (from_static _ listed _) = absurd listed
+reached sys {id} (from_function name f _ found names) =
+    mentioned f id (grind_qf only found) names
+reached _ (from_type _ ty _ found _) = absurd (none-ne-some ty found)
+reached _ (from_impl _ impl _ found _) = absurd (none-ne-some impl found)
+reached _ (from_thread_local _ item _ found _) = absurd (none-ne-some item found)
+
+pub kept : (sys : Calls)
+    → KeepsDeclared (program sys [ source, crate [] ])
+        (program sys [ specialized ]).functions no_instances main keep
+kept sys id found = at_root sys id found.is_root found.reaches
+  where
+    at_root : (sys : Calls) (id : ℕ) {start : ℕ}
+        → IsRoot (linked sys) no_instances main start
+        → Reaches (linked sys) start id
+        → keep id ≡ true
+    at_root sys _ main_is_root path = reached sys path
+    at_root _ _ {start} (instance_is_root _ _ _ (_, never)) _ =
+        absurd (none-ne-some start never)
+
+pub plain : (sys : Calls) (allowed : String → Bool)
+    → CallOnly allowed (only_kept keep (program sys [ specialized ]).functions)
+plain sys allowed id f found = grind_qf only found
+
+-- The actual fields of AreBuiltFast that do not mention the objects.
+-- Prove CallOnly for every set of admitted calls, including the empty set.
+abbrev pub Specialization : CrateCode → CrateCode → Type 1
+Specialization app core =
+    (sys : Calls) →
+    let input = program sys [ app, core ] in
+    let new = (program sys [ specialized ]).functions in
+    (change : Specializes input new main)
+      × DeclaresAmong change.functions.instances no_instances
+      × KeepsDeclared input new no_instances main keep
+      × ((allowed : String → Bool) → CallOnly allowed (only_kept keep new))
+
+pub specialization : Specialization source (crate [])
+unfolding derived
+specialization sys = (derived sys, form.no_tables, kept sys, plain sys)

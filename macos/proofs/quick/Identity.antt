@@ -3,6 +3,7 @@
 -- resolves its relocation against the definition in the second batch.
 use Rattle.macho_writer.specs.Observed as O
 from Rattle.macho_writer.specs.Shared use First, Layout, placed, start, finish
+from Rattle.macho_writer.specs.Derive use Specialization, specialization
 from Rattle.macho_writer.specs.Instance use Form, form, source, crate, instance_id
 from RattleGuarantees.Crates use CrateCode
 from Rattle.macho_writer.specs.Specialized use Claim, linked
@@ -46,11 +47,11 @@ run s =
       (λ c. block run_word O.instance [ O.extend, O.move, O.ret ] c
       (λ d. block run_word (O.main + 28) O.tail d finish))))
 
-abbrev pub Joined : CrateCode → CrateCode → Bytes → Bytes → Bytes → Bytes → Bytes → ℕ → Type 0
+abbrev pub Joined : CrateCode → CrateCode → Bytes → Bytes → Bytes → Bytes → Bytes → ℕ → Type 1
 Joined app core obj attempt versions worker instance n =
     First attempt × Form app core obj versions worker instance n
-      × File obj × Layout × Claim O.bl O.move n × ((s : State) → run s ≡ some n)
+      × Specialization app core × File obj × Layout × Claim O.bl O.move n × ((s : State) → run s ≡ some n)
 
 pub joined : Joined source (crate []) O.captured O.attempt O.versions O.worker O.instance_worker 42
 unfolding A64.Insn.Atomic.first load stored
-joined = (refl, form, captured, placed, linked, λ s. refl)
+joined = (refl, form, specialization, captured, placed, linked, λ s. refl)
