@@ -32,6 +32,9 @@ swift run -j 2 HighScore --check
 4294967295 0 -> 4294967295
 ```
 
+The [standalone build on macOS 26.7.3](https://github.com/parasxos/rattle-arm64/actions/runs/53165026148/job/164633988752)
+copied this folder to a temporary directory and matched all three scores.
+
 ## Try a compiler error
 
 In [Guest/score.rt](Guest/score.rt) change `else { before }` to

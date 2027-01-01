@@ -101,7 +101,11 @@ On 1 January 2027 the 0.4.2 kit on macOS 27.3 built the wheel.
 In a fresh Python 3.13 environment the three calls returned 0, 1 and 2
 with network and kit reads denied by the macOS sandbox. Changing the
 postcondition to `result ≡ 8` produced a proof error and no wheel.
-This was one physical Mac. A second Mac remains untested.
+The [hosted build](https://github.com/parasxos/rattle-arm64/actions/runs/53165026148/job/164633988752)
+also rejected the false contract and transferred the working wheel.
+A [fresh Apple Silicon runner](https://github.com/parasxos/rattle-arm64/actions/runs/53165026148/job/164643008827)
+on macOS 26.7.3 verified the digests, installed it offline and returned
+the same three answers. It had no checkout or Rattle installation.
 
 ## Choose where a call runs
 
