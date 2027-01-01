@@ -23,9 +23,16 @@ Effects of a rolled back version wait the same way. A trial sends nothing.
 confirmation, with a local receipt file as the outside world.
 [macos/recovery](../recovery) kills it at every call to its storage.
 
-This is at-most-once without the owner, not exactly-once: no journal can learn
-whether an unconfirmed send arrived. It covers only effects a program asks the
-host for; a program that writes or calls out itself is not caught here.
+Use the [recovery record](../recovery/README.md#inspect-a-stopped-host) to
+see which version wrote a key and which effects need a decision. A journal
+alone cannot tell whether an unconfirmed send arrived.
+
+`Keyed.trial` runs both migration and action under the [Mac sandbox](../trials).
+It refuses to start without Apple Silicon and a working sandbox. The candidate
+sees the key's full state and the caller receives its proposed results. Use
+trusted candidates. Ordinary committed requests retain the store's confinement
+setting. Without `confine=True` a program can still write directly outside the
+journal during a committed request.
 
 Limits: a test, not a proof. One host process: the order lives in its memory,
 and a second writer is refused at commit, not queued. A key whose migration

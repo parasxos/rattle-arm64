@@ -70,7 +70,10 @@ class Keyed:
             db.execute("CREATE TABLE IF NOT EXISTS keys "
                        "(key TEXT PRIMARY KEY, version INTEGER, state TEXT, sequence INTEGER)")
             db.execute("CREATE TABLE IF NOT EXISTS effects (id INTEGER PRIMARY KEY AUTOINCREMENT, "
-                       "key TEXT, version INTEGER, payload TEXT, status TEXT, why TEXT)")
+                       "key TEXT, version INTEGER, payload TEXT, status TEXT, why TEXT, sequence INTEGER)")
+            if "sequence" not in {row[1] for row in db.execute("PRAGMA table_info(effects)")}:
+                # Old effects cannot be tied to a particular write after the fact.
+                db.execute("ALTER TABLE effects ADD COLUMN sequence INTEGER")
         self.doubt("the host stopped before confirming")
 
     @contextmanager
@@ -137,8 +140,9 @@ class Keyed:
                     raise ValueError("the key changed under this request, nothing written")
                 db.execute("INSERT OR REPLACE INTO keys VALUES (?,?,?,?)",
                            (key, version, state, sequence + 1))
-                db.executemany("INSERT INTO effects(key,version,payload,status) VALUES (?,?,?,'pending')",
-                               [(key, version, payload) for payload in effects])
+                db.executemany("INSERT INTO effects(key,version,sequence,payload,status) "
+                               "VALUES (?,?,?,?,'pending')",
+                               [(key, version, sequence + 1, payload) for payload in effects])
                 self.fault("committing")
             self.fault("committed")
             return version, state
@@ -155,11 +159,11 @@ class Keyed:
         return live.encode(value["state"]), value["effects"]
 
     def trial(self, program, key, action, *words):
-        """What another executable would do with this key. Writes and sends nothing."""
+        """Preview a candidate in the Mac sandbox, including its migration. Never dispatch."""
         _, state, _ = self.stored(key)
         code = Path(program).read_bytes()
-        state = live.transition(code, state, ["migrate"], self.timeout, self.confine)
-        return self.split(live.transition(code, state, [action, *words], self.timeout, self.confine))
+        state = live.transition(code, state, ["migrate"], self.timeout, confine=True)
+        return self.split(live.transition(code, state, [action, *words], self.timeout, confine=True))
 
     def journal(self):
         with self.transaction() as db:
@@ -202,7 +206,7 @@ class Keyed:
                     continue
                 sink(number, payload)
                 checkpoint("before-confirm", number)
-                self.mark(number, "done")
+                self.mark(number, "done", "sink returned")
 
     def decide(self, number, decision):
         """The owner's answer about an effect in review: "resend" or "done"."""
@@ -211,7 +215,8 @@ class Keyed:
             if row is None or row[0] != "review" or decision not in ("resend", "done"):
                 raise ValueError('only an effect in review can be decided, as "resend" or "done"')
             status = "approved" if decision == "resend" else "done"
-            db.execute("UPDATE effects SET status=?, why=NULL WHERE id=?", (status, number))
+            why = "owner confirmed" if status == "done" else None
+            db.execute("UPDATE effects SET status=?, why=? WHERE id=?", (status, why, number))
 
 
 def receipts(path):

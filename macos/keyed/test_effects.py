@@ -127,7 +127,11 @@ class Effects(unittest.TestCase):
 
     def test_trials_send_nothing(self):
         running = host(self.database)
-        self.assertEqual(running.trial(self.program, "alice", "pay"), ("1", ["receipt 1"]))
+        if sys.platform == "darwin":
+            self.assertEqual(running.trial(self.program, "alice", "pay"), ("1", ["receipt 1"]))
+        else:
+            with self.assertRaisesRegex(RuntimeError, "requires Apple Silicon"):
+                running.trial(self.program, "alice", "pay")
         running.dispatch(receipts(self.sink))
         self.assertEqual((self.sent(), running.journal(), running.stored("alice")),
                          ([], [], (None, "null", 0)))

@@ -85,3 +85,47 @@ and a receipt sent again after its confirmation had failed
 
 [macos/stress](../stress/README.md) also kills a keyed host, at seven named
 points and with a delay in every transaction.
+
+## Inspect a stopped host
+
+Run [record.py](record.py) before reopening a store if you need to see an
+interrupted send. The command opens SQLite read only. It never runs a program,
+dispatches an effect or decides one for the owner.
+
+```sh
+python3 -B macos/recovery/record.py --page page.sqlite
+python3 -B macos/recovery/record.py --keyed keyed.sqlite --key alice --receipts receipts
+```
+
+You can combine both commands. The databases and the optional local receipt
+file are separate snapshots, so stop writers before comparing them. The output
+omits the key, state, source text and payloads. Use a public identifier on the
+command line. The underlying files still contain private data in clear text.
+
+* `writer` identifies the version that committed the state. Version numbers
+  are local to each database. Compare executable hashes across databases.
+  The page also records a source digest. In the keyed store, `active` can
+  already be newer than the writer. Each effect names the state write that
+  requested it by its per-key `sequence`. Older effects have a null sequence.
+* `done` means the sink returned or the owner marked the send complete.
+  Older records can lack this distinction. With the optional file produced by
+  `keyed.receipts`, check for one receipt per ID and zero payload mismatches.
+  A database alone cannot establish delivery.
+* Reopening `Keyed` turns `sending` into `review`. The next `dispatch` skips
+  finished effects and holds later ones on that key. Compare the ID with the
+  outside record before calling `store.decide(id, "done")` for a confirmed
+  delivery or `store.decide(id, "resend")` for an intentional retry. Leave
+  uncertain sends in review. Call `dispatch` again to continue.
+
+On Apple Silicon, run the focused example in a temporary project.
+
+```sh
+RATTLE_PREFIX=/path/to/rattle python3 -B macos/recovery/test_record.py
+```
+
+It prints the interrupted, restarted and resolved records. The test stops a
+child after its second local receipt, checks the marked field in the page
+response and tries a failing preview that requests an effect and writes to a
+temporary path. The control writes the file. The sandboxed trial leaves no
+file, queued effect or state change. This exercises two unproved native builds
+and a local file sink only.

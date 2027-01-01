@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: Apache-2.0
+// Local fixture for test_record.py. A page and a keyed store share this program.
+#![dialect(Rust)]
+
+use page::{Private, Ui, secret, text};
+
+fn main() -> u8 {
+    let action = std::env::args().nth(1).unwrap();
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).unwrap();
+    let count = if line.trim() == "null" { 0 } else { line.trim().parse::<u64>().unwrap() };
+    let name = "sample-recipient";
+    if action == "view" {
+        let mut ui = Ui::new();
+        secret!(&mut ui, "recipient", &Private::new(name));
+        text!(&mut ui, &format!("visits {count}"));
+        ui.print();
+    } else if action == "migrate" {
+        println!("{count}");
+    } else if action == "visit" {
+        println!("{}", count + 1);
+    } else if action == "pay" || action == "fail" {
+        let next = count + 1;
+        println!("{{\"state\":{next},\"effects\":[\"{name} {next}\"]}}");
+        if action == "fail" {
+            // Attempt a direct write as well as asking the host for an effect.
+            let path = std::env::args().nth(2).unwrap();
+            if std::fs::write(path, "trial").is_err() {
+                return 41;
+            }
+            return 42;
+        }
+    } else {
+        return 2;
+    }
+    0
+}
