@@ -19,8 +19,10 @@ from Rattle.a64_assembler.specs.Instructions use
     LoadFpIndexed, LoadIndexed, LoadPair, LoadSigned, LoadVector, Mov, MovKeep, MovNot, MovZero, MoveVector, Mul,
     Mul32, MulAdd, MulAdd32, MulSub, MulSub32, Nop, Pause, Prefetch, ReadThreadPointer, Relative, Ret, Select, Set,
     Shift, Shift32, ShiftImm, ShiftImm32, SignExtend, Store, StoreFp, StoreFpIndexed, StoreIndexed, StorePair,
-    StoreRelease, StoreVector, Syscall, SyscallNamed, ToFp, Undefined, VectorBits, VectorFloats, VectorLanes,
-    VectorPermute, VectorRoot, VectorRound, VectorSelect, VectorShift, WriteThreadPointer, X30, ZeroExtend
+    StoreRelease, StoreVector, Syscall, SyscallNamed, ToFp, Undefined, VectorBits, VectorDup, VectorDupLane,
+    VectorElement, VectorExtract, VectorFloats, VectorFused, VectorInsert, VectorLanes, VectorNarrow,
+    VectorNegative, VectorPermute, VectorReverse, VectorRoot, VectorRound, VectorSelect, VectorShift, VectorSum,
+    WriteThreadPointer, X30, ZeroExtend
 from native.Bool use eqb, leb, ltb
 from native.List use get_elem?, get_or, length
 from std.Bool use Bool, cond, false, true, ◌&&◌
@@ -99,6 +101,16 @@ moves (VectorRound way p d n) answers here = tt
 moves (VectorSelect d n m) answers here = tt
 moves (VectorLanes op w d n m) answers here = tt
 moves (VectorShift op w a d n) answers here = tt
+moves (VectorDupLane w d n lane) answers here = tt
+moves (VectorDup w d r) answers here = tt
+moves (VectorInsert w d lane r) answers here = tt
+moves (VectorReverse w d n) answers here = tt
+moves (VectorExtract d n m from) answers here = tt
+moves (VectorNegative w d n) answers here = tt
+moves (VectorSum w d n) answers here = tt
+moves (VectorElement w r n lane) answers here = tt
+moves (VectorNarrow op w d n) answers here = tt
+moves (VectorFused p d n m) answers here = tt
 moves Barrier answers here = tt
 moves (Prefetch a) answers here = tt
 moves (Load w r a) answers here = load_all w a r answers here
