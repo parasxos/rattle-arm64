@@ -111,6 +111,11 @@ The five stable failures and the intermittent empty receive have
 [small examples](../mismatches/README.md). The empty receive gave both 0
 and 132 with empty stdout in each report. [The later fix](../repeat/README.md)
 keeps its own regression test. It does not change these measurements.
+The [file ownership repair](https://github.com/parasxos/rattle-arm64/commit/f29bc7201)
+and the [empty receive repair](https://github.com/parasxos/rattle-arm64/commit/7b368ccb8)
+are in Homebrew 0.4.2. Both [small programs](../mismatches/README.md) gave
+the expected answers there. The table still describes the original runs.
+
 The suite skipped `many_readers`, `reclaimed`, `refused` and `unclaimed` in
 the library because macOS refused their limits. The common run omitted
 those limits. There is no common Quick run.

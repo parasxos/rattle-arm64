@@ -9,6 +9,18 @@ python3 -B macos/mismatches/run.py "$kit"
 python3 -B macos/mismatches/run.py "$kit" --control
 ```
 
+To repeat just the two repaired cases from the [suite comparison](../suite/README.md),
+use the installed kit on Apple Silicon.
+
+```sh
+kit="$(brew --prefix rattle-arm64)/libexec"
+PATH="$kit/tools:$PATH" python3 -B macos/mismatches/run.py "$kit" --case chown --case empty
+```
+
+With 0.4.2 on macOS 27.3 both matched the Linux expectations. The file
+operation returned `true true` and the empty nonblocking receive returned
+`WouldBlock`. These small programs run without proofs.
+
 | Case | Program | Linux | On the Mac | Expected where |
 |---|---|---|---|---|
 | chown | [chown.rt](chown.rt) | `true true` | stops at Linux call 54 | the 0.3.2 kit |

@@ -163,12 +163,16 @@ def control(kit):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("kit", type=Path, help="an installed Mac kit")
-    parser.add_argument("--control", action="store_true", help="show that both kinds of failure are found")
+    tests = cases()
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument("--control", action="store_true", help="show that both kinds of failure are found")
+    choice.add_argument("--case", action="append", choices=tests,
+                        help="run a named example, repeat for more")
     args = parser.parse_args()
     kit = args.kit.resolve(strict=True)
     if args.control:
         return control(kit)
-    fine = [check(kit, name, case)[0] for name, case in cases().items()]
+    fine = [check(kit, name, tests[name])[0] for name in dict.fromkeys(args.case or tests)]
     print(f"{sum(fine)} of {len(fine)} as expected")
     raise SystemExit(not all(fine))
 
