@@ -38,7 +38,8 @@ from RattleMiniProof.Sound use sound
 from Rattle.object.specs.Code use Code
 from Rattle.x64_linking.specs.Objects use Defines as Defines_code
 from Rattle.runtime.specs.Calls use is_covered, routine_of as routine_for
-from Rattle.x64_linking.specs.Lemmas.Loading use laid
+from Rattle.object.specs.Ways use direct, laid, laid_contents
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from RattleInstances.Proofs.Calls use reaches_only
 from RattleInstances.Calls use CallOnly
 from RattleInstances.Proofs.Calls.Trees use no_foreign_keeps
@@ -92,15 +93,26 @@ from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Logic use inl, inr
 use std.Option
 from std.Option use Option, none, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
 abbrev pub plain_call : String → Bool
 plain_call name = is_covered (routine_for name).2
 
--- A small image is laid out as it is: no veneers.
-laid_as_they_are : (all : List Definition) → all ≡ map (laid true) all
+-- A small image is laid out as it is: no veneers and no stubs.
+as_it_is : (contents : Contents) → laid_contents veneer_reach direct contents ≡ contents
+as_it_is (Kinds.Code _) = refl
+as_it_is (Kinds.Constant _) = refl
+as_it_is (Kinds.Variable _) = refl
+as_it_is (Kinds.Zeroed _ _) = refl
+as_it_is (Kinds.ThreadLocal _ _) = refl
+as_it_is (Kinds.Cache _ _) = refl
+
+laid_as_they_are : (all : List Definition) → all ≡ map (laid veneer_reach direct) all
 laid_as_they_are [] = refl
-laid_as_they_are (first ∷ rest) = ap (λ it. first ∷ it) (laid_as_they_are rest)
+laid_as_they_are (first ∷ rest) =
+    ap₂ (λ (it : Definition) (more : List Definition). it ∷ more)
+      (sym (ap (λ (c : Contents). record first { contents = c }) (as_it_is first.contents)))
+      (laid_as_they_are rest)
 
 abbrev way_in : Places → Callee → (way : ℕ) → Option Symbol
 way_in known callee (suc zero) = symbol_for known (function_item callee)
@@ -468,7 +480,7 @@ mod _ (source : Source) (ids : List StaticId) (hints : Hints)
 
       laid_out : IsLaidOut [ object ] [ object ]
       laid_out = record {
-        small = true;
+        way = direct;
         same = laid_as_they_are (definitions_of [ object ]);
         sound = code_is_sound;
       }

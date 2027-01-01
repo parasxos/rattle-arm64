@@ -3,7 +3,7 @@
 
 -- The linker's steps add up to its spec.
 
-from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.base.specs.Text use Bytes
 from Rattle.limits.specs.TheConstants use MAX_NAME_BYTES
 from Rattle.link.specs.Loading use FitsIn
@@ -28,7 +28,8 @@ from Rattle.link.specs.Lemmas.Sections use
     first_local-aligned, first_local-near, inside_or_apart, is_cache-section, is_code-section,
     is_thread_local-section, rights_in-own, same_section-iff, start_of-first
 from Rattle.link.specs.Link use
-    CanLink, Defines, MayUse, ReachesBy, all_relocations, declared_symbols, definitions_of, has_branch,
+    CanLink, Defines, MayUse, ReachesBy, all_relocations, all_suit, code_length, declared_symbols,
+    definitions_of, has_branch, has_page,
     footprint, image_size,
     image_size, is_cache, is_code, is_from_runtime, locals_footprint, name_size, slot_size,
     text_room, all_sound
@@ -40,12 +41,12 @@ from Rattle.link.types use
     Bss, Data, Pointers, Rodata, Tables, Text, ThreadLocals, section-Section as Section
 from Rattle.machine_constants.specs.Reach use IsSmall, is_far, is_small, is_small-by
 from Rattle.object.specs.Code use has_near
-from Rattle.object.specs.Contents use size_of
+from Rattle.object.specs.Contents use relocations_of, size_of
 from Rattle.object.specs.Object use Definition, Object, symbol_of
 from Rattle.object.specs.Types.Contents use Contents
 from Rattle.object.types use
     Cache, Code, Constant, LocalsStart, Marker, PointersEnd, Runtime, Start, Static, ThreadLocal,
-    Variable, Zeroed, symbol-Symbol as Symbol
+    Variable, Zeroed, relocation-Relocation as Relocation, symbol-Symbol as Symbol
 from RattleLemmas.Proofs.Lists.Sums use get_or-le-sum_by
 from RattleLemmas.Lists use sum_by, get_or_zero, sum_by
 from RattleLemmas.Options use IsSome
@@ -53,7 +54,7 @@ from RattleLemmas.Quantifiers use All, Contains
 from native.Bool use eqb
 from native.List use get_or, get_or-eq_default, length, length-append, length-replicate, replicate
 from std.Bool use Bool, cond, false, true
-from std.List use List, ◌++◌
+from std.List use List, [], ◌++◌, ◌∷◌
 from std.Logic use inl, inr, ◌↔◌, ◌⊎◌
 from std.Path use ap₂, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
@@ -320,7 +321,28 @@ mod _ {layout : Layout} {pointers rodata text variables : Bytes} (objects : List
             (item_is_in_section is_layout k d inside));
   }
 
+  -- Code that can run has no reference of x86-64's, which the loaded program's spec speaks of.
+  no_near : (size : ℕ) (relocations : List (Relocation Symbol))
+      → all_suit size relocations ≡ true
+      → has_near relocations ≡ false
+  no_near size [] _ = refl
+  no_near size (r ∷ rest) suited =
+      let later = no_near size rest (grind_qf only suited) in
+      grind_qf only (suited, later)
+
+  sound_at : (definitions : List Definition)
+      → all_sound definitions ≡ true
+      → (k : ℕ) (d : Definition)
+      → k < length definitions
+      → has_near (relocations_of (get_or definitions k d).contents) ≡ false
+  sound_at [] _ k d inside = absurd omega
+  sound_at (it ∷ rest) sound zero d inside =
+      no_near (code_length it.contents) (relocations_of it.contents) (grind_qf only sound)
+  sound_at (it ∷ rest) sound (suc k) d inside =
+      sound_at rest (grind_qf only sound) k d omega
+
   pub has_program : {process : ProcessImage}
+      → all_sound (definitions_of objects) ≡ true
       → ReachesBy
           (all_relocations (definitions_of objects))
           (size_in layout.sizes Text)
@@ -331,7 +353,7 @@ mod _ {layout : Layout} {pointers rodata text variables : Bytes} (objects : List
           process
       → HasProgram objects process
   unfolding address_in
-  has_program reaches maps = record {
+  has_program sound reaches maps = record {
     base = maps.base;
     is_base = maps.is_base;
     offset = address_in layout;
@@ -366,7 +388,7 @@ mod _ {layout : Layout} {pointers rodata text variables : Bytes} (objects : List
           base_is_aligned = base_is_aligned is_layout k d inside maps.base maps.is_aligned.1;
           fits_each_copy = fits_each_copy is_layout k d inside;
           is_in_range = is_in_range layout _ _ it.contents in_section;
-          reaches = λ _. omega only reaches.0;
+          reaches = λ near. absurd (grind_qf only (near, sound_at (definitions_of objects) sound k d inside));
         };
     are_disjoint = items_are_disjoint is_layout;
     has_labels = empty_code_labels is_layout;
@@ -401,9 +423,8 @@ mod _ {layout : Layout} {pointers rodata text variables : Bytes} (objects : List
               (definitions_of objects) in
         omega only (same, is_layout.sizes_of.each ThreadLocals);
     is_small = omega only layout.sizes.fits;
-    is_reachable = omega only reaches.0;
     starts = maps.starts;
-    below = omega only reaches.0;
+    pages_reach = λ some_page. omega only (reaches.0 some_page);
     has_pointers =
         let size = contents_size is_layout is_pointers in
         let in_body = body_has_sections.0 in
@@ -412,11 +433,12 @@ mod _ {layout : Layout} {pointers rodata text variables : Bytes} (objects : List
           (maps.has_part Pointers 4096 pointers omega (omega only size) has.byte, omega only size);
   }
 
--- `link` ensures `FitsIn (image_size objects)` of its file, and that it accepted the objects. Those
--- bound an image on AArch64 to what an `adrp` reaches.
+-- `link` ensures `FitsIn (image_size objects)` of its file, and that it accepted the objects. Where there is
+-- an `adrp`, those bound the image to what one reaches.
 pub fits_in_reach : {objects : List Object} {bytes : Bytes}
     → CanLink objects
+    → has_page (all_relocations (definitions_of objects)) ≡ true
     → FitsIn (image_size objects) bytes
     → FitsIn (2 ^ 32) bytes
-fits_in_reach can_link fits elf parses =
-    omega only (fits elf parses, can_link.reaches.0)
+fits_in_reach can_link some_page fits elf parses =
+    omega only (fits elf parses, can_link.reaches.0 some_page)

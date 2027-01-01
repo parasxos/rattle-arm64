@@ -1,0 +1,29 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- In an executable that is too large for its references to reach, code gets veneers, and in one that an
+-- `adrp` can't span it gets far stubs. This is the twin of `compiler/backend/link`'s module of this name.
+
+from Rattle.link.specs.Link use definitions_of, image_size, text_room
+from Rattle.machine_constants.specs.Reach use is_small
+from Rattle.machine_constants.types use ADDRESS_REACH, DIRECT_REACH
+from Rattle.object.specs.Object use Object
+from Rattle.object.specs.Ways use Way, by_far_stubs, by_veneers, direct, laid_object
+from native.Bool use leb
+from std.Bool use cond
+from std.List use List, map
+
+-- The first way that is enough.
+abbrev pub way_of : List Object → Way
+way_of objects =
+    cond (is_small (text_room (definitions_of objects)) (image_size objects)) direct
+      (cond (leb (image_size (map (laid_object DIRECT_REACH by_veneers) objects)) ADDRESS_REACH)
+        by_veneers by_far_stubs)
+
+abbrev pub laid_by : Way → List Object → List Object
+laid_by direct objects = objects
+laid_by way objects = map (laid_object DIRECT_REACH way) objects
+
+-- What is laid out.
+unfoldable pub as_linked : List Object → List Object
+as_linked objects = laid_by (way_of objects) objects

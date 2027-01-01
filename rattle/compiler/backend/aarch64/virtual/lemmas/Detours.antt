@@ -1,23 +1,26 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- Loaded code, with and without veneers.
+-- Loaded code, with and without veneers and far stubs.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.assembler.specs.Loaded use
-    Arrives, Detours, HasText, IsLoaded, Linked, aimed, aiming, has_branch, is_branch, linked_bytes
+    Arrives, Detours, HasText, IsLoaded, Linked, aimed, aiming, is_branch, is_page, linked_bytes
 from Rattle.object.specs.Code use AreInside, Code, relocate, width
+from Rattle.object.specs.FarStubs use goes_far, has_far
 from Rattle.object.specs.Lemmas.Relocate use inside_rest, length-relocate
 from Rattle.object.types use
-    Address, AddressOrStub, relocation-Field as Field, relocation-Relocation as Relocation,
+    Address, AddressOrStub, Branch26, Far48, FarHigh, FarLow, FarPage48, Low12, Near, NearOrStub, Page21,
+    WordHigh, WordLow, relocation-Field as Field, relocation-Relocation as Relocation,
     symbol-Symbol as Symbol
 from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-nil, All-tail
 from RattleLemmas.Quantifiers use All
+from RattleLemmas.Tests use if◌then◌else◌
 from native.List use length
-from std.Bool use false
+from std.Bool use Bool, false, true
 from std.List use List, [], map, ◌++◌, ◌∷◌
-from std.Option use none
-from std.Path use refl, subst, subst⁻¹, ◌≡◌
+from std.Option use Option, none, some
+from std.Path use refl, subst, subst⁻¹, sym, ◌≡◌
 
 -- A field takes room.
 pub width-positive : (field : Field) → 0 < width field
@@ -25,14 +28,52 @@ width-positive (Address _) = omega
 width-positive (AddressOrStub _) = omega
 width-positive _ = omega
 
--- A relocation that names itself keeps its place and its field.
-pub inside_aiming : (relocations : List (Relocation Symbol)) (size : ℕ)
+-- A page that goes to a stub is filled as a `Near`, which takes the same room.
+page_width : (field : Field) → is_page field ≡ true → width field ≡ 4
+page_width Page21 _ = refl
+page_width (Address _) never = grind only never
+page_width (AddressOrStub _) never = grind only never
+page_width Branch26 never = grind only never
+page_width (Far48 _) never = grind only never
+page_width FarHigh never = grind only never
+page_width FarLow never = grind only never
+page_width (FarPage48 _) never = grind only never
+page_width Low12 never = grind only never
+page_width Near never = grind only never
+page_width (NearOrStub _) never = grind only never
+page_width WordHigh never = grind only never
+page_width WordLow never = grind only never
+
+pub width-aiming : (detours : Detours) (base : ℕ) (r : Relocation Symbol)
+    → width (aiming detours base r).field ≡ width r.field
+width-aiming detours base r = by_detour (detours (base + r.offset))
+  where
+    by_page : (paged : Bool) → is_page r.field ≡ paged
+        → width (if paged then Near else r.field) ≡ width r.field
+    by_page true is_paged = sym (page_width r.field is_paged)
+    by_page false _ = refl
+
+    by_detour : (gap : Option ℕ)
+        → width (elim gap [ | none ↦ r.field | some _ ↦ if is_page r.field then Near else r.field ])
+          ≡ width r.field
+    by_detour none = refl
+    by_detour (some _) = by_page (is_page r.field) refl
+
+-- A relocation that names itself keeps its place and its room.
+pub inside_aiming : (detours : Detours) (base : ℕ) (relocations : List (Relocation Symbol))
+    (size : ℕ)
     → AreInside relocations size
-    → AreInside (map aiming relocations) size
-inside_aiming [] _ _ _ _ is_index = absurd omega
-inside_aiming (r ∷ _) _ inside zero _ _ = inside 0 r omega
-inside_aiming (r ∷ rest) size inside (suc k) default is_index =
-    inside_aiming rest size (inside_rest r rest size inside) k default omega
+    → AreInside (map (aiming detours base) relocations) size
+inside_aiming _ _ [] _ _ _ _ is_index = absurd omega
+inside_aiming detours base (r ∷ _) _ inside zero _ _ =
+    omega only (inside 0 r omega, width-aiming detours base r)
+inside_aiming detours base (r ∷ rest) size inside (suc k) default is_index =
+    inside_aiming detours base rest size (inside_rest r rest size inside) k default omega
+
+pub width-word : (field : Field) → 4 ≤ width field
+width-word (Address _) = omega
+width-word (AddressOrStub _) = omega
+width-word _ = omega
 
 -- What holds of every one of two lists holds of each.
 pub all_apart : {A : Type 0} (P : A → Type 0) (first rest : List A)
@@ -43,41 +84,66 @@ all_apart P (r ∷ first) rest all =
     let later = all_apart P first rest (All-tail P r (first ++ rest) all) in
     (All-cons P r first (All-head P r (first ++ rest) all) later.0, later.1)
 
+-- A field that has no far stub is neither a branch nor a page.
+not_far : (field : Field) → goes_far field ≡ false
+    → (is_branch field ≡ false) × (is_page field ≡ false)
+not_far (Address _) _ = (refl, refl)
+not_far (AddressOrStub _) _ = (refl, refl)
+not_far Branch26 never = grind only never
+not_far (Far48 _) _ = (refl, refl)
+not_far FarHigh _ = (refl, refl)
+not_far FarLow _ = (refl, refl)
+not_far (FarPage48 _) _ = (refl, refl)
+not_far Low12 _ = (refl, refl)
+not_far Near _ = (refl, refl)
+not_far (NearOrStub _) _ = (refl, refl)
+not_far Page21 never = grind only never
+not_far WordHigh _ = (refl, refl)
+not_far WordLow _ = (refl, refl)
+
 mod _ (detours : Detours) (base : ℕ) where
   pub length-linked_bytes : (image : Linked) (code : Code)
       → AreInside code.relocations (length code.bytes)
       → length (linked_bytes image detours base code) ≡ length code.bytes
   length-linked_bytes image code inside =
-      length-relocate (aimed image detours base) base (map aiming code.relocations) code.bytes
-        (inside_aiming code.relocations _ inside)
+      length-relocate (aimed image detours base) base (map (aiming detours base) code.relocations)
+        code.bytes (inside_aiming detours base code.relocations _ inside)
 
-  pub arrive_apart : (image : Linked) (first rest : List (Relocation Symbol))
-      → All (Arrives image detours base) (first ++ rest)
-      → All (Arrives image detours base) first × All (Arrives image detours base) rest
-  arrive_apart image [] _ all = (All-nil (Arrives image detours base), all)
-  arrive_apart image (r ∷ first) rest all =
-      let Does = Arrives image detours base in
-      let later = arrive_apart image first rest (All-tail Does r (first ++ rest) all) in
+  pub arrive_apart : (image : Linked) (bytes : List ℕ) (first rest : List (Relocation Symbol))
+      → All (Arrives image detours base bytes) (first ++ rest)
+      → All (Arrives image detours base bytes) first × All (Arrives image detours base bytes) rest
+  arrive_apart image bytes [] _ all = (All-nil (Arrives image detours base bytes), all)
+  arrive_apart image bytes (r ∷ first) rest all =
+      let Does = Arrives image detours base bytes in
+      let later = arrive_apart image bytes first rest (All-tail Does r (first ++ rest) all) in
       (All-cons Does r first (All-head Does r (first ++ rest) all) later.0, later.1)
 
-  -- A branch that has no veneer is filled in for its target, and so is a field that isn't a branch.
+  -- A field that is neither a branch nor a page is filled in for its target.
   pub aimed_plain : (image : Linked) (r : Relocation Symbol)
       → is_branch r.field ≡ false
+      → is_page r.field ≡ false
       → aimed image detours base r ≡ image.address r.target
-  aimed_plain image r is_plain = grind_qf only is_plain
+  aimed_plain image r no_branch no_page = grind_qf only (no_branch, no_page)
+
+  -- And no field but a page's changes its kind.
+  pub aiming_plain : (r : Relocation Symbol)
+      → is_page r.field ≡ false
+      → (aiming detours base r).field ≡ r.field
+  aiming_plain r no_page = grind_qf only no_page
 
   plain_aiming : (image : Linked) (relocations : List (Relocation Symbol)) (bytes : List ℕ)
-      → has_branch relocations ≡ false
-      → relocate (aimed image detours base) base (map aiming relocations) bytes
+      → has_far relocations ≡ false
+      → relocate (aimed image detours base) base (map (aiming detours base) relocations) bytes
         ≡ relocate image.address base relocations bytes
   plain_aiming image [] bytes _ = refl
-  plain_aiming image (r ∷ rest) bytes no_branch =
-      let is_plain : is_branch r.field ≡ false = grind_qf only no_branch in
-      rw (aimed_plain image r is_plain) (plain_aiming image rest _ (grind_qf only no_branch))
+  plain_aiming image (r ∷ rest) bytes none_far =
+      let plain = not_far r.field (grind_qf only none_far) in
+      rw (aimed_plain image r plain.0 plain.1, aiming_plain r plain.1)
+        (plain_aiming image rest _ (grind_qf only none_far))
 
 direct_aiming : (image : Linked) (base : ℕ) (relocations : List (Relocation Symbol))
     (bytes : List ℕ)
-    → relocate (aimed image (λ _. none) base) base (map aiming relocations) bytes
+    → relocate (aimed image (λ _. none) base) base (map (aiming (λ _. none) base) relocations) bytes
       ≡ relocate image.address base relocations bytes
 direct_aiming image base [] bytes = refl
 direct_aiming image base (r ∷ rest) bytes = direct_aiming image base rest _
@@ -93,7 +159,7 @@ mod _ {image : Linked} {base : ℕ} (code : Code) where
       (image.start ≤ base) × (base + length code.bytes ≤ image.end)
       → base % 4 ≡ 0
       → HasText image.text base (relocate image.address base code.relocations code.bytes)
-      → All (Arrives image (λ _. none) base) code.relocations
+      → All (Arrives image (λ _. none) base code.bytes) code.relocations
       → IsLoaded image base code
   loaded_directly is_inside is_aligned has_text reaches = record {
     detours = λ _. none;
@@ -103,12 +169,12 @@ mod _ {image : Linked} {base : ℕ} (code : Code) where
     reaches = reaches;
   }
 
-  -- Code with no branch has no veneer to read, so its text is plain.
+  -- Code with no branch and no page has no veneer or stub to read, so its text is plain.
   pub has_plain_text :
       IsLoaded image base code
-      → has_branch code.relocations ≡ false
+      → has_far code.relocations ≡ false
       → HasText image.text base (relocate image.address base code.relocations code.bytes)
-  has_plain_text loaded no_branch =
+  has_plain_text loaded none_far =
       subst (HasText image.text base)
-        (plain_aiming loaded.detours base image code.relocations code.bytes no_branch)
+        (plain_aiming loaded.detours base image code.relocations code.bytes none_far)
         loaded.has_text

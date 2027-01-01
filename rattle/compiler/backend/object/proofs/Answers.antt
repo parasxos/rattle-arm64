@@ -5,6 +5,7 @@ pub mod Batch
 pub mod Code
 pub mod Contents
 pub mod Directory
+pub mod FarStubs
 pub mod File
 pub mod Group
 pub mod Item

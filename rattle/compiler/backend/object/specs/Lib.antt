@@ -7,6 +7,8 @@ pub mod Contents
 pub mod Code
 pub mod Stubs
 pub mod Veneers
+pub mod FarStubs
+pub mod Ways
 pub mod Data
 pub mod Rope
 pub mod Symbol

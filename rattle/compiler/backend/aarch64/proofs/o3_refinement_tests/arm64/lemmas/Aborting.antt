@@ -99,18 +99,18 @@ jumps_directly linked entry target aligned (has_text, reaching) =
       is_word)
 
 -- Layout aligns what a branch goes to, directly or through a veneer.
-is_aligned_target : (linked : Linked) (gap : Option ℕ) (place target : ℕ)
-    → Reaches linked gap Branch26 place target
+is_aligned_target : (linked : Linked) (gap : Option ℕ) (word place target : ℕ)
+    → Reaches linked gap Branch26 word place target
     → target % 4 ≡ 0
-is_aligned_target _ none _ _ reached = reached.1
-is_aligned_target _ (some _) _ _ reached = reached.is_target
+is_aligned_target _ none _ _ _ reached = reached.1
+is_aligned_target _ (some _) _ _ _ reached = reached.is_target
 
 pub is_branch_target : (linked : Linked) (entry : ℕ) (target : Symbol)
     → IsLoaded linked entry (jumping_code target)
     → IsTarget (linked.address target)
 is_branch_target linked entry target loaded =
     (omega only ((linked.has_symbol target).1, linked.in_user_space),
-      is_aligned_target linked _ _ _
+      is_aligned_target linked _ _ _ _
         (loaded.reaches 0 (record { offset = 0; field = Branch26; target = target }) omega refl))
 
 -- The branch of `jumps_to` starts where the code does.

@@ -21,6 +21,21 @@ logic_test(
     tags = ["runs_program"],
 )
 
+# A proved program of 4.5 GB, at every level. Each executable is a sparse file of that length, so they run only when named.
+program_test(
+    name = "constants",
+    srcs = ["constants.rt"],
+    interpret = False,
+    optimize_too = True,
+    root = "constants.rt",
+    status = 42,
+    tags = [
+        "manual",
+        "no-cache",
+    ],
+    deps = ["//library/std"],
+)
+
 # `//tests/config:large_code` in other sizes. Each takes minutes, and more than 16 GB of memory, so they run only when named.
 # - O3 writes about 22 KB for a function, so upstream's 80,000 take less than the 2 GiB that the program asks for.
 # - The usual build orders every load and store and writes 250 KB, so 80,000 would take 20 GB, and 67 GB of memory to build.

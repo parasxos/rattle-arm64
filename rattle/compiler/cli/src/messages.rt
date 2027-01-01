@@ -142,10 +142,6 @@ pub fn link_error(error: &link::Error, main: &str) -> String {
             format!("the alignment of `{}` isn't a power of two", name.as_str()),
         Error::Malformed(name) => format!("`{}` is malformed in its object", name.as_str()),
         Error::NoStart => String::from("no object defines where the program starts"),
-        Error::TooLarge if IS_AARCH64 => format!(
-            "the program, its `--table-space` and the padding that aligns its statics take more memory than an executable may use, which is 4 GiB for one with a proof and {} GiB for one that is built with `--unproved`",
-            limits::MAX_IMAGE_BYTES >> 30
-        ),
         Error::TooLarge => format!(
             "the program, its `--table-space` and the padding that aligns its statics don't fit in the {} GiB of memory that an executable may use",
             limits::MAX_IMAGE_BYTES >> 30

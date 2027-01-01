@@ -14,8 +14,9 @@ from RattleInstances.Proofs.Calls use reaches_only
 from RattleInstances.Proofs.Calls.Trees use ForeignKeeps
 from Rattle.link.specs.Link use CanLink, definitions_of, local_ids
 from Rattle.link.specs.Stubs use as_linked
-from Rattle.object.specs.Lemmas.Stubs use stubs_are_veneers
-from Rattle.x64_linking.specs.Lemmas.Loading use laid
+from Rattle.link.specs.Stubs use way_of
+from Rattle.object.specs.Ways use Way, direct, laid
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from Rattle.x64_linking.specs.Lemmas.Relinked use laid_same
 use Rattle.link.specs.Loading
 from Rattle.link.specs.Memory use HasProgram
@@ -59,12 +60,12 @@ is_plain_enough source names foreign = λ _ _ _ _ _. reaches_only plain_call nam
 pub laid_links :
     (source : Behavior.Source) (objects linked : List Object) (file : File)
     (holds : HoldsProgram source objects) (sound : HasSoundCode (definitions_of objects))
-    (small : Bool)
-    (laid_out : definitions_of linked ≡ map (laid small) (definitions_of objects))
+    (way : Way)
+    (laid_out : definitions_of linked ≡ map (laid veneer_reach way) (definitions_of objects))
     → CanLink linked
     → IsPlain source.program
     → Links source holds.choices.tables.copies linked file (λ _ _. Unit)
-laid_links source objects linked file holds sound small laid_out can_link is_plain =
+laid_links source objects linked file holds sound way laid_out can_link is_plain =
     compiled_links source objects linked file can_link
       (record {
         main = holds.main;
@@ -86,9 +87,9 @@ laid_links source objects linked file holds sound small laid_out can_link is_pla
         (λ id listed.
           holds.locals id
             (subst (IsIn id)
-              (ap local_ids laid_out ∙ same_locals_laid small (definitions_of objects)) listed)))
+              (ap local_ids laid_out ∙ same_locals_laid way (definitions_of objects)) listed)))
       (record {
-        small = small;
+        way = way;
         same = laid_out;
         sound = λ symbol code defined. (sound.fields symbol code defined,
             sound.has_room symbol code defined, sound.branches_go_to_code symbol code defined,
@@ -107,7 +108,7 @@ laid_links source objects linked file holds sound small laid_out can_link is_pla
         let ids = (holds.has_runtime.2).ids in
         let statics = laid_statics laid_same holds.statics in
         let holes_same =
-          ap holes_of laid_same ∙ same_holes_laid small (definitions_of objects) in
+          ap holes_of laid_same ∙ same_holes_laid way (definitions_of objects) in
         let fills =
           subst⁻¹
             (HoldsFills source.program holds.choices.tables.needs holds.choices.tables.has_globals
@@ -121,28 +122,28 @@ laid_links source objects linked file holds sound small laid_out can_link is_pla
           (λ holes. IsCompiled run mapped holds.main
               (entry_of holds.by_thunk holds.main) ids holes)
           (holds.has_holes ∙ sym holes_same)
-          (is_compiled run holds.choices mapped fits small (definitions_of objects) laid_same sound
+          (is_compiled run holds.choices mapped fits way (definitions_of objects) laid_same sound
               holds.code (sym has_copies) statics fills holds.foreign holds.main holds.by_thunk holds.has_entry follows)
 
 laid_run_with_copies :
     (source : Behavior.Source) (objects linked : List Object) (bytes : List ℕ)
     (holds : HoldsProgram source objects) (sound : HasSoundCode (definitions_of objects))
-    (small : Bool)
-    (laid_out : definitions_of linked ≡ map (laid small) (definitions_of objects))
+    (way : Way)
+    (laid_out : definitions_of linked ≡ map (laid veneer_reach way) (definitions_of objects))
     → CanLink linked
     → Loading.IsStaticPie bytes
     → Loading.WhenLoaded bytes (HasProgram linked)
     → IsPlain source.program
     → IsExecutableOf (declaring source holds.choices.tables.copies) (Loading.file_of bytes)
-laid_run_with_copies source objects linked bytes holds sound small laid_out can_link is_static loads
+laid_run_with_copies source objects linked bytes holds sound way laid_out can_link is_static loads
       is_plain =
     linked_run source holds.choices.tables.copies linked bytes (λ _ _. Unit) is_static
       (λ boot launch process valid formed.
         (loads boot launch process valid formed, λ _ _. tt))
-      (laid_links source objects linked (Loading.file_of bytes) holds sound small laid_out can_link
+      (laid_links source objects linked (Loading.file_of bytes) holds sound way laid_out can_link
         is_plain)
 
--- The objects as `link` takes them, in a small image.
+-- The objects as `link` takes them, in a way image.
 pub linked_run_with_copies :
     (source : Behavior.Source) (objects : List Object) (bytes : List ℕ)
     (holds : HoldsProgram source objects)
@@ -154,7 +155,7 @@ pub linked_run_with_copies :
 linked_run_with_copies source objects bytes holds can_link =
     let same = kept_as_they_are (definitions_of objects) in
     laid_run_with_copies source objects objects bytes holds
-      (sound objects can_link true (definitions_of objects) same) true same can_link
+      (sound objects can_link direct (definitions_of objects) same) direct same can_link
 
 -- x86-64's `objects_run_with_copies`: what `link` lays out of the objects, veneers and all.
 pub objects_run_with_copies :
@@ -166,7 +167,7 @@ pub objects_run_with_copies :
     → IsPlain source.program
     → IsExecutableOf (declaring source holds.choices.tables.copies) (Loading.file_of bytes)
 objects_run_with_copies source objects bytes holds can_link =
-    let same = laid_same stubs_are_veneers objects in
+    let same = laid_same refl objects in
     laid_run_with_copies source objects (as_linked objects) bytes holds
       (sound (as_linked objects) can_link _ (definitions_of objects) same) _ same can_link
 
@@ -178,6 +179,6 @@ pub objects_links_with_copies :
     → IsPlain source.program
     → Links source holds.choices.tables.copies (as_linked objects) file (λ _ _. Unit)
 objects_links_with_copies source objects file holds can_link =
-    let same = laid_same stubs_are_veneers objects in
+    let same = laid_same refl objects in
     laid_links source objects (as_linked objects) file holds
       (sound (as_linked objects) can_link _ (definitions_of objects) same) _ same can_link

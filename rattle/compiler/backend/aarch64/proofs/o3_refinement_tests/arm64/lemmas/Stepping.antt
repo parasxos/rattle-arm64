@@ -3,11 +3,11 @@
 
 -- Running A64 instructions under `Runs`, and what a processor shows where a call starts.
 
-from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌-◌, ◌<◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌-◌, ◌<◌
 from Rattle.a64_assembler.specs.Assembler use Is, Placement, RefersToAddress, from_far, from_near
 from Rattle.a64_assembler.specs.Instructions use Branch, Instruction, Register, Relative, X16, X30
 from Rattle.a64_assembler.specs.Loaded use displace
-from Rattle.a64_native.specs.Chip64 use Allows, Shows64
+from Rattle.a64_native.specs.Chip64 use Allows, Shows64, Takes
 use Rattle.a64_native.specs.Chip64 as Native
 from Rattle.a64_small.specs.Core64 use Core64, set_register
 from Rattle.a64_small.specs.Machine64 use CanExecute64, IsTarget, access_of64, destination64, execute64
@@ -135,6 +135,20 @@ mod _ (scene : Scene) (readable writable : ℕ → Bool) (Goal : ℕ → CpuOf s
 -- A branch to a symbol, directly or through a veneer, changes nothing that the virtual machine sees: the
 -- veneer's `x16` is no register of it.
 mod _ (scene : Scene) (readable writable : ℕ → Bool) (Goal : ℕ → CpuOf scene → Type 0) where
+  -- A sequence of the processor theory's steps, and then the rest.
+  takes_runs : (n count : ℕ) {cpu : CpuOf scene} {Then : CpuOf scene → Type 0}
+      → Takes scene.host.chip n scene.host.setting.image (plain readable writable) cpu Then
+      → ((later : CpuOf scene) → Then later → Runs scene readable writable Goal (count + n) later)
+      → Runs scene readable writable Goal count cpu
+  takes_runs zero count {cpu} was rest =
+      let same : count + 0 ≡ count = omega in
+      subst (λ (c : ℕ). Runs scene readable writable Goal c cpu) same (rest cpu was)
+  takes_runs (suc n) count (may_run, goes) rest =
+      executes may_run λ later step.
+        takes_runs n (suc count) (goes later step) λ last was.
+          let same : count + suc n ≡ suc count + n = omega in
+          subst (λ (c : ℕ). Runs scene readable writable Goal c last) same (rest last was)
+
   pub run_branch : {count from to target : ℕ} {cpu : CpuOf scene}
       → RefersToAddress Branch target (placed scene.linked) from to
       → IsTarget target
@@ -171,9 +185,9 @@ mod _ (scene : Scene) (readable writable : ℕ → Bool) (Goal : ℕ → CpuOf s
         (λ _. refl)
         λ _ one shows_one bytes_one.
           assumes λ sane _.
-            let (may_first, goes_first) =
+            let (more, takes) =
               scene.host.follows.native.goes_far scene.host.setting.image (placed scene.linked)
-                (plain readable writable) target far.veneer far.veneer_end one.registers
+                (plain readable writable) target far.veneer one.registers
                 (Native.core_of scene.host.chip cpu) scene.host.is_linked.has_code far.goes_on
                 is_target.0 is_target.1
                 (rw (goes_to from to far.veneer far.leaves.0 (ends_after far.leaves.1) far.leaves.2)
@@ -187,26 +201,21 @@ mod _ (scene : Scene) (readable writable : ℕ → Bool) (Goal : ℕ → CpuOf s
             let start : CpuOf scene =
               cpu_with scene one.registers cpu.bytes in
             let same_one : start ≡ one = rw (← bytes_one) in
-            executes (subst (λ (c : CpuOf scene). scene.host.chip.MayRun scene.host.setting.image
-                  (plain readable writable) c) same_one may_first)
-              λ two first_step.
-                let (may_second, goes_second) =
-                  goes_first two
-                    (subst⁻¹ (λ (c : CpuOf scene). scene.host.chip.Step scene.host.setting.image
-                        (plain readable writable) c two) same_one first_step) in
-                executes may_second
-                  λ three second_step.
-                    let (may_third, goes_third) = goes_second three second_step in
-                    executes may_third
-                      λ later third_step.
-                        let (now, same) = goes_third later third_step in
-                        rest (suc (suc (suc (suc count)))) later omega now.is_at
-                          (same_core_past scene cpu later target same now.register now.vector
-                            now.upper)
-                          same
+            takes_runs (suc more) (suc count)
+              (subst (λ (c : CpuOf scene). Takes scene.host.chip (suc more) scene.host.setting.image
+                    (plain readable writable) c
+                    (λ (after : CpuOf scene).
+                      Shows64 scene.host.chip after.registers target
+                        (set_register X16 target (Native.core_of scene.host.chip cpu))
+                      × (after.bytes ≡ cpu.bytes)))
+                same_one takes)
+              λ later (now, same).
+                rest (suc count + suc more) later omega now.is_at
+                  (same_core_past scene cpu later target same now.register now.vector now.upper)
+                  same
     where
       veneer_is_target : IsTarget far.veneer
       veneer_is_target =
-          let text = far.goes_on.has_text in
+          let low = far.goes_on.in_user_space in
           let aligned = far.goes_on.is_aligned in
-          (omega only (text.in_user_space), aligned)
+          (omega only (low), aligned)

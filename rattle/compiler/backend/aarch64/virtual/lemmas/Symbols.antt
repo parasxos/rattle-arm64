@@ -4,6 +4,7 @@
 -- Relocated instructions reach their symbols.
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.a64_assembler.specs.Assembler use low_word
 from Rattle.a64_assembler.specs.Encoding use branch_field, encode as encode_native, number,
     reaches as native_reaches, word
 from Rattle.assembler.specs.Assembler use Appends, Draft, GoesByVeneer, IsValid, LoadsPage,
@@ -14,17 +15,18 @@ from Rattle.assembler.specs.Instructions use
     Call, Jump, JumpIf, JumpIfNear, LoadAddress, R10, R11, R12, R13, R14, R15, R8, R9, Rax, Rbp, Rbx, Rcx, Rdi,
     Rdx, Register, Relative, RelativeOp, Rsi, Rsp
 from Rattle.assembler.specs.Lemmas.Appends use
-    all_encode_relative, displace-distance, encode-Relative, weaken
-from Rattle.assembler.specs.Lemmas.Detours use aimed_plain
+    all_encode_relative, displace-distance, encode-Relative, split_text, weaken
+from Rattle.assembler.specs.Lemmas.Detours use aimed_plain, aiming_plain
 from Rattle.assembler.specs.Lemmas.Joins use appends_loaded, valid_with_code, with_code
 from Rattle.assembler.specs.Loaded use
-    ArePaged, HasText, HasVeneer, IsLoaded, Linked, Reaches, displace, sign_extend
+    ArePaged, HasPageStub, HasText, HasVeneer, IsLoaded, IsUserAddress, Jumps, Linked, Reaches, Text,
+    by_adrp, by_far_stub, by_stub, by_veneer, displace, jump_word, sign_extend
 from Rattle.assembler.specs.Lowering use from_start, real
 from Rattle.object.specs.Code use
-    AreInside, Code, distance, field_value, fill, little_endian, overwrite
+    AreInside, Code, distance, field_value, fill, little_endian, overwrite, word_at
 from Rattle.object.specs.Lemmas.Relocate use length-little_endian
 from Rattle.object.types use
-    Branch26, Low12, Page21, relocation-Relocation as Relocation, symbol-Symbol as Symbol
+    Branch26, Low12, Near, Page21, relocation-Relocation as Relocation, symbol-Symbol as Symbol
 from native.List use length, length-append
 from native.Nat use add-zero, zero-add
 use Rattle.a64_assembler.specs.Instructions as A
@@ -238,6 +240,11 @@ reference_size (LoadAddress _) = 8
 reference_size (JumpIfNear _) = 8
 reference_size op = lead op + 4
 
+-- A veneer and a far stub lie where code does.
+jumps_user : (text : Text) (start target : ℕ) → Jumps text start target → IsUserAddress start
+jumps_user text start target (by_veneer _ held) = omega only held.in_user_space
+jumps_user text start target (by_far_stub held) = omega only held.in_user_space
+
 mod _ (at : Placement) (op : RelativeOp) (ok : IsBranch op) (symbol : Symbol) (from : ℕ)
     (loaded : IsLoaded at.image from (branch_code op symbol)) where
   -- The linker's field is filled in for the branch's target, or for its veneer.
@@ -253,7 +260,8 @@ mod _ (at : Placement) (op : RelativeOp) (ok : IsBranch op) (symbol : Symbol) (f
           → RefersTo op (at.image.address symbol) at from (from + lead op + 4)
             ⊎ GoesByVeneer op (at.image.address symbol) at from (from + lead op + 4)
       by_detour none is_none =
-          let reach : Reaches at.image none Branch26 (from + lead op) (at.image.address symbol) =
+          let reach : Reaches at.image none Branch26 (word_at (lead op) (placeholder op))
+              (from + lead op) (at.image.address symbol) =
             rw is_none at (loaded.reaches 0 rel omega refl) in
           let text : HasText at.image.text from
               (fill Branch26 (lead op) (from + lead op) (at.image.address symbol) (placeholder op)) =
@@ -268,50 +276,145 @@ mod _ (at : Placement) (op : RelativeOp) (ok : IsBranch op) (symbol : Symbol) (f
             rw is_gap at loaded.has_text in
           inr (record {
             veneer = from + lead op + gap;
-            veneer_end = from + lead op + gap + 12;
             leaves =
                 branch_refers at op ok from (from + lead op + gap) (omega only reach.is_near)
                   (omega only reach.is_near) (omega only reach.is_near) (omega only reach.is_near)
                   text;
             goes_on = record {
-              has_text = reach.has_text;
-              ends = refl;
-              is_paged = reach.is_paged;
+              goes_on = reach.goes_on;
+              in_user_space =
+                  jumps_user at.image.text (from + lead op + gap) (at.image.address symbol)
+                    reach.goes_on;
               is_aligned = omega only reach.is_near;
               is_target = reach.is_target;
             };
           })
 
--- A page is reached the same way with a detour or without, which the clauses of `Reaches` say only
--- once the detour is known.
-reaches_page : (image : Linked) (gap : Option ℕ) (place target : ℕ)
-    → Reaches image gap Page21 place target
-    → ArePaged place target
-reaches_page image none place target reached = reached
-reaches_page image (some gap) place target reached = reached
+-- ## An `adrp` that goes to a stub
+
+-- What the linker fills into its place: a `b`, as a `Near`.
+near_value : (place value : ℕ) → value < 2 ^ 32
+    → field_value Near place (place + 4 + value) ≡ value
+near_value place value is_small = omega
+
+jump_value : (place gap : ℕ) → gap < 2 ^ 27
+    → jump_word place (place + gap) ≡ 0x1400_0000 + gap / 4
+jump_value place gap is_near = omega
+
+jumped_pair : (r : Register) → (from target value : ℕ)
+    → fill Low12 4 (from + 4) target
+        (fill Near 0 (from + 0) (from + 0 + 4 + value) (placeholder (LoadAddress r)))
+      ≡ little_endian 4 (field_value Near (from + 0) (from + 0 + 4 + value))
+        ++ low_word (real r) (from + 4) target
+unfolding little_endian overwrite
+jumped_pair Rax from target value = refl
+jumped_pair Rcx from target value = refl
+jumped_pair Rdx from target value = refl
+jumped_pair Rbx from target value = refl
+jumped_pair Rsp from target value = refl
+jumped_pair Rbp from target value = refl
+jumped_pair Rsi from target value = refl
+jumped_pair Rdi from target value = refl
+jumped_pair R8 from target value = refl
+jumped_pair R9 from target value = refl
+jumped_pair R10 from target value = refl
+jumped_pair R11 from target value = refl
+jumped_pair R12 from target value = refl
+jumped_pair R13 from target value = refl
+jumped_pair R14 from target value = refl
+jumped_pair R15 from target value = refl
+
+-- The stub of an `adrp` loads the register that the `adrp` names.
+pair_register : (r : Register) → word_at 0 (placeholder (LoadAddress r)) % 32 ≡ number (real r)
+unfolding little_endian
+pair_register Rax = refl
+pair_register Rcx = refl
+pair_register Rdx = refl
+pair_register Rbx = refl
+pair_register Rsp = refl
+pair_register Rbp = refl
+pair_register Rsi = refl
+pair_register Rdi = refl
+pair_register R8 = refl
+pair_register R9 = refl
+pair_register R10 = refl
+pair_register R11 = refl
+pair_register R12 = refl
+pair_register R13 = refl
+pair_register R14 = refl
+pair_register R15 = refl
 
 mod _ (at : Placement) (r : Register) (symbol : Symbol) (from : ℕ)
     (is_named : number (real r) < 31)
     (loaded : IsLoaded at.image from (page_code r symbol)) where
   pub page_loaded : LoadsPage r (at.image.address symbol) at from (from + 8)
-  page_loaded =
-      let first : Relocation Symbol = record { offset = 0; field = Page21; target = symbol } in
-      let second : Relocation Symbol = record { offset = 4; field = Low12; target = symbol } in
-      let target = at.image.address symbol in
-      let text : HasText at.image.text from
-          (fill Low12 4 (from + 4) target (fill Page21 0 (from + 0) target (placeholder (LoadAddress r)))) =
-        rw (aimed_plain loaded.detours from at.image first refl,
-            aimed_plain loaded.detours from at.image second refl)
-          at loaded.has_text in
-      record {
-        has_text = subst (HasText at.image.text from) (page_text r from target) text;
-        ends = refl;
-        is_paged =
-            reaches_page at.image (loaded.detours from) from target
-              (rw (add-zero from) at (loaded.reaches 0 first omega refl));
-        is_aligned = loaded.is_aligned;
-        is_named = is_named;
-      }
+  page_loaded = by_detour (loaded.detours (from + 0)) refl
+    where
+      target : ℕ
+      target = at.image.address symbol
+
+      first : Relocation Symbol
+      first = record { offset = 0; field = Page21; target = symbol }
+
+      second : Relocation Symbol
+      second = record { offset = 4; field = Low12; target = symbol }
+
+      by_detour : (gap : Option ℕ) → loaded.detours (from + 0) ≡ gap
+          → LoadsPage r target at from (from + 8)
+      by_detour none is_none =
+          let text : HasText at.image.text from
+              (fill Low12 4 (from + 4) target
+                (fill Page21 0 (from + 0) target (placeholder (LoadAddress r)))) =
+            rw (is_none,
+                aimed_plain loaded.detours from at.image second refl refl,
+                aiming_plain loaded.detours from second refl)
+              at loaded.has_text in
+          let both = split_text
+              (little_endian 4 (0x9000_0000 + number (real r) + field_value Page21 from target)) _
+              (subst (HasText at.image.text from) (page_text r from target) text) in
+          let reach : ArePaged (from + 0) target =
+            rw is_none at (loaded.reaches 0 first omega refl) in
+          record {
+            has_page = by_adrp (rw (add-zero from) at reach) both.0;
+            has_low =
+                rw (length-little_endian 4
+                    (0x9000_0000 + number (real r) + field_value Page21 from target))
+                  at both.1;
+            ends = refl;
+            is_aligned = loaded.is_aligned;
+            is_named = is_named;
+          }
+      by_detour (some gap) is_gap =
+          let reach : HasPageStub at.image.text
+              (word_at 0 (placeholder (LoadAddress r)) % 32) (from + 0) gap target =
+            rw is_gap at (loaded.reaches 0 first omega refl) in
+          let near : gap < 2 ^ 27 = omega only reach.is_near in
+          let value : ℕ = 0x1400_0000 + gap / 4 in
+          let text : HasText at.image.text from
+              (fill Low12 4 (from + 4) target
+                (fill Near 0 (from + 0) (from + 0 + 4 + value)
+                  (placeholder (LoadAddress r)))) =
+            rw (is_gap,
+                aimed_plain loaded.detours from at.image second refl refl,
+                aiming_plain loaded.detours from second refl)
+              at loaded.has_text in
+          let both = split_text
+              (little_endian 4 (field_value Near (from + 0) (from + 0 + 4 + value))) _
+              (subst (HasText at.image.text from) (jumped_pair r from target value) text) in
+          record {
+            has_page = by_stub (from + gap)
+                (omega only (near, reach.is_near, reach.jumps_back, loaded.is_aligned))
+                (omega only (near, reach.in_user_space), reach.in_user_space.1)
+                (rw (near_value (from + 0) value (omega only near), ← jump_value from gap near)
+                  at both.0)
+                (rw (pair_register r, add-zero from) at reach.has_text);
+            has_low =
+                rw (length-little_endian 4 (field_value Near (from + 0) (from + 0 + 4 + value)))
+                  at both.1;
+            ends = refl;
+            is_aligned = loaded.is_aligned;
+            is_named = is_named;
+          }
 
 -- ## The fragment
 

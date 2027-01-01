@@ -3,15 +3,13 @@
 
 //! Builds an executable from all its crates' MIR, as a verdict does, but with no proofs.
 
-use crate::{bodies, config, notes, proved};
+use crate::{config, notes, proved};
 use backend::Program;
 use base::ItemId;
-use cli::arguments::{Arguments, IS_AARCH64};
-use cli::stored::Input;
+use cli::arguments::Arguments;
 use cli::{disk, messages, steps};
-use codegen::{BuildError, Named, Unit};
-use link::Error;
-use mir_library::{Bodies, Source};
+use codegen::{Named, Unit};
+use mir_library::Bodies;
 use pool::Pool;
 
 const FOR_FOREIGN_CODE: &str =
@@ -46,11 +44,6 @@ pub fn write_executable(
     let config = config::of(arguments);
     let mut workers = config::workers(arguments, config, pool)?;
     let outcome = backend::build(program, config, &mut workers, pool);
-    if IS_AARCH64 && let Err(BuildError::Link(Error::TooLarge)) = &outcome {
-        parallel::leave(pool, crates);
-        parallel::leave(pool, workers);
-        return write_far(arguments, bodies, pool);
-    }
     let message = match proved::worded(arguments, outcome) {
         Ok(built) => {
             if arguments.refuses_fallback {
@@ -70,34 +63,6 @@ pub fn write_executable(
         return Err(message);
     }
     Err(format!("{message}\n{FOR_FOREIGN_CODE}"))
-}
-
-/// An executable of over 4 GiB on AArch64. The link that has a theorem refuses it, so this compiles the
-/// crates again, as one object, for the link that no theorem covers.
-#[never_panics]
-#[unconfined]
-fn write_far(arguments: &Arguments<'_>, bodies: Vec<Bodies>, pool: &Pool) -> Result<(), String> {
-    let mut crates = Vec::new();
-    for it in bodies {
-        crates.push(with_references(it));
-    }
-    let joined = bodies::joined(arguments, crates)?;
-    let object = bodies::compile(arguments, vec![joined], pool)?;
-    steps::link_inputs(arguments, vec![Input::Loaded(object)], pool)
-}
-
-/// The bodies of a source that is built here don't say which items each function mentions, by which
-/// [`bodies::joined`] picks what `main` reaches.
-#[never_panics]
-fn with_references(bodies: Bodies) -> Bodies {
-    let (foreign, linked) = (bodies.foreign().to_vec(), bodies.linked().to_vec());
-    let (mut functions, declarations) = bodies.into_items();
-    for function in &mut functions {
-        if let Some(source) = &mut function.source {
-            *source = Source::new(source.function.clone(), source.summary.hint);
-        }
-    }
-    Bodies::with_foreign(functions, declarations, Vec::new(), foreign).with_linked(linked)
 }
 
 #[never_panics]

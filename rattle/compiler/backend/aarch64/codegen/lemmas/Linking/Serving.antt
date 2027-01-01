@@ -20,7 +20,8 @@ from Rattle.codegen.specs.Lemmas.Linking.Interface use
 from Rattle.codegen.specs.Lemmas.Linking.Loads use loads
 from Rattle.codegen.specs.Lemmas.Linking.Laid use data_defined
 from Rattle.codegen.specs.Lemmas.Premises use HasSoundCode
-from Rattle.x64_linking.specs.Lemmas.Loading use laid
+from Rattle.object.specs.Ways use Way, laid
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from std.List use map
 from Rattle.codegen.specs.Lemmas.Linking.Recipes use defined_is_at, loads_tables
 from Rattle.codegen.specs.Lemmas.Linking.Tables use has_settings
@@ -100,8 +101,8 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
     (depth_fits : source.program.declarations.limits.max_type_depth < 2 ^ 32)
     (has_constant_bytes : HasConstantBytesIn choices mapped)
     (has_descriptor : HasDescriptorIn choices mapped)
-    (small : Bool) (definitions : List Definition)
-    (laid_same : items mapped ≡ map (laid small) definitions)
+    (way : Way) (definitions : List Definition)
+    (laid_same : items mapped ≡ map (laid veneer_reach way) definitions)
     (sound : HasSoundCode definitions)
     (holds : HoldsCode source.program choices definitions)
     (has_copies : choices.tables.copies ≡ mapped.instances) where
@@ -135,7 +136,7 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
         (links_tables (loaded_for source choices mapped space) choices.tables definitions
           holds.tables
           (loads_tables source choices mapped space is_space is_x86_64 depth_fits has_descriptor
-            small definitions laid_same sound holds (_, is_defined, has_scalars)
+            way definitions laid_same sound holds (_, is_defined, has_scalars)
             (record {
               has_scalar = words.has_scalar;
               has_zero = words.has_zero;
@@ -158,7 +159,7 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
           → HasRoutine source.program.declarations.limits own.0 index lines
           → HasListing chosen (linked_of mapped) index lines =
         λ _ _ (it, is_own, routine). routine.meets (linked_of mapped) _ (
-          (loads mapped small definitions laid_same sound).code (record {
+          (loads mapped way definitions laid_same sound).code (record {
             it = it;
             is_listed = own.2 it is_own;
             has_symbol = routine.symbol;

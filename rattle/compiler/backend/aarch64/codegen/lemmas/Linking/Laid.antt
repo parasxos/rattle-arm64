@@ -1,12 +1,13 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- What `link` lays out of the compiler's definitions: veneers in the code where the image is not small.
+-- What `link` lays out of the compiler's definitions: veneers or far stubs in the code where the image is
+-- large.
 -- The definitions of data stay, and the laid code is as sound as the code. Only AArch64 has this.
 
 from Rattle.x64_linking.specs.Objects use DefinesDescriptor
 from RattleLanguage.Syntax use FunctionId
-from Prim.Native.Nat use ℕ, ◌+◌, ◌%◌
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌%◌
 from Rattle.object.specs.Code use AreInside, Code
 from Rattle.object.specs.Object use Definition, symbol_of
 from Rattle.object.specs.Contents use pointers_of
@@ -17,14 +18,22 @@ from Rattle.x64_refinement.specs.Internal.StaticDefinitions use HasBytes
 from RattleDenotation.Program use Program
 from Rattle.object.specs.Types.Contents use Contents
 from Rattle.link.specs.Link use is_code
+from Rattle.object.specs.FarStubs use
+    far_kept, far_parts, far_register, far_stub_size, far_stubbed, goes_far, has_far, in_far_stubs,
+    takes_far_stubs
+from Rattle.object.specs.Lemmas.FarStubs use far_stubbed_reaches, inside_far_stubbed
+from Rattle.object.specs.Ways use
+    Way, by_far_stubs, by_veneers, direct, laid, laid_code, laid_contents
 from Rattle.object.specs.Veneers use
     has_branch, in_veneers, is_branch, kept, start_of, takes_veneers, veneer_size, veneered
 from Rattle.object.specs.Lemmas.Veneers use inside_veneered, veneered_reaches
 from Rattle.object.types use
-    contents-Contents as Kinds,
+    Address, AddressOrStub, Branch26, Far48, FarHigh, FarLow, FarPage48, Low12, Near, NearOrStub,
+    Page21, WordHigh, WordLow, contents-Contents as Kinds,
     relocation-Field as Field, relocation-Relocation as Relocation, symbol-Symbol as Symbol
 from Rattle.x64_linking.specs.Lemmas.Loading use
-    IsAarch64, laid, laid_code, laid_contents, laid_is, veneer_reach
+    IsAarch64, laid_is, veneer_reach
+from Rattle.x64_linking.specs.Lemmas.FarStubbed use far_taken, unstubbed
 from Rattle.x64_linking.specs.Lemmas.Veneered use split, unveneered, veneers_taken
 from Rattle.x64_linking.specs.Objects use Defines
 from Rattle.runtime_theory.specs.Lemmas.Memory.Items use IsSoundCode
@@ -38,22 +47,22 @@ from std.Logic use inl, inr
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 from Rattle.codegen.specs.Lemmas.Premises use HasSoundCode
 
-pub listed_laid : (small : Bool) (definitions : List Definition) (it : Definition)
+pub listed_laid : (way : Way) (definitions : List Definition) (it : Definition)
     → IsIn it definitions
-    → IsIn (laid small it) (map (laid small) definitions)
+    → IsIn (laid veneer_reach way it) (map (laid veneer_reach way) definitions)
 listed_laid _ [] _ never = absurd never
-listed_laid _ (_ ∷ _) _ (inl same) = inl (ap (laid _) same)
-listed_laid small (_ ∷ rest) it (inr later) = inr (listed_laid small rest it later)
+listed_laid _ (_ ∷ _) _ (inl same) = inl (ap (laid _ _) same)
+listed_laid way (_ ∷ rest) it (inr later) = inr (listed_laid way rest it later)
 
-pub defines_laid : (small : Bool) (definitions : List Definition) {symbol : Symbol}
+pub defines_laid : (way : Way) (definitions : List Definition) {symbol : Symbol}
       {contents : Contents}
     → Defines definitions symbol contents
-    → Defines (map (laid small) definitions) symbol (laid_contents small contents)
-defines_laid small definitions defines = record {
-  it = laid small defines.it;
-  is_listed = listed_laid small definitions defines.it defines.is_listed;
+    → Defines (map (laid veneer_reach way) definitions) symbol (laid_contents veneer_reach way contents)
+defines_laid way definitions defines = record {
+  it = laid veneer_reach way defines.it;
+  is_listed = listed_laid way definitions defines.it defines.is_listed;
   has_symbol = defines.has_symbol;
-  has_contents = ap (laid_contents small) defines.has_contents;
+  has_contents = ap (laid_contents veneer_reach way) defines.has_contents;
 }
 
 -- A list with no branch: what is asked of its branches holds.
@@ -127,37 +136,123 @@ veneered_is_sound definitions code takes fields inside =
       no_branches (λ (r : Relocation Symbol). r.offset % 4 ≡ 0) (veneered code).relocations
         none_of)
 
-pub laid_is_sound : (small : Bool) (definitions : List Definition)
+-- ## Far stubs
+
+branch_goes_far : (field : Field) → is_branch field ≡ true → goes_far field ≡ true
+branch_goes_far Branch26 _ = refl
+branch_goes_far Page21 _ = refl
+branch_goes_far (Address _) never = absurd (cc only never)
+branch_goes_far (AddressOrStub _) never = absurd (cc only never)
+branch_goes_far (Far48 _) never = absurd (cc only never)
+branch_goes_far (FarPage48 _) never = absurd (cc only never)
+branch_goes_far FarHigh never = absurd (cc only never)
+branch_goes_far FarLow never = absurd (cc only never)
+branch_goes_far Low12 never = absurd (cc only never)
+branch_goes_far Near never = absurd (cc only never)
+branch_goes_far (NearOrStub _) never = absurd (cc only never)
+branch_goes_far WordHigh never = absurd (cc only never)
+branch_goes_far WordLow never = absurd (cc only never)
+
+-- The far-stubbed code keeps no branch: each goes by its stub.
+far_no_branch : (rs : List (Relocation Symbol)) → has_far rs ≡ false → has_branch rs ≡ false
+far_no_branch [] _ = refl
+far_no_branch (r ∷ rest) none_of =
+    split (is_branch r.field)
+      (λ is_it.
+        absurd (grind_qf only (none_of, branch_goes_far r.field is_it)))
+      λ is_not. grind_qf only (is_not, far_no_branch rest (grind_qf only none_of))
+
+part_field : (r : Relocation Symbol) (offset what : ℕ) (branches : Bool)
+    → IsAarch64 (record r { offset = offset; field = cond branches (Far48 what) (FarPage48 what) })
+part_field _ _ what true = inr (inr (inr (inr (inr (what, inl refl)))))
+part_field _ _ what false = inr (inr (inr (inr (inr (what, inr refl)))))
+
+parts_fields : (start register : ℕ) (r : Relocation Symbol)
+    → All IsAarch64 (far_parts start register r)
+parts_fields start register r = each [ 0, 1, 2, 3, 4, 5, 6 ]
+  where
+    part : ℕ → Relocation Symbol
+    part k = record r {
+      offset = start + 4 * k;
+      field = cond (is_branch r.field) (Far48 (register * 8 + k)) (FarPage48 (register * 8 + k));
+    }
+
+    each : (ks : List ℕ) → All IsAarch64 (map part ks)
+    each [] = All-nil IsAarch64
+    each (k ∷ ks) =
+        All-cons IsAarch64 (part k) (map part ks)
+          (part_field r (start + 4 * k) (register * 8 + k) (is_branch r.field)) (each ks)
+
+stub_fields : (start : ℕ) (rs : List (Relocation Symbol)) (bytes : List ℕ)
+    → All IsAarch64 (in_far_stubs start rs bytes)
+stub_fields _ [] _ = All-nil IsAarch64
+stub_fields start (r ∷ rest) bytes =
+    split (goes_far r.field)
+      (λ is_far.
+        let parts = far_parts start (far_register r bytes) r in
+        let others = in_far_stubs (start + far_stub_size) rest bytes in
+        subst⁻¹
+          (λ (b : Bool). All IsAarch64 (cond b (parts ++ others) (in_far_stubs start rest bytes)))
+          is_far
+          (join IsAarch64 parts others (parts_fields start (far_register r bytes) r)
+            (stub_fields (start + far_stub_size) rest bytes)))
+      λ is_near.
+        subst⁻¹
+          (λ (b : Bool).
+            All IsAarch64
+              (cond b
+                (far_parts start (far_register r bytes) r
+                  ++ in_far_stubs (start + far_stub_size) rest bytes)
+                (in_far_stubs start rest bytes)))
+          is_near
+          (stub_fields start rest bytes)
+
+near_fields : (rs : List (Relocation Symbol)) → All IsAarch64 rs → All IsAarch64 (far_kept rs)
+near_fields [] _ = All-nil IsAarch64
+near_fields (r ∷ rest) each =
+    split (goes_far r.field)
+      (λ is_far.
+        subst⁻¹ (λ (b : Bool). All IsAarch64 (cond b (far_kept rest) (r ∷ far_kept rest))) is_far
+          (near_fields rest (All-tail IsAarch64 r rest each)))
+      λ is_near.
+        subst⁻¹ (λ (b : Bool). All IsAarch64 (cond b (far_kept rest) (r ∷ far_kept rest))) is_near
+          (All-cons IsAarch64 r (far_kept rest) (All-head IsAarch64 r rest each)
+            (near_fields rest (All-tail IsAarch64 r rest each)))
+
+stubbed_is_sound : (definitions : List Definition) (code : Code)
+    → takes_far_stubs veneer_reach code ≡ true
+    → All IsAarch64 code.relocations
+    → AreInside code.relocations (length code.bytes)
+    → IsSoundCode definitions (far_stubbed code)
+stubbed_is_sound definitions code takes fields inside =
+    let rs = code.relocations in
+    let none_of : has_branch (far_stubbed code).relocations ≡ false =
+      far_no_branch (far_stubbed code).relocations (far_stubbed_reaches code) in
+    (join IsAarch64 (far_kept rs)
+        (in_far_stubs (start_of (length code.bytes)) rs code.bytes) (near_fields rs fields)
+        (stub_fields (start_of (length code.bytes)) rs code.bytes),
+      inside_far_stubbed veneer_reach code takes inside,
+      no_branches
+        (λ (r : Relocation Symbol). (to : Code) × Defines definitions r.target (Kinds.Code to))
+        (far_stubbed code).relocations none_of,
+      no_branches (λ (r : Relocation Symbol). r.offset % 4 ≡ 0) (far_stubbed code).relocations
+        none_of)
+
+pub laid_is_sound : (way : Way) (definitions : List Definition)
     → HasSoundCode definitions
     → (symbol : Symbol) (code : Code)
     → Defines definitions symbol (Kinds.Code code)
-    → IsSoundCode (map (laid small) definitions) (laid_code small code)
-laid_is_sound small definitions sound symbol code defines =
-    split small
-      (λ is_small.
-        subst⁻¹ (λ (b : Bool). IsSoundCode (map (laid b) definitions) (laid_code b code)) is_small
-          (kept_sound true))
-      λ large.
-        split (takes_veneers veneer_reach code)
-          (λ takes.
-            subst⁻¹ (λ (b : Bool). IsSoundCode (map (laid b) definitions) (laid_code b code)) large
-              (subst⁻¹ (IsSoundCode (map (laid false) definitions))
-                (veneers_taken veneer_reach code takes)
-                (veneered_is_sound (map (laid false) definitions) code takes
-                  (sound.fields symbol code defines) (sound.has_room symbol code defines))))
-          λ takes_none.
-            subst⁻¹ (λ (b : Bool). IsSoundCode (map (laid b) definitions) (laid_code b code)) large
-              (subst⁻¹ (IsSoundCode (map (laid false) definitions))
-                (unveneered veneer_reach code takes_none) (kept_sound false))
+    → IsSoundCode (map (laid veneer_reach way) definitions) (laid_code veneer_reach way code)
+laid_is_sound way definitions sound symbol code defines = by way
   where
     -- The code as it was: each branch still goes to code, laid out in its turn.
-    kept_sound : (b : Bool) → IsSoundCode (map (laid b) definitions) code
+    kept_sound : (b : Way) → IsSoundCode (map (laid veneer_reach b) definitions) code
     kept_sound b =
         (sound.fields symbol code defines, sound.has_room symbol code defines,
           (λ k default inside is_it.
             let (to, found) = sound.branches_go_to_code symbol code defines k default inside is_it in
             let there = defines_laid b definitions found in
-            (laid_code b to,
+            (laid_code veneer_reach b to,
               record {
                 it = there.it;
                 is_listed = there.is_listed;
@@ -166,35 +261,58 @@ laid_is_sound small definitions sound symbol code defines =
               })),
           sound.branches_are_at_words symbol code defines)
 
+    by : (b : Way)
+        → IsSoundCode (map (laid veneer_reach b) definitions) (laid_code veneer_reach b code)
+    by direct = kept_sound direct
+    by by_veneers =
+        split (takes_veneers veneer_reach code)
+          (λ takes.
+            subst⁻¹ (IsSoundCode (map (laid veneer_reach by_veneers) definitions))
+              (veneers_taken veneer_reach code takes)
+              (veneered_is_sound (map (laid veneer_reach by_veneers) definitions) code takes
+                (sound.fields symbol code defines) (sound.has_room symbol code defines)))
+          λ takes_none.
+            subst⁻¹ (IsSoundCode (map (laid veneer_reach by_veneers) definitions))
+              (unveneered veneer_reach code takes_none) (kept_sound by_veneers)
+    by by_far_stubs =
+        split (takes_far_stubs veneer_reach code)
+          (λ takes.
+            subst⁻¹ (IsSoundCode (map (laid veneer_reach by_far_stubs) definitions))
+              (far_taken veneer_reach code takes)
+              (stubbed_is_sound (map (laid veneer_reach by_far_stubs) definitions) code takes
+                (sound.fields symbol code defines) (sound.has_room symbol code defines)))
+          λ takes_none.
+            subst⁻¹ (IsSoundCode (map (laid veneer_reach by_far_stubs) definitions))
+              (unstubbed veneer_reach code takes_none) (kept_sound by_far_stubs)
+
 -- A definition of data is laid as it is.
-pub laid_data : (small : Bool) (contents : Contents) → is_code contents ≡ false
-    → laid_contents small contents ≡ contents
-laid_data true _ _ = refl
-laid_data false (Kinds.Code _) never = absurd (cc only never)
-laid_data false (Kinds.Constant _) _ = refl
-laid_data false (Kinds.Variable _) _ = refl
-laid_data false (Kinds.Zeroed _ _) _ = refl
-laid_data false (Kinds.ThreadLocal _ _) _ = refl
-laid_data false (Kinds.Cache _ _) _ = refl
+pub laid_data : (way : Way) (contents : Contents) → is_code contents ≡ false
+    → laid_contents veneer_reach way contents ≡ contents
+laid_data _ (Kinds.Code _) never = absurd (cc only never)
+laid_data _ (Kinds.Constant _) _ = refl
+laid_data _ (Kinds.Variable _) _ = refl
+laid_data _ (Kinds.Zeroed _ _) _ = refl
+laid_data _ (Kinds.ThreadLocal _ _) _ = refl
+laid_data _ (Kinds.Cache _ _) _ = refl
 
 -- What the compiler defines as data, the objects as laid out define.
-pub data_defined : {small : Bool} {definitions laid_out : List Definition}
-    → laid_out ≡ map (laid small) definitions
+pub data_defined : {way : Way} {definitions laid_out : List Definition}
+    → laid_out ≡ map (laid veneer_reach way) definitions
     → {symbol : Symbol} {contents : Contents}
     → is_code contents ≡ false
     → Defines definitions symbol contents
     → Defines laid_out symbol contents
-data_defined {small} {definitions} laid_same {symbol} {contents} is_data defines =
-    let there = defines_laid small definitions defines in
+data_defined {way} {definitions} laid_same {symbol} {contents} is_data defines =
+    let there = defines_laid way definitions defines in
     record {
       it = there.it;
       is_listed = subst⁻¹ (IsIn there.it) laid_same there.is_listed;
       has_symbol = there.has_symbol;
-      has_contents = there.has_contents ∙ laid_data small contents is_data;
+      has_contents = there.has_contents ∙ laid_data way contents is_data;
     }
 
-pub descriptor_laid : {small : Bool} {definitions laid_out : List Definition}
-    → laid_out ≡ map (laid small) definitions
+pub descriptor_laid : {way : Way} {definitions laid_out : List Definition}
+    → laid_out ≡ map (laid veneer_reach way) definitions
     → {id : FunctionId}
     → DefinesDescriptor definitions id
     → DefinesDescriptor laid_out id
@@ -204,8 +322,8 @@ descriptor_laid laid_same it = record {
   is_descriptor = it.is_descriptor;
 }
 
--- A small image is laid from its definitions as they are.
-kept_contents : (contents : Contents) → laid_contents true contents ≡ contents
+-- A direct image is laid from its definitions as they are.
+kept_contents : (contents : Contents) → laid_contents veneer_reach direct contents ≡ contents
 kept_contents (Kinds.Code _) = refl
 kept_contents (Kinds.Constant _) = refl
 kept_contents (Kinds.Variable _) = refl
@@ -213,57 +331,57 @@ kept_contents (Kinds.Zeroed _ _) = refl
 kept_contents (Kinds.ThreadLocal _ _) = refl
 kept_contents (Kinds.Cache _ _) = refl
 
-pub kept_as_they_are : (definitions : List Definition) → definitions ≡ map (laid true) definitions
+pub kept_as_they_are : (definitions : List Definition) → definitions ≡ map (laid veneer_reach direct) definitions
 kept_as_they_are [] = refl
 kept_as_they_are (first ∷ rest) =
     ap (λ (it : Definition). it ∷ rest)
       (sym (ap (λ contents. record first { contents = contents }) (kept_contents first.contents)))
-    ∙ ap (laid true first ∷◌) (kept_as_they_are rest)
+    ∙ ap (laid veneer_reach direct first ∷◌) (kept_as_they_are rest)
 
 -- ## The other direction
 
-listed_before : (small : Bool) (definitions : List Definition) (new : Definition)
-    → IsIn new (map (laid small) definitions)
-    → (it : Definition) × IsIn it definitions × (new ≡ laid small it)
+listed_before : (way : Way) (definitions : List Definition) (new : Definition)
+    → IsIn new (map (laid veneer_reach way) definitions)
+    → (it : Definition) × IsIn it definitions × (new ≡ laid veneer_reach way it)
 listed_before _ [] _ never = absurd never
 listed_before _ (first ∷ _) _ (inl same) = (first, inl refl, same)
-listed_before small (_ ∷ rest) new (inr later) =
-    let (it, listed, is_it) = listed_before small rest new later in
+listed_before way (_ ∷ rest) new (inr later) =
+    let (it, listed, is_it) = listed_before way rest new later in
     (it, inr listed, is_it)
 
 code_of : Code → Contents → Code
 code_of _ (Kinds.Code code) = code
 code_of default _ = default
 
-code_before : (small : Bool) (contents : Contents) (code : Code)
-    → laid_contents small contents ≡ Kinds.Code code
-    → (was : Code) × (contents ≡ Kinds.Code was) × (code ≡ laid_code small was)
+code_before : (way : Way) (contents : Contents) (code : Code)
+    → laid_contents veneer_reach way contents ≡ Kinds.Code code
+    → (was : Code) × (contents ≡ Kinds.Code was) × (code ≡ laid_code veneer_reach way was)
 unfolding code_of
-code_before small (Kinds.Code was) code is =
-    (was, refl, sym (ap (code_of code) (sym (laid_is small was) ∙ is)))
-code_before small (Kinds.Constant bytes) _ is =
-    absurd (cc only (sym (laid_data small (Kinds.Constant bytes) refl) ∙ is))
-code_before small (Kinds.Variable bytes) _ is =
-    absurd (cc only (sym (laid_data small (Kinds.Variable bytes) refl) ∙ is))
-code_before small (Kinds.Zeroed size align) _ is =
-    absurd (cc only (sym (laid_data small (Kinds.Zeroed size align) refl) ∙ is))
-code_before small (Kinds.ThreadLocal size align) _ is =
-    absurd (cc only (sym (laid_data small (Kinds.ThreadLocal size align) refl) ∙ is))
-code_before small (Kinds.Cache size align) _ is =
-    absurd (cc only (sym (laid_data small (Kinds.Cache size align) refl) ∙ is))
+code_before way (Kinds.Code was) code is =
+    (was, refl, sym (ap (code_of code) (sym (laid_is way was) ∙ is)))
+code_before way (Kinds.Constant bytes) _ is =
+    absurd (cc only (sym (laid_data way (Kinds.Constant bytes) refl) ∙ is))
+code_before way (Kinds.Variable bytes) _ is =
+    absurd (cc only (sym (laid_data way (Kinds.Variable bytes) refl) ∙ is))
+code_before way (Kinds.Zeroed size align) _ is =
+    absurd (cc only (sym (laid_data way (Kinds.Zeroed size align) refl) ∙ is))
+code_before way (Kinds.ThreadLocal size align) _ is =
+    absurd (cc only (sym (laid_data way (Kinds.ThreadLocal size align) refl) ∙ is))
+code_before way (Kinds.Cache size align) _ is =
+    absurd (cc only (sym (laid_data way (Kinds.Cache size align) refl) ∙ is))
 
 -- The code of the objects as laid out is sound.
-pub laid_code_sound : {small : Bool} {definitions laid_out : List Definition}
-    → laid_out ≡ map (laid small) definitions
+pub laid_code_sound : {way : Way} {definitions laid_out : List Definition}
+    → laid_out ≡ map (laid veneer_reach way) definitions
     → HasSoundCode definitions
     → (symbol : Symbol) (code : Code)
     → Defines laid_out symbol (Kinds.Code code)
     → IsSoundCode laid_out code
-laid_code_sound {small} {definitions} {laid_out} laid_same sound symbol code defines =
+laid_code_sound {way} {definitions} {laid_out} laid_same sound symbol code defines =
     let (it, listed, is_it) =
-      listed_before small definitions defines.it (subst (IsIn defines.it) laid_same defines.is_listed) in
+      listed_before way definitions defines.it (subst (IsIn defines.it) laid_same defines.is_listed) in
     let (was, is_was, is_out) =
-      code_before small it.contents code
+      code_before way it.contents code
         (sym (ap (λ (d : Definition). d.contents) is_it) ∙ defines.has_contents) in
     let before : Defines definitions symbol (Kinds.Code was) = record {
       it = it;
@@ -272,38 +390,37 @@ laid_code_sound {small} {definitions} {laid_out} laid_same sound symbol code def
       has_contents = is_was;
     } in
     subst⁻¹ (IsSoundCode laid_out) is_out
-      (subst⁻¹ (λ (all : List Definition). IsSoundCode all (laid_code small was)) laid_same
-        (laid_is_sound small definitions sound symbol was before))
+      (subst⁻¹ (λ (all : List Definition). IsSoundCode all (laid_code veneer_reach way was)) laid_same
+        (laid_is_sound way definitions sound symbol was before))
 
 -- ## What the driver shows of the objects, of the objects as laid out
 
-laid_pointers : (small : Bool) (contents : Contents)
-    → pointers_of (laid_contents small contents) ≡ pointers_of contents
-laid_pointers true (Kinds.Code _) = refl
-laid_pointers false (Kinds.Code _) = refl
-laid_pointers small (Kinds.Constant bytes) =
-    ap pointers_of (laid_data small (Kinds.Constant bytes) refl)
-laid_pointers small (Kinds.Variable bytes) =
-    ap pointers_of (laid_data small (Kinds.Variable bytes) refl)
-laid_pointers small (Kinds.Zeroed size align) =
-    ap pointers_of (laid_data small (Kinds.Zeroed size align) refl)
-laid_pointers small (Kinds.ThreadLocal size align) =
-    ap pointers_of (laid_data small (Kinds.ThreadLocal size align) refl)
-laid_pointers small (Kinds.Cache size align) =
-    ap pointers_of (laid_data small (Kinds.Cache size align) refl)
+laid_pointers : (way : Way) (contents : Contents)
+    → pointers_of (laid_contents veneer_reach way contents) ≡ pointers_of contents
+laid_pointers _ (Kinds.Code _) = refl
+laid_pointers way (Kinds.Constant bytes) =
+    ap pointers_of (laid_data way (Kinds.Constant bytes) refl)
+laid_pointers way (Kinds.Variable bytes) =
+    ap pointers_of (laid_data way (Kinds.Variable bytes) refl)
+laid_pointers way (Kinds.Zeroed size align) =
+    ap pointers_of (laid_data way (Kinds.Zeroed size align) refl)
+laid_pointers way (Kinds.ThreadLocal size align) =
+    ap pointers_of (laid_data way (Kinds.ThreadLocal size align) refl)
+laid_pointers way (Kinds.Cache size align) =
+    ap pointers_of (laid_data way (Kinds.Cache size align) refl)
 
-pub same_holes_laid : (small : Bool) (definitions : List Definition)
-    → holes_of (map (laid small) definitions) ≡ holes_of definitions
+pub same_holes_laid : (way : Way) (definitions : List Definition)
+    → holes_of (map (laid veneer_reach way) definitions) ≡ holes_of definitions
 same_holes_laid _ [] = refl
-same_holes_laid small (first ∷ rest) =
-    λ i. holes_at (symbol_of first) (laid_pointers small first.contents i)
-      ++ same_holes_laid small rest i
+same_holes_laid way (first ∷ rest) =
+    λ i. holes_at (symbol_of first) (laid_pointers way first.contents i)
+      ++ same_holes_laid way rest i
 
-pub same_locals_laid : (small : Bool) (definitions : List Definition)
-    → local_ids (map (laid small) definitions) ≡ local_ids definitions
+pub same_locals_laid : (way : Way) (definitions : List Definition)
+    → local_ids (map (laid veneer_reach way) definitions) ≡ local_ids definitions
 same_locals_laid _ [] = refl
-same_locals_laid small (first ∷ rest) =
-    ap (λ ids. local_id (symbol_of first) ++ ids) (same_locals_laid small rest)
+same_locals_laid way (first ∷ rest) =
+    ap (λ ids. local_id (symbol_of first) ++ ids) (same_locals_laid way rest)
 
 pub static_data : (is_writable : Bool) (bytes : ℕ → ℕ) (contents : Contents)
     → HasBytes is_writable bytes contents
@@ -315,8 +432,8 @@ static_data _ _ (Kinds.Zeroed _ _) _ = refl
 static_data _ _ (Kinds.ThreadLocal _ _) _ = refl
 static_data _ _ (Kinds.Cache _ _) _ = refl
 
-abbrev pub laid_statics : {small : Bool} {definitions laid_out : List Definition}
-    → laid_out ≡ map (laid small) definitions
+abbrev pub laid_statics : {way : Way} {definitions laid_out : List Definition}
+    → laid_out ≡ map (laid veneer_reach way) definitions
     → {program : Program}
     → HoldsStatics program definitions
     → HoldsStatics program laid_out

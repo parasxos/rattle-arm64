@@ -49,7 +49,8 @@ pub needs_stub-is_far :
     (near branch : Bool) → is_far near branch ≡ false → needs_stub near branch ≡ false
 needs_stub-is_far near branch far = grind_qf only far
 
--- Where the executable is small, or where nothing is far. Either way it fits what `adrp` reaches.
-abbrev pub Reaches : (near branch : Bool) (text image : ℕ) → Type 0
-Reaches near branch text image =
-    (image ≤ ADDRESS_REACH) × (is_far near branch ≡ true → text ≤ DIRECT_REACH)
+-- A `b` or a `bl` needs all the code within its reach, and an `adrp`, which is a `page`, needs the executable
+-- within its own.
+abbrev pub Reaches : (near branch page : Bool) (text image : ℕ) → Type 0
+Reaches near branch page text image =
+    (page ≡ true → image ≤ ADDRESS_REACH) × (is_far near branch ≡ true → text ≤ DIRECT_REACH)

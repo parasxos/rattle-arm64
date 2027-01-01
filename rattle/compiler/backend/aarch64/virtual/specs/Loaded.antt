@@ -9,8 +9,10 @@
 
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌^◌
 pub from Rattle.a64_assembler.specs.Loaded use
-    ArePaged, Arrives, Detours, HasText, HasVeneer, IsLoaded, IsUserAddress, Linked, Reaches, Text,
-    aimed, aiming, displace, has_branch, is_branch, is_limited, linked_bytes, veneer
+    ArePaged, Arrives, Detours, HasPageStub, HasText, HasVeneer, IsDetour, IsLoaded, IsUserAddress, Jumps,
+    Linked, Pages, Reaches, Text, aimed, aiming, by_adrp, by_far_stub, by_stub, by_veneer, displace,
+    far_branch, far_load, far_page, has_branch, is_branch, is_limited, is_page, jump_word, linked_bytes,
+    veneer
 unfoldable pub from Rattle.a64_assembler.specs.Loaded use sign_extend
 
 -- Rotates a 64-bit word right. `Machine.antt` has `Rorx` do it.

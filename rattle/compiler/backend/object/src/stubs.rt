@@ -174,7 +174,7 @@ fn push_rotation(out: &mut Vec<u8>, r: u8, count: u8)
     ]);
 }
 
-fn push_four(out: &mut Vec<u8>, word: u32)
+pub(crate) fn push_four(out: &mut Vec<u8>, word: u32)
     ensures { out.new ≡ out.old ++ little_endian 4 word }
 {
     out.extend_from_slice(&word.to_le_bytes());
@@ -222,7 +222,7 @@ fn takes_veneers(code: &Code) -> bool
     has_branch(relocations) && most <= REACH as u128 && suit_veneers(relocations, size as u64)
 }
 
-fn is_branch(field: Field) -> bool
+pub(crate) fn is_branch(field: Field) -> bool
     ensures { result ≡ veneer_spec.is_branch field }
 {
     matches!(field, Field::Branch26)
@@ -263,7 +263,7 @@ fn suit_veneers(relocations: &[Relocation<Symbol>], size: u64) -> bool
     from <= size
 }
 
-fn at_word(relocation: &Relocation<Symbol>) -> bool
+pub(crate) fn at_word(relocation: &Relocation<Symbol>) -> bool
     ensures { result ≡ veneer_spec.at_word relocation.now }
 {
     !is_branch(relocation.field())

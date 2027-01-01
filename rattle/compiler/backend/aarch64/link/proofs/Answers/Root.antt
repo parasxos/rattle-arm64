@@ -4,6 +4,7 @@
 from RattleGenerated.Prelude use ThisTarget
 mod Root {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use suc, zero, ℕ, ◌-◌, ◌<◌
+from RattleGenerated.Prelude use false, inl, inr
 use Rattle.goal_lemmas.specs.Loops as loops
 use Rattle.link.crate.needs {𝓁} as goal
 from Rattle.link.specs.Lemmas.Lists use flat_map-split, take-item
@@ -14,13 +15,18 @@ from Rattle.link.specs.Lemmas.Contents use contents_size
 from Rattle.link.specs.Lemmas.Program use
     can_link, can_write, has_program, has_references, is_small-of-layout
 from Rattle.link.specs.Lemmas.Sections use size_is_small
-from Rattle.link.specs.Lemmas.Stubs use can_lay_out_first, gets_stubs, stays_small
+from Rattle.link.specs.Lemmas.Stubs use can_lay_out_first, fits_directly, gets_far_stubs, gets_veneers, stays_small, veneers_span
+from Rattle.link.specs.Link use image_size
+from Rattle.link.specs.Stubs use as_linked
+from Rattle.machine_constants.types use ADDRESS_REACH
+from Rattle.object.specs.Object use Object
 from Rattle.link.types use Data, Pointers, Rodata, Text
 from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
 from RattleLemmas.Lists use flat_map
 from RattleLemmas.Proofs.Lists.Maps use flat_map-append
 from RattleLemmas.Proofs.Lists.Parts use take_next-get_or
 from RattleLemmas.Proofs.Rules use common_steps
+from native.Bool use leb
 from native.List use get_or, length, take
 from std.Bool use Bool, true, ◌&&◌
 from std.List use List, [], append-nil, ◌++◌, ◌∷◌
@@ -64,54 +70,150 @@ link-returns-then-is_small-clause-loads known =
 pub link-returns-in_err-new_in-clause-succeeds :
     goal.link-returns-in_err-new_in-clause-succeeds-goal
 link-returns-in_err-new_in-clause-succeeds known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          sym (is_small-of-layout known.args.objects.now laid_out.ok _ known.is_small.ensures.value)
-          ∙ known.if-is_small.is),
-        ← known.added-larger.ensures.value, ← known.deref-2.ensures.value)
+    let large : fits_directly known.args.objects.now ≡ false =
+      sym (is_small-of-layout known.args.objects.now
+          (rw known.in_ok-layout.is at known.new_in-layout.ensures).ok _
+          known.is_small.ensures.value)
+      ∙ known.if-is_small.is in
+    let linked : known.deref-3.result.now ≡ as_linked known.args.objects.now =
+      elim known.if-pages_span.branch [
+        | inl way ↦
+            let spans : veneers_span known.args.objects.now ≡ true =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-3.ensures.value ∙ way.larger-is
+            ∙ sym (gets_veneers known.args.objects.now large spans
+                ∙ sym known.added-veneered.ensures.value)
+        | inr way ↦
+            let far : veneers_span known.args.objects.now ≡ false =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-3.ensures.value ∙ way.larger-is ∙ way.added-larger.ensures.value
+            ∙ sym (gets_far_stubs known.args.objects.now large far)
+      ] in
+    rw (← linked)
       (λ ok. absurd (grind_qf only ok),
         λ can. absurd ((rw known.in_err-new_in.is at known.new_in.ensures).err can.can_lay_out))
 
 pub link-returns-clause-succeeds : goal.link-returns-clause-succeeds-goal
 link-returns-clause-succeeds known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          sym (is_small-of-layout known.args.objects.now laid_out.ok _ known.is_small.ensures.value)
-          ∙ known.if-is_small.is),
-        ← known.added-larger.ensures.value, ← known.deref.ensures.value)
-      known.write-2.ensures.succeeds
+    let large : fits_directly known.args.objects.now ≡ false =
+      sym (is_small-of-layout known.args.objects.now
+          (rw known.in_ok-layout.is at known.new_in-layout.ensures).ok _
+          known.is_small.ensures.value)
+      ∙ known.if-is_small.is in
+    let linked : known.deref-2.result.now ≡ as_linked known.args.objects.now =
+      elim known.if-pages_span.branch [
+        | inl way ↦
+            let spans : veneers_span known.args.objects.now ≡ true =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-2.ensures.value ∙ way.larger-is
+            ∙ sym (gets_veneers known.args.objects.now large spans
+                ∙ sym known.added-veneered.ensures.value)
+        | inr way ↦
+            let far : veneers_span known.args.objects.now ≡ false =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-2.ensures.value ∙ way.larger-is ∙ way.added-larger.ensures.value
+            ∙ sym (gets_far_stubs known.args.objects.now large far)
+      ] in
+    rw (← linked) known.write-2.ensures.succeeds
 
 pub link-returns-clause-size : goal.link-returns-clause-size-goal
 link-returns-clause-size known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          sym (is_small-of-layout known.args.objects.now laid_out.ok _ known.is_small.ensures.value)
-          ∙ known.if-is_small.is),
-        ← known.added-larger.ensures.value, ← known.deref.ensures.value)
-      known.write-2.ensures.size
+    let large : fits_directly known.args.objects.now ≡ false =
+      sym (is_small-of-layout known.args.objects.now
+          (rw known.in_ok-layout.is at known.new_in-layout.ensures).ok _
+          known.is_small.ensures.value)
+      ∙ known.if-is_small.is in
+    let linked : known.deref-2.result.now ≡ as_linked known.args.objects.now =
+      elim known.if-pages_span.branch [
+        | inl way ↦
+            let spans : veneers_span known.args.objects.now ≡ true =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-2.ensures.value ∙ way.larger-is
+            ∙ sym (gets_veneers known.args.objects.now large spans
+                ∙ sym known.added-veneered.ensures.value)
+        | inr way ↦
+            let far : veneers_span known.args.objects.now ≡ false =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-2.ensures.value ∙ way.larger-is ∙ way.added-larger.ensures.value
+            ∙ sym (gets_far_stubs known.args.objects.now large far)
+      ] in
+    rw (← linked) known.write-2.ensures.size
 
 pub link-returns-clause-loads : goal.link-returns-clause-loads-goal
 link-returns-clause-loads known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          sym (is_small-of-layout known.args.objects.now laid_out.ok _ known.is_small.ensures.value)
-          ∙ known.if-is_small.is),
-        ← known.added-larger.ensures.value, ← known.deref.ensures.value)
-      known.write-2.ensures.loads
+    let large : fits_directly known.args.objects.now ≡ false =
+      sym (is_small-of-layout known.args.objects.now
+          (rw known.in_ok-layout.is at known.new_in-layout.ensures).ok _
+          known.is_small.ensures.value)
+      ∙ known.if-is_small.is in
+    let linked : known.deref-2.result.now ≡ as_linked known.args.objects.now =
+      elim known.if-pages_span.branch [
+        | inl way ↦
+            let spans : veneers_span known.args.objects.now ≡ true =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-2.ensures.value ∙ way.larger-is
+            ∙ sym (gets_veneers known.args.objects.now large spans
+                ∙ sym known.added-veneered.ensures.value)
+        | inr way ↦
+            let far : veneers_span known.args.objects.now ≡ false =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-2.ensures.value ∙ way.larger-is ∙ way.added-larger.ensures.value
+            ∙ sym (gets_far_stubs known.args.objects.now large far)
+      ] in
+    rw (← linked) known.write-2.ensures.loads
 
 pub link-returns-clause-body : goal.link-returns-clause-body-goal
 link-returns-clause-body known =
-    let laid_out = rw known.in_ok-layout.is at known.new_in-layout.ensures in
-    rw
-      (gets_stubs known.args.objects.now (
-          sym (is_small-of-layout known.args.objects.now laid_out.ok _ known.is_small.ensures.value)
-          ∙ known.if-is_small.is),
-        ← known.added-larger.ensures.value, ← known.deref.ensures.value)
-      known.write-2.ensures.body
+    let large : fits_directly known.args.objects.now ≡ false =
+      sym (is_small-of-layout known.args.objects.now
+          (rw known.in_ok-layout.is at known.new_in-layout.ensures).ok _
+          known.is_small.ensures.value)
+      ∙ known.if-is_small.is in
+    let linked : known.deref-2.result.now ≡ as_linked known.args.objects.now =
+      elim known.if-pages_span.branch [
+        | inl way ↦
+            let spans : veneers_span known.args.objects.now ≡ true =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-2.ensures.value ∙ way.larger-is
+            ∙ sym (gets_veneers known.args.objects.now large spans
+                ∙ sym known.added-veneered.ensures.value)
+        | inr way ↦
+            let far : veneers_span known.args.objects.now ≡ false =
+              sym (ap (λ (list : List Object). leb (image_size list) ADDRESS_REACH)
+                  (known.deref.ensures.value ∙ known.added-veneered.ensures.value))
+              ∙ sym known.pages_span.ensures.value
+              ∙ way.if-pages_span.is in
+            known.deref-2.ensures.value ∙ way.larger-is ∙ way.added-larger.ensures.value
+            ∙ sym (gets_far_stubs known.args.objects.now large far)
+      ] in
+    rw (← linked) known.write-2.ensures.body
 
 pub write-returns-in_err-pointers-clause-succeeds :
     goal.write-returns-in_err-pointers-clause-succeeds-goal
@@ -182,7 +284,8 @@ pub write-returns-clause-loads : goal.write-returns-clause-loads-goal
 write-returns-clause-loads known = λ boot launch process valid well_formed.
     let parts = (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts in
     has_program known.args.objects.now known.requires parts.pointers parts.rodata parts.text
-      parts.variables ((rw known.in_ok-check.is at known.check.ensures.value).0 refl)
+      parts.variables ((rw known.in_ok-check_code.is at known.check_code.ensures.value).0 refl)
+      ((rw known.in_ok-check.is at known.check.ensures.value).0 refl)
       (rw (known.join_sections-body.ensures.value, known.sizes.ensures.value,
           known.sizes-2.ensures.value, known.address-entry.ensures.value,
           known.joined.ensures.value, known.joined-2.ensures.value, known.joined-3.ensures.value,
@@ -203,7 +306,9 @@ write-returns-clause-body known =
           known.joined-4.ensures.value)
         at known.write.ensures.body;
       has_program = has_program known.args.objects.now known.requires parts.pointers parts.rodata
-        parts.text parts.variables ((rw known.in_ok-check.is at known.check.ensures.value).0 refl);
+        parts.text parts.variables
+        ((rw known.in_ok-check_code.is at known.check_code.ensures.value).0 refl)
+        ((rw known.in_ok-check.is at known.check.ensures.value).0 refl);
       is_static = known.write.ensures.format;
       maps = λ boot launch process valid well_formed.
           rw (known.join_sections-body.ensures.value, known.sizes.ensures.value,
@@ -345,50 +450,3 @@ are_suited-loop-relocation-preserved known =
 
 pub are_suited-returns : goal.are_suited-returns-goal
 are_suited-returns known = grind (usual, common_steps)
-
--- `write_far` calls what `write` calls.
-
-pub write_far-joined-requires : goal.write_far-joined-requires-goal
-write_far-joined-requires known =
-    omega only
-      (contents_size known.requires
-          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.pointers,
-        size_is_small known.args.layout.now.sizes Pointers)
-
-pub write_far-joined-2-requires : goal.write_far-joined-2-requires-goal
-write_far-joined-2-requires known =
-    omega only
-      (contents_size known.requires
-          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.rodata,
-        size_is_small known.args.layout.now.sizes Rodata)
-
-pub write_far-joined-3-requires : goal.write_far-joined-3-requires-goal
-write_far-joined-3-requires known =
-    omega only
-      (contents_size known.requires
-          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.text,
-        size_is_small known.args.layout.now.sizes Text)
-
-pub write_far-joined-4-requires : goal.write_far-joined-4-requires-goal
-write_far-joined-4-requires known =
-    omega only
-      (contents_size known.requires
-          (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts.variables,
-        size_is_small known.args.layout.now.sizes Data)
-
-pub write_far-join_sections-body-requires : goal.write_far-join_sections-body-requires-goal
-write_far-join_sections-body-requires known =
-    let parts = (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts in
-    rw (known.sizes.ensures.value, known.joined.ensures.value, known.joined-2.ensures.value,
-        known.joined-3.ensures.value, known.joined-4.ensures.value)
-      (contents_size known.requires parts.pointers, contents_size known.requires parts.rodata,
-        contents_size known.requires parts.text, contents_size known.requires parts.variables)
-
-pub write_far-write-requires : goal.write_far-write-requires-goal
-write_far-write-requires known =
-    let parts = (rw known.in_ok-pointers.is at known.new-pointers.ensures).parts in
-    rw (known.join_sections-body.ensures.value, known.sizes.ensures.value,
-        known.sizes-2.ensures.value, known.address-entry.ensures.value, known.joined.ensures.value,
-        known.joined-2.ensures.value, known.joined-3.ensures.value, known.joined-4.ensures.value)
-      (can_write known.args.objects.now known.requires parts.pointers parts.rodata parts.text
-        parts.variables)

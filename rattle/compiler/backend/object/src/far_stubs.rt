@@ -7,118 +7,232 @@
 //! A branch's stub puts the target into `x16` and jumps to it, as a veneer does. A page's stub puts the
 //! target's page into the `adrp`'s register and jumps back to what follows the `adrp`, which stays.
 //!
-//! No theorem covers them: only `link_far` uses them.
+//! `with_far_stubs` gives what its contract says. The loops that make it carry their invariants in
+//! `proofs/Invariants/FarStubs.antt`.
 
+ghost { from Rattle.object.specs.Code use fill, little_endian, overwrite, width };
+ghost { from Rattle.object.types use Branch26, Far48, FarPage48 };
+ghost { from native.List use length, replicate };
+ghost { use Rattle.object.specs.FarStubs as spec };
+ghost { use Rattle.object.specs.Veneers as veneer_spec };
+ghost { from Rattle.object.specs.TheConstants use stubs-REACH as REACH };
+ghost { from RattleLemmas.Tests use IsTrue };
+
+use crate::relocation::overwrite;
+use crate::stubs::{at_word, is_branch, push_four};
 use crate::{Code, Field, Relocation, Symbol};
 use machine_constants::DIRECT_REACH;
 
 /// A `b`, without its distance.
-const JUMP: u32 = 0x1400_0000;
+const B: u32 = 0x1400_0000;
 
 /// `br x16`.
 const TO_X16: u32 = 0xD61F_0200;
 
 /// A stub is seven words that `Far48`s fill, and a jump.
-const STUB_BYTES: u128 = 32;
+const STUB_BYTES: usize = 32;
 
 impl Code {
-    /// The code with its `Branch26`s and `Page21`s sent through stubs. Code stays as it is if one of
-    /// them isn't at a word, or if the stubs would be out of reach, and then the linker refuses it.
-    pub fn with_far_stubs(&self) -> Code {
-        match stubbed_far(self) {
-            Some(code) => code,
-            None => self.clone(),
+    /// The code with its `Branch26`s and `Page21`s sent through stubs. Code stays as it is if it has
+    /// none, if one of them isn't at a word, if its relocations overlap or are out of order, or if the
+    /// stubs would be out of reach. The linker then refuses what still can't reach.
+    pub fn with_far_stubs(&self) -> Code
+        ensures { result ≡ spec.with_far_stubs REACH self.now }
+    {
+        if takes_far_stubs(self) {
+            far_stubbed(self)
+        } else {
+            self.clone()
         }
     }
 }
 
-fn goes_far(field: Field) -> bool {
+fn goes_far(field: Field) -> bool
+    ensures { result ≡ spec.goes_far field }
+{
     matches!(field, Field::Branch26 | Field::Page21)
 }
 
-/// Whether each branch and `adrp` is at a word, and all the stubs would be in their reach.
-fn takes_far_stubs(code: &Code) -> bool {
-    let mut most = (code.bytes().len() as u128).saturating_add(3);
-    let mut any = false;
+fn takes_far_stubs(code: &Code) -> bool
+    ensures { result ≡ spec.takes_far_stubs REACH code.now }
+{
+    let (size, relocations) = (code.bytes().len(), code.relocations());
+    let start = (size as u128 + 3) / 4 * 4;
+    let most = start + STUB_BYTES as u128 * far_count(relocations);
 
-    for relocation in code.relocations() {
-        if goes_far(relocation.field()) {
-            if relocation.offset() % 4 != 0 {
-                return false;
-            }
-            most = most.saturating_add(STUB_BYTES);
-            any = true;
-        }
-    }
-
-    any && most <= DIRECT_REACH as u128
+    has_far(relocations) && most <= DIRECT_REACH as u128 && suit_far(relocations, size as u64)
 }
 
-fn stubbed_far(code: &Code) -> Option<Code> {
-    if !takes_far_stubs(code) {
-        return None;
+fn has_far(relocations: &[Relocation<Symbol>]) -> bool
+    ensures { result ≡ spec.has_far relocations.now }
+{
+    let mut found = false;
+    for relocation in relocations {
+        found |= goes_far(relocation.field());
     }
-    let size = code.bytes().len();
-    let mut bytes = Vec::new();
-    let mut kept: Vec<Relocation<Symbol>> = Vec::new();
+    found
+}
+
+fn far_count(relocations: &[Relocation<Symbol>]) -> u128
+    ensures { result ≡ spec.far_count relocations.now }
+{
+    let mut count = 0;
+    for relocation in relocations {
+        if goes_far(relocation.field()) {
+            count += 1;
+        }
+    }
+    count
+}
+
+fn suit_far(relocations: &[Relocation<Symbol>], size: u64) -> bool
+    ensures { result ≡ spec.suit_far 0 relocations.now size }
+{
+    let mut from = 0;
+    for relocation in relocations {
+        if from > relocation.offset() as u64 || !at_far_word(relocation) {
+            return false;
+        }
+        from = relocation.end();
+    }
+    from <= size
+}
+
+fn at_far_word(relocation: &Relocation<Symbol>) -> bool
+    ensures { result ≡ spec.at_far_word relocation.now }
+{
+    at_word(relocation) && (!goes_far(relocation.field()) || relocation.offset() % 4 == 0)
+}
+
+fn far_stubbed(code: &Code) -> Code
+    requires { IsTrue (spec.takes_far_stubs REACH code.now) }
+    ensures { result ≡ spec.far_stubbed code.now }
+{
+    let (size, relocations) = (code.bytes().len(), code.relocations());
+    let count = far_count(relocations) as usize;
+    let start = (size + 3) / 4 * 4;
+    let mut bytes = Vec::with_capacity(start + STUB_BYTES * count);
+    let mut kept: Vec<Relocation<Symbol>> = Vec::with_capacity(relocations.len());
+    let mut in_stubs: Vec<Relocation<Symbol>> = Vec::with_capacity(7 * count);
+    let mut stubs = Vec::with_capacity(STUB_BYTES * count);
 
     bytes.extend_from_slice(code.bytes());
-    bytes.resize(size.saturating_add(3) / 4 * 4, 0);
-    for relocation in code.relocations() {
+    bytes.resize(start, 0);
+    for relocation in relocations {
         if !goes_far(relocation.field()) {
             kept.push(*relocation);
             continue;
         }
-        let at = relocation.offset() as usize;
-        let stub = bytes.len();
-        let old = word_at(&bytes, at)?;
-        let start = u32::try_from(stub).ok()?;
-        // How many words the stub is after the instruction.
-        let there = (stub.wrapping_sub(at) / 4 % (1 << 26)) as u32;
-        if let Field::Branch26 = relocation.field() {
-            // The branch keeps its opcode, and goes to the stub.
-            set_word(&mut bytes, at, (old & 0xFC00_0000) | there);
-            push_stub(&mut bytes, TO_X16);
-            for part in 0..7u8 {
-                let at = start.wrapping_add(4 * u32::from(part));
-                kept.push(Relocation::new(at, Field::Far48(16 * 8 + part), relocation.target()));
-            }
-        } else {
-            set_word(&mut bytes, at, JUMP | there);
-            // To the word after the one that was the `adrp`, from the stub's last word.
-            let back = (at as u32)
-                .wrapping_add(4)
-                .wrapping_sub(start.wrapping_add(28))
-                / 4
-                % (1 << 26);
-            push_stub(&mut bytes, JUMP | back);
-            let register = (old % 32) as u8;
-            for part in 0..7u8 {
-                let at = start.wrapping_add(4 * u32::from(part));
-                let field = Field::FarPage48(register * 8 + part);
-                kept.push(Relocation::new(at, field, relocation.target()));
-            }
-        }
+        let stub = start + stubs.len();
+        let register = far_register(relocation, code.bytes());
+        turn(&mut bytes, relocation, stub);
+        push_far_parts(&mut in_stubs, stub as u32, register, relocation);
+        push_far_stub(&mut stubs, stub as u32, relocation);
     }
 
-    Code::checked(&bytes, kept)
+    bytes.append(&mut stubs);
+    kept.append(&mut in_stubs);
+    Code::new(bytes, kept)
 }
 
-fn word_at(bytes: &[u8], at: usize) -> Option<u32> {
-    let word = bytes.get(at..at.checked_add(4)?)?;
-    Some(u32::from_le_bytes(word.try_into().ok()?))
-}
-
-fn set_word(bytes: &mut [u8], at: usize, word: u32) {
-    if let Some(place) = bytes.get_mut(at..at.saturating_add(4)) {
-        if place.len() == 4 {
-            place.copy_from_slice(&word.to_le_bytes());
-        }
+/// The register that the stub of `relocation` computes an address in: `x16` for a branch, and an
+/// `adrp`'s own.
+fn far_register(relocation: &Relocation<Symbol>, bytes: &[u8]) -> u8
+    requires { relocation.now.offset + 4 ≤ length bytes.now }
+    ensures { result ≡ spec.far_register relocation.now bytes.now }
+{
+    if is_branch(relocation.field()) {
+        16
+    } else {
+        bytes[relocation.offset() as usize] % 32
     }
 }
 
-/// Seven words that the relocations write, and the jump.
-fn push_stub(out: &mut Vec<u8>, jump: u32) {
+/// A branch gets its distance to its stub, and an `adrp` becomes a `b` to it.
+fn turn(bytes: &mut [u8], relocation: &Relocation<Symbol>, stub: usize)
+    requires { spec.goes_far relocation.now.field ≡ true }
+    requires { relocation.now.offset + 4 ≤ length bytes.old }
+    ensures {
+        bytes.new ≡ cond (veneer_spec.is_branch relocation.now.field)
+          (fill Branch26 relocation.now.offset relocation.now.offset stub bytes.old)
+          (overwrite relocation.now.offset (spec.jump_word relocation.now.offset stub)
+            bytes.old)
+    }
+{
+    if is_branch(relocation.field()) {
+        relocation.apply(bytes, 0, stub as u64);
+    } else {
+        let at = relocation.offset();
+        overwrite(bytes, at as usize, jump_word(at as u64, stub as u64));
+    }
+}
+
+/// `b target`, at `place`.
+fn jump_word(place: u64, target: u64) -> u32
+    ensures { result ≡ spec.jump_word place target }
+{
+    B + Field::Branch26.value(place, target)
+}
+
+/// The relocations of the seven words of the stub at `stub`.
+fn push_far_parts(
+    out: &mut Vec<Relocation<Symbol>>,
+    stub: u32,
+    register: u8,
+    relocation: &Relocation<Symbol>,
+)
+    requires { stub < 2 ^ 31 }
+    requires { register < 32 }
+    ensures { out.new ≡ out.old ++ spec.far_parts stub register relocation.now }
+{
+    out.push(far_part(stub, register, relocation, 0));
+    out.push(far_part(stub, register, relocation, 1));
+    out.push(far_part(stub, register, relocation, 2));
+    out.push(far_part(stub, register, relocation, 3));
+    out.push(far_part(stub, register, relocation, 4));
+    out.push(far_part(stub, register, relocation, 5));
+    out.push(far_part(stub, register, relocation, 6));
+}
+
+fn far_part(stub: u32, register: u8, relocation: &Relocation<Symbol>, k: u8) -> Relocation<Symbol>
+    requires { stub < 2 ^ 31 }
+    requires { register < 32 }
+    requires { k < 7 }
+    ensures {
+        result ≡ record relocation.now {
+          offset = stub + 4 * k;
+          field = cond (veneer_spec.is_branch relocation.now.field)
+            (Far48 (register * 8 + k)) (FarPage48 (register * 8 + k));
+        }
+    }
+{
+    let what = register * 8 + k;
+    let field = if is_branch(relocation.field()) {
+        Field::Far48(what)
+    } else {
+        Field::FarPage48(what)
+    };
+    Relocation::new(stub + 4 * u32::from(k), field, relocation.target())
+}
+
+/// Room for the seven words, and `br x16` or the jump back to what follows the `adrp`.
+fn push_far_stub(out: &mut Vec<u8>, stub: u32, relocation: &Relocation<Symbol>)
+    requires { stub < 2 ^ 31 }
+    ensures {
+        out.new ≡ out.old ++ replicate 28 0
+          ++ little_endian 4
+              (cond (veneer_spec.is_branch relocation.now.field) 0xD61F_0200
+                (spec.jump_word (stub + 28) (relocation.now.offset + 4)))
+    }
+{
+    let jump = if is_branch(relocation.field()) {
+        TO_X16
+    } else {
+        jump_word(
+            u64::from(stub) + 28,
+            u64::from(relocation.offset()) + 4,
+        )
+    };
     out.extend_from_slice(&[0; 28]);
-    out.extend_from_slice(&jump.to_le_bytes());
+    push_four(out, jump);
 }

@@ -5,11 +5,11 @@
 --
 -- This is `compiler/backend/runtime/theory/lemmas/Bridge.antt` over `Chip64` and `Follows64`: a goal that
 -- holds before an instruction if it holds after it also holds before a whole run. The run has two
--- more kinds of step than x86-64's, a pair that the linker filled in and a veneer, each of which
--- `Follows64` states in one piece.
+-- more kinds of step than x86-64's, a pair that the linker filled in and a veneer or a far stub, each of
+-- which `Follows64` states in one piece, with the number of steps that it takes.
 
 from A64.Base use stored
-from A64Native.Chip64 use AllPass, Allows, Chip64, Follows64, Shows64, core_of
+from A64Native.Chip64 use AllPass, Allows, Chip64, Follows64, Shows64, Takes, core_of
 from A64Small.Core64 use
     Core64, byte_count, effective, float_bytes, index_address, read_zr, set_bytes, vector128,
     write_zr
@@ -263,6 +263,15 @@ mod _ {chip : Chip64} (follows : Follows64 chip) where
     allows_more (some (Access.writes _)) allowed = passes_more may_write writes_less allowed
     allows_more (some (Access.updates _)) allowed = absurd allowed
 
+    -- Steps of the processor, and then the rest.
+    takes_all : (count : ℕ) {Then : Cpu chip.Registers → Type 0} (cpu : Cpu chip.Registers)
+        → Takes chip count image (plain may_read may_write) cpu Then
+        → ((after : Cpu chip.Registers) → Then after → Safe after)
+        → Safe cpu
+    takes_all zero cpu was rest = rest cpu was
+    takes_all (suc count) cpu (may_run, goes) rest =
+        before_step cpu may_run λ after step. takes_all count after (goes after step) rest
+
     pub before_run : {Then : (pc : ℕ) → Core64 → Type 0} {pc : ℕ} {s : Core64}
         → Runs image readable writable Then pc s
         → AreBytes s.bytes
@@ -291,28 +300,18 @@ mod _ {chip : Chip64} (follows : Follows64 chip) where
     before_run {pc} {s} (loads_page {at} {r} {address} {to} has_code code is_register rest)
         are_bytes afterwards =
         λ registers shows.
-          let (may_run, steps) =
+          let (more, takes) =
             follows.loads_page image at (plain may_read may_write) r address pc to registers s
               has_code code is_register shows are_bytes has_bytes tt in
-          before_step _ may_run λ middle step.
-            let (may_run_next, steps_next) = steps middle step in
-            before_step middle may_run_next λ after step_next.
-              let (shows_next, same_bytes) = steps_next after step_next in
-              subst⁻¹ (λ bytes. Safe (record { registers = after.registers; bytes = bytes }))
-                same_bytes
-                (before_run rest are_bytes afterwards after.registers shows_next)
-    before_run {pc} {s} (goes_far {at} {address} {to} has_code code is_user is_aligned rest)
+          takes_all (suc more) _ takes λ after (shows_next, same_bytes).
+            subst⁻¹ (λ bytes. Safe (record { registers = after.registers; bytes = bytes }))
+              same_bytes (before_run rest are_bytes afterwards after.registers shows_next)
+    before_run {pc} {s} (goes_far {at} {address} has_code code is_user is_aligned rest)
         are_bytes afterwards =
         λ registers shows.
-          let (may_run, steps) =
-            follows.goes_far image at (plain may_read may_write) address pc to registers s
+          let (more, takes) =
+            follows.goes_far image at (plain may_read may_write) address pc registers s
               has_code code is_user is_aligned shows are_bytes has_bytes tt in
-          before_step _ may_run λ first step.
-            let (may_run_second, steps_second) = steps first step in
-            before_step first may_run_second λ second step_second.
-              let (may_run_third, steps_third) = steps_second second step_second in
-              before_step second may_run_third λ after step_third.
-                let (shows_next, same_bytes) = steps_third after step_third in
-                subst⁻¹ (λ bytes. Safe (record { registers = after.registers; bytes = bytes }))
-                  same_bytes
-                  (before_run rest are_bytes afterwards after.registers shows_next)
+          takes_all (suc more) _ takes λ after (shows_next, same_bytes).
+            subst⁻¹ (λ bytes. Safe (record { registers = after.registers; bytes = bytes }))
+              same_bytes (before_run rest are_bytes afterwards after.registers shows_next)

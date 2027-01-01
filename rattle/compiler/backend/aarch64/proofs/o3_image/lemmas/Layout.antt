@@ -19,7 +19,7 @@ use Rattle.o3_image.specs.Lemmas.Listing as Listing
 use Rattle.o3_image.specs.Lemmas.Remainder as Remainder
 from Rattle.o3_image.specs.Lemmas.Tables use remainder_fits, remainder_length, routine_fits, routine_in, slot_size
 from Rattle.o3_image.specs.Witness use HasNoStubs, IsSmall
-from Rattle.object.specs.Code use Code, fill, overwrite, relocate, width
+from Rattle.object.specs.Code use Code, fill, overwrite, relocate, width, word_at
 from Rattle.object.specs.Lemmas.Relocate use length-relocate
 from Rattle.object.types use
     Compare, Fill, Function, Overflow, Panic, Remainder, Runtime, Settings, Table,
@@ -354,14 +354,15 @@ mod _ (id : FunctionId) where
       reaches_one : (r : Relocation Symbol) → IsWordField r.field
           → r.offset + width r.field ≤ length code.bytes
           → (is_branch r.field ≡ true → r.offset % 4 ≡ 0)
-          → Arrives linked (λ _. none) code_address r
+          → Arrives linked (λ _. none) code_address code.bytes r
       reaches_one r (inl same) inside word =
           let early : r.offset + 4 ≤ length code.bytes =
             subst (λ f. r.offset + width f ≤ length code.bytes) same inside in
           let whole : r.offset % 4 ≡ 0 = word (subst⁻¹ (λ f. is_branch f ≡ true) same refl) in
           let near = is_placed r.target in
           λ _. subst⁻¹
-            (λ f. Reaches linked none f (code_address + r.offset) (linked.address r.target)) same
+            (λ f. Reaches linked none f (word_at r.offset code.bytes) (code_address + r.offset)
+              (linked.address r.target)) same
             (omega only whole, near.2,
               omega only (near.1, early, is_small.is_short),
               omega only (near.0, early, is_small.is_short))
@@ -370,7 +371,8 @@ mod _ (id : FunctionId) where
             subst (λ f. r.offset + width f ≤ length code.bytes) same inside in
           let near = is_placed r.target in
           λ _. subst⁻¹
-            (λ f. Reaches linked none f (code_address + r.offset) (linked.address r.target)) same
+            (λ f. Reaches linked none f (word_at r.offset code.bytes) (code_address + r.offset)
+              (linked.address r.target)) same
             (omega only (near.1, early, is_small.is_short),
               omega only (near.1, early, is_small.is_short))
       reaches_one r (inr (inr same)) _ _ =

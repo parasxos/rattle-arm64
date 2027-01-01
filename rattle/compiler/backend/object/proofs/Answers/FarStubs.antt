@@ -1,0 +1,547 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget, inl, inr
+mod FarStubs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.object.crate.needs {𝓁} as goal
+from Rattle.object.specs.Code use AreInside, Code, fill, overwrite, width, word_at, little_number
+from Rattle.object.specs.Lemmas.Bytes use little_endian-4
+from Rattle.object.specs.Lemmas.FarStubs use
+    IsStubbing, far_at_word, far_count-append, far_count-le, has_far-append, inside_far_stubbed,
+    length-far_stubs, stubbing_ends, stubbing_keeps, stubbing_starts, stubbing_stubs, suit_far-at,
+    takes-fit, takes-suit
+from Rattle.object.specs.FarStubs use
+    at_far_word, far_count, far_register, far_stub_size, goes_far, has_far, jump_word, suit_far,
+    takes_far_stubs, with_far_stubs
+from Rattle.object.specs.TheConstants use stubs-REACH
+from Rattle.object.specs.Veneers use is_branch, padded, start_of
+from Rattle.object.specs.Lemmas.Veneers use start_of-is
+from Rattle.object.types use Branch26, relocation-Relocation as Relocation, symbol-Symbol as Symbol
+from RattleLemmas.Proofs.Lists.Parts use drop_next, take_next-get_or
+from RattleLemmas.Proofs.Rules use bounds, bounds as rules, common_steps
+from native.List use
+    drop, drop_of_length-le, get_elem?, length, length-append, length-take, take, take-append-drop,
+    take_of_length-le
+from std.Bool use cond, false, true
+from std.List use List, [], append_assoc, ◌++◌, ◌∷◌
+from std.Option use some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ## The whole
+
+pub far_stubs-impl-Code-with_far_stubs-returns :
+    goal.far_stubs-impl-Code-with_far_stubs-returns-goal
+unfolding with_far_stubs
+far_stubs-impl-Code-with_far_stubs-returns known = elim known.if-takes_far_stubs.branch [
+  | inl way ↦ rw way.value-is (
+      rw (← (rw way.if-takes_far_stubs.is at known.takes_far_stubs.ensures.value))
+        way.far_stubbed.ensures.value)
+  | inr way ↦ rw way.value-is (
+      rw (← (rw way.if-takes_far_stubs.is at known.takes_far_stubs.ensures.value)) (search rules))
+]
+
+pub far_stubs-takes_far_stubs-overflow_mul-most :
+    goal.far_stubs-takes_far_stubs-overflow_mul-most-goal
+far_stubs-takes_far_stubs-overflow_mul-most known =
+    omega only (known.far_count.ensures.value, far_count-le known.relocations.result.now,
+      known.relocations.range-length, known.wide_words.address_space)
+
+pub far_stubs-takes_far_stubs-overflow_add-most :
+    goal.far_stubs-takes_far_stubs-overflow_add-most-goal
+far_stubs-takes_far_stubs-overflow_add-most known =
+    omega only (known.far_count.ensures.value, far_count-le known.relocations.result.now,
+      known.relocations.range-length, known.len.range, known.start.is,
+      known.wide_words.address_space)
+
+-- ## The loops that look
+
+pub far_stubs-has_far-loop-relocation-preserved :
+    goal.far_stubs-has_far-loop-relocation-preserved-goal
+far_stubs-has_far-loop-relocation-preserved known =
+    let relocation-same : known.into_iter.result ≡ known.args.relocations.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let relocation-test = loops.counted_inside relocation-loop relocation-same relocation-steps in
+    let relocation-item =
+      loops.counted_item relocation-loop relocation-same relocation-steps
+        known.in-Some.field-0.now in
+    loops.counted_step relocation-loop relocation-steps (
+      rw (take_next-get_or _ _ known.in-Some.field-0.now relocation-test, ← relocation-item,
+          has_far-append)
+        (grind (usual, common_steps, relocation-holds, known.goes_far.ensures.value,
+          known.field.ensures.value, known.found.is)))
+
+pub far_stubs-has_far-returns : goal.far_stubs-has_far-returns-goal
+far_stubs-has_far-returns known =
+    let relocation-same : known.into_iter.result ≡ known.args.relocations.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ [] =
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let relocation-test = loops.counted_ended relocation-loop relocation-same relocation-steps in
+    rw (take_of_length-le _ relocation-test) at relocation-loop.holds
+
+pub far_stubs-far_count-overflow_add-count : goal.far_stubs-far_count-overflow_add-count-goal
+far_stubs-far_count-overflow_add-count known =
+    let loop = known.loop-relocation.invariant in
+    let relocation-same : known.into_iter.result ≡ known.args.relocations.now = grind_qf in
+    omega only (loop.holds, loops.counted_fits loop relocation-same, known.ranges.relocations-length,
+      known.wide_words.address_space,
+      far_count-le (take known.loop-relocation.invariant.index known.args.relocations.now),
+      length-take loop.index known.args.relocations.now)
+
+pub far_stubs-far_count-loop-relocation-preserved :
+    goal.far_stubs-far_count-loop-relocation-preserved-goal
+far_stubs-far_count-loop-relocation-preserved known =
+    let relocation-same : known.into_iter.result ≡ known.args.relocations.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let relocation-test = loops.counted_inside relocation-loop relocation-same relocation-steps in
+    let relocation-item =
+      loops.counted_item relocation-loop relocation-same relocation-steps
+        known.in-Some.field-0.now in
+    loops.counted_step relocation-loop relocation-steps (
+      rw (take_next-get_or _ _ known.in-Some.field-0.now relocation-test, ← relocation-item,
+          far_count-append)
+        (elim known.if-goes_far.branch [
+          | inl way ↦ grind (usual, common_steps, relocation-holds, known.goes_far.ensures.value,
+              known.field.ensures.value, way.if-goes_far.is, way.count.is, way.count-is)
+          | inr way ↦ grind (usual, common_steps, relocation-holds, known.goes_far.ensures.value,
+              known.field.ensures.value, way.if-goes_far.is, way.count-is)
+        ]))
+
+pub far_stubs-far_count-returns : goal.far_stubs-far_count-returns-goal
+far_stubs-far_count-returns known =
+    let relocation-same : known.into_iter.result ≡ known.args.relocations.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ [] =
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let relocation-test = loops.counted_ended relocation-loop relocation-same relocation-steps in
+    rw (take_of_length-le _ relocation-test) at relocation-loop.holds
+
+pub far_stubs-suit_far-loop-relocation-preserved :
+    goal.far_stubs-suit_far-loop-relocation-preserved-goal
+far_stubs-suit_far-loop-relocation-preserved known =
+    let relocation-same : known.into_iter.result ≡ known.args.relocations.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let relocation-test = loops.counted_inside relocation-loop relocation-same relocation-steps in
+    let relocation-item =
+      loops.counted_item relocation-loop relocation-same relocation-steps
+        known.in-Some.field-0.now in
+    loops.counted_step relocation-loop relocation-steps (
+      grind (usual, common_steps,
+        rw (drop_next _ _ known.in-Some.field-0.now relocation-test, ← relocation-item) at
+          relocation-holds))
+
+-- ## The register of a stub
+
+-- The low bits of a word are those of its first byte.
+low_bits : (bytes : List ℕ) (offset byte : ℕ) → get_elem? bytes offset ≡ some byte
+    → word_at offset bytes % 32 ≡ byte % 32
+low_bits [] offset byte found = grind only found
+low_bits (first ∷ rest) zero byte found =
+    let same : first ≡ byte = grind only found in
+    let word : word_at 0 (first ∷ rest) ≡ first + 256 * little_number (take 3 rest) = refl in
+    omega only (word, same)
+low_bits (first ∷ rest) (suc k) byte found = low_bits rest k byte (grind only found)
+
+pub far_stubs-far_register-returns : goal.far_stubs-far_register-returns-goal
+far_stubs-far_register-returns known = elim known.if-is_branch.branch [
+  | inl way ↦ grind (usual, common_steps, known.is_branch.ensures.value,
+      known.field.ensures.value, way.if-is_branch.is, way.value-is)
+  | inr way ↦ grind (usual, common_steps, known.is_branch.ensures.value,
+      known.field.ensures.value, way.if-is_branch.is, way.value-is, way.offset.ensures.value,
+      low_bits known.args.bytes.now way.offset.result way.element-bytes.value way.element-bytes.is)
+]
+
+-- Seven pushes add the seven, in order.
+seven_pushes : {A : Type 0} (old : List A) (a b c d e f g : A)
+    → ((((((old ++ [ a ]) ++ [ b ]) ++ [ c ]) ++ [ d ]) ++ [ e ]) ++ [ f ]) ++ [ g ]
+      ≡ old ++ [ a, b, c, d, e, f, g ]
+seven_pushes [] a b c d e f g = refl
+seven_pushes (x ∷ old) a b c d e f g = ap (x ∷◌) (seven_pushes old a b c d e f g)
+
+pub far_stubs-push_far_parts-returns : goal.far_stubs-push_far_parts-returns-goal
+far_stubs-push_far_parts-returns known =
+    rw (known.push-7.ensures.value, known.push-6.ensures.value, known.push-5.ensures.value,
+        known.push-4.ensures.value, known.push-3.ensures.value, known.push-2.ensures.value,
+        known.push.ensures.value, known.far_part.ensures.value, known.far_part-2.ensures.value,
+        known.far_part-3.ensures.value, known.far_part-4.ensures.value,
+        known.far_part-5.ensures.value, known.far_part-6.ensures.value,
+        known.far_part-7.ensures.value)
+      (seven_pushes _ _ _ _ _ _ _ _)
+
+pub far_stubs-push_far_stub-returns : goal.far_stubs-push_far_stub-returns-goal
+unfolding native.List.replicate Rattle.object.specs.Code.little_endian
+far_stubs-push_far_stub-returns known =
+    let zeros : List ℕ =
+      [ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 ] in
+    elim known.if-is_branch.branch [
+  | inl way ↦ grind (usual, common_steps, known.push_four.ensures.value,
+      bridge.appended {more = zeros} known.extend_from_slice.ensures.value,
+      known.is_branch.ensures.value,
+      known.field.ensures.value, way.if-is_branch.is, way.jump-is)
+  | inr way ↦ grind (usual, common_steps, known.push_four.ensures.value,
+      bridge.appended {more = zeros} known.extend_from_slice.ensures.value,
+      known.is_branch.ensures.value,
+      known.field.ensures.value, way.if-is_branch.is, way.jump-is,
+      way.jump_word-jump.ensures.value, way.from.ensures.value,
+      way.offset.ensures.value, way.from-else-is_branch.ensures.value)
+]
+
+-- ## The loop that writes the stubs
+
+-- Where the loop meets a relocation: it lies within the code, at a word.
+far_place : (code : Code) (front : List (Relocation Symbol)) (r : Relocation Symbol)
+    (back : List (Relocation Symbol))
+    → takes_far_stubs stubs-REACH code ≡ true
+    → code.relocations ≡ front ++ r ∷ back
+    → (r.offset + width r.field ≤ length code.bytes) × (at_far_word r ≡ true)
+far_place code front r back takes split =
+    suit_far-at 0 front r back (length code.bytes)
+      (rw split at (takes-suit stubs-REACH code takes))
+
+pub far_stubs-far_stubbed-loop-relocation-init :
+    goal.far_stubs-far_stubbed-loop-relocation-init-goal
+far_stubs-far_stubbed-loop-relocation-init known =
+    let code = known.args.code.now in
+    let size : known.len.result ≡ length code.bytes = grind_qf in
+    let begin : known.start.result ≡ start_of (length code.bytes) =
+      omega only (known.start.is, size) in
+    let copied : known.borrow-extend_from_slice.new ≡ code.bytes =
+      grind (usual, bridge.appended known.extend_from_slice.ensures.value,
+        known.with_capacity-bytes.ensures.value, known.bytes-2.ensures.value) in
+    let is_padded : known.borrow-resize.new ≡ padded code.bytes =
+      grind (usual, common_steps, bridge.resized known.resize.ensures.value, copied, begin, size,
+        take_of_length-le known.borrow-extend_from_slice.new) in
+    let empty_kept : known.with_capacity-kept.result ≡ [] = known.with_capacity-kept.ensures.value in
+    let empty_in : known.with_capacity-in_stubs.result ≡ [] =
+      known.with_capacity-in_stubs.ensures.value in
+    let empty_stubs : known.with_capacity-stubs.result ≡ [] =
+      known.with_capacity-stubs.ensures.value in
+    record {
+      index = 0;
+      fits = omega;
+      rest_is = grind_qf;
+      holds = rw (empty_kept, empty_in, empty_stubs) (stubbing_starts code _ is_padded);
+    }
+
+pub far_stubs-far_stubbed-loop-relocation-preserved :
+    goal.far_stubs-far_stubbed-loop-relocation-preserved-goal
+far_stubs-far_stubbed-loop-relocation-preserved known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let relocation-test = loops.counted_inside relocation-loop relocation-same relocation-steps in
+    let relocation-item =
+      loops.counted_item relocation-loop relocation-same relocation-steps
+        known.in-Some.field-0.now in
+    let near : goes_far known.in-Some.field-0.now.field ≡ false =
+      grind (usual, known.goes_far.ensures.value, known.field.ensures.value,
+        known.if-not-goes_far.is) in
+    loops.counted_step relocation-loop relocation-steps (
+      rw (take_next-get_or _ _ known.in-Some.field-0.now relocation-test, ← relocation-item,
+          known.push.ensures.value)
+        (stubbing_keeps known.args.code.now _ known.in-Some.field-0.now relocation-holds near))
+
+pub far_stubs-far_stubbed-far_register-register-requires :
+    goal.far_stubs-far_stubbed-far_register-register-requires-goal
+far_stubs-far_stubbed-far_register-register-requires known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let split : known.args.code.now.relocations
+        ≡ take relocation-loop.index known.relocations.result.now
+          ++ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      sym known.relocations.ensures.value
+      ∙ sym (take-append-drop relocation-loop.index known.relocations.result.now)
+      ∙ ap (take relocation-loop.index known.relocations.result.now ++◌)
+          (rw relocation-same at relocation-loop.rest_is ∙ relocation-steps) in
+    let far : goes_far known.in-Some.field-0.now.field ≡ true =
+      grind (usual, known.goes_far.ensures.value, known.field.ensures.value,
+        known.if-not-goes_far.is) in
+    let at = far_place known.args.code.now _ known.in-Some.field-0.now known.borrow-next.new
+      known.requires split in
+    omega only (at.0, (far_at_word known.in-Some.field-0.now at.1 far).1,
+      ap length known.bytes-3.ensures.value)
+
+pub far_stubs-far_stubbed-turn-requires : goal.far_stubs-far_stubbed-turn-requires-goal
+far_stubs-far_stubbed-turn-requires known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let split : known.args.code.now.relocations
+        ≡ take relocation-loop.index known.relocations.result.now
+          ++ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      sym known.relocations.ensures.value
+      ∙ sym (take-append-drop relocation-loop.index known.relocations.result.now)
+      ∙ ap (take relocation-loop.index known.relocations.result.now ++◌)
+          (rw relocation-same at relocation-loop.rest_is ∙ relocation-steps) in
+    let far : goes_far known.in-Some.field-0.now.field ≡ true =
+      grind (usual, known.goes_far.ensures.value, known.field.ensures.value,
+        known.if-not-goes_far.is) in
+    let at = far_place known.args.code.now _ known.in-Some.field-0.now known.borrow-next.new
+      known.requires split in
+    let long : length known.deref_mut.result.old ≡ length known.loop-relocation.bytes =
+      grind (usual, common_steps, known.deref_mut.ensures.before) in
+    record {
+      unnamed-1 = far;
+      unnamed-2 = omega only (at.0, (far_at_word known.in-Some.field-0.now at.1 far).1, long,
+        relocation-holds.is_long, (start_of-is (length known.args.code.now.bytes)).0);
+    }
+
+pub far_stubs-far_stubbed-new-requires : goal.far_stubs-far_stubbed-new-requires-goal
+far_stubs-far_stubbed-new-requires known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ [] =
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let relocation-test = loops.counted_ended relocation-loop relocation-same relocation-steps in
+    let ended =
+      stubbing_ends
+        (rw (take_of_length-le _ relocation-test, known.relocations.ensures.value) at
+          relocation-holds) in
+    rw (known.append.ensures.elements, known.append-2.ensures.elements)
+      (subst (λ code. AreInside code.relocations (length code.bytes)) (sym ended)
+        (inside_far_stubbed stubs-REACH known.args.code.now known.requires
+          known.relocations.ensures.are_inside))
+
+pub far_stubs-far_stubbed-returns : goal.far_stubs-far_stubbed-returns-goal
+far_stubs-far_stubbed-returns known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ [] =
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let relocation-test = loops.counted_ended relocation-loop relocation-same relocation-steps in
+    let ended =
+      stubbing_ends
+        (rw (take_of_length-le _ relocation-test, known.relocations.ensures.value) at
+          relocation-holds) in
+    rw (known.new.ensures.value, known.append.ensures.elements, known.append-2.ensures.elements,
+        ended) refl
+
+-- The stub of a relocation that the loop meets ends within a branch's reach.
+far_room : (code : Code) (front : List (Relocation Symbol)) (r : Relocation Symbol)
+    (back : List (Relocation Symbol))
+    → takes_far_stubs stubs-REACH code ≡ true
+    → code.relocations ≡ front ++ r ∷ back
+    → goes_far r.field ≡ true
+    → start_of (length code.bytes) + far_stub_size * far_count front + far_stub_size < 2 ^ 31
+far_room code front r back takes split far =
+    let small : stubs-REACH < 2 ^ 31 = grind (usual) in
+    let counted : far_count code.relocations ≡ far_count front + far_count (r ∷ back) =
+      ap far_count split ∙ far_count-append front (r ∷ back) in
+    let one : far_count (r ∷ back) ≡ suc (far_count back) = grind_qf only far in
+    omega only (small, takes-fit stubs-REACH code takes, counted, one)
+
+pub far_stubs-far_stubbed-cast-stub : goal.far_stubs-far_stubbed-cast-stub-goal
+far_stubs-far_stubbed-cast-stub known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let split : known.args.code.now.relocations
+        ≡ take relocation-loop.index known.relocations.result.now
+          ++ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      sym known.relocations.ensures.value
+      ∙ sym (take-append-drop relocation-loop.index known.relocations.result.now)
+      ∙ ap (take relocation-loop.index known.relocations.result.now ++◌)
+          (rw relocation-same at relocation-loop.rest_is ∙ relocation-steps) in
+    let far : goes_far known.in-Some.field-0.now.field ≡ true =
+      grind (usual, known.goes_far.ensures.value, known.field.ensures.value,
+        known.if-not-goes_far.is) in
+    let size : known.len.result ≡ length known.args.code.now.bytes = grind_qf in
+    let begin : known.start.result ≡ start_of (length known.args.code.now.bytes) =
+      omega only (known.start.is, size) in
+    let long : known.len-3.result
+        ≡ far_stub_size * far_count (take relocation-loop.index known.relocations.result.now) =
+      known.len-3.ensures.value
+      ∙ ap length relocation-holds.stubs_is
+      ∙ length-far_stubs (start_of (length known.args.code.now.bytes))
+          (take relocation-loop.index known.relocations.result.now) in
+    let room = far_room known.args.code.now _ known.in-Some.field-0.now known.borrow-next.new
+      known.requires split far in
+    omega only (room, long, begin, known.stub.is)
+
+pub far_stubs-far_stubbed-cast-stub-2 : goal.far_stubs-far_stubbed-cast-stub-2-goal
+far_stubs-far_stubbed-cast-stub-2 known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let split : known.args.code.now.relocations
+        ≡ take relocation-loop.index known.relocations.result.now
+          ++ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      sym known.relocations.ensures.value
+      ∙ sym (take-append-drop relocation-loop.index known.relocations.result.now)
+      ∙ ap (take relocation-loop.index known.relocations.result.now ++◌)
+          (rw relocation-same at relocation-loop.rest_is ∙ relocation-steps) in
+    let far : goes_far known.in-Some.field-0.now.field ≡ true =
+      grind (usual, known.goes_far.ensures.value, known.field.ensures.value,
+        known.if-not-goes_far.is) in
+    let size : known.len.result ≡ length known.args.code.now.bytes = grind_qf in
+    let begin : known.start.result ≡ start_of (length known.args.code.now.bytes) =
+      omega only (known.start.is, size) in
+    let long : known.len-3.result
+        ≡ far_stub_size * far_count (take relocation-loop.index known.relocations.result.now) =
+      known.len-3.ensures.value
+      ∙ ap length relocation-holds.stubs_is
+      ∙ length-far_stubs (start_of (length known.args.code.now.bytes))
+          (take relocation-loop.index known.relocations.result.now) in
+    let room = far_room known.args.code.now _ known.in-Some.field-0.now known.borrow-next.new
+      known.requires split far in
+    omega only (room, long, begin, known.stub.is)
+
+pub far_stubs-far_stubbed-push_far_stub-requires : goal.far_stubs-far_stubbed-push_far_stub-requires-goal
+far_stubs-far_stubbed-push_far_stub-requires known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let split : known.args.code.now.relocations
+        ≡ take relocation-loop.index known.relocations.result.now
+          ++ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      sym known.relocations.ensures.value
+      ∙ sym (take-append-drop relocation-loop.index known.relocations.result.now)
+      ∙ ap (take relocation-loop.index known.relocations.result.now ++◌)
+          (rw relocation-same at relocation-loop.rest_is ∙ relocation-steps) in
+    let far : goes_far known.in-Some.field-0.now.field ≡ true =
+      grind (usual, known.goes_far.ensures.value, known.field.ensures.value,
+        known.if-not-goes_far.is) in
+    let size : known.len.result ≡ length known.args.code.now.bytes = grind_qf in
+    let begin : known.start.result ≡ start_of (length known.args.code.now.bytes) =
+      omega only (known.start.is, size) in
+    let long : known.len-3.result
+        ≡ far_stub_size * far_count (take relocation-loop.index known.relocations.result.now) =
+      known.len-3.ensures.value
+      ∙ ap length relocation-holds.stubs_is
+      ∙ length-far_stubs (start_of (length known.args.code.now.bytes))
+          (take relocation-loop.index known.relocations.result.now) in
+    let room = far_room known.args.code.now _ known.in-Some.field-0.now known.borrow-next.new
+      known.requires split far in
+    omega only (room, long, begin, known.stub.is)
+
+pub far_stubs-far_stubbed-push_far_parts-requires : goal.far_stubs-far_stubbed-push_far_parts-requires-goal
+far_stubs-far_stubbed-push_far_parts-requires known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let split : known.args.code.now.relocations
+        ≡ take relocation-loop.index known.relocations.result.now
+          ++ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      sym known.relocations.ensures.value
+      ∙ sym (take-append-drop relocation-loop.index known.relocations.result.now)
+      ∙ ap (take relocation-loop.index known.relocations.result.now ++◌)
+          (rw relocation-same at relocation-loop.rest_is ∙ relocation-steps) in
+    let far : goes_far known.in-Some.field-0.now.field ≡ true =
+      grind (usual, known.goes_far.ensures.value, known.field.ensures.value,
+        known.if-not-goes_far.is) in
+    let size : known.len.result ≡ length known.args.code.now.bytes = grind_qf in
+    let begin : known.start.result ≡ start_of (length known.args.code.now.bytes) =
+      omega only (known.start.is, size) in
+    let long : known.len-3.result
+        ≡ far_stub_size * far_count (take relocation-loop.index known.relocations.result.now) =
+      known.len-3.ensures.value
+      ∙ ap length relocation-holds.stubs_is
+      ∙ length-far_stubs (start_of (length known.args.code.now.bytes))
+          (take relocation-loop.index known.relocations.result.now) in
+    let room = far_room known.args.code.now _ known.in-Some.field-0.now known.borrow-next.new
+      known.requires split far in
+    let low : known.far_register-register.result < 32 =
+      grind (usual, common_steps, known.far_register-register.ensures.value) in
+    record {
+      unnamed-1 = omega only (room, long, begin, known.stub.is);
+      unnamed-2 = low;
+    }
+
+pub far_stubs-far_stubbed-loop-relocation-preserved-2 :
+    goal.far_stubs-far_stubbed-loop-relocation-preserved-2-goal
+far_stubs-far_stubbed-loop-relocation-preserved-2 known =
+    let relocation-same : known.into_iter.result ≡ known.relocations.result.now = grind_qf in
+    let relocation-loop = known.loop-relocation.invariant in
+    let relocation-holds = relocation-loop.holds in
+    let relocation-steps : known.loop-relocation.relocation-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let split : known.args.code.now.relocations
+        ≡ take relocation-loop.index known.relocations.result.now
+          ++ known.in-Some.field-0.now ∷ known.borrow-next.new =
+      sym known.relocations.ensures.value
+      ∙ sym (take-append-drop relocation-loop.index known.relocations.result.now)
+      ∙ ap (take relocation-loop.index known.relocations.result.now ++◌)
+          (rw relocation-same at relocation-loop.rest_is ∙ relocation-steps) in
+    let far : goes_far known.in-Some.field-0.now.field ≡ true =
+      grind (usual, known.goes_far.ensures.value, known.field.ensures.value,
+        known.if-not-goes_far.is) in
+    let size : known.len.result ≡ length known.args.code.now.bytes = grind_qf in
+    let begin : known.start.result ≡ start_of (length known.args.code.now.bytes) =
+      omega only (known.start.is, size) in
+    let long : known.len-3.result
+        ≡ far_stub_size * far_count (take relocation-loop.index known.relocations.result.now) =
+      known.len-3.ensures.value
+      ∙ ap length relocation-holds.stubs_is
+      ∙ length-far_stubs (start_of (length known.args.code.now.bytes))
+          (take relocation-loop.index known.relocations.result.now) in
+    let room = far_room known.args.code.now _ known.in-Some.field-0.now known.borrow-next.new
+      known.requires split far in
+    let relocation-test = loops.counted_inside relocation-loop relocation-same relocation-steps in
+    let relocation-item =
+      loops.counted_item relocation-loop relocation-same relocation-steps
+        known.in-Some.field-0.now in
+    let at = far_place known.args.code.now _ known.in-Some.field-0.now known.borrow-next.new
+      known.requires split in
+    let inside : known.in-Some.field-0.now.offset + 4 ≤ length known.args.code.now.bytes =
+      omega only (at.0, (far_at_word known.in-Some.field-0.now at.1 far).1) in
+    let is_at : known.stub.result
+        ≡ start_of (length known.args.code.now.bytes) + length known.loop-relocation.stubs =
+      omega only (known.stub.is, begin, known.len-3.ensures.value) in
+    let filled : known.borrow-deref_mut.new
+        ≡ cond (is_branch known.in-Some.field-0.now.field)
+          (fill Branch26 known.in-Some.field-0.now.offset known.in-Some.field-0.now.offset
+            known.stub.result known.loop-relocation.bytes)
+          (overwrite known.in-Some.field-0.now.offset
+            (jump_word known.in-Some.field-0.now.offset known.stub.result)
+            known.loop-relocation.bytes) =
+      grind (usual, common_steps, known.turn.ensures.value, known.deref_mut.ensures.before,
+        known.deref_mut.ensures.after) in
+    let registers : known.far_register-register.result
+        ≡ far_register known.in-Some.field-0.now known.args.code.now.bytes =
+      grind (usual, known.far_register-register.ensures.value, known.bytes-3.ensures.value) in
+    loops.counted_step relocation-loop relocation-steps (
+      rw (take_next-get_or _ _ known.in-Some.field-0.now relocation-test, ← relocation-item,
+          filled, known.push_far_parts.ensures.value, known.push_far_stub.ensures.value,
+          registers)
+        (stubbing_stubs known.args.code.now _ known.in-Some.field-0.now relocation-holds far
+          inside known.stub.result is_at))

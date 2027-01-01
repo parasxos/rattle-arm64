@@ -9,7 +9,7 @@ from Rattle.base.specs.Text use Bytes
 from Rattle.limits.specs.TheConstants use MAX_IMAGE_BYTES
 from Rattle.base.specs.Item use input_bounds_id
 from Rattle.link.specs.Link use
-    all_relocations, definitions_of, has_branch, is_cache, is_code, locals_footprint
+    all_relocations, definitions_of, has_branch, has_page, is_cache, is_code, locals_footprint
 from Rattle.link.specs.Loading use HasBytes, Rights, byte_of, executable, read_only, writable
 from Rattle.link.specs.Placement use
     AreTogether, FitsEachCopy, HasBounds, IsInRange, Labels, end_of_item, start_of_item
@@ -83,9 +83,11 @@ pub record ProgramAt (objects : List Object) (process : ProcessImage) : Type 0 w
       offset (Marker LocalsEnd)
       ≡ offset (Marker LocalsStart) + (locals_footprint (definitions_of objects) / 4096 + 1) * 4096
   pub is_small : offset (Marker LocalsEnd) ≤ MAX_IMAGE_BYTES
-  -- An `adrp` reaches every place in the image: `link` refuses a larger one.
-  pub is_reachable : offset (Marker LocalsEnd) ≤ 2 ^ 32  -- ADDRESS_REACH
-  pub below : offset (Marker LocalsEnd) < 2 ^ 32
+  -- Where there is an `adrp`, it reaches every place in the image (`ADDRESS_REACH`). A larger program has far
+  -- stubs in their place.
+  pub pages_reach :
+      has_page (all_relocations (definitions_of objects)) ≡ true
+      → offset (Marker LocalsEnd) < 2 ^ 32
   -- Of the registers at the start, only the program counter is asked.
   pub starts : process.regs.pc ≡ ofNat 64 (base + offset (Runtime Start))
   -- The pointers in statics aren't filled in yet. This is the runtime's list of them.
@@ -114,8 +116,7 @@ program_at_of program = record {
   locals_are_zeros = program.locals_are_zeros;
   locals_are_tight = program.locals_are_tight;
   is_small = program.is_small;
-  is_reachable = program.is_reachable;
-  below = program.below;
+  pages_reach = program.pages_reach;
   starts = program.starts.pc;
   has_pointers = program.has_pointers;
 }
@@ -204,8 +205,7 @@ full_of {process = process} program = record {
   locals_are_zeros = kept_bytes program.locals_are_zeros;
   locals_are_tight = program.locals_are_tight;
   is_small = program.is_small;
-  is_reachable = program.is_reachable;
-  below = program.below;
+  pages_reach = program.pages_reach;
   starts = record {
       pc = program.starts;
       zeroed = entry_zeroed process;
@@ -249,8 +249,7 @@ unzeroed {process = process} program = record {
   locals_are_zeros = entry_bytes program.locals_are_zeros;
   locals_are_tight = program.locals_are_tight;
   is_small = program.is_small;
-  is_reachable = program.is_reachable;
-  below = program.below;
+  pages_reach = program.pages_reach;
   starts = program.starts;
   has_pointers = (entry_bytes program.has_pointers.0, program.has_pointers.1);
 }

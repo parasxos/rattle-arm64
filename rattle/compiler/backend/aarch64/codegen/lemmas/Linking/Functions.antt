@@ -7,7 +7,8 @@
 
 from Rattle.codegen.specs.Lemmas.Linking.Laid use data_defined, descriptor_laid
 from Rattle.codegen.specs.Lemmas.Premises use HasSoundCode
-from Rattle.x64_linking.specs.Lemmas.Loading use laid
+from Rattle.object.specs.Ways use Way, laid
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from Rattle.codegen.specs.Lemmas.Abi use native_interface
 from Rattle.assembler.specs.Lemmas.Running use symbol_is_low
 from Rattle.assembler.specs.Machine use load
@@ -180,8 +181,8 @@ local_has_offset mapped _ _ id size align is_item has_symbol has_contents = rw (
       (items mapped) is_item (rw (has_symbol, has_contents) (grind_qf only tt)))
 
 mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : Space)
-    (growth : Growth) (small : Bool) (definitions : List Definition)
-    (laid_same : items mapped ≡ map (laid small) definitions) (sound : HasSoundCode definitions)
+    (growth : Growth) (way : Way) (definitions : List Definition)
+    (laid_same : items mapped ≡ map (laid veneer_reach way) definitions) (sound : HasSoundCode definitions)
     (serves : (region : Region)
       → ServesTables (linked_of mapped) (linking_for source choices mapped definitions space growth)
         (setting_at source choices mapped space region))
@@ -260,20 +261,20 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
     pub the_host : Host (linked_of mapped)
     the_host =
         host linking (setting_at source choices mapped space region) choices definitions holds
-          (names region) (serves region) descriptors follows (is_linked region) (loads mapped small definitions laid_same sound)
+          (names region) (serves region) descriptors follows (is_linked region) (loads mapped way definitions laid_same sound)
           entry_is_aligned bytes_small
 
     has_setting : the_host.setting ≡ setting_at source choices mapped space region
     unfolding the_host
     has_setting = (host_is linking (setting_at source choices mapped space region) choices
         definitions holds (names region) (serves region) descriptors follows (is_linked region)
-        (loads mapped small definitions laid_same sound) entry_is_aligned bytes_small).0
+        (loads mapped way definitions laid_same sound) entry_is_aligned bytes_small).0
 
     has_linking : the_host.linking ≡ linking
     unfolding the_host
     has_linking = (host_is linking (setting_at source choices mapped space region) choices
         definitions holds (names region) (serves region) descriptors follows (is_linked region)
-        (loads mapped small definitions laid_same sound) entry_is_aligned bytes_small).1
+        (loads mapped way definitions laid_same sound) entry_is_aligned bytes_small).1
 
     pub host_is_runner : runner_of the_host ≡ record {
       chip = a64_chip;
@@ -286,7 +287,7 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
     host_is_runner =
         host_runs linking (setting_at source choices mapped space region) choices definitions
           holds (names region) (serves region) descriptors follows (is_linked region)
-          (loads mapped small definitions laid_same sound) entry_is_aligned bytes_small
+          (loads mapped way definitions laid_same sound) entry_is_aligned bytes_small
 
     program_implements : (id : FunctionId)
         → is_some (source.program.functions id) ≡ true
@@ -296,7 +297,7 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
         let function = holds.function id exists in
         implements linking (setting_at source choices mapped space region) choices
             definitions holds (names region) (serves region) descriptors follows
-            (is_linked region) (loads mapped small definitions laid_same sound) entry_is_aligned bytes_small refl refl
+            (is_linked region) (loads mapped way definitions laid_same sound) entry_is_aligned bytes_small refl refl
             id function
 
     mod _ {uses_avx512 : Bool}
@@ -324,7 +325,7 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
                       | inr (needs, found) ↦
                           absurd (cc only (is_absent, (holds.needs_fit id needs found).1))
                     ])
-                  ((loads mapped small definitions laid_same sound).code code.is_defined)
+                  ((loads mapped way definitions laid_same sound).code code.is_defined)
           ]
       implements_own id (some _) exists = program_implements id (ap is_some exists)
 

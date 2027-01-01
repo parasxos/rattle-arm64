@@ -12,7 +12,7 @@ from Rattle.link.specs.Internal.Elf use CanWrite, MapsBody
 from Rattle.link.specs.Types.SectionSizes use Sizes
 from Rattle.base.specs.Item use input_bounds_id
 from Rattle.link.specs.Link use
-    all_relocations, definitions_of, has_branch, is_cache, is_code, locals_footprint
+    all_relocations, definitions_of, has_branch, has_page, is_cache, is_code, locals_footprint
 from Rattle.link.specs.Loading use
     HasBytes, IsStaticPie, Rights, WhenLoaded, byte_of, executable, read_only, writable
 from Rattle.link.specs.Placement use
@@ -127,9 +127,11 @@ pub record HasProgram (objects : List Object) (process : ProcessImage) : Type 0 
       offset (Marker LocalsEnd)
       ≡ offset (Marker LocalsStart) + (locals_footprint (definitions_of objects) / 4096 + 1) * 4096
   pub is_small : offset (Marker LocalsEnd) ≤ MAX_IMAGE_BYTES
-  -- An `adrp` reaches every place in the image: `link` refuses a larger one.
-  pub is_reachable : offset (Marker LocalsEnd) ≤ 2 ^ 32  -- ADDRESS_REACH
-  pub below : offset (Marker LocalsEnd) < 2 ^ 32
+  -- Where there is an `adrp`, it reaches every place in the image (`ADDRESS_REACH`). A larger program has far
+  -- stubs in their place.
+  pub pages_reach :
+      has_page (all_relocations (definitions_of objects)) ≡ true
+      → offset (Marker LocalsEnd) < 2 ^ 32
   pub starts : EntryRegs (base + offset (Runtime Start)) process.regs
   -- The pointers in statics aren't filled in yet. This is the runtime's list of them.
   pub has_pointers :

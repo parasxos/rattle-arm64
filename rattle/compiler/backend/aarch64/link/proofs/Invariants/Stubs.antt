@@ -1,0 +1,48 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod Stubs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌-◌, ◌^◌
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.link.crate.given {𝓁} as goal
+from Rattle.link.specs.Link use definitions_of, footprint
+from Rattle.machine_constants.types use DIRECT_REACH
+from Rattle.object.specs.Object use Definition
+from Rattle.object.specs.Ways use by_veneers, laid
+from RattleLemmas.Lists use flat_map, sum_by
+from native.List use take
+from Prim.Native.Nat use min
+from std.List use List, map
+from std.Path use ◌≡◌
+
+abbrev pub stubs-in_batch : goal.stubs-in_batch-given {0}
+stubs-in_batch = record {
+  loop-definition = λ now.
+      loops.Counted now.definition-iterator-initial now.definition-iterator
+        λ definition-index. now.out
+          ≡ map (laid DIRECT_REACH by_veneers) (take definition-index now.definitions.now);
+}
+
+-- The headers, the padding and the items so far.
+abbrev pub headers : ℕ
+headers = 8 * 4096 + 3 * 65536
+
+abbrev pub items : List Definition → ℕ
+items = sum_by (λ it. footprint it.contents)
+
+abbrev pub stubs-pages_span : goal.stubs-pages_span-given {0}
+stubs-pages_span = record {
+  loop-batch = λ now. loops.Counted now.batch-iterator-initial now.batch-iterator λ batch-index.
+      now.total
+      ≡ min (headers + items (flat_map (λ batch. batch.now) (take batch-index now.batch-iterator-initial)))
+          (2 ^ 128 - 1);
+}
+
+abbrev pub stubs-with_batch : goal.stubs-with_batch-given {0}
+stubs-with_batch = record {
+  loop-definition = λ now.
+      loops.Counted now.definition-iterator-initial now.definition-iterator
+        λ definition-index. now.total
+          ≡ min (now.args.before + items (take definition-index now.batch.now)) (2 ^ 128 - 1);
+}

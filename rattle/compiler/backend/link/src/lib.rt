@@ -85,12 +85,6 @@ pub fn link(objects: &[Object], pool: &Pool) -> Result<Rope, Error>
     write(&larger, &Layout::new_in(&larger, pool)?, pool)
 }
 
-/// On x86-64 this is `link`, whose stubs reach any address. AArch64's twin differs.
-#[partial]
-pub fn link_far(objects: &[Object], pool: &Pool) -> Result<Rope, Error> {
-    link(objects, pool)
-}
-
 #[partial]
 fn write(objects: &[Object], layout: &Layout<'_>, pool: &Pool) -> Result<Rope, Error>
     requires { IsLayoutOf layout.now (definitions_of objects.now) }

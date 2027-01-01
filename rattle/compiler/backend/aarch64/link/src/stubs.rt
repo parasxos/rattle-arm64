@@ -1,1 +1,103 @@
-../../../link/src/stubs.rt
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! Adds veneers to the code of a large executable. This is the twin of `compiler/backend/link`'s
+//! file of this name, whose stubs reach any address.
+
+ghost { from Rattle.link.specs.Link use footprint, image_size };
+ghost { from Rattle.machine_constants.types use ADDRESS_REACH as SPAN };
+ghost { from Rattle.object.specs.TheConstants use stubs-REACH as REACH };
+ghost { from Rattle.object.specs.Ways use Way, laid, laid_object };
+ghost { from RattleLemmas.Lists use sum_by };
+ghost { from native.Bool use leb };
+ghost { from Prim.Native.Nat use min };
+ghost { from std.List use map };
+
+use crate::{contents, reach};
+use machine_constants::ADDRESS_REACH;
+use object::{Batch, Contents, Definition, Object};
+use pool::Pool;
+
+#[partial]
+pub fn added(objects: &[Object], pool: &Pool) -> Vec<Object>
+    ensures { result ≡ map (laid_object REACH Way.by_veneers) objects.now }
+{
+    pool.map(
+        objects,
+        |object: &Object| -> Object
+            ensures { result ≡ laid_object REACH Way.by_veneers object.now }
+        { in_object(object, pool) },
+    )
+}
+
+#[partial]
+fn in_object(object: &Object, pool: &Pool) -> Object
+    ensures { result ≡ laid_object REACH Way.by_veneers object.now }
+{
+    let batches = pool.map(
+        object.batches(),
+        |batch: &Batch| -> Batch
+            ensures { result ≡ map (laid REACH Way.by_veneers) batch.now }
+        { in_batch(batch) },
+    );
+    Object::from_batches(batches, object.imports().to_vec())
+}
+
+fn in_batch(batch: &Batch) -> Batch
+    ensures { result ≡ map (laid REACH Way.by_veneers) batch.now }
+{
+    let definitions = batch.definitions();
+    if reach::check_batch(definitions).is_ok() {
+        return batch.clone();
+    }
+
+    let mut out = Vec::with_capacity(definitions.len());
+    for definition in definitions {
+        out.push(in_definition(definition));
+    }
+    Batch::new(out)
+}
+
+fn in_definition(definition: &Definition) -> Definition
+    ensures { result ≡ laid REACH Way.by_veneers definition.now }
+{
+    let contents = match definition.contents() {
+        Contents::Code(code) => Contents::Code(code.with_stubs()),
+        other => other.clone(),
+    };
+    Definition::new(definition.declaration().clone(), contents)
+}
+
+/// Whether an `adrp` would still span the executable that these make: its items, a page of headers, a
+/// page of padding for each section, and the padding before each segment and for its alignment.
+pub fn pages_span(objects: &[Object]) -> bool
+    ensures { result ≡ leb (image_size objects.now) SPAN }
+{
+    let mut total = 8 * 4096 + 3 * 65536u128;
+    for batch in contents::batches(objects) {
+        total = with_batch(total, batch);
+    }
+    total <= ADDRESS_REACH as u128
+}
+
+/// A sum that stops at the largest number, which is past `ADDRESS_REACH`.
+fn with_batch(before: u128, batch: &[Definition]) -> u128
+    ensures {
+        result ≡ min (before + sum_by (λ it. footprint it.contents) batch.now) (2 ^ 128 - 1)
+    }
+{
+    let mut total = before;
+    for definition in batch {
+        total = total.saturating_add(footprint(definition.contents()));
+    }
+    total
+}
+
+/// The room that an item takes: enough to be aligned, rounded up to 16 bytes, and an entry in the
+/// list of pointers for each of its pointers.
+fn footprint(contents: &Contents) -> u128
+    ensures { result ≡ footprint contents.now }
+{
+    let room = contents.size() as u128 + (contents.align() as u128).saturating_sub(1);
+    (room + 15) / 16 * 16 + 24 * contents.pointers().len() as u128
+}

@@ -4,9 +4,11 @@
 pub mod Align
 pub mod Contents
 pub mod Elf
+pub mod Far
 pub mod Layout
 pub mod Root
 pub mod Locals
+pub mod Pages
 pub mod Parts
 pub mod Reach
 pub mod Reaching

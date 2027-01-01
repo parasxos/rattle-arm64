@@ -11,7 +11,8 @@ use RattleBehavior.Behavior
 use Rattle.runtime_theory.specs.Interface64 as NI
 from Rattle.codegen.specs.Lemmas.Premises use HasSoundCode
 from Rattle.object.specs.Object use Definition
-from Rattle.x64_linking.specs.Lemmas.Loading use laid
+from Rattle.object.specs.Ways use Way, laid
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from Rattle.runtime_theory.specs.Built use entry_of
 from Rattle.assembler.specs.Lemmas.Running use Runner, processor_of, the_processor
 from Rattle.codegen.specs.Lemmas.Linking.Functions use host_is_runner
@@ -73,8 +74,8 @@ from Rattle.codegen.specs.Lemmas.Linking.Statics use has_constant_bytes, has_des
 from Rattle.codegen.specs.Lemmas.Linking.Values use all_distinct, loads_statics, statics_are_typed
 
 mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped)
-    (fits : FitsBackend source) (small : Bool) (definitions : List Definition)
-    (laid_same : items mapped ≡ map (laid small) definitions) (sound : HasSoundCode definitions)
+    (fits : FitsBackend source) (way : Way) (definitions : List Definition)
+    (laid_same : items mapped ≡ map (laid veneer_reach way) definitions) (sound : HasSoundCode definitions)
     (holds : HoldsCode source.program choices definitions)
     (has_copies : choices.tables.copies ≡ mapped.instances)
     (statics : HoldsStatics source.program (items mapped)) {ids : List ℕ}
@@ -89,7 +90,7 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped)
   abbrev growth_at : (space : Space) → IsSpace mapped space → Growth
   growth_at space is_space =
       growth_for source choices mapped space is_space fits.is_for_x86 fits.depth_fits
-        constant_bytes (has_descriptor source choices mapped) small definitions laid_same sound holds has_copies
+        constant_bytes (has_descriptor source choices mapped) way definitions laid_same sound holds has_copies
 
   abbrev linking_at : (space : Space) → IsSpace mapped space → Linking
   linking_at space is_space =
@@ -149,13 +150,13 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped)
     served : (region : Region)
         → ServesTables (linked_of mapped) linking (setting_at source choices mapped space region)
     served = serves_at source choices mapped space is_space fits.is_for_x86 fits.depth_fits
-        constant_bytes (has_descriptor source choices mapped) small definitions laid_same sound holds has_copies
+        constant_bytes (has_descriptor source choices mapped) way definitions laid_same sound holds has_copies
 
     named : (region : Region)
         → NamesTables linking (linked_of mapped) (setting_at source choices mapped space region)
           choices
     named = names source choices mapped space is_space fits.is_for_x86 fits.depth_fits
-        constant_bytes (has_descriptor source choices mapped) small definitions laid_same sound holds has_copies
+        constant_bytes (has_descriptor source choices mapped) way definitions laid_same sound holds has_copies
 
     -- The runtime theory's setting is the linking's, with its own names for the routines.
     same_setting : (region : Region)
@@ -191,7 +192,7 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped)
         } in
         let runtime =
           (served region).has_runtime a64_chip lowered has_code
-            (has_tables source choices mapped space (growth_at space is_space) small definitions
+            (has_tables source choices mapped space (growth_at space is_space) way definitions
               laid_same sound served named holds fits region) in
         (record {
           executable = executable_at space;
@@ -273,9 +274,9 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped)
           subst
             (λ (runner : Runner (linked_of mapped)).
               Implements (the_processor runner) runner.setting f)
-            (host_is_runner source choices mapped space (growth_at space is_space) small definitions
+            (host_is_runner source choices mapped space (growth_at space is_space) way definitions
               laid_same sound served named holds fits lowered region)
-            (all_implement source choices mapped space (growth_at space is_space) small definitions
+            (all_implement source choices mapped space (growth_at space is_space) way definitions
               laid_same sound served named holds fits lowered region foreign f) in
         at_native_abi a64_chip (interface_of linking)
           (λ abi _.
@@ -289,14 +290,14 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped)
   -- What the start code's caller knows of `main`: way 0 is the function, way 1 its thunk.
   mod _ (main : FunctionId) (by_thunk : Bool)
       (has_thunk : by_thunk ≡ true → choices.tables.has_thunk main ≡ true) where
-    way : (by_thunk : Bool) → ℕ
-    way true = 1
-    way false = 0
+    entry_way : (by_thunk : Bool) → ℕ
+    entry_way true = 1
+    entry_way false = 0
 
     has_way : (by_thunk : Bool) → (by_thunk ≡ true → choices.tables.has_thunk main ≡ true)
-        → the_interface.way_in (record { id = main; generic_args = [] }) (way by_thunk)
+        → the_interface.way_in (record { id = main; generic_args = [] }) (entry_way by_thunk)
           ≡ some (entry_of by_thunk main)
-    unfolding way
+    unfolding entry_way
     has_way true has =
         ap (λ (it : Bool). only_if it (Symbols.Thunk main)) (has refl)
     has_way false _ = refl
@@ -311,15 +312,15 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped)
       is_for_x86 = fits.is_for_x86;
       has_calls = fits.has_calls;
       names_calls = λ _. refl;
-      main_way = way by_thunk;
+      main_way = entry_way by_thunk;
       has_entry = has_way by_thunk has_thunk;
       starts_zeroed = λ space is_space address inside.
           starts_zeroed
             (tables_are_linked source choices mapped space is_space fits.is_for_x86 fits.depth_fits
-              constant_bytes (has_descriptor source choices mapped) small definitions laid_same sound holds has_copies)
+              constant_bytes (has_descriptor source choices mapped) way definitions laid_same sound holds has_copies)
             address (grind_qf only inside);
       has_descriptors = λ space is_space.
-          has_descriptors source choices mapped space (growth_at space is_space) small definitions
+          has_descriptors source choices mapped space (growth_at space is_space) way definitions
             laid_same sound (served space is_space) (named space is_space) holds fits;
       has_table_runtime = λ space is_space region given has_code.
           table_runtime space is_space region given has_code;
@@ -336,16 +337,16 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped)
                 ap (λ found. only_if found ((linked_of mapped).address (Symbols.Shortcut id)))
                   it.is_global;
           };
-      holes_fit = λ space. holes_fit source choices mapped space small definitions laid_same holds statics fills;
+      holes_fit = λ space. holes_fit source choices mapped space way definitions laid_same holds statics fills;
       are_distinct = all_distinct source.program.statics statics.ids_differ;
-      are_typed = statics_are_typed source choices mapped small definitions laid_same holds fits statics;
+      are_typed = statics_are_typed source choices mapped way definitions laid_same holds fits statics;
       has_statics = λ space is_space tables is_reachable started.
-          loads_statics source choices mapped small definitions laid_same holds fits statics fills space
+          loads_statics source choices mapped way definitions laid_same holds fits statics fills space
             (growth_at space is_space) (served space is_space (record {
               stack = range 0 0; locals = 0; first_local = 0;
             })) tables
             (are_unique source choices mapped space is_space fits.is_for_x86 fits.depth_fits
-              constant_bytes (has_descriptor source choices mapped) small definitions laid_same sound holds has_copies tables
+              constant_bytes (has_descriptor source choices mapped) way definitions laid_same sound holds has_copies tables
               is_reachable)
             is_reachable started;
       implements = λ space is_space region f.

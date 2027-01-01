@@ -61,7 +61,7 @@ pub record IsSmall (code : Code) : Type 0 where
 abbrev pub HasNoStubs : Linked → (base : ℕ) → Code → Type 0
 HasNoStubs linked base code =
     HasText linked.text base (relocate linked.address base code.relocations code.bytes)
-    × All (Arrives linked (λ _. none) base) code.relocations
+    × All (Arrives linked (λ _. none) base code.bytes) code.relocations
 
 -- A processor and a loaded executable around one function's code.
 pub record Link (chip : Chip) (program : Program) (id : FunctionId) (code : Code) : Type 1 where

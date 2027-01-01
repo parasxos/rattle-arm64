@@ -67,8 +67,8 @@ from Rattle.assembler.specs.Lowering use condition, is_rsp, opposite, real
 from Rattle.x64_assemble_theory.specs.Assembled use Words, enter_words, leave_words
 from Rattle.assembler.specs.Loaded use
     Arrives, Detours, HasText, IsLoaded, Linked, Reaches, Text, aimed, aiming, is_branch,
-    linked_bytes
-from Rattle.object.specs.Code use fill, field_value, kept_bits, little_endian, overwrite, relocate, word_at
+    is_page, linked_bytes
+from Rattle.object.specs.Code use fill, field_value, kept_bits, little_endian, overwrite, relocate, width, word_at
 from Rattle.object.specs.Lemmas.Aarch64 use IsFilled, fill-is-merged, width_filled
 from Rattle.object.types use relocation-Field as Field, relocation-Relocation as Relocation, symbol-Symbol as Symbol
 from Rattle.object.specs.Lemmas.Relocate use length-fill, length-little_endian, overwrite-after
@@ -194,25 +194,60 @@ abbrev pub Away : (a size : ℕ) → Relocation Symbol → Type 0
 Away a size r =
     IsFilled r.field × ((r.offset + 4 ≤ size) × ((a < r.offset) ⊎ (r.offset + 4 ≤ a)))
 
-fill_apart : {field : Field} → IsFilled field → (offset place target a : ℕ) (bytes : List ℕ)
+-- A field that the linker writes here: one of the three that are filled, or the `b` that takes an `adrp`'s
+-- place when it goes to a stub, which is written as a whole word.
+abbrev IsWrittenField : Field → Type 0
+IsWrittenField field = IsFilled field ⊎ (field ≡ Field.Near)
+
+abbrev how : Detours → (base : ℕ) → Relocation Symbol → Field
+how detours base r = (aiming detours base r).field
+
+aimed_field : (gap : Option ℕ) {field : Field} → IsFilled field
+    → IsWrittenField (elim gap [ | none ↦ field | some _ ↦ if is_page field then Field.Near else field ])
+aimed_field none is_field = inl is_field
+aimed_field (some _) IsFilled.fills_branch = inl IsFilled.fills_branch
+aimed_field (some _) IsFilled.fills_page = inr refl
+aimed_field (some _) IsFilled.fills_low = inl IsFilled.fills_low
+
+how_written : (detours : Detours) (base : ℕ) (r : Relocation Symbol) → IsFilled r.field
+    → IsWrittenField (how detours base r)
+how_written detours base r is_field = aimed_field (detours (base + r.offset)) is_field
+
+width_written : {field : Field} → IsWrittenField field → width field ≡ 4
+width_written (inl is_field) = width_filled is_field
+width_written (inr same) = ap width same
+
+as_overwrite : {field : Field} → IsWrittenField field → (offset place target : ℕ) (bytes : List ℕ)
+    → (word : ℕ) × (fill field offset place target bytes ≡ overwrite offset word bytes)
+as_overwrite {field} (inl is_field) offset place target bytes =
+    (bit_and (word_at offset bytes) (kept_bits field) + field_value field place target,
+      fill-is-merged is_field offset place target bytes)
+as_overwrite (inr same) offset place target bytes =
+    (field_value Field.Near place target,
+      subst (λ f. fill f offset place target bytes
+            ≡ overwrite offset (field_value Field.Near place target) bytes)
+          (sym same) refl)
+
+fill_apart : {field : Field} → IsWrittenField field → (offset place target a : ℕ) (bytes : List ℕ)
     → offset + 4 ≤ length bytes → (a < offset) ⊎ (offset + 4 ≤ a)
     → (get_elem? (fill field offset place target bytes) a ≡ get_elem? bytes a)
       × (length (fill field offset place target bytes) ≡ length bytes)
-fill_apart is_field offset place target a bytes fits apart =
-    let merges = fill-is-merged is_field offset place target bytes in
-    ( ap (λ it. get_elem? it a) merges ∙ overwrite_apart offset a _ bytes fits apart,
-      length-fill offset place target bytes _ (omega only (fits, width_filled is_field)) )
+fill_apart is_written offset place target a bytes fits apart =
+    let over = as_overwrite is_written offset place target bytes in
+    ( ap (λ it. get_elem? it a) over.1 ∙ overwrite_apart offset a _ bytes fits apart,
+      length-fill offset place target bytes _ (omega only (fits, width_written is_written)) )
 
-relocate_apart : (address : Relocation Symbol → ℕ) (base a : ℕ) (rs : List (Relocation Symbol))
+relocate_apart : (address : Relocation Symbol → ℕ) (base : ℕ) (detours : Detours) (a : ℕ)
+    (rs : List (Relocation Symbol))
     (bytes : List ℕ) → All (Away a (length bytes)) rs
-    → get_elem? (relocate address base (map aiming rs) bytes) a ≡ get_elem? bytes a
-relocate_apart address base a [] bytes away = refl
-relocate_apart address base a (r ∷ rest) bytes away =
+    → get_elem? (relocate address base (map (aiming detours base) rs) bytes) a ≡ get_elem? bytes a
+relocate_apart address base detours a [] bytes away = refl
+relocate_apart address base detours a (r ∷ rest) bytes away =
     let here = All-head (Away a (length bytes)) r rest away in
     let step =
-      fill_apart here.0 r.offset (base + r.offset) (address r) a bytes here.1.0 here.1.1 in
-    relocate_apart address base a rest
-        (fill r.field r.offset (base + r.offset) (address r) bytes)
+      fill_apart (how_written detours base r here.0) r.offset (base + r.offset) (address r) a bytes here.1.0 here.1.1 in
+    relocate_apart address base detours a rest
+        (fill (how detours base r) r.offset (base + r.offset) (address r) bytes)
         (rw step.1 (All-tail (Away a (length bytes)) r rest away))
     ∙ step.0
 
@@ -369,16 +404,17 @@ listed_away (l ∷ ls) (e ∷ es) a limit size fits past inside =
       (listed_away ls es a limit size fits.1.1 past inside)
 
 -- What lies after the lines is in the linked program as `pooled` had it.
-pub after_lines : (address : Relocation Symbol → ℕ) (base start a limit : ℕ) (lines : List Laid)
+pub after_lines : (address : Relocation Symbol → ℕ) (base : ℕ) (detours : Detours)
+    (start a limit : ℕ) (lines : List Laid)
     (ends : List ℕ) (bytes : List ℕ)
     → Fits lines ends limit → limit ≤ a → limit ≤ length bytes
     → get_elem?
-        (relocate address base (map aiming (listed lines ends)) (patched lines ends start bytes)) a
+        (relocate address base (map (aiming detours base) (listed lines ends)) (patched lines ends start bytes)) a
       ≡ get_elem? bytes a
-after_lines address base start a limit lines ends bytes fits past inside =
+after_lines address base detours start a limit lines ends bytes fits past inside =
     let longer : limit ≤ length (patched lines ends start bytes) =
       omega only (inside, longer_patched lines ends start bytes) in
-    relocate_apart address base a (listed lines ends) (patched lines ends start bytes)
+    relocate_apart address base detours a (listed lines ends) (patched lines ends start bytes)
         (listed_away lines ends a limit _ fits past longer)
     ∙ beyond_patched lines ends start a limit bytes fits past inside
 
@@ -711,6 +747,18 @@ fill_inside field is_field front v post o place target inside =
     ∙ overwrite_inside front v post o _ inside
     ∙ ap (λ l. front ++ (l ++ post)) (sym (fill-is-merged is_field o place target v))
 
+inside_written : (field : Field) → IsWrittenField field → (front v post : List ℕ) (o place target : ℕ)
+    → o + 4 ≤ length v
+    → fill field (length front + o) place target (front ++ (v ++ post))
+      ≡ front ++ (fill field o place target v ++ post)
+inside_written field (inl is_field) front v post o place target inside =
+    fill_inside field is_field front v post o place target inside
+inside_written field (inr same) front v post o place target inside =
+    subst (λ f. fill f (length front + o) place target (front ++ (v ++ post))
+          ≡ front ++ (fill f o place target v ++ post))
+        (sym same)
+        (overwrite_inside front v post o (field_value Field.Near place target) inside)
+
 record Split (s : ℕ) (v b : List ℕ) : Type 0 where
   front : List ℕ
   post : List ℕ
@@ -748,16 +796,17 @@ joined_window front v post s long i small =
     ∙ at_front v post i small
 
 -- Relocations apart from the whole of a window leave it.
-length_relocated : (address : Relocation Symbol → ℕ) (base a : ℕ) (rs : List (Relocation Symbol))
+length_relocated : (address : Relocation Symbol → ℕ) (base : ℕ) (detours : Detours) (a : ℕ)
+    (rs : List (Relocation Symbol))
     (bytes : List ℕ) → All (Away a (length bytes)) rs
-    → length (relocate address base (map aiming rs) bytes) ≡ length bytes
-length_relocated address base a [] bytes away = refl
-length_relocated address base a (r ∷ rest) bytes away =
+    → length (relocate address base (map (aiming detours base) rs) bytes) ≡ length bytes
+length_relocated address base detours a [] bytes away = refl
+length_relocated address base detours a (r ∷ rest) bytes away =
     let here = All-head (Away a (length bytes)) r rest away in
     let step =
-      fill_apart here.0 r.offset (base + r.offset) (address r) a bytes here.1.0 here.1.1 in
-    length_relocated address base a rest
-        (fill r.field r.offset (base + r.offset) (address r) bytes)
+      fill_apart (how_written detours base r here.0) r.offset (base + r.offset) (address r) a bytes here.1.0 here.1.1 in
+    length_relocated address base detours a rest
+        (fill (how detours base r) r.offset (base + r.offset) (address r) bytes)
         (rw step.1 (All-tail (Away a (length bytes)) r rest away))
     ∙ step.1
 
@@ -765,32 +814,44 @@ abbrev Fitting : (size : ℕ) → Relocation Symbol → Type 0
 Fitting size r = IsFilled r.field × (r.offset + 4 ≤ size)
 
 -- What the relocations of one line, told from the line's start, do in the object.
-relocate_inside : (address : Relocation Symbol → ℕ) (base s : ℕ) (rs : List (Relocation Symbol))
-    (front v post : List ℕ) → length front ≡ s
+relocate_inside : (address : Relocation Symbol → ℕ) (base : ℕ) (detours : Detours) (s : ℕ)
+    (rs : List (Relocation Symbol)) (front v post : List ℕ) → length front ≡ s
     → All (Fitting (length v)) rs
-    → (relocate address base (map aiming (map (shifted s) rs)) (front ++ (v ++ post))
+    → (relocate address base (map (aiming detours base) (map (shifted s) rs)) (front ++ (v ++ post))
         ≡ front
-          ++ (relocate (λ r. address (shifted s r)) (base + s) (map aiming rs) v ++ post))
-      × (length (relocate (λ r. address (shifted s r)) (base + s) (map aiming rs) v) ≡ length v)
-relocate_inside address base s [] front v post long each = (refl, refl)
-relocate_inside address base s (r ∷ rest) front v post long each =
+          ++ (relocate (λ r. address (shifted s r)) (base + s) (map (aiming detours (base + s)) rs) v
+            ++ post))
+      × (length (relocate (λ r. address (shifted s r)) (base + s) (map (aiming detours (base + s)) rs) v)
+        ≡ length v)
+relocate_inside address base detours s [] front v post long each = (refl, refl)
+relocate_inside address base detours s (r ∷ rest) front v post long each =
     let here = All-head (Fitting (length v)) r rest each in
-    let filled_v = fill r.field r.offset (base + s + r.offset) (address (shifted s r)) v in
+    let field = how detours (base + s) r in
+    let written = how_written detours (base + s) r here.0 in
+    let filled_v = fill field r.offset (base + s + r.offset) (address (shifted s r)) v in
     let kept : length filled_v ≡ length v =
       length-fill r.offset (base + s + r.offset) (address (shifted s r)) v _
-        (omega only (here.1, width_filled here.0)) in
+        (omega only (here.1, width_written written)) in
     let offset_is : s + r.offset ≡ length front + r.offset = omega only (long) in
     let place_is : base + (s + r.offset) ≡ base + s + r.offset = omega in
-    let step : fill r.field (s + r.offset) (base + (s + r.offset)) (address (shifted s r))
-          (front ++ (v ++ post)) ≡ front ++ (filled_v ++ post) =
-      ap (λ o. fill r.field o (base + (s + r.offset)) (address (shifted s r)) (front ++ (v ++ post)))
+    let field_is : how detours base (shifted s r) ≡ field =
+      ap (λ p. elim (detours p) [
+          | none ↦ r.field
+          | some _ ↦ if is_page r.field then Field.Near else r.field
+        ]) place_is in
+    let step : fill (how detours base (shifted s r)) (s + r.offset) (base + (s + r.offset))
+          (address (shifted s r)) (front ++ (v ++ post)) ≡ front ++ (filled_v ++ post) =
+      ap (λ f. fill f (s + r.offset) (base + (s + r.offset)) (address (shifted s r))
+            (front ++ (v ++ post))) field_is
+      ∙ ap (λ o. fill field o (base + (s + r.offset)) (address (shifted s r)) (front ++ (v ++ post)))
           offset_is
-      ∙ ap (λ p. fill r.field (length front + r.offset) p (address (shifted s r))
+      ∙ ap (λ p. fill field (length front + r.offset) p (address (shifted s r))
             (front ++ (v ++ post))) place_is
-      ∙ fill_inside r.field here.0 front v post r.offset (base + s + r.offset) (address (shifted s r)) here.1 in
-    let after = relocate_inside address base s rest front filled_v post long
+      ∙ inside_written field written front v post r.offset (base + s + r.offset) (address (shifted s r))
+          here.1 in
+    let after = relocate_inside address base detours s rest front filled_v post long
           (rw kept (All-tail (Fitting (length v)) r rest each)) in
-    ( ap (λ l. relocate address base (map aiming (map (shifted s) rest)) l) step ∙ after.0,
+    ( ap (λ l. relocate address base (map (aiming detours base) (map (shifted s) rest)) l) step ∙ after.0,
       after.1 ∙ kept )
 
 refs_fit : (line : Laid) (n : ℕ) → room line ≤ n → All (Fitting n) (refs line n)
@@ -896,46 +957,47 @@ starts_later (l ∷ ls) [] prev limit (suc k) steps line found = omega
 starts_later (l ∷ ls) (e ∷ es) prev limit (suc k) steps line found =
     omega only (steps.0, starts_later ls es e limit k steps.1.1 line found)
 
-relocate_append : (address : Relocation Symbol → ℕ) (base : ℕ) (xs ys : List (Relocation Symbol))
-    (bytes : List ℕ)
-    → relocate address base (map aiming (xs ++ ys)) bytes
-      ≡ relocate address base (map aiming ys) (relocate address base (map aiming xs) bytes)
-relocate_append address base [] ys bytes = refl
-relocate_append address base (r ∷ xs) ys bytes =
-    relocate_append address base xs ys (fill r.field r.offset (base + r.offset) (address r) bytes)
+relocate_append : (address : Relocation Symbol → ℕ) (base : ℕ) (detours : Detours)
+    (xs ys : List (Relocation Symbol)) (bytes : List ℕ)
+    → relocate address base (map (aiming detours base) (xs ++ ys)) bytes
+      ≡ relocate address base (map (aiming detours base) ys)
+        (relocate address base (map (aiming detours base) xs) bytes)
+relocate_append address base detours [] ys bytes = refl
+relocate_append address base detours (r ∷ xs) ys bytes =
+    relocate_append address base detours xs ys (fill (how detours base r) r.offset (base + r.offset) (address r) bytes)
 
 -- A line's window after all the relocations is what its own, told from its start, make of it.
-relocated_window : (address : Relocation Symbol → ℕ) (base : ℕ) (lines : List Laid)
-    (ends : List ℕ) (prev limit k : ℕ) → Steps lines ends prev limit
+relocated_window : (address : Relocation Symbol → ℕ) (base : ℕ) (detours : Detours)
+    (lines : List Laid) (ends : List ℕ) (prev limit k : ℕ) → Steps lines ends prev limit
     → (line : Laid) → get_elem? lines k ≡ some line
     → (end : ℕ) → get_elem? ends k ≡ some end
     → (v b : List ℕ) → limit ≤ length b → Window (start_of prev ends k) v b
     → start_of prev ends k + length v ≡ end → room line ≤ length v
     → Window (start_of prev ends k)
         (relocate (λ r. address (shifted (start_of prev ends k) r)) (base + start_of prev ends k)
-            (map aiming (refs line (length v))) v)
-        (relocate address base (map aiming (listed lines ends)) b)
-relocated_window address base [] ends prev limit k steps line found end is_end v b long window
+            (map (aiming detours (base + start_of prev ends k)) (refs line (length v))) v)
+        (relocate address base (map (aiming detours base) (listed lines ends)) b)
+relocated_window address base detours [] ends prev limit k steps line found end is_end v b long window
     reaches has =
     absurd (none-ne-some line found)
-relocated_window address base (l ∷ ls) [] prev limit k steps line found end is_end v b long window
+relocated_window address base detours (l ∷ ls) [] prev limit k steps line found end is_end v b long window
     reaches has =
     absurd (none-ne-some end is_end)
-relocated_window address base (l ∷ ls) (e ∷ es) prev limit zero steps line found end is_end v b long
+relocated_window address base detours (l ∷ ls) (e ∷ es) prev limit zero steps line found end is_end v b long
     window reaches has =
     let same : l ≡ line = some-injective l line found in
     let same_end : e ≡ end = some-injective e end is_end in
     let here : e ≡ prev + length v = omega only (same_end, reaches) in
     let inside : prev + length v ≤ length b = omega only (here, steps.1.0, long) in
     let parts = split_at prev v b window inside in
-    let done = relocate_inside address base prev (refs line (length v)) parts.front v parts.post
+    let done = relocate_inside address base detours prev (refs line (length v)) parts.front v parts.post
           parts.long (refs_fit line (length v) has) in
     let mine = relocate (λ r. address (shifted prev r)) (base + prev)
-          (map aiming (refs line (length v))) v in
-    let own : relocate address base (map aiming (refs l e)) b ≡ parts.front ++ (mine ++ parts.post) =
-      ap (λ q. relocate address base (map aiming q) b)
+          (map (aiming detours (base + prev)) (refs line (length v))) v in
+    let own : relocate address base (map (aiming detours base) (refs l e)) b ≡ parts.front ++ (mine ++ parts.post) =
+      ap (λ q. relocate address base (map (aiming detours base) q) b)
           (ap (λ x. refs x e) same ∙ refs_shift line prev (length v) e has here)
-      ∙ ap (λ x. relocate address base (map aiming (map (shifted prev) (refs line (length v)))) x)
+      ∙ ap (λ x. relocate address base (map (aiming detours base) (map (shifted prev) (refs line (length v)))) x)
           parts.whole
       ∙ done.0 in
     let sized : length (parts.front ++ (mine ++ parts.post)) ≡ length b =
@@ -947,11 +1009,11 @@ relocated_window address base (l ∷ ls) (e ∷ es) prev limit zero steps line f
       let behind : All (Away (prev + i) (length after)) (listed ls es) =
         listed_behind ls es e (prev + i) limit (length after) steps.1.1 position room_after in
       ap (λ x. get_elem? x (prev + i))
-          (relocate_append address base (refs l e) (listed ls es) b
-            ∙ ap (λ x. relocate address base (map aiming (listed ls es)) x) own)
-      ∙ relocate_apart address base (prev + i) (listed ls es) after behind
+          (relocate_append address base detours (refs l e) (listed ls es) b
+            ∙ ap (λ x. relocate address base (map (aiming detours base) (listed ls es)) x) own)
+      ∙ relocate_apart address base detours (prev + i) (listed ls es) after behind
       ∙ joined_window parts.front mine parts.post prev parts.long i small
-relocated_window address base (l ∷ ls) (e ∷ es) prev limit (suc k) steps line found end is_end v b
+relocated_window address base detours (l ∷ ls) (e ∷ es) prev limit (suc k) steps line found end is_end v b
     long window reaches has =
     let s = start_of e es k in
     let later : e ≤ s = starts_later ls es e limit k steps.1.1 line found in
@@ -961,16 +1023,16 @@ relocated_window address base (l ∷ ls) (e ∷ es) prev limit (suc k) steps lin
         let has_room : room l ≤ e = omega only (steps.0) in
         let own_end : e ≤ e = omega in
         refs_away l e a e (length b) has_room own_end past ends_in in
-    let first = relocate address base (map aiming (refs l e)) b in
+    let first = relocate address base (map (aiming detours base) (refs l e)) b in
     let sized : length first ≡ length b =
-      length_relocated address base (length b) (refs l e) b (apart (length b) ends_in) in
+      length_relocated address base detours (length b) (refs l e) b (apart (length b) ends_in) in
     let still : Window s v first = λ i small.
           let past : e ≤ s + i = omega only (later) in
-          relocate_apart address base (s + i) (refs l e) b (apart (s + i) past) ∙ window i small in
-    let inner = relocated_window address base ls es e limit k steps.1.1 line found end is_end v first
+          relocate_apart address base detours (s + i) (refs l e) b (apart (s + i) past) ∙ window i small in
+    let inner = relocated_window address base detours ls es e limit k steps.1.1 line found end is_end v first
           (omega only (long, sized)) still reaches has in
     λ i small.
-      ap (λ x. get_elem? x (s + i)) (relocate_append address base (refs l e) (listed ls es) b)
+      ap (λ x. get_elem? x (s + i)) (relocate_append address base detours (refs l e) (listed ls es) b)
       ∙ inner i small
 
 -- ## The words that go to a symbol
@@ -1135,21 +1197,38 @@ unlinked_window image base s bytes w inside has i small =
     ∙ ap some same
     ∙ sym (get_or_get w i small)
 
-arrives_shifted : (address : Symbol → ℕ) (image : Linked) (detours : Detours) (base s : ℕ)
-    (rs : List (Relocation Symbol))
-    → All (Arrives image detours base) (map (shifted s) rs)
-    → All (Arrives image detours (base + s)) rs
-arrives_shifted address image detours base s [] all = All-nil _
-arrives_shifted address image detours base s (r ∷ rest) all =
-    let P = Arrives image detours base in
+word_window : (s o : ℕ) (v b : List ℕ) → Window s v b → s + length v ≤ length b → o + 4 ≤ length v
+    → word_at (s + o) b ≡ word_at o v
+word_window s o v b window inside within =
+    let parts = split_at s v b window inside in
+    ap (word_at (s + o)) parts.whole
+    ∙ ap (λ n. word_at (n + o) (parts.front ++ (v ++ parts.post))) (sym parts.long)
+    ∙ word_at_after parts.front (v ++ parts.post) o
+    ∙ word_at_within o v parts.post within
+
+arrives_shifted : (image : Linked) (detours : Detours) (base s : ℕ) (v b : List ℕ)
+    → Window s v b → s + length v ≤ length b
+    → (rs : List (Relocation Symbol))
+    → All (Fitting (length v)) rs
+    → All (Arrives image detours base b) (map (shifted s) rs)
+    → All (Arrives image detours (base + s) v) rs
+arrives_shifted image detours base s v b window inside [] each all = All-nil _
+arrives_shifted image detours base s v b window inside (r ∷ rest) each all =
+    let P = Arrives image detours base b in
     let here = All-head P (shifted s r) (map (shifted s) rest) all in
+    let fits = All-head (Fitting (length v)) r rest each in
     let place : base + (s + r.offset) ≡ base + s + r.offset = omega in
-    let moved : Arrives image detours (base + s) r =
+    let word = word_window s r.offset v b window inside fits.1 in
+    let moved : Arrives image detours (base + s) v r =
       λ limited.
-        subst (λ p. Reaches image (detours p) r.field p (image.address r.target)) place
-          (here limited) in
-    All-cons (Arrives image detours (base + s)) r rest moved
-      (arrives_shifted address image detours base s rest
+        subst (λ w. Reaches image (detours (base + s + r.offset)) r.field w (base + s + r.offset)
+              (image.address r.target))
+            word
+            (subst (λ p. Reaches image (detours p) r.field (word_at (s + r.offset) b) p
+                  (image.address r.target)) place (here limited)) in
+    All-cons (Arrives image detours (base + s) v) r rest moved
+      (arrives_shifted image detours base s v b window inside rest
+        (All-tail (Fitting (length v)) r rest each)
         (All-tail P (shifted s r) (map (shifted s) rest) all))
 
 aimed_shifted : (image : Linked) (detours : Detours) (base s : ℕ)
@@ -1159,7 +1238,10 @@ aimed_shifted image detours base s i r =
     let place : base + (s + r.offset) ≡ base + s + r.offset = omega in
     ap (λ p. elim (detours p) [
         | none ↦ image.address r.target
-        | some gap ↦ if is_branch r.field then p + gap else image.address r.target
+        | some gap ↦
+            if is_branch r.field then p + gap
+            else if is_page r.field then p + 4 + (0x1400_0000 + gap / 4)
+            else image.address r.target
       ]) place i
 
 all_split : (P : Relocation Symbol → Type 0) (xs ys : List (Relocation Symbol)) → All P (xs ++ ys)
@@ -1169,24 +1251,24 @@ all_split P (x ∷ xs) ys all =
     let rest = all_split P xs ys (All-tail P x (xs ++ ys) all) in
     (All-cons P x xs (All-head P x (xs ++ ys) all) rest.0, rest.1)
 
-arrives_line : (image : Linked) (detours : Detours) (base : ℕ) (lines : List Laid) (ends : List ℕ)
-    (k : ℕ) (line : Laid) → get_elem? lines k ≡ some line
+arrives_line : (image : Linked) (detours : Detours) (base : ℕ) (bytes : List ℕ)
+    (lines : List Laid) (ends : List ℕ) (k : ℕ) (line : Laid) → get_elem? lines k ≡ some line
     → (end : ℕ) → get_elem? ends k ≡ some end
-    → All (Arrives image detours base) (listed lines ends)
-    → All (Arrives image detours base) (refs line end)
-arrives_line image detours base [] ends k line found end is_end all =
+    → All (Arrives image detours base bytes) (listed lines ends)
+    → All (Arrives image detours base bytes) (refs line end)
+arrives_line image detours base bytes [] ends k line found end is_end all =
     absurd (none-ne-some line found)
-arrives_line image detours base (l ∷ ls) [] k line found end is_end all =
+arrives_line image detours base bytes (l ∷ ls) [] k line found end is_end all =
     absurd (none-ne-some end is_end)
-arrives_line image detours base (l ∷ ls) (e ∷ es) zero line found end is_end all =
+arrives_line image detours base bytes (l ∷ ls) (e ∷ es) zero line found end is_end all =
     let same : l ≡ line = some-injective l line found in
     let same_end : e ≡ end = some-injective e end is_end in
-    let here = (all_split (Arrives image detours base) (refs l e) (listed ls es) all).0 in
-    subst (λ x. All (Arrives image detours base) (refs x end)) same
-      (subst (λ x. All (Arrives image detours base) (refs l x)) same_end here)
-arrives_line image detours base (l ∷ ls) (e ∷ es) (suc k) line found end is_end all =
-    arrives_line image detours base ls es k line found end is_end
-      (all_split (Arrives image detours base) (refs l e) (listed ls es) all).1
+    let here = (all_split (Arrives image detours base bytes) (refs l e) (listed ls es) all).0 in
+    subst (λ x. All (Arrives image detours base bytes) (refs x end)) same
+      (subst (λ x. All (Arrives image detours base bytes) (refs l x)) same_end here)
+arrives_line image detours base bytes (l ∷ ls) (e ∷ es) (suc k) line found end is_end all =
+    arrives_line image detours base bytes ls es k line found end is_end
+      (all_split (Arrives image detours base bytes) (refs l e) (listed ls es) all).1
 
 -- ## The words that go to a symbol, in the loaded object
 
@@ -1201,13 +1283,10 @@ mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked 
     (v : List ℕ) (window : Window (start_of 0 ends k) v bytes)
     (reaches : start_of 0 ends k + length v ≡ end) (has : room line ≤ length v)
     (ends_in : end ≤ length bytes) where
-  -- The line's words in the loaded program, from its start: `filled`, then its own relocations.
-  line_window : Window (start_of 0 ends k)
-      (relocate (λ r. aimed linked loaded.detours entry (shifted (start_of 0 ends k) r))
-          (entry + start_of 0 ends k) (map aiming (refs line (length v)))
-          (local line end (pool_start_of constants (length bytes)) v))
-      (linked_bytes linked loaded.detours entry object)
-  line_window =
+  -- The line's words in the object, before the linker's fields are filled in.
+  object_window : Window (start_of 0 ends k)
+      (local line end (pool_start_of constants (length bytes)) v) object.bytes
+  object_window =
       let s = start_of 0 ends k in
       let start = pool_start_of constants (length bytes) in
       let pool_room : length bytes ≤ length (pooled constants bytes) =
@@ -1223,30 +1302,48 @@ mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked 
       let longer : length bytes ≤ length object.bytes =
         subst (λ x. length bytes ≤ length x) (sym contents)
           (omega only (pool_room, longer_patched lines ends start (pooled constants bytes))) in
-      let here : Window s mine object.bytes = λ i small.
+      λ i small.
             ap (λ x. get_elem? x (s + i)) contents
-            ∙ filled_window i (omega only (small, sized)) in
+            ∙ filled_window i (omega only (small, sized))
+
+  -- The line's words in the loaded program, from its start: `filled`, then its own relocations.
+  line_window : Window (start_of 0 ends k)
+      (relocate (λ r. aimed linked loaded.detours entry (shifted (start_of 0 ends k) r))
+          (entry + start_of 0 ends k) (map (aiming loaded.detours (entry + start_of 0 ends k)) (refs line (length v)))
+          (local line end (pool_start_of constants (length bytes)) v))
+      (linked_bytes linked loaded.detours entry object)
+  line_window =
+      let s = start_of 0 ends k in
+      let start = pool_start_of constants (length bytes) in
+      let pool_room : length bytes ≤ length (pooled constants bytes) =
+        longer_pooled constants bytes in
+      let mine = local line end start v in
+      let sized : length mine ≡ length v = length_local line end start v has in
+      let longer : length bytes ≤ length object.bytes =
+        subst (λ x. length bytes ≤ length x) (sym contents)
+          (omega only (pool_room, longer_patched lines ends start (pooled constants bytes))) in
       let relocated =
-        relocated_window (aimed linked loaded.detours entry) entry lines ends 0 (length bytes) k
-          steps line found end is_end mine object.bytes longer here (omega only (reaches, sized))
+        relocated_window (aimed linked loaded.detours entry) entry loaded.detours lines ends 0 (length bytes) k
+          steps line found end is_end mine object.bytes longer object_window (omega only (reaches, sized))
           (omega only (has, sized)) in
       let same_refs : refs line (length mine) ≡ refs line (length v) =
         ap (λ n. refs line n) sized in
       let whole : linked_bytes linked loaded.detours entry object
-          ≡ relocate (aimed linked loaded.detours entry) entry (map aiming (listed lines ends))
+          ≡ relocate (aimed linked loaded.detours entry) entry (map (aiming loaded.detours entry) (listed lines ends))
               object.bytes =
-        ap (λ rs. relocate (aimed linked loaded.detours entry) entry (map aiming rs) object.bytes)
+        ap (λ rs. relocate (aimed linked loaded.detours entry) entry (map (aiming loaded.detours entry) rs)
+            object.bytes)
           relocations in
       let moved =
         subst (λ rs. Window s
             (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
-                (map aiming rs) mine)
-            (relocate (aimed linked loaded.detours entry) entry (map aiming (listed lines ends))
+                (map (aiming loaded.detours (entry + s)) rs) mine)
+            (relocate (aimed linked loaded.detours entry) entry (map (aiming loaded.detours entry) (listed lines ends))
                 object.bytes))
           same_refs relocated in
       subst (λ b. Window s
           (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
-              (map aiming (refs line (length v))) mine) b)
+              (map (aiming loaded.detours (entry + s)) (refs line (length v))) mine) b)
         (sym whole) moved
 
 -- ## The four that wait for a symbol
@@ -1254,19 +1351,20 @@ mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked 
 sub_loaded : (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked entry object)
     (s : ℕ) (v : List ℕ) (rs : List (Relocation Symbol)) (mine : List ℕ)
     → mine ≡ v → length (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
-        (map aiming rs) v) ≡ length v
+        (map (aiming loaded.detours (entry + s)) rs) v) ≡ length v
     → Window s (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
-        (map aiming rs) v) (linked_bytes linked loaded.detours entry object)
+        (map (aiming loaded.detours (entry + s)) rs) v) (linked_bytes linked loaded.detours entry object)
     → s + length v ≤ length object.bytes → (entry + s) % 4 ≡ 0
-    → All (Arrives linked loaded.detours entry) (map (shifted s) rs)
+    → Window s v object.bytes → All (Fitting (length v)) rs
+    → All (Arrives linked loaded.detours entry object.bytes) (map (shifted s) rs)
     → IsLoaded linked (entry + s) (record { bytes = v; relocations = rs })
-sub_loaded linked entry object loaded s v rs mine same sized window inside even arrives =
+sub_loaded linked entry object loaded s v rs mine same sized window inside even plain each arrives =
     let near = loaded.is_inside in
     let low : linked.end < 2 ^ 48 = linked.in_user_space in
     let moved : relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
-          (map aiming rs) v
+          (map (aiming loaded.detours (entry + s)) rs) v
         ≡ linked_bytes linked loaded.detours (entry + s) (record { bytes = v; relocations = rs }) =
-      ap (λ f. relocate f (entry + s) (map aiming rs) v)
+      ap (λ f. relocate f (entry + s) (map (aiming loaded.detours (entry + s)) rs) v)
         (aimed_shifted linked loaded.detours entry s) in
     let sized' : length (linked_bytes linked loaded.detours (entry + s)
           (record { bytes = v; relocations = rs })) ≡ length v =
@@ -1280,7 +1378,7 @@ sub_loaded linked entry object loaded s v rs mine same sized window inside even 
         byte = λ i small.
           let below : i < length v = omega only (small, sized') in
           let w = relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
-                (map aiming rs) v in
+                (map (aiming loaded.detours (entry + s)) rs) v in
           let here : get_elem? (linked_bytes linked loaded.detours entry object) (s + i)
               ≡ some (get_or w i 0) =
             window i (omega only (below, sized)) ∙ get_or_get w i (omega only (below, sized)) in
@@ -1295,7 +1393,8 @@ sub_loaded linked entry object loaded s v rs mine same sized window inside even 
               place read
           ∙ ap some (same_byte ∙ ap (λ b. get_or b i 0) moved);
       };
-      reaches = arrives_shifted linked.address linked loaded.detours entry s rs arrives;
+      reaches =
+          arrives_shifted linked loaded.detours entry s v object.bytes plain inside rs each arrives;
     }
 
 -- ## A reference's words, as `refer` writes them
@@ -1354,17 +1453,17 @@ address_named R13 not = grind
 address_named R14 not = grind
 address_named R15 not = grind
 
-length_relocated_fit : (address : Relocation Symbol → ℕ) (base : ℕ) (rs : List (Relocation Symbol))
-    (v : List ℕ) → All (Fitting (length v)) rs
-    → length (relocate address base (map aiming rs) v) ≡ length v
-length_relocated_fit address base [] v each = refl
-length_relocated_fit address base (r ∷ rest) v each =
+length_relocated_fit : (address : Relocation Symbol → ℕ) (base : ℕ) (detours : Detours)
+    (rs : List (Relocation Symbol)) (v : List ℕ) → All (Fitting (length v)) rs
+    → length (relocate address base (map (aiming detours base) rs) v) ≡ length v
+length_relocated_fit address base detours [] v each = refl
+length_relocated_fit address base detours (r ∷ rest) v each =
     let here = All-head (Fitting (length v)) r rest each in
-    let after = fill r.field r.offset (base + r.offset) (address r) v in
+    let after = fill (how detours base r) r.offset (base + r.offset) (address r) v in
     let kept : length after ≡ length v =
       length-fill r.offset (base + r.offset) (address r) v _
-        (omega only (here.1, width_filled here.0)) in
-    length_relocated_fit address base rest after
+        (omega only (here.1, width_written (how_written detours base r here.0))) in
+    length_relocated_fit address base detours rest after
         (rw kept (All-tail (Fitting (length v)) r rest each))
     ∙ kept
 
@@ -1400,16 +1499,16 @@ mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked 
           line found end is_end v window is_end_at has ends_in in
       let here : Window s
             (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
-                (map aiming rs) v)
+                (map (aiming loaded.detours (entry + s)) rs) v)
             (linked_bytes linked loaded.detours entry object) =
         subst (λ w. Window s
             (relocate (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
-                (map aiming rs) w)
+                (map (aiming loaded.detours (entry + s)) rs) w)
             (linked_bytes linked loaded.detours entry object))
           keeps line_has in
       let sized =
-        length_relocated_fit (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s) rs v
-          (refs_fit line (length v) has) in
+        length_relocated_fit (λ r. aimed linked loaded.detours entry (shifted s r)) (entry + s)
+          loaded.detours rs v (refs_fit line (length v) has) in
       let inside : s + length v ≤ length object.bytes =
         let pool_room : length bytes ≤ length (pooled constants bytes) =
           longer_pooled constants bytes in
@@ -1417,14 +1516,21 @@ mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked 
           (omega only (is_end_at, ends_in, pool_room,
               longer_patched lines ends (pool_start_of constants (length bytes))
                 (pooled constants bytes))) in
-      let arrives : All (Arrives linked loaded.detours entry) (map (shifted s) rs) =
-        let whole : All (Arrives linked loaded.detours entry) (listed lines ends) =
-          subst (λ x. All (Arrives linked loaded.detours entry) x) relocations loaded.reaches in
-        subst (λ x. All (Arrives linked loaded.detours entry) x)
+      let Does = Arrives linked loaded.detours entry object.bytes in
+      let arrives : All Does (map (shifted s) rs) =
+        let whole : All Does (listed lines ends) =
+          subst (λ x. All Does x) relocations loaded.reaches in
+        subst (λ x. All Does x)
           (refs_shift line s (length v) end has (sym is_end_at))
-          (arrives_line linked loaded.detours entry lines ends k line found end is_end whole) in
+          (arrives_line linked loaded.detours entry object.bytes lines ends k line found end is_end
+            whole) in
+      let plain : Window s v object.bytes =
+        subst (λ w. Window s w object.bytes) keeps
+          (object_window linked entry object loaded lines constants bytes ends relocations contents
+            steps k line found end is_end v window is_end_at has ends_in) in
       let part =
-        sub_loaded linked entry object loaded s v rs v refl sized here inside even arrives in
+        sub_loaded linked entry object loaded s v rs v refl sized here inside even plain
+          (refs_fit line (length v) has) arrives in
       let whole_part : IsLoaded linked (entry + s) (reference_code op symbol) =
         subst (λ c. IsLoaded linked (entry + s) c) (sym code) part in
       let moved : IsLoaded there.image (entry + s) (reference_code op symbol) =
@@ -1653,9 +1759,14 @@ mod _ (linked : Linked) (entry : ℕ) (object : Code) (loaded : IsLoaded linked 
           (longer_patched lines ends start (pooled constants bytes)) in
       let inside : s + length filled_word ≤ length object.bytes =
         omega only (sized, reaches, ends_in, pool_room, longer) in
+      let plain : Window s filled_word object.bytes =
+        subst (λ w. Window s w object.bytes) mine_is
+          (object_window linked entry object loaded lines constants bytes ends relocations contents
+            steps k (AddressOf r Waits.Pool) found end is_end zeroed window is_end_at has ends_in) in
       let part =
         sub_loaded linked entry object loaded s filled_word [] filled_word refl refl here inside even
-          (All-nil (Arrives linked loaded.detours entry)) in
+          plain (All-nil (Fitting (length filled_word)))
+          (All-nil (Arrives linked loaded.detours entry object.bytes)) in
       let text : HasText there.image.text (entry + s) filled_word =
         subst (λ image. HasText image.text (entry + s) filled_word) (sym same_image) part.has_text in
       let pool_at = entry + (start - 16) in
@@ -3279,10 +3390,10 @@ mod _ (lines : List Laid) (constants : List ℕ) (code : Items) (places : Places
         listed_ahead lines ends 0 a (length bytes) (length object.bytes) steps past longer in
       let read : get_elem? (linked_bytes linked loaded.detours entry object) a
           ≡ some (pool_byte constants i) =
-        ap (λ rs. get_elem? (relocate (aimed linked loaded.detours entry) entry (map aiming rs)
-              object.bytes) a) relocations
-        ∙ relocate_apart (aimed linked loaded.detours entry) entry a (listed lines ends) object.bytes
-            ahead
+        ap (λ rs. get_elem? (relocate (aimed linked loaded.detours entry) entry
+              (map (aiming loaded.detours entry) rs) object.bytes) a) relocations
+        ∙ relocate_apart (aimed linked loaded.detours entry) entry loaded.detours a (listed lines ends)
+            object.bytes ahead
         ∙ untouched in
       let below : a < length (linked_bytes linked loaded.detours entry object) =
         below_of (linked_bytes linked loaded.detours entry object) a (pool_byte constants i) read in

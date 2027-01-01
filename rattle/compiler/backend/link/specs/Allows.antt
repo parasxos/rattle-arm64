@@ -33,7 +33,6 @@ allowances = [
   ("far::added", unrestricted),
   ("far::in_object", unrestricted),
   ("link", unrestricted),
-  ("link_far", unrestricted),
   ("parts::Parts::impl-Drop::drop", fallible_allocations),
   ("parts::impl-Parts::new", unrestricted),
   ("parts::impl-Parts::of_object", unrestricted),
@@ -61,5 +60,4 @@ allowances = [
   ("stubs::added", unrestricted),
   ("stubs::in_object", unrestricted),
   ("write", unrestricted),
-  ("write_far", unrestricted),
 ]

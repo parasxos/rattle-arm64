@@ -9,15 +9,16 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌
 from native.Decide use ℕ_discrete
 from Rattle.a64_assembler.specs.Assembler use
     Binds, Fragment, HasFragment, HasLabels, Is, LoadsPage, Nothing, Placement, RefersTo,
-    RefersToLabel, RefersToSymbol, Skips, from_near, jump_kind, label_address, opposite, page_pair, ◌▹◌
-from Rattle.a64_assembler.specs.Encoding use encode, encode_word, only_if, reaches, relative
+    RefersToLabel, RefersToSymbol, Skips, from_near, jump_kind, label_address, low_word, opposite, page_pair,
+    ◌▹◌
+from Rattle.a64_assembler.specs.Encoding use encode, encode_word, number, only_if, reaches, relative
 from Rattle.a64_assembler.specs.Lemmas.Appends use displace-distance, split_text
-from Rattle.a64_assembler.specs.Loaded use ArePaged, HasText, Linked, displace
+from Rattle.a64_assembler.specs.Loaded use ArePaged, HasText, Linked, Pages, displace
 from Rattle.a64_assembler.types use
     Branch, BranchIf, BranchIfNonzero, BranchIfZero, BranchLink, LoadAddress, LoadPage, MovZero, instruction-Instruction as Instruction,
     Relative, instruction-RelativeOp as RelativeOp
-from Rattle.object.specs.Code use distance, little_endian
-from Rattle.object.types use Overflow, Runtime, Settings, Table, symbol-Symbol as Symbol
+from Rattle.object.specs.Code use distance, field_value, little_endian
+from Rattle.object.types use Overflow, Page21, Runtime, Settings, Table, symbol-Symbol as Symbol
 from Rattle.table_listings.types use
     Bind, Emit, Fail, FindOverflow, FindSettings, Goto, Line, LoadLimit, Refer, TypeDepth
 from Rattle.tables.specs.Listings use AreListed, IsListed, limit_value
@@ -169,6 +170,10 @@ skip_is_word _ = refl
 pair_is_two : (r : _) (from target : ℕ) → length (page_pair r from target) ≡ 8
 unfolding page_pair little_endian
 pair_is_two _ _ _ = refl
+
+field_is_word : (x : ℕ) → length (little_endian 4 x) ≡ 4
+unfolding little_endian
+field_is_word _ = refl
 
 pub arrives : (from target : ℕ) → (from < REACH) × (target < REACH)
     → displace from (distance from target) ≡ target
@@ -322,12 +327,17 @@ mod _ (at : Placement) (symbols : IsNear at.image.address) where
       → HasText at.image.text from (page_pair r from target)
       → (from < REACH) × (target < REACH) × (from % 4 ≡ 0)
       → LoadsPage r target at from (from + 8)
-  loads r from target text are_near = record {
-    has_text = text;
-    ends = refl;
-    is_paged = omega only are_near;
-    is_aligned = omega only are_near;
-  }
+  loads r from target text are_near =
+      let word = 0x9000_0000 + number r + field_value Page21 from target in
+      let parts = split_text (little_endian 4 word) (low_word r (from + 4) target) text in
+      record {
+        has_page = Pages.by_adrp (omega only are_near) parts.0;
+        has_low =
+            subst (λ n. HasText at.image.text (from + n) (low_word r (from + 4) target))
+              (field_is_word word) parts.1;
+        ends = refl;
+        is_aligned = omega only are_near;
+      }
 
   branches : (c : _) → jump_kind (BranchIf c) ≡ Branch
   branches _ = refl

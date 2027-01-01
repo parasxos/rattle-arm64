@@ -258,13 +258,7 @@ fn an_alignment_may_take_more_than_32_bits() {
     let wide = aligned_wrapper("W", BYTE, 1 << 33);
     let local = Named::new(ItemId::root("L"), Name::new("L"), local);
     let shared = static_struct("S", ty, &terms, &fields);
-    let outcome = error(vec![good("main")], vec![wide, local, shared]);
-    if IS_AARCH64 {
-        // The proved link takes images up to 4 GiB there.
-        assert!(matches!(outcome, Some(BuildError::Link(link::Error::TooLarge))));
-    } else {
-        assert!(outcome.is_none());
-    }
+    assert!(error(vec![good("main")], vec![wide, local, shared]).is_none());
 }
 
 #[test]

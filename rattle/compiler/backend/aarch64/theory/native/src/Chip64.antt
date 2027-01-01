@@ -8,13 +8,14 @@
 -- only stated here. Proving it of the model is `A64Chip`'s.
 --
 -- A pair that the linker has filled in (`LoadsPage`) and a veneer (`JumpsFar`) are not one instruction,
--- so `Follows64` has a statement for each.
+-- and where the linker uses far stubs they take more. So `Follows64` has a statement for each, which
+-- says how many steps it takes.
 
 from A64Small.Core64 use Core64, IsUserAddress, set_register
 from A64Small.Flags64 use Flags64, unknown_flags
 from A64Small.Machine64 use
     CanExecute64, MayGive64, access_of64, destination64, execute64
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.a64_assembler.specs.Encoding use number
 from Rattle.a64_assembler.specs.Assembler use
     Is, JumpsFar, LoadsPage, LoadsPageOnly, Placement
@@ -96,6 +97,17 @@ mod _ (chip : Chip64) where
     pub tpidr : chip.tpidr registers ≡ s.tpidr
     pub flags : chip.HasFlags registers s.flags
 
+  -- It can take `count` steps, whatever each of them gives, and `Then` holds after the last.
+  abbrev pub Takes : (count : ℕ) → Image → Rights → Cpu chip.Registers
+      → (Then : Cpu chip.Registers → Type 0)
+      → Type 0
+  Takes zero image rights cpu Then = Then cpu
+  Takes (suc count) image rights cpu Then =
+      chip.MayRun image rights cpu
+      × ((after : Cpu chip.Registers)
+          → chip.Step image rights cpu after
+          → Takes count image rights after Then)
+
   pub record Follows64 : Type 0 where
     pub are_words : (registers : chip.Registers) (r : Register) → chip.register registers r < 2 ^ 64
     pub are_halves : (registers : chip.Registers) (v : Fp) → chip.vector registers v < 2 ^ 64
@@ -119,8 +131,7 @@ mod _ (chip : Chip64) where
               → (result : ℕ) × MayGive64 i s result
                 × Shows64 after.registers (destination64 i to s) (execute64 i to result s)
                 × (after.bytes ≡ (execute64 i to result s).bytes))
-    -- `adrp` and `add` that the linker filled in: `r` has the address. Two steps, with the same rights
-    -- for both, and neither makes an access.
+    -- `adrp` and `add` that the linker filled in: `r` has the address. None of the steps makes an access.
     pub loads_page :
         (image : Image) (at : Placement) (rights : Rights) (r : Register) (address from to : ℕ)
         (registers : chip.Registers) (s : Core64)
@@ -132,14 +143,9 @@ mod _ (chip : Chip64) where
         → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
         → Allows rights none
         → let cpu : Cpu chip.Registers = record { registers = registers; bytes = s.bytes } in
-          chip.MayRun image rights cpu
-          × ((middle : Cpu chip.Registers)
-              → chip.Step image rights cpu middle
-              → chip.MayRun image rights middle
-                × ((after : Cpu chip.Registers)
-                    → chip.Step image rights middle after
-                    → Shows64 after.registers to (set_register r address s)
-                      × (after.bytes ≡ s.bytes)))
+          (more : ℕ)
+          × Takes (suc more) image rights cpu λ after.
+              Shows64 after.registers to (set_register r address s) × (after.bytes ≡ s.bytes)
     -- The `adrp` alone: `r` has the address of the page, and the flags are as they were.
     pub loads_page_only :
         (image : Image) (at : Placement) (rights : Rights) (r : Register) (address from to : ℕ)
@@ -152,17 +158,16 @@ mod _ (chip : Chip64) where
         → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
         → Allows rights none
         → let cpu : Cpu chip.Registers = record { registers = registers; bytes = s.bytes } in
-          chip.MayRun image rights cpu
-          × ((after : Cpu chip.Registers)
-              → chip.Step image rights cpu after
-              → Shows64 after.registers to (set_register r (address / 4096 * 4096) s)
-                × (after.bytes ≡ s.bytes))
-    -- A veneer to a user address: three steps, and the program goes on there with `x16` the address.
+          (more : ℕ)
+          × Takes (suc more) image rights cpu λ after.
+              Shows64 after.registers to (set_register r (address / 4096 * 4096) s)
+              × (after.bytes ≡ s.bytes)
+    -- A veneer or a far stub to a user address: the program goes on there with `x16` the address.
     pub goes_far :
-        (image : Image) (at : Placement) (rights : Rights) (address from to : ℕ)
+        (image : Image) (at : Placement) (rights : Rights) (address from : ℕ)
         (registers : chip.Registers) (s : Core64)
         → HasCode image at.image
-        → JumpsFar address at from to
+        → JumpsFar address at from
         → IsUserAddress address
         → address % 4 ≡ 0
         → Shows64 registers from s
@@ -170,14 +175,6 @@ mod _ (chip : Chip64) where
         → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
         → Allows rights none
         → let cpu : Cpu chip.Registers = record { registers = registers; bytes = s.bytes } in
-          chip.MayRun image rights cpu
-          × ((first : Cpu chip.Registers)
-              → chip.Step image rights cpu first
-              → chip.MayRun image rights first
-                × ((second : Cpu chip.Registers)
-                    → chip.Step image rights first second
-                    → chip.MayRun image rights second
-                      × ((after : Cpu chip.Registers)
-                          → chip.Step image rights second after
-                          → Shows64 after.registers address (set_register X16 address s)
-                            × (after.bytes ≡ s.bytes))))
+          (more : ℕ)
+          × Takes (suc more) image rights cpu λ after.
+              Shows64 after.registers address (set_register X16 address s) × (after.bytes ≡ s.bytes)

@@ -1,0 +1,223 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod Stubs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌, min
+use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
+from Rattle.goal_lemmas.specs.Bridge {𝓁} use usual
+use Rattle.goal_lemmas.specs.Loops as loops
+from Rattle.link.specs.Link use definitions_of, footprint, image_size
+from Rattle.object.specs.Object use Definition
+from RattleLemmas.Lists use flat_map, sum_by
+from RattleLemmas.Proofs.Lists.Sums use sum_by-append, sum_by-cons
+from native.List use get_or, length, take, take_of_length-le
+from native.Bool use leb, leb-eq-true_iff
+from std.Bool use Bool, false, true
+use Rattle.link.crate.needs {𝓁} as goal
+from Rattle.link.specs.Lemmas.Stubs use laid_batches, stay
+from Rattle.machine_constants.types use DIRECT_REACH
+from Rattle.object.specs.Lemmas.Stubs use stubs_are_veneers
+from Rattle.object.specs.Ways use by_veneers, laid, laid_contents, laid_object
+from Rattle.object.types use contents-Contents as Kinds
+from Rattle.link.specs.Types.SectionSizes use view_fields as sizes_fields
+from Rattle.link.specs.Types.SectionWidest use view_fields as widest_fields
+from RattleLemmas.Proofs.Rules use bounds as rules, common_steps
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub stubs-added-returns : goal.stubs-added-returns-goal
+stubs-added-returns known =
+    bridge.maps_function (laid_object DIRECT_REACH by_veneers) (λ input output post. search rules) _ _
+      known.map.ensures.value
+
+pub stubs-in_batch-returns-then-is_ok : goal.stubs-in_batch-returns-then-is_ok-goal
+stubs-in_batch-returns-then-is_ok known =
+    let far =
+      rw known.definitions-definitions.ensures.value at
+        (known.check_batch.ensures.value.0 (search rules)) in
+    rw (stay known.args.batch.now far) (search rules)
+
+pub stubs-in_batch-loop-definition-preserved : goal.stubs-in_batch-loop-definition-preserved-goal
+stubs-in_batch-loop-definition-preserved known =
+    let definition-same : known.into_iter.result ≡ known.definitions-definitions.result.now =
+      grind_qf in
+    let definition-loop = known.loop-definition.invariant in
+    let definition-steps : known.loop-definition.definition-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let definition-item =
+      loops.counted_item definition-loop definition-same definition-steps
+        known.in-Some.field-0.now in
+    loops.counted_step definition-loop definition-steps
+      (grind (usual, sizes_fields, widest_fields, common_steps))
+
+pub stubs-in_batch-returns : goal.stubs-in_batch-returns-goal
+stubs-in_batch-returns known = grind (usual, sizes_fields, widest_fields, common_steps)
+
+pub stubs-in_object-returns : goal.stubs-in_object-returns-goal
+stubs-in_object-returns known =
+    let restated-0 = bridge.copied known.to_vec.ensures.value in
+    let batches : known.map-batches.result ≡ map (map (laid DIRECT_REACH by_veneers)) known.batches.result.now =
+      bridge.maps_function _ (λ input output post. search rules) _ _
+        known.map-batches.ensures.value in
+    let imports : known.to_vec.result ≡ known.args.object.now.imports = search rules in
+    rw (known.from_batches.ensures.value, batches, laid_batches by_veneers, known.batches.ensures.value,
+      imports)
+
+-- Code gets its veneers, and anything else is copied.
+pub stubs-in_definition-returns : goal.stubs-in_definition-returns-goal
+stubs-in_definition-returns known = grind (usual, common_steps, stubs_are_veneers)
+
+-- One definition more adds its room to the sum.
+sum_taken : (definitions : List Definition) (index : ℕ) (other : Definition)
+    → index < length definitions
+    → sum_by (λ it. footprint it.contents) (take (index + 1) definitions)
+      ≡ sum_by (λ it. footprint it.contents) (take index definitions)
+        + footprint (get_or definitions index other).contents
+sum_taken [] _ _ inside = absurd (omega only inside)
+sum_taken (first ∷ rest) zero _ _ =
+    let moved : zero + 1 ≡ suc zero = omega in
+    let one : sum_by (λ it. footprint it.contents) (take (zero + 1) (first ∷ rest))
+        ≡ footprint first.contents + 0 =
+      ap (λ (n : ℕ). sum_by (λ it. footprint it.contents) (take n (first ∷ rest)))
+        moved
+      ∙ sum_by-cons (λ (it : Definition). footprint it.contents) first [] in
+    let none : sum_by (λ it. footprint it.contents) (take zero (first ∷ rest)) ≡ 0 = refl in
+    omega only (one, none)
+sum_taken (first ∷ rest) (suc index) other inside =
+    let later = sum_taken rest index other (omega only inside) in
+    let moved : suc index + 1 ≡ suc (index + 1) = omega in
+    let whole : sum_by (λ it. footprint it.contents) (take (suc index + 1) (first ∷ rest))
+        ≡ footprint first.contents + sum_by (λ it. footprint it.contents) (take (index + 1) rest) =
+      ap (λ (n : ℕ). sum_by (λ it. footprint it.contents) (take n (first ∷ rest)))
+        moved
+      ∙ sum_by-cons (λ (it : Definition). footprint it.contents) first (take (index + 1) rest) in
+    let less : sum_by (λ it. footprint it.contents) (take (suc index) (first ∷ rest))
+        ≡ footprint first.contents + sum_by (λ it. footprint it.contents) (take index rest) =
+      sum_by-cons (λ (it : Definition). footprint it.contents) first (take index rest) in
+    omega only (later, whole, less)
+
+-- One batch more adds the sum of its definitions.
+batch_taken : {A : Type 0} (definitions : A → List Definition) (batches : List A) (index : ℕ)
+      (other : A)
+    → index < length batches
+    → sum_by (λ it. footprint it.contents) (flat_map definitions (take (index + 1) batches))
+      ≡ sum_by (λ it. footprint it.contents) (flat_map definitions (take index batches))
+        + sum_by (λ it. footprint it.contents) (definitions (get_or batches index other))
+batch_taken _ [] _ _ inside = absurd (omega only inside)
+batch_taken definitions (first ∷ rest) zero _ _ =
+    let moved : zero + 1 ≡ suc zero = omega in
+    let one : sum_by (λ it. footprint it.contents)
+          (flat_map definitions (take (zero + 1) (first ∷ rest)))
+        ≡ sum_by (λ it. footprint it.contents) (definitions first) + 0 =
+      ap (λ (n : ℕ).
+          sum_by (λ it. footprint it.contents) (flat_map definitions (take n (first ∷ rest))))
+        moved
+      ∙ sum_by-append (λ (it : Definition). footprint it.contents) (definitions first) [] in
+    let none : sum_by (λ it. footprint it.contents)
+          (flat_map definitions (take zero (first ∷ rest))) ≡ 0 = refl in
+    omega only (one, none)
+batch_taken definitions (first ∷ rest) (suc index) other inside =
+    let later = batch_taken definitions rest index other (omega only inside) in
+    let moved : suc index + 1 ≡ suc (index + 1) = omega in
+    let whole : sum_by (λ it. footprint it.contents)
+          (flat_map definitions (take (suc index + 1) (first ∷ rest)))
+        ≡ sum_by (λ it. footprint it.contents) (definitions first)
+          + sum_by (λ it. footprint it.contents) (flat_map definitions (take (index + 1) rest)) =
+      ap (λ (n : ℕ).
+          sum_by (λ it. footprint it.contents) (flat_map definitions (take n (first ∷ rest))))
+        moved
+      ∙ sum_by-append (λ (it : Definition). footprint it.contents) (definitions first)
+        (flat_map definitions (take (index + 1) rest)) in
+    let less : sum_by (λ it. footprint it.contents)
+          (flat_map definitions (take (suc index) (first ∷ rest)))
+        ≡ sum_by (λ it. footprint it.contents) (definitions first)
+          + sum_by (λ it. footprint it.contents) (flat_map definitions (take index rest)) =
+      sum_by-append (λ (it : Definition). footprint it.contents) (definitions first)
+        (flat_map definitions (take index rest)) in
+    omega only (later, whole, less)
+
+-- A sum that stops far past the limit passes the same test of it.
+capped : (sum : ℕ) → leb (min sum (2 ^ 128 - 1)) 4294967295 ≡ leb sum 4294967295
+capped sum =
+    elim (either_way (leb sum 4294967295)) [
+      | inl small ↦
+          let fits = (leb-eq-true_iff sum 4294967295).0 small in
+          ap (λ (it : ℕ). leb it 4294967295) (omega only (fits))
+      | inr large ↦
+          elim (either_way (leb (min sum (2 ^ 128 - 1)) 4294967295)) [
+            | inl small ↦
+                let fits = (leb-eq-true_iff (min sum (2 ^ 128 - 1)) 4294967295).0 small in
+                let so : sum ≤ 4294967295 = omega only (fits) in
+                absurd (cc only (large, (leb-eq-true_iff sum 4294967295).1 so))
+            | inr also ↦ also ∙ sym large
+          ]
+    ]
+  where
+    either_way : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+    either_way true = inl refl
+    either_way false = inr refl
+
+pub stubs-with_batch-loop-definition-preserved :
+    goal.stubs-with_batch-loop-definition-preserved-goal
+stubs-with_batch-loop-definition-preserved known =
+    let definition-same : known.into_iter.result ≡ known.args.batch.now = grind_qf in
+    let definition-loop = known.loop-definition.invariant in
+    let definition-steps : known.loop-definition.definition-iterator ≡ known.in-Some.field-0.now
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let definition-item =
+      loops.counted_item definition-loop definition-same definition-steps
+        known.in-Some.field-0.now in
+    let inside = loops.counted_inside definition-loop definition-same definition-steps in
+    let summed =
+      sum_taken known.args.batch.now definition-loop.index known.in-Some.field-0.now inside in
+    let room = known.footprint.ensures.value ∙ ap footprint known.contents.ensures.value
+        ∙ ap (λ (it : Definition). footprint it.contents) definition-item in
+    loops.counted_step definition-loop definition-steps
+      (omega only (known.saturating_add-total.ensures.value, definition-loop.holds, room, summed))
+
+pub stubs-with_batch-returns : goal.stubs-with_batch-returns-goal
+stubs-with_batch-returns known =
+    let definition-same : known.into_iter.result ≡ known.args.batch.now = grind_qf in
+    let definition-loop = known.loop-definition.invariant in
+    let definition-steps : known.loop-definition.definition-iterator ≡ [] =
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let ended = loops.counted_ended definition-loop definition-same definition-steps in
+    rw (take_of_length-le _ ended) at definition-loop.holds
+
+pub stubs-pages_span-loop-batch-preserved : goal.stubs-pages_span-loop-batch-preserved-goal
+stubs-pages_span-loop-batch-preserved known =
+    let batch-loop = known.loop-batch.invariant in
+    let batch-steps : known.loop-batch.batch-iterator ≡ known.in-Some.field-0
+          ∷ known.borrow-next.new =
+      rw known.in-Some.is at known.next.ensures.value.lower in
+    let batch-item =
+      loops.counted_item batch-loop refl batch-steps known.in-Some.field-0 in
+    let inside = loops.counted_inside batch-loop refl batch-steps in
+    let summed =
+      batch_taken (λ batch. batch.now) known.into_iter.result batch-loop.index
+        known.in-Some.field-0 inside in
+    let same = ap (λ batch. sum_by (λ it. footprint it.contents) batch.now) batch-item in
+    loops.counted_step batch-loop batch-steps
+      (omega only (known.with_batch-total.ensures.value, batch-loop.holds, same, summed))
+
+pub stubs-pages_span-returns : goal.stubs-pages_span-returns-goal
+stubs-pages_span-returns known =
+    let batch-same : known.into_iter.result ≡ known.batches.result = grind_qf in
+    let batch-loop = known.loop-batch.invariant in
+    let batch-steps : known.loop-batch.batch-iterator ≡ [] =
+      (rw known.in-None.is at known.next.ensures.value.lower).0 in
+    let ended = loops.counted_ended batch-loop refl batch-steps in
+    let holds = rw (take_of_length-le _ ended) at batch-loop.holds in
+    let all = rw (batch-same, known.batches.ensures.value) at holds in
+    let size : image_size known.args.objects.now
+        ≡ 8 * 4096 + 3 * 65536
+          + sum_by (λ it. footprint it.contents) (definitions_of known.args.objects.now) =
+      omega only in
+    ap (λ (it : ℕ). leb it 4294967295) all
+    ∙ capped (8 * 4096 + 3 * 65536
+        + sum_by (λ it. footprint it.contents) (definitions_of known.args.objects.now))
+    ∙ ap (λ (it : ℕ). leb it 4294967295) (sym size)

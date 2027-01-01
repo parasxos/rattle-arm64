@@ -5,7 +5,7 @@
 
 from Rattle.assembler.specs.Instructions use Paired, VectorFrom
 from Rattle.assembler.specs.Instructions use VectorShuffle, VectorLaneShift, VectorJoin, VectorPick, VectorDistance, VectorMulPairs, VectorMulEven, VectorFromInts, VectorPack, VectorUnequal, VectorMagnitude, VectorMulAdd, VectorExtend, VectorOrder, VectorRepeat, VectorSigns, VectorShiftAll, VectorShiftBy, VectorBlend
-from A64Native.Chip64 use Shows64
+from A64Native.Chip64 use Shows64, Takes
 use A64Native.Chip64 as Native
 use A64Native.Running as Below
 use A64Small.Core64 as Small
@@ -13,7 +13,7 @@ from A64Small.Core64 use Core64
 from A64Small.Flags64 use Flags64
 from A64Small.Machine64 use access_of64
 from A64Small.Flags64 use unknown_flags as native_unknown
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌, ◌*◌, ◌/◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌, ◌*◌, ◌/◌
 use Rattle.a64_assembler.specs.Instructions as A
 use Rattle.a64_assembler.specs.Assembler as N
 from Rattle.a64_assembler.specs.Loaded use HasText
@@ -40,13 +40,14 @@ pub from Rattle.assembler.specs.Running use
     Abi, AfterReserves, AreWords, From, Goal, IsValidWorld, Runner, World, already, may_read,
     past_choice, past_frame, past_table, processor_of, rights_of, state_of, the_processor
 from Rattle.object.specs.Code use little_endian
+from Rattle.object.specs.Lemmas.Relocate use length-little_endian
 from Rattle.object.types use symbol-Symbol as Symbol
 from RattleDenotation.Operations use Builtin, for_frame, for_tables, on_memory
 from RattleFunction.Frames use frames_after
 from RattleFunction.Operations use
     HasFaulted, IsLocal, IsOverflowing, IsPanicking, at_builtin, is_writable, perform_local,
     resumed, touched_after
-from RattleFunction.Processor use Access, Rights, reads, updates, writes, overflow, panic, plain, program_in
+from RattleFunction.Processor use Access, Cpu, Rights, reads, updates, writes, overflow, panic, plain, program_in
 from RattleFunction.Simulation use
     Reaches, State, aborts, assumes, by_instruction, by_memory, by_step, faults, panics
 from RattleInstances.Thread use ThreadStep, chooses, reserves
@@ -927,15 +928,16 @@ pub ends_low : (op : RelativeOp) {target : ℕ} {at : Placement} {from to : ℕ}
     → RefersToAddress op target at from to
     → IsUserAddress to
 ends_low (LoadAddress _) (from_near page) =
-    subst⁻¹ IsUserAddress page.ends (omega only (page.has_text.in_user_space, length-page_pair _ _ _))
+    subst⁻¹ IsUserAddress page.ends
+      (omega only (page.has_low.in_user_space, length-little_endian 4 _))
 ends_low (LoadAddress _) (from_far far) = absurd far
 ends_low _ (from_near near) = end_is_low near.1
 ends_low _ (from_far far) = end_is_low far.leaves.1
 
-pub starts_low : {target : ℕ} {at : Placement} {from to : ℕ}
-    → JumpsFar target at from to
+pub starts_low : {target : ℕ} {at : Placement} {from : ℕ}
+    → JumpsFar target at from
     → IsUserAddress from
-starts_low far = omega only far.has_text.in_user_space
+starts_low far = far.in_user_space
 
 pub pushes_first : (back word : ℕ) (s : Core)
     → push back (set_register Rax word s) ≡ set_register Rax word (push back s)
@@ -949,13 +951,40 @@ call_ends_low = ends_low Call
 
 mod _ {at : Placement} {runner : Runner at.image} {goal : Goal runner} {w : World runner}
     {target : ℕ} where
-  -- A veneer is three native steps, which change nothing but `x16`, which no register is.
-  run_veneer : {from to : ℕ} {s : Core}
-      → JumpsFar target at from to
+  -- Native steps of the processor, and then the rest.
+  takes_all : (count : ℕ) {Then : Cpu runner.chip.Registers → Type 0}
+      (registers : runner.chip.Registers) (bytes : ℕ → ℕ) (steps instructions : ℕ)
+      → Takes runner.chip count runner.setting.image (rights_of w)
+          (record { registers = registers; bytes = bytes }) Then
+      → ((after : Cpu runner.chip.Registers)
+          → Then after
+          → Reaches (the_processor runner) runner.setting goal.Holds
+              (state_of w after.registers after.bytes steps (instructions + count)))
+      → Reaches (the_processor runner) runner.setting goal.Holds
+          (state_of w registers bytes steps instructions)
+  takes_all zero registers bytes steps instructions was rest =
+      let same : instructions + 0 ≡ instructions = omega in
+      subst
+        (λ n.
+          Reaches (the_processor runner) runner.setting goal.Holds (state_of w registers bytes steps n))
+        same (rest (record { registers = registers; bytes = bytes }) was)
+  takes_all (suc count) registers bytes steps instructions (may_run, goes) rest =
+      by_instruction may_run λ cpu went.
+        takes_all count cpu.registers cpu.bytes steps (suc instructions) (goes cpu went) λ after was.
+          let same : suc instructions + count ≡ instructions + suc count = omega in
+          subst
+            (λ n.
+              Reaches (the_processor runner) runner.setting goal.Holds
+                (state_of w after.registers after.bytes steps n))
+            (sym same) (rest after was)
+
+  -- A veneer or a far stub changes nothing but `x16`, which no register is.
+  run_veneer : {from : ℕ} {s : Core}
+      → JumpsFar target at from
       → IsUserAddress target
       → From (after_an_instruction goal) w target s
       → From goal w from s
-  run_veneer {from} {to} {s} far is_low rest = record {
+  run_veneer {from} {s} far is_low rest = record {
     reaches = λ registers steps count shows counts.
         let n = shows.native in
         let same : n.bytes ≡ s.bytes = shows.represents.bytes in
@@ -965,13 +994,12 @@ mod _ {at : Placement} {runner : Runner at.image} {goal : Goal runner} {w : Worl
               (state_of w registers bytes steps count))
           same
           (assumes λ valid.
-        let (may_run, goes) =
+        let (more, takes) =
           runner.follows.native.goes_far runner.setting.image (words_at at.image) (rights_of w)
-            target from to registers n runner.has_code
+            target from registers n runner.has_code
             (record {
-              has_text = far.has_text;
-              ends = far.ends;
-              is_paged = far.is_paged;
+              goes_on = far.goes_on;
+              in_user_space = far.in_user_space;
               is_aligned = far.is_aligned;
             })
             is_low far.is_target shows.is_shown
@@ -980,28 +1008,23 @@ mod _ {at : Placement} {runner : Runner at.image} {goal : Goal runner} {w : Worl
               subst (λ it. it < 256) (valid.0.has_image address word found)
                 (valid.0.has_bytes address))
             tt in
-        by_instruction may_run λ first first_went.
-          let (may_run_second, goes_second) = goes first first_went in
-          by_instruction may_run_second λ second second_went.
-            let (may_run_third, goes_third) = goes_second second second_went in
-            by_instruction may_run_third λ cpu third_went.
-              let (now_shows, has_bytes) = goes_third cpu third_went in
-              subst⁻¹
-                (λ bytes.
-                  Reaches (the_processor runner) runner.setting goal.Holds
-                    (state_of w cpu.registers bytes steps (suc (suc (suc count)))))
-                (has_bytes ∙ same)
-                (rest.reaches cpu.registers steps (suc (suc (suc count)))
-                  (record {
-                    native = Small.set_register A.X16 target n;
-                    is_shown = now_shows;
-                    represents = through_x16 target shows.represents;
-                    stack = shows.stack;
-                  })
-                  (omega only counts)));
+        takes_all (suc more) registers n.bytes steps count takes λ after (now_shows, has_bytes).
+          subst⁻¹
+            (λ bytes.
+              Reaches (the_processor runner) runner.setting goal.Holds
+                (state_of w after.registers bytes steps (count + suc more)))
+            (has_bytes ∙ same)
+            (rest.reaches after.registers steps (count + suc more)
+              (record {
+                native = Small.set_register A.X16 target n;
+                is_shown = now_shows;
+                represents = through_x16 target shows.represents;
+                stack = shows.stack;
+              })
+              (omega only counts)));
   }
 
-  -- The pair of an address is two.
+  -- The pair of an address, whether its `adrp` goes by a stub or not.
   run_page : {r : Register} {from to : ℕ} {s : Core}
       → LoadsPage r target at from to
       → From (after_an_instruction goal) w to (set_register r target s)
@@ -1016,13 +1039,13 @@ mod _ {at : Placement} {runner : Runner at.image} {goal : Goal runner} {w : Worl
               (state_of w registers bytes steps count))
           same
           (assumes λ valid.
-        let (may_run, goes) =
+        let (more, takes) =
           runner.follows.native.loads_page runner.setting.image (words_at at.image) (rights_of w)
             (real r) target from to registers n runner.has_code
             (record {
-              has_text = page.has_text;
+              has_page = page.has_page;
+              has_low = page.has_low;
               ends = page.ends;
-              is_paged = page.is_paged;
               is_aligned = page.is_aligned;
             })
             page.is_named shows.is_shown
@@ -1031,26 +1054,23 @@ mod _ {at : Placement} {runner : Runner at.image} {goal : Goal runner} {w : Worl
               subst (λ it. it < 256) (valid.0.has_image address word found)
                 (valid.0.has_bytes address))
             tt in
-        by_instruction may_run λ middle went_first.
-          let (may_run_again, goes_on) = goes middle went_first in
-          by_instruction may_run_again λ cpu went_second.
-            let (now_shows, has_bytes) = goes_on cpu went_second in
-            subst⁻¹
-              (λ bytes.
-                Reaches (the_processor runner) runner.setting goal.Holds
-                  (state_of w cpu.registers bytes steps (suc (suc count))))
-              (has_bytes ∙ same)
-              (rest.reaches cpu.registers steps (suc (suc count))
-                (record {
-                  native = Small.set_register (real r) target n;
-                  is_shown = now_shows;
-                  represents = writes_register r target shows.represents;
-                  stack =
-                      writes_stack r target s
-                        (λ is_stack. absurd (named_is_not_stack r is_stack page.is_named))
-                        shows.stack;
-                })
-                (omega only counts)));
+        takes_all (suc more) registers n.bytes steps count takes λ after (now_shows, has_bytes).
+          subst⁻¹
+            (λ bytes.
+              Reaches (the_processor runner) runner.setting goal.Holds
+                (state_of w after.registers bytes steps (count + suc more)))
+            (has_bytes ∙ same)
+            (rest.reaches after.registers steps (count + suc more)
+              (record {
+                native = Small.set_register (real r) target n;
+                is_shown = now_shows;
+                represents = writes_register r target shows.represents;
+                stack =
+                    writes_stack r target s
+                      (λ is_stack. absurd (named_is_not_stack r is_stack page.is_named))
+                      shows.stack;
+              })
+              (omega only counts)));
   }
 
   mod _ {from to : ℕ} {s : Core} where

@@ -354,7 +354,7 @@ fn is_close(place: u64, width: u64, target: u64) -> bool
 }
 
 #[inline(always)]
-fn overwrite(bytes: &mut [u8], offset: usize, word: u32)
+pub(crate) fn overwrite(bytes: &mut [u8], offset: usize, word: u32)
     requires { offset + 4 ≤ length bytes.old }
     ensures { bytes.new ≡ overwrite offset word bytes.old }
 {

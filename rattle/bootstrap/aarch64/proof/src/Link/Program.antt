@@ -375,8 +375,7 @@ mod _ (hints : Hints) (runtime : Unit {0} → List Definition)
       locals_are_tight = rw (at_marker hints LocalsStart, at_marker hints LocalsEnd, one_object,
           locals_are_counted hints runtime define it);
       is_small = omega only (it.is_small, at_marker hints LocalsEnd);
-      is_reachable = omega only (it.is_small, at_marker hints LocalsEnd);
-      below = omega only (it.is_small, at_marker hints LocalsEnd);
+      pages_reach = λ _. omega only (it.is_small, at_marker hints LocalsEnd);
       has_pointers =
           rw (at_marker hints PointersStart, at_marker hints PointersEnd, lists_pointers)
             (maps.has_part Pointers 4096 _ omega (omega only it.has_pointers.1)

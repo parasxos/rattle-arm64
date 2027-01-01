@@ -11,7 +11,8 @@ from Rattle.linux.specs.Settings use largest_stack, stack_size_at
 use Rattle.object.specs.Code as ObjectCode
 from Rattle.link.specs.Link use definitions_of
 from Rattle.x64_linking.specs.Objects use Defines
-from Rattle.x64_linking.specs.Lemmas.Loading use laid
+from Rattle.object.specs.Ways use Way, laid
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from Rattle.object.specs.Object use Definition, Object, symbol_of
 from Rattle.object.types use contents-Contents as Kinds
 from Rattle.object.types use symbol-Runtime as Runtime, symbol-Symbol as Symbols
@@ -60,32 +61,32 @@ pub record HasRuntime (source : Behavior.Source) (objects : List Object) : Type 
   pub is_runtime :
       IsRuntime wanted (entry_of by_thunk label) source.config (reserved_stack source.program) object
 
--- `linked` is what `link` lays out: `objects` with their veneers, or as they are in a small image.
+-- `linked` is what `link` lays out: `objects` as its `way` has them (`object/specs/Ways.antt`).
 pub record IsLaidOut (objects linked : List Object) : Type 0 where
-  pub small : Bool
-  pub same : definitions_of linked ≡ map (laid small) (definitions_of objects)
-  -- Of the objects before the veneers.
+  pub way : Way
+  pub same : definitions_of linked ≡ map (laid veneer_reach way) (definitions_of objects)
+  -- Of the objects before the veneers and stubs.
   pub sound : (symbol : Symbols) (code : ObjectCode.Code)
       → Defines (definitions_of objects) symbol (Kinds.Code code)
       → IsSoundCode (definitions_of objects) code
 
--- A definition is laid out where it was, with its veneers.
-pub listed_laid : (small : Bool) (all : List Definition) {it : Definition} → IsIn all it
-    → IsIn (map (laid small) all) (laid small it)
+-- A definition is laid out where it was, with its veneers or stubs.
+pub listed_laid : (way : Way) (all : List Definition) {it : Definition} → IsIn all it
+    → IsIn (map (laid veneer_reach way) all) (laid veneer_reach way it)
 listed_laid _ [] is_in = absurd (omega only is_in.is_index)
-listed_laid small (first ∷ rest) {it} is_in = elim (first_or_later is_in) [
+listed_laid way (first ∷ rest) {it} is_in = elim (first_or_later is_in) [
   | inl same ↦
-      subst (λ (d : Definition). IsIn (laid small first ∷ map (laid small) rest) (laid small d)) same
-        (first_is_in (laid small first) (map (laid small) rest))
-  | inr later ↦ later_is_in (laid small first) (listed_laid small rest later)
+      subst (λ (d : Definition). IsIn (laid veneer_reach way first ∷ map (laid veneer_reach way) rest) (laid veneer_reach way d)) same
+        (first_is_in (laid veneer_reach way first) (map (laid veneer_reach way) rest))
+  | inr later ↦ later_is_in (laid veneer_reach way first) (listed_laid way rest later)
 ]
 
 pub item_of_laid : {objects linked : List Object} (out : IsLaidOut objects linked) {it : Definition}
     → IsIn (definitions_of objects) it
-    → IsIn (definitions_of linked) (laid out.small it)
+    → IsIn (definitions_of linked) (laid veneer_reach out.way it)
 item_of_laid {objects} {linked} out {it} is_in =
-    subst⁻¹ (λ (all : List Definition). IsIn all (laid out.small it)) out.same
-      (listed_laid out.small (definitions_of objects) is_in)
+    subst⁻¹ (λ (all : List Definition). IsIn all (laid veneer_reach out.way it)) out.same
+      (listed_laid out.way (definitions_of objects) is_in)
 
 runtime_item : {objects : List Object} {runtime : Object} {index : ℕ} {it : Definition}
     → IsIn objects runtime
@@ -107,7 +108,7 @@ unfolding linked_of
 runtime_is_at mapped {objects} out {runtime} {name = name} is_linked (index, it, is_index, is_it, routine) =
     let is_item =
       item_of_laid out (runtime_item is_linked is_index is_it) in
-    let there = laid out.small it in
+    let there = laid veneer_reach out.way it in
     let entry = mapped.program.has_items is_item.index there is_item.is_index in
     let at = is_item.is_at there in
     let slot : mapped.program.offset (Symbols.Runtime name) % 16 ≡ 0 =
@@ -127,7 +128,7 @@ has_fragment mapped {objects} out {runtime} is_linked (index, it, is_index, is_i
     let defines =
       defines_at mapped definitions (runtime_item is_linked is_index is_it) routine.is_code in
     let loaded =
-      laid_code_is_loaded mapped out.small definitions out.same (symbol_of it) routine.code defines
+      laid_code_is_loaded mapped out.way definitions out.same (symbol_of it) routine.code defines
         (out.sound (symbol_of it) routine.code defines) in
     rw (runtime_is_at mapped out is_linked (index, it, is_index, is_it, routine)) (
       routine.meets (linked_of mapped) _ (rw routine.has_symbol at loaded))

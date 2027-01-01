@@ -14,7 +14,7 @@ from Rattle.object.specs.Object use Declaration, Definition, Object, symbol_of
 from Rattle.object.specs.Types.Contents use Contents
 from Rattle.object.specs.Veneers use is_code_symbol
 from Rattle.object.types use
-    Branch26, Descriptors, Function, Low12, Marker, Page21, Recipe, Runtime, Shortcut, Start,
+    Branch26, Descriptors, Far48, FarPage48, Function, Low12, Marker, Page21, Recipe, Runtime, Shortcut, Start,
     Static, ThreadLocal, Thunk, WordHigh, WordLow,
     contents-Contents as Kind, relocation-Field as Field,
     relocation-Relocation as Relocation, symbol-Symbol as Symbol
@@ -105,20 +105,34 @@ abbrev pub is_branch : Field → Bool
 is_branch Branch26 = true
 is_branch _ = false
 
+-- An `adrp`, which reaches 4 GiB.
+abbrev pub is_page : Field → Bool
+is_page Page21 = true
+is_page _ = false
+
+-- A branch's far stub, or what is left to a stub of it, jumps to its target.
+abbrev pub names_code : Field → Bool
+names_code Branch26 = true
+names_code (Far48 _) = true
+names_code _ = false
+
 abbrev pub is_of_aarch64 : Field → Bool
 is_of_aarch64 Branch26 = true
 is_of_aarch64 Page21 = true
 is_of_aarch64 Low12 = true
 is_of_aarch64 WordLow = true
 is_of_aarch64 WordHigh = true
+is_of_aarch64 (Far48 _) = true
+is_of_aarch64 (FarPage48 _) = true
 is_of_aarch64 _ = false
 
--- The field is AArch64's and lies in the code, and a branch is at a word and names code.
+-- The field is AArch64's and lies in the code, and a branch or a part of its far stub is at a word and names
+-- code.
 abbrev pub suits_reference : (size : ℕ) → Relocation Symbol → Bool
 suits_reference size r =
     is_of_aarch64 r.field
     && leb (r.offset + width r.field) size
-    && (cond (is_branch r.field) (eqb (r.offset % 4) 0 && is_code_symbol r.target) true)
+    && (cond (names_code r.field) (eqb (r.offset % 4) 0 && is_code_symbol r.target) true)
 
 abbrev pub all_suit : (size : ℕ) → List (Relocation Symbol) → Bool
 all_suit _ [] = true
@@ -198,6 +212,11 @@ abbrev pub has_branch : List (Relocation Symbol) → Bool
 has_branch [] = false
 has_branch (r ∷ rest) = is_branch r.field || has_branch rest
 
+-- It has an `adrp`.
+abbrev pub has_page : List (Relocation Symbol) → Bool
+has_page [] = false
+has_page (r ∷ rest) = is_page r.field || has_page rest
+
 -- Some of them fail to reach if the executable is not small.
 abbrev pub is_far_in : List (Relocation Symbol) → Bool
 is_far_in relocations = is_far (has_near relocations) (has_branch relocations)
@@ -205,7 +224,7 @@ is_far_in relocations = is_far (has_near relocations) (has_branch relocations)
 -- What these references need of an executable whose code takes `text` of `image` bytes.
 abbrev pub ReachesBy : (relocations : List (Relocation Symbol)) (text image : ℕ) → Type 0
 ReachesBy relocations text image =
-    Reaches (has_near relocations) (has_branch relocations) text image
+    Reaches (has_near relocations) (has_branch relocations) (has_page relocations) text image
 
 -- These need no import.
 abbrev pub is_from_runtime : Symbol → Bool
@@ -238,8 +257,8 @@ mod _ (objects : List Object) where
     -- leave no relocation.
     pub has_imports : All (λ object. All IsDefined object.imports) objects
     pub has_targets : All (λ object. All (AllTargets (MayUse object)) object.definitions) objects
-    -- A reference with no stub needs every distance to fit in 32 bits. On AArch64 it needs a `bl` to
-    -- reach, and an `adrp` and an `add`.
+    -- A `b` or a `bl` with no stub needs the code to be within its reach, and an `adrp` with none needs the
+    -- executable to be.
     pub reaches :
         ReachesBy
           (all_relocations (definitions_of objects))

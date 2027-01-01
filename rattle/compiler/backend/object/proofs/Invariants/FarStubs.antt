@@ -1,0 +1,42 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod FarStubs {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.object.crate.given {𝓁} as goal
+from Rattle.object.specs.FarStubs use far_count, has_far, suit_far
+from Rattle.object.specs.Lemmas.FarStubs use IsStubbing
+from native.List use drop, take
+from std.Path use ◌≡◌
+
+abbrev pub far_stubs-has_far : goal.far_stubs-has_far-given {0}
+far_stubs-has_far = record {
+  loop-relocation = λ now.
+      loops.Counted now.relocation-iterator-initial now.relocation-iterator λ relocation-index.
+        now.found ≡ has_far (take relocation-index now.args.relocations.now);
+}
+
+abbrev pub far_stubs-far_count : goal.far_stubs-far_count-given {0}
+far_stubs-far_count = record {
+  loop-relocation = λ now.
+      loops.Counted now.relocation-iterator-initial now.relocation-iterator λ relocation-index.
+        now.count ≡ far_count (take relocation-index now.args.relocations.now);
+}
+
+abbrev pub far_stubs-suit_far : goal.far_stubs-suit_far-given {0}
+far_stubs-suit_far = record {
+  loop-relocation = λ now.
+      loops.Counted now.relocation-iterator-initial now.relocation-iterator λ relocation-index.
+        suit_far now.from (drop relocation-index now.relocations.now) now.size
+        ≡ suit_far 0 now.relocations.now now.size;
+}
+
+abbrev pub far_stubs-far_stubbed : goal.far_stubs-far_stubbed-given {0}
+far_stubs-far_stubbed = record {
+  loop-relocation = λ now.
+      loops.Counted now.relocation-iterator-initial now.relocation-iterator λ relocation-index.
+        IsStubbing now.args.code.now (take relocation-index now.relocations.now) now.bytes now.kept
+          now.in_stubs now.stubs;
+}

@@ -4,6 +4,7 @@
 mod invariants {𝓁} where
 pub mod Root
 pub mod Stubs
+pub mod Far
 pub mod Relink
 pub mod References
 pub mod Reach
@@ -32,7 +33,9 @@ pub from Rattle.link.crate.invariants.Layout.Table {𝓁} use
     layout-table-impl-Shard-a-filled, layout-table-impl-Shard-a-first_conflict, layout-table-numbers
 pub from Rattle.link.crate.invariants.Locals {𝓁} use locals-in_batch, locals-in_batches
 pub from Rattle.link.crate.invariants.Parts {𝓁} use parts-impl-Parts-joined
-pub from Rattle.link.crate.invariants.Reach {𝓁} use reach-check_batch, reach-check_batches, reach-has_branch
+pub from Rattle.link.crate.invariants.Reach {𝓁} use
+    reach-batch_has_page, reach-check_batch, reach-check_batches, reach-has_branch, reach-has_pages,
+    reach-pages_in
 pub from Rattle.link.crate.invariants.References {𝓁} use
     references-check_imports, references-impl-Declared-a-check,
     references-impl-Declared-a-check_targets, references-keys_of
@@ -59,6 +62,8 @@ pub from Rattle.link.crate.invariants.Relink.Uses {𝓁} use
     relink-uses-uses_any, relink-uses-write_users
 pub from Rattle.link.crate.invariants.Relink.Write {𝓁} use
     relink-write-definitions, relink-write-pointer_entries, relink-write-relocated
-pub from Rattle.link.crate.invariants.Stubs {𝓁} use stubs-in_batch
+pub from Rattle.link.crate.invariants.Stubs {𝓁} use
+    stubs-in_batch, stubs-pages_span, stubs-with_batch
+pub from Rattle.link.crate.invariants.Far {𝓁} use far-in_batch
 pub from Rattle.link.crate.invariants.Root {𝓁} use
     are_suited, check_code_batch, check_code_batches

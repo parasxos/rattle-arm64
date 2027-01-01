@@ -14,12 +14,14 @@ from Rattle.a64_assembler.specs.Encoding use encode
 from Rattle.a64_assembler.specs.Instructions use
     Branch, BranchIf, BranchIfNonzero, BranchIfZero, BranchLink, Condition, Instruction,
     LoadAddress, LoadPage, Relative, RelativeOp
-from Rattle.a64_assembler.specs.Lemmas.Detours use all_apart, arrive_apart, inside_aiming, width-positive
+from Rattle.a64_assembler.specs.Lemmas.Detours use
+    all_apart, arrive_apart, inside_aiming, width-positive, width-word
 from Rattle.a64_assembler.specs.Lemmas.Jumps use
     jumps_larger, jumps_with, length-resolve, resolve-append, resolve-more
 from Rattle.a64_assembler.specs.Loaded use
-    Arrives, Detours, HasText, Text, aimed, aiming, displace, sign_extend
+    Arrives, Detours, HasText, Linked, Text, aimed, aiming, displace, sign_extend
 from Rattle.object.specs.Code use AreInside, distance, little_endian, relocate
+from Rattle.object.specs.Lemmas.Aarch64 use word_at-append
 from Rattle.object.specs.Lemmas.Relocate use inside_larger, length-little_endian, length-relocate,
     relocate-append
 from Rattle.object.types use relocation-Relocation as Relocation, symbol-Symbol as Symbol
@@ -130,7 +132,7 @@ resolved at draft = resolve at.offset draft.jumps draft.code.bytes
 
 abbrev pub link : Placement → Detours → List (Relocation Symbol) → List ℕ → List ℕ
 link at detours relocations =
-    relocate (aimed at.image detours at.base) at.base (map aiming relocations)
+    relocate (aimed at.image detours at.base) at.base (map (aiming detours at.base) relocations)
 
 abbrev pub text : Placement → Detours → Draft → List ℕ
 text at detours draft = link at detours draft.code.relocations (resolved at draft)
@@ -141,23 +143,23 @@ mod _ (at : Placement) {draft : Draft} (valid : IsValid draft)
   length-resolved = length-resolve at.offset draft.jumps draft.code.bytes valid.jumps reached
 
   pub inside_resolved : (detours : Detours)
-      → AreInside (map aiming draft.code.relocations) (length (resolved at draft))
+      → AreInside (map (aiming detours at.base) draft.code.relocations) (length (resolved at draft))
   inside_resolved detours =
-      inside_aiming draft.code.relocations _
+      inside_aiming detours at.base draft.code.relocations _
         (subst⁻¹ (AreInside draft.code.relocations) length-resolved valid.relocations)
 
   pub length-text : (detours : Detours) → length (text at detours draft) ≡ length draft.code.bytes
   length-text detours =
-      length-relocate (aimed at.image detours at.base) at.base (map aiming draft.code.relocations)
-        _ (inside_resolved detours)
+      length-relocate (aimed at.image detours at.base) at.base
+        (map (aiming detours at.base) draft.code.relocations) _ (inside_resolved detours)
       ∙ length-resolved
 
   pub text-append : (detours : Detours) (more : List ℕ)
       → link at detours draft.code.relocations (resolved at draft ++ more)
         ≡ text at detours draft ++ more
   text-append detours more =
-      relocate-append (aimed at.image detours at.base) at.base (map aiming draft.code.relocations)
-        _ more (inside_resolved detours)
+      relocate-append (aimed at.image detours at.base) at.base
+        (map (aiming detours at.base) draft.code.relocations) _ more (inside_resolved detours)
 
   pub resolved-append : (more : List ℕ)
       → resolve at.offset draft.jumps (draft.code.bytes ++ more) ≡ resolved at draft ++ more
@@ -172,15 +174,28 @@ too_long is_long = record {
   adds = λ at placed. absurd (omega only (is_long, placed.is_short));
 }
 
--- Text that is added, with its relocations.
+pub arrive_front : (image : Linked) (detours : Detours) (base : ℕ) (front back : List ℕ)
+    (relocations : List (Relocation Symbol))
+    → AreInside relocations (length front)
+    → All (Arrives image detours base (front ++ back)) relocations
+    → All (Arrives image detours base front) relocations
+arrive_front image detours base front back relocations inside all k default is_index =
+    let r = get_or relocations k default in
+    rw (word_at-append r.offset front back
+        (omega only (inside k default is_index, width-positive r.field, width-word r.field)))
+      at (all k default is_index)
+
+-- Text that is added, with its relocations. `front` is the code before it, and `words` its own.
 pub record HasAdded (added : List (Relocation Symbol)) (more : Placement → Detours → List ℕ)
-    (at : Placement) (from to : ℕ) : Type 0 where
+    (words : Placement → List ℕ) (at : Placement) (from to : ℕ) : Type 0 where
   pub detours : Detours
+  pub front : List ℕ
+  pub front_size : from ≡ at.base + length front
   pub has_text : HasText at.image.text from (more at detours)
   pub ends : to ≡ from + length (more at detours)
   pub is_inside : (at.image.start ≤ from) × (to ≤ at.image.end)
   pub is_aligned : from % 4 ≡ 0
-  pub reaches : All (Arrives at.image detours at.base) added
+  pub reaches : All (Arrives at.image detours at.base (front ++ words at)) added
 
 -- Each jump of the first part has its word, if each of both does.
 pub reach_apart : (offset : Label → ℕ) (first rest : List JumpWord)
@@ -191,7 +206,7 @@ reach_apart offset first rest reach =
 
 pub grows :
     {old new : Draft} (added : List (Relocation Symbol)) (more_jumps : List JumpWord)
-    (more : Placement → Detours → List ℕ)
+    (more : Placement → Detours → List ℕ) (words : Placement → List ℕ)
     → IsValid old
     → IsValid new
     → new.labels ≡ old.labels
@@ -201,9 +216,11 @@ pub grows :
     → ((at : Placement) (detours : Detours)
         → JumpsReach at.offset new.jumps
         → text at detours new ≡ text at detours old ++ more at detours)
-    → Appends old new (HasAdded added more)
-grows {old} {new} added more_jumps more old_valid new_valid same_labels same_failed adds same_jumps
-    has_grown =
+    → ((at : Placement) → JumpsReach at.offset new.jumps
+        → resolved at new ≡ resolved at old ++ words at)
+    → Appends old new (HasAdded added more words)
+grows {old} {new} added more_jumps more words old_valid new_valid same_labels same_failed adds same_jumps
+    has_grown has_words =
     record {
       keeps = λ at placed.
           let loaded = placed.is_loaded in
@@ -228,6 +245,8 @@ grows {old} {new} added more_jumps more old_valid new_valid same_labels same_fai
           let reached = reaches_of at placed in
           record {
             detours = loaded.detours;
+            front = resolved at old;
+            front_size = omega only (length-resolved at old_valid reached.0);
             has_text = rw (length-text at old_valid reached.0 loaded.detours) at (parts at placed).1;
             ends = omega only (size at placed);
             is_inside = omega only (loaded.is_inside, length-resolved at new_valid placed.is_reached);
@@ -254,12 +273,21 @@ grows {old} {new} added more_jumps more old_valid new_valid same_labels same_fai
           placed.is_loaded.has_text)
 
     arrivals : (at : Placement) (placed : IsPlaced at new)
-        → let Does = Arrives at.image placed.is_loaded.detours at.base in
-          All Does old.code.relocations × All Does added
+        → let detours = placed.is_loaded.detours in
+          All (Arrives at.image detours at.base (resolved at old)) old.code.relocations
+          × All (Arrives at.image detours at.base (resolved at old ++ words at)) added
     arrivals at placed =
-        arrive_apart placed.is_loaded.detours at.base at.image old.code.relocations added (
-          subst (All (Arrives at.image placed.is_loaded.detours at.base)) adds
-            placed.is_loaded.reaches)
+        let detours = placed.is_loaded.detours in
+        let both = resolved at old ++ words at in
+        let apart = arrive_apart detours at.base at.image both old.code.relocations added (
+          subst (All (Arrives at.image detours at.base both)) adds (
+            subst (λ bytes. All (Arrives at.image detours at.base bytes) new.code.relocations)
+              (has_words at placed.is_reached) placed.is_loaded.reaches)) in
+        (arrive_front at.image detours at.base (resolved at old) (words at) old.code.relocations
+            (subst⁻¹ (AreInside old.code.relocations)
+              (length-resolved at old_valid (reaches_of at placed).0) old_valid.relocations)
+            apart.0,
+          apart.1)
 
     size : (at : Placement) (placed : IsPlaced at new)
         → length new.code.bytes
@@ -307,10 +335,11 @@ pub appends_instruction : {draft : Draft} (i : Instruction)
     → Appends draft (with_bytes draft (encode i)) (Is i)
 appends_instruction i in_range valid =
     weaken
-      (grows [] [] (λ _ _. encode i) valid
+      (grows [] [] (λ _ _. encode i) (λ _. encode i) valid
         (valid_with_bytes (encode i) (omega only in_range) valid) refl refl
-        (sym (append-nil _)) (sym (append-nil _)) λ at detours reached.
-          text-with_bytes at detours (encode i) valid reached)
+        (sym (append-nil _)) (sym (append-nil _))
+        (λ at detours reached. text-with_bytes at detours (encode i) valid reached)
+        (λ at reached. resolved-append at valid reached (encode i)))
       λ _ _ _ code. record {
         has_text = code.has_text;
         ends = code.ends;
@@ -484,17 +513,23 @@ appends_words {draft} skip kind whole valid label is_near Skipped skipped =
     let offset = length (with_bytes draft skip).code.bytes in
     let word = jump_to draft skip kind label in
     let filled = λ (at : Placement). skip ++ jump_bytes word (at.offset label) in
-    let grown =
-      grows [] [ word ] (λ at _. filled at) valid
-        (valid_with_jump skip kind whole valid label) refl refl (sym (append-nil _)) refl
-        λ at detours reached.
+    let words_of : (at : Placement)
+        → JumpsReach at.offset (draft.jumps ++ [ word ])
+        → resolved at (with_jump draft skip kind label) ≡ resolved at draft ++ filled at
+      = λ at reached.
           let split = reach_apart at.offset draft.jumps [ word ] reached in
-          ap (link at detours draft.code.relocations) (
             resolve-more at.offset draft.jumps word (with_bytes draft skip).code.bytes
               (valid_with_bytes skip whole valid).jumps split.0 refl
             ∙ ap (◌++ jump_bytes word (at.offset label)) (resolved-append at valid split.0 skip)
-            ∙ append_assoc (resolved at draft) skip (jump_bytes word (at.offset label)))
-          ∙ text-append at valid split.0 detours (filled at) in
+            ∙ append_assoc (resolved at draft) skip (jump_bytes word (at.offset label)) in
+    let grown =
+      grows [] [ word ] (λ at _. filled at) filled valid
+        (valid_with_jump skip kind whole valid label) refl refl (sym (append-nil _)) refl
+        (λ at detours reached.
+          let split = reach_apart at.offset draft.jumps [ word ] reached in
+          ap (link at detours draft.code.relocations) (words_of at reached)
+          ∙ text-append at valid split.0 detours (filled at))
+        words_of in
     record {
       keeps = grown.keeps;
       adds = λ at placed.

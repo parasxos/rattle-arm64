@@ -6,7 +6,7 @@
 
 from Prim.Native.Nat use ◌%◌, ◌+◌, ◌<◌, ◌^◌
 from Rattle.assembler.specs.Assembler use draft, shifted
-from Rattle.assembler.specs.Lemmas.Appends use split_text
+from Rattle.assembler.specs.Lemmas.Appends use arrive_front, split_text
 from Rattle.assembler.specs.Lemmas.Detours use arrive_apart, inside_aiming, length-linked_bytes
 from Rattle.assembler.specs.Lemmas.Joins use
     arrive_shifted, inside_shifted, relocate-shifted, with_code
@@ -50,25 +50,29 @@ mod _ (first second : Code) (first_whole : IsWhole first) (second_whole : IsWhol
       let moved = map (shifted (length first.bytes)) second.relocations in
       let front_size = length-linked_bytes detours address linked first first_whole in
       let size = length-append first.bytes second.bytes in
+      let route = aiming detours address in
       let same : linked_bytes linked detours address (joined first second) ≡ front ++ back =
-        rw (map-append aiming first.relocations moved) (
-          relocate-both (aimed linked detours address) address (map aiming first.relocations)
-            (map aiming moved) _
-          ∙ ap (λ bytes. relocate (aimed linked detours address) address (map aiming moved) bytes)
+        rw (map-append route first.relocations moved) (
+          relocate-both (aimed linked detours address) address (map route first.relocations)
+            (map route moved) _
+          ∙ ap (λ bytes. relocate (aimed linked detours address) address (map route moved) bytes)
               (relocate-append (aimed linked detours address) address
-                (map aiming first.relocations) first.bytes second.bytes
-                (inside_aiming first.relocations _ first_whole))
+                (map route first.relocations) first.bytes second.bytes
+                (inside_aiming detours address first.relocations _ first_whole))
           ∙ (rw front_size at (
               relocate-shifted linked detours address second.relocations front second.bytes))) in
       let parts = split_text front back (subst (HasText linked.text address) same loaded.has_text) in
       let arrivals =
-        arrive_apart detours address linked first.relocations moved loaded.reaches in
+        arrive_apart detours address linked (first.bytes ++ second.bytes) first.relocations moved
+          loaded.reaches in
       (record {
         detours = detours;
         is_inside = omega only (loaded.is_inside, size);
         is_aligned = loaded.is_aligned;
         has_text = parts.0;
-        reaches = arrivals.0;
+        reaches =
+            arrive_front linked detours address first.bytes second.bytes first.relocations
+              first_whole arrivals.0;
       },
         record {
           detours = detours;
@@ -76,7 +80,7 @@ mod _ (first second : Code) (first_whole : IsWhole first) (second_whole : IsWhol
           is_aligned = omega only (loaded.is_aligned, words);
           has_text = subst (λ n. HasText linked.text (address + n) back) front_size parts.1;
           reaches =
-              arrive_shifted linked detours address second.relocations (length first.bytes)
+              arrive_shifted linked detours address second.relocations first.bytes second.bytes
                 arrivals.1;
         })
 

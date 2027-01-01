@@ -1,1 +1,152 @@
-../../../link/src/reach.rt
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+// Modified for the independent Linux ARM64 port by parasxos, 2026-12-25.
+//! Checks that each `b`, `bl` and `adrp` reaches its target. This is the twin of
+//! `compiler/backend/link`'s file of this name.
+
+ghost { from Rattle.link.specs.Internal.Sections use padded_total, size_in };
+ghost {
+  from Rattle.link.specs.Link use
+    ReachesBy, all_relocations, definitions_of, has_branch, has_page, is_branch, is_far_in, is_page
+};
+ghost { from Rattle.link.types use Text };
+ghost { from Rattle.machine_constants.specs.Reach use IsSmall };
+ghost { from Rattle.object.specs.Code use has_near };
+ghost { from RattleLemmas.Lists use flat_map };
+ghost { from RattleLemmas.Results use IsOk };
+
+use crate::layout::Layout;
+use crate::section::Section;
+use crate::{Error, contents};
+use machine_constants::{ADDRESS_REACH, DIRECT_REACH};
+use object::{Definition, Field, Object, Relocation, Symbol, has_near};
+
+pub fn check(objects: &[Object], layout: &Layout<'_>) -> Result<(), Error>
+    ensures {
+        IsOk result ↔ ReachesBy (all_relocations (definitions_of objects.now))
+          (size_in layout.now.sizes Text) (padded_total layout.now.sizes)
+    }
+{
+    if is_small(layout) {
+        return Ok(());
+    }
+    // Past `ADDRESS_REACH` an `adrp` may miss, and far stubs replace each one, except in a function
+    // that is too long to have them.
+    let batches = contents::batches(objects);
+    let sizes = layout.sizes();
+    if sizes.padded_total() > ADDRESS_REACH && pages_in(batches.as_slice()) {
+        return Err(kept_page(batches.as_slice()));
+    }
+    // Within `DIRECT_REACH` of code every `b` and `bl` reaches.
+    if sizes.size(Section::Text) <= DIRECT_REACH {
+        return Ok(());
+    }
+    check_batches(batches.as_slice())
+}
+
+pub fn is_small(layout: &Layout<'_>) -> bool
+    ensures {
+        (result ≡ true) ↔ IsSmall (size_in layout.now.sizes Text) (padded_total layout.now.sizes)
+    }
+{
+    let sizes = layout.sizes();
+    // A `bl` reaches only code, and an `adrp` reaches everything within `ADDRESS_REACH`.
+    sizes.size(Section::Text) <= DIRECT_REACH && sizes.padded_total() <= ADDRESS_REACH
+}
+
+/// Why a program that keeps an `adrp` which may miss is refused: it names the function, which is too
+/// long for far stubs.
+fn kept_page(batches: &[&[Definition]]) -> Error {
+    for batch in batches {
+        for definition in *batch {
+            if has_pages(definition.contents().relocations()) {
+                return Error::TooFar(definition.declaration().name().clone());
+            }
+        }
+    }
+    Error::TooLarge
+}
+
+fn check_batches(batches: &[&[Definition]]) -> Result<(), Error>
+    ensures {
+        IsOk result
+        ↔ (is_far_in (all_relocations (flat_map (λ batch. batch.now) batches.now)) ≡ false)
+    }
+{
+    for batch in batches {
+        check_batch(*batch)?;
+    }
+    Ok(())
+}
+
+/// Checks that its references reach any address.
+pub fn check_batch(batch: &[Definition]) -> Result<(), Error>
+    ensures { IsOk result ↔ (is_far_in (all_relocations batch.now) ≡ false) }
+{
+    for definition in batch {
+        if is_far(definition.contents().relocations()) {
+            return Err(Error::TooFar(definition.declaration().name().clone()));
+        }
+    }
+    Ok(())
+}
+
+/// Whether one of them may fail to reach: a `b` or a `bl`, which reach only 128 MiB and which veneers
+/// and far stubs replace.
+fn is_far(relocations: &[Relocation<Symbol>]) -> bool
+    ensures { result ≡ is_far_in relocations.now }
+{
+    has_near(relocations) || has_branch(relocations)
+}
+
+fn has_branch(relocations: &[Relocation<Symbol>]) -> bool
+    ensures { result ≡ has_branch relocations.now }
+{
+    let mut found = false;
+    for relocation in relocations {
+        found |= is_branch(relocation.field());
+    }
+    found
+}
+
+fn is_branch(field: Field) -> bool
+    ensures { result ≡ is_branch field }
+{
+    matches!(field, Field::Branch26)
+}
+
+fn is_page(field: Field) -> bool
+    ensures { result ≡ is_page field }
+{
+    matches!(field, Field::Page21)
+}
+
+fn pages_in(batches: &[&[Definition]]) -> bool
+    ensures { result ≡ has_page (all_relocations (flat_map (λ batch. batch.now) batches.now)) }
+{
+    let mut found = false;
+    for batch in batches {
+        found |= batch_has_page(*batch);
+    }
+    found
+}
+
+fn batch_has_page(batch: &[Definition]) -> bool
+    ensures { result ≡ has_page (all_relocations batch.now) }
+{
+    let mut found = false;
+    for definition in batch {
+        found |= has_pages(definition.contents().relocations());
+    }
+    found
+}
+
+fn has_pages(relocations: &[Relocation<Symbol>]) -> bool
+    ensures { result ≡ has_page relocations.now }
+{
+    let mut found = false;
+    for relocation in relocations {
+        found |= is_page(relocation.field());
+    }
+    found
+}

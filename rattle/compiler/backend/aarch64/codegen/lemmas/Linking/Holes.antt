@@ -27,7 +27,8 @@ from Rattle.codegen.specs.Lemmas.Linking.Loads use as_indexed, is_item
 from Rattle.codegen.specs.Lemmas.Linking.Locals use is_only
 from Rattle.codegen.specs.Lemmas.Linking.Interface use loaded_for
 from Rattle.codegen.specs.Lemmas.Linking.Laid use data_defined
-from Rattle.x64_linking.specs.Lemmas.Loading use laid
+from Rattle.object.specs.Ways use Way, laid
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from Rattle.x64_linking.specs.Objects use Choices, HoldsCode
 from Rattle.x64_linking.specs.Statics use HoldsStatic, HoldsStatics
 from Rattle.x64_refinement.specs.Convention use word_bytes
@@ -373,8 +374,8 @@ mod _ (mapped : Mapped) where
         ∙ fills_words cache address item.id i word is_at.0 _ has_words old new same
 
 mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : Space)
-    (small : Bool) (definitions : List Definition)
-    (laid_same : items mapped ≡ map (laid small) definitions)
+    (way : Way) (definitions : List Definition)
+    (laid_same : items mapped ≡ map (laid veneer_reach way) definitions)
     (code : HoldsCode source.program choices definitions)
     (statics : HoldsStatics source.program (items mapped)) {ids : List ℕ}
     (fills : HoldsFills source.program choices.tables.needs choices.tables.has_globals

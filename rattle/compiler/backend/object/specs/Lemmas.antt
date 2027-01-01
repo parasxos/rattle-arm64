@@ -12,3 +12,4 @@ pub mod Relocate
 pub mod Waiting
 pub mod Aarch64
 pub mod Veneers
+pub mod FarStubs

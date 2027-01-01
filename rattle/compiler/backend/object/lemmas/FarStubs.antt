@@ -1,0 +1,638 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Where far stubs and their relocations lie, and what reaches them.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.object.specs.Code use
+    AreInside, Code, fill, little_endian, overwrite, width
+from Rattle.object.specs.Lemmas.Aarch64 use
+    IsInBranchRange, fills_branch, in_text_branch_range, length-fill-in, length-overwrite
+from Rattle.object.specs.Lemmas.Relocate use inside_both, inside_larger, inside_rest
+from Rattle.object.specs.Lemmas.Veneers use length-padded, start_of-is, width_pos
+from Rattle.object.specs.FarStubs use
+    at_far_word, far_count, far_kept, far_parts, far_register, far_stub_size, far_stubbed,
+    far_stubs, goes_far, has_far, in_far_stubs, jump_word, suit_far, takes_far_stubs, turned,
+    with_far_stubs
+from Rattle.object.specs.Veneers use is_branch, padded, start_of
+from Rattle.object.types use
+    Address, AddressOrStub, Branch26, Far48, FarHigh, FarLow, FarPage48, Low12, Near, NearOrStub,
+    Page21, WordHigh, WordLow, relocation-Field as Field, relocation-Relocation as Relocation,
+    symbol-Symbol as Symbol
+from native.List use length, length-append, length-replicate, replicate
+from std.Bool use Bool, cond, false, true, ◌||◌
+from std.List use List, [], append-nil, append_assoc, ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- A proof for each of the two ways that a test can go.
+by_test {ℓ} : {A : Type 0} (P : A → Type ℓ) (test : Bool) {a b : A}
+    → (test ≡ true → P a)
+    → (test ≡ false → P b)
+    → P (cond test a b)
+by_test P true first _ = first refl
+by_test P false _ second = second refl
+
+-- The same, when the test is in the type more than once.
+by_bool {ℓ} :
+    (P : Bool → Type ℓ) (test : Bool) → (test ≡ true → P true) → (test ≡ false → P false) → P test
+by_bool P true first _ = first refl
+by_bool P false _ second = second refl
+
+-- ## The relocations that suit
+
+pub far_in_order : (from : ℕ) (relocations : List (Relocation Symbol)) (to : ℕ)
+    → suit_far from relocations to ≡ true
+    → from ≤ to
+far_in_order _ [] _ suit = grind_qf only suit
+far_in_order _ (r ∷ rest) to suit =
+    grind_qf only (suit, far_in_order (r.offset + width r.field) rest to (grind_qf only suit))
+
+pub far_first_suits : (from : ℕ) (r : Relocation Symbol) (rest : List (Relocation Symbol)) (to : ℕ)
+    → suit_far from (r ∷ rest) to ≡ true
+    → ((from ≤ r.offset) × (r.offset + width r.field ≤ to))
+      × (at_far_word r ≡ true)
+      × (suit_far (r.offset + width r.field) rest to ≡ true)
+far_first_suits _ r rest to suit =
+    let later : suit_far (r.offset + width r.field) rest to ≡ true = grind_qf only suit in
+    ((grind_qf only suit, far_in_order _ rest to later), grind_qf only suit, later)
+
+pub suit_far-larger : (from : ℕ) (relocations : List (Relocation Symbol)) (to larger : ℕ)
+    → suit_far from relocations to ≡ true
+    → to ≤ larger
+    → suit_far from relocations larger ≡ true
+suit_far-larger from [] to larger suit grows = grind_qf only (suit, grows)
+suit_far-larger from (r ∷ rest) to larger suit grows =
+    grind_qf only
+      (suit, suit_far-larger (r.offset + width r.field) rest to larger (grind_qf only suit) grows)
+
+-- One that goes through a stub is a word of the code, at a word.
+pub far_at_word : (r : Relocation Symbol)
+    → at_far_word r ≡ true
+    → goes_far r.field ≡ true
+    → (r.offset % 4 ≡ 0) × (width r.field ≡ 4)
+far_at_word r word far =
+    (grind_qf only (word, far), far_width r.field far)
+  where
+    far_width : (field : Field) → goes_far field ≡ true → width field ≡ 4
+    far_width Branch26 _ = refl
+    far_width Page21 _ = refl
+    far_width Near never = absurd (grind_qf only never)
+    far_width (Address _) never = absurd (grind_qf only never)
+    far_width (NearOrStub _) never = absurd (grind_qf only never)
+    far_width (AddressOrStub _) never = absurd (grind_qf only never)
+    far_width FarLow never = absurd (grind_qf only never)
+    far_width FarHigh never = absurd (grind_qf only never)
+    far_width WordLow never = absurd (grind_qf only never)
+    far_width WordHigh never = absurd (grind_qf only never)
+    far_width Low12 never = absurd (grind_qf only never)
+    far_width (Far48 _) never = absurd (grind_qf only never)
+    far_width (FarPage48 _) never = absurd (grind_qf only never)
+
+-- ## Lengths
+
+length-four : (word : ℕ) → length (little_endian 4 word) ≡ 4
+unfolding little_endian
+length-four word = refl
+
+pub length-far_stubs : (start : ℕ) (relocations : List (Relocation Symbol))
+    → length (far_stubs start relocations) ≡ far_stub_size * far_count relocations
+unfolding replicate
+length-far_stubs start [] = refl
+length-far_stubs start (r ∷ rest) =
+    by_bool
+      (λ test.
+        length
+          (cond test
+            (replicate 28 0
+              ++ little_endian 4
+                  (cond (is_branch r.field) 0xD61F_0200 (jump_word (start + 28) (r.offset + 4)))
+              ++ far_stubs (start + far_stub_size) rest)
+            (far_stubs start rest))
+        ≡ far_stub_size * cond test (suc (far_count rest)) (far_count rest))
+      (goes_far r.field)
+      (λ _.
+        let word =
+          cond (is_branch r.field) 0xD61F_0200 (jump_word (start + 28) (r.offset + 4)) in
+        let more = far_stubs (start + far_stub_size) rest in
+        omega only (length-append (replicate 28 0) (little_endian 4 word ++ more),
+          length-append (little_endian 4 word) more,
+          length-replicate {A = ℕ} 28 0,
+          length-four word,
+          length-far_stubs (start + far_stub_size) rest))
+      λ _. length-far_stubs start rest
+
+-- Turning the relocated words keeps the length.
+pub length-turned :
+    (start : ℕ) (relocations : List (Relocation Symbol)) (from to : ℕ) (bytes : List ℕ)
+    → to ≤ length bytes
+    → suit_far from relocations to ≡ true
+    → length (turned start relocations bytes) ≡ length bytes
+length-turned start [] from to bytes room suit = refl
+length-turned start (r ∷ rest) from to bytes room suit =
+    let first = far_first_suits from r rest to suit in
+    let next = r.offset + width r.field in
+    by_test (λ it. length it ≡ length bytes) (goes_far r.field)
+      (λ far.
+        let fits : r.offset + 4 ≤ length bytes =
+          omega only (first.0.1, room, (far_at_word r first.1 far).1) in
+        let changed = cond (is_branch r.field) (fill Branch26 r.offset r.offset start bytes)
+          (overwrite r.offset (jump_word r.offset start) bytes) in
+        let same : length changed ≡ length bytes =
+          by_test (λ it. length it ≡ length bytes) (is_branch r.field)
+            (λ _. length-fill-in fills_branch r.offset r.offset start bytes fits)
+            λ _. length-overwrite r.offset (jump_word r.offset start) bytes fits in
+        length-turned (start + far_stub_size) rest next to changed
+          (omega only (room, same)) first.2
+        ∙ same)
+      λ _. length-turned start rest next to bytes room first.2
+
+-- The far-stubbed code is the code up to a word, and the stubs.
+mod _ (reach : ℕ) (code : Code) (takes : takes_far_stubs reach code ≡ true) where
+  abbrev start : ℕ
+  start = start_of (length code.bytes)
+
+  abbrev count : ℕ
+  count = far_count code.relocations
+
+  pub takes-suit : suit_far 0 code.relocations (length code.bytes) ≡ true
+  takes-suit = grind_qf only takes
+
+  pub takes-fit : start + far_stub_size * count ≤ reach
+  takes-fit = grind_qf only takes
+
+  pub length-turned_padded :
+      length (turned start code.relocations (padded code.bytes)) ≡ start
+  length-turned_padded =
+      let long = length-padded code.bytes in
+      length-turned start code.relocations 0 (length code.bytes) (padded code.bytes)
+        (omega only (long, start_of-is (length code.bytes))) takes-suit
+      ∙ long
+
+  pub length-far_stubbed :
+      length (far_stubbed code).bytes ≡ start + far_stub_size * count
+  length-far_stubbed =
+      omega only
+        (length-append (turned start code.relocations (padded code.bytes))
+            (far_stubs start code.relocations),
+          length-turned_padded, length-far_stubs start code.relocations)
+
+-- ## Each stub is within a `b`'s reach
+
+-- The branch or `adrp` of a relocation reaches its stub, and the stub's last word reaches what follows it.
+pub reaches_far_stub : (base reach size offset count j : ℕ)
+    → reach ≤ 2 ^ 27
+    → base % 4 ≡ 0
+    → base + reach ≤ 2 ^ 64
+    → offset + 4 ≤ size
+    → offset % 4 ≡ 0
+    → j < count
+    → start_of size + far_stub_size * count ≤ reach
+    → IsInBranchRange (base + offset) (base + (start_of size + far_stub_size * j))
+reaches_far_stub base reach size offset count j small word fits inside aligned before fit =
+    let pad = start_of-is size in
+    let place = base + offset in
+    let target = base + (start_of size + far_stub_size * j) in
+    in_text_branch_range base reach place target small fits
+      (omega only (inside, pad, fit, before), omega only (inside, pad, fit, before))
+      (omega only (inside, pad, fit, before), omega only (inside, pad, fit, before))
+      (omega only (aligned, pad, before))
+
+pub far_stub_returns : (base reach size offset count j : ℕ)
+    → reach ≤ 2 ^ 27
+    → base % 4 ≡ 0
+    → base + reach ≤ 2 ^ 64
+    → offset + 4 ≤ size
+    → offset % 4 ≡ 0
+    → j < count
+    → start_of size + far_stub_size * count ≤ reach
+    → IsInBranchRange (base + (start_of size + far_stub_size * j + 28)) (base + (offset + 4))
+far_stub_returns base reach size offset count j small word fits inside aligned before fit =
+    let pad = start_of-is size in
+    let place = base + (start_of size + far_stub_size * j + 28) in
+    let target = base + (offset + 4) in
+    in_text_branch_range base reach place target small fits
+      (omega only (inside, pad, fit, before), omega only (inside, pad, fit, before))
+      (omega only (inside, pad, fit, before), omega only (inside, pad, fit, before))
+      (omega only (aligned, pad, before))
+
+-- ## Where the relocations lie
+
+inside_cons : (r : Relocation Symbol) (rest : List (Relocation Symbol)) (size : ℕ)
+    → r.offset + width r.field ≤ size
+    → AreInside rest size
+    → AreInside (r ∷ rest) size
+inside_cons r rest size fits inside zero default is_index = fits
+inside_cons r rest size fits inside (suc k) default is_index = inside k default omega
+
+pub inside_far_kept : (relocations : List (Relocation Symbol)) (size : ℕ)
+    → AreInside relocations size
+    → AreInside (far_kept relocations) size
+inside_far_kept [] size _ = λ k default is_index. absurd omega
+inside_far_kept (r ∷ rest) size inside =
+    by_test (λ it. AreInside it size) (goes_far r.field)
+      (λ _. inside_far_kept rest size (inside_rest r rest size inside))
+      λ _.
+        inside_cons r (far_kept rest) size (inside 0 r omega)
+          (inside_far_kept rest size (inside_rest r rest size inside))
+
+-- The seven words of one stub lie within it.
+inside_far_parts : (start register : ℕ) (r : Relocation Symbol) (size : ℕ)
+    → start + far_stub_size ≤ size
+    → AreInside (far_parts start register r) size
+inside_far_parts start register r size fits =
+    let part = λ (k : ℕ).
+      record r {
+        offset = start + 4 * k;
+        field = cond (is_branch r.field) (Far48 (register * 8 + k)) (FarPage48 (register * 8 + k));
+      } in
+    let within : (k : ℕ) → k < 7 → (part k).offset + width (part k).field ≤ size =
+      λ k small.
+        let wide : width (part k).field ≡ 4 =
+          by_test (λ it. width it ≡ 4) (is_branch r.field) (λ _. refl) (λ _. refl) in
+        omega only (wide, small, fits) in
+    let last6 : AreInside [ part 6 ] size =
+      inside_cons (part 6) [] size (within 6 omega) (λ k default is_index. absurd omega) in
+    let last5 : AreInside [ part 5, part 6 ] size =
+      inside_cons (part 5) [ part 6 ] size (within 5 omega) last6 in
+    let last4 : AreInside [ part 4, part 5, part 6 ] size =
+      inside_cons (part 4) [ part 5, part 6 ] size (within 4 omega) last5 in
+    let last3 : AreInside [ part 3, part 4, part 5, part 6 ] size =
+      inside_cons (part 3) [ part 4, part 5, part 6 ] size (within 3 omega) last4 in
+    let last2 : AreInside [ part 2, part 3, part 4, part 5, part 6 ] size =
+      inside_cons (part 2) [ part 3, part 4, part 5, part 6 ] size (within 2 omega) last3 in
+    let last1 : AreInside [ part 1, part 2, part 3, part 4, part 5, part 6 ] size =
+      inside_cons (part 1) [ part 2, part 3, part 4, part 5, part 6 ] size (within 1 omega) last2 in
+    inside_cons (part 0) [ part 1, part 2, part 3, part 4, part 5, part 6 ] size (within 0 omega) last1
+
+pub inside_in_far_stubs : (start : ℕ) (relocations : List (Relocation Symbol)) (bytes : List ℕ)
+    → AreInside (in_far_stubs start relocations bytes)
+        (start + far_stub_size * far_count relocations)
+inside_in_far_stubs start [] bytes = λ k default is_index. absurd omega
+inside_in_far_stubs start (r ∷ rest) bytes =
+    by_bool
+      (λ test.
+        AreInside
+          (cond test
+            (far_parts start (far_register r bytes) r
+              ++ in_far_stubs (start + far_stub_size) rest bytes)
+            (in_far_stubs start rest bytes))
+          (start + far_stub_size * cond test (suc (far_count rest)) (far_count rest)))
+      (goes_far r.field)
+      (λ _.
+        let size = start + far_stub_size * suc (far_count rest) in
+        inside_both (far_parts start (far_register r bytes) r)
+          (in_far_stubs (start + far_stub_size) rest bytes) size
+          (inside_far_parts start (far_register r bytes) r size omega)
+          (inside_larger (in_far_stubs (start + far_stub_size) rest bytes)
+            (start + far_stub_size + far_stub_size * far_count rest) size
+            (inside_in_far_stubs (start + far_stub_size) rest bytes) omega))
+      λ _. inside_in_far_stubs start rest bytes
+
+-- The relocations of the far-stubbed code lie within its bytes.
+pub inside_far_stubbed : (reach : ℕ) (code : Code) → takes_far_stubs reach code ≡ true
+    → AreInside code.relocations (length code.bytes)
+    → AreInside (far_stubbed code).relocations (length (far_stubbed code).bytes)
+inside_far_stubbed reach code takes inside =
+    let begin = start_of (length code.bytes) in
+    let all : AreInside (far_stubbed code).relocations (begin + far_stub_size * far_count code.relocations) =
+      inside_both (far_kept code.relocations)
+        (in_far_stubs begin code.relocations code.bytes) _
+        (inside_larger (far_kept code.relocations) (length code.bytes) _
+          (inside_far_kept code.relocations (length code.bytes) inside)
+          (omega only (start_of-is (length code.bytes))))
+        (inside_in_far_stubs begin code.relocations code.bytes) in
+    subst (AreInside (far_stubbed code).relocations) (sym (length-far_stubbed reach code takes)) all
+
+-- ## No branch and no `adrp` is left
+
+pub has_far-append : (first rest : List (Relocation Symbol))
+    → has_far (first ++ rest) ≡ (has_far first || has_far rest)
+has_far-append [] rest = refl
+has_far-append (r ∷ first) rest = grind_qf only (has_far-append first rest)
+
+has_far-kept : (relocations : List (Relocation Symbol)) → has_far (far_kept relocations) ≡ false
+has_far-kept [] = refl
+has_far-kept (r ∷ rest) = grind_qf only (has_far-kept rest)
+
+has_far-parts : (start register : ℕ) (r : Relocation Symbol)
+    → has_far (far_parts start register r) ≡ false
+has_far-parts start register r = grind_qf
+
+has_far-in_stubs : (start : ℕ) (relocations : List (Relocation Symbol)) (bytes : List ℕ)
+    → has_far (in_far_stubs start relocations bytes) ≡ false
+has_far-in_stubs start [] bytes = refl
+has_far-in_stubs start (r ∷ rest) bytes =
+    by_test (λ it. has_far it ≡ false) (goes_far r.field)
+      (λ _.
+        rw (has_far-append (far_parts start (far_register r bytes) r)
+              (in_far_stubs (start + far_stub_size) rest bytes),
+            has_far-parts start (far_register r bytes) r)
+          (has_far-in_stubs (start + far_stub_size) rest bytes))
+      λ _. has_far-in_stubs start rest bytes
+
+-- So the far-stubbed code passes the linker's check.
+pub far_stubbed_reaches : (code : Code) → has_far (far_stubbed code).relocations ≡ false
+far_stubbed_reaches code =
+    let start = start_of (length code.bytes) in
+    rw (has_far-append (far_kept code.relocations)
+          (in_far_stubs start code.relocations code.bytes),
+        has_far-kept code.relocations)
+      (has_far-in_stubs start code.relocations code.bytes)
+
+-- ## What the linker may rely on
+
+pub by_far {ℓ} : (P : Code → Type ℓ) (reach : ℕ) (code : Code)
+    → (takes_far_stubs reach code ≡ true → P (far_stubbed code))
+    → P code
+    → P (with_far_stubs reach code)
+unfolding with_far_stubs
+by_far P reach code longer same = by _ refl
+  where
+    by : (takes : Bool) → takes_far_stubs reach code ≡ takes
+        → P (cond takes (far_stubbed code) code)
+    by true takes = longer takes
+    by false _ = same
+
+pub needs_no_far_stubs :
+    (reach : ℕ) (code : Code) → has_far code.relocations ≡ false → with_far_stubs reach code ≡ code
+needs_no_far_stubs reach code none =
+    by_far (◌≡ code) reach code (λ takes. absurd (grind_qf only (takes, none))) refl
+
+pub far_only_grows :
+    (reach : ℕ) (code : Code) → length code.bytes ≤ length (with_far_stubs reach code).bytes
+far_only_grows reach code =
+    by_far (λ it. length code.bytes ≤ length it.bytes) reach code
+      (λ takes. omega only (length-far_stubbed reach code takes, start_of-is (length code.bytes)))
+      (omega only)
+
+pub far_stays_empty :
+    (reach : ℕ) (code : Code) → length code.bytes ≡ 0 → with_far_stubs reach code ≡ code
+far_stays_empty reach code is_empty =
+    by_far (◌≡ code) reach code
+      (λ takes. absurd (
+        no_room code.relocations (grind_qf only takes)
+          (subst (λ n. suit_far 0 code.relocations n ≡ true) is_empty (grind_qf only takes))))
+      refl
+  where
+    no_room : (relocations : List (Relocation Symbol))
+        → has_far relocations ≡ true
+        → suit_far 0 relocations 0 ≡ true
+        → ⊥
+    no_room [] some _ = grind_qf only some
+    no_room (r ∷ rest) _ fits =
+        omega only ((far_first_suits 0 r rest 0 fits).0.1, width_pos r.field)
+
+-- ## One relocation after another
+
+pub far_count-append : (first rest : List (Relocation Symbol))
+    → far_count (first ++ rest) ≡ far_count first + far_count rest
+far_count-append [] rest = omega
+far_count-append (r ∷ first) rest = grind_qf only (far_count-append first rest)
+
+pub far_count-le : (relocations : List (Relocation Symbol))
+    → far_count relocations ≤ length relocations
+far_count-le [] = omega
+far_count-le (r ∷ rest) =
+    by_test (λ it. it ≤ suc (length rest)) (goes_far r.field)
+      (λ _. omega only (far_count-le rest))
+      λ _. omega only (far_count-le rest)
+
+pub far_kept-append : (first rest : List (Relocation Symbol))
+    → far_kept (first ++ rest) ≡ far_kept first ++ far_kept rest
+far_kept-append [] rest = refl
+far_kept-append (r ∷ first) rest =
+    by_bool
+      (λ test. cond test (far_kept (first ++ rest)) (r ∷ far_kept (first ++ rest))
+        ≡ cond test (far_kept first) (r ∷ far_kept first) ++ far_kept rest)
+      (goes_far r.field)
+      (λ _. far_kept-append first rest)
+      λ _. ap (r ∷◌) (far_kept-append first rest)
+
+-- Where the stubs of what follows `first` start.
+abbrev pub after : (start : ℕ) → List (Relocation Symbol) → ℕ
+after start first = start + far_stub_size * far_count first
+
+after_none : (start : ℕ) → start ≡ after start []
+after_none start = omega
+
+-- The state that one relocation leaves: what is next, whether or not it takes a stub.
+pub in_far_stubs-append : (start : ℕ) (first rest : List (Relocation Symbol)) (bytes : List ℕ)
+    → in_far_stubs start (first ++ rest) bytes
+      ≡ in_far_stubs start first bytes ++ in_far_stubs (after start first) rest bytes
+in_far_stubs-append start [] rest bytes =
+    ap (λ at. in_far_stubs at rest bytes) (after_none start)
+in_far_stubs-append start (r ∷ first) rest bytes =
+    by_bool
+      (λ test.
+        cond test
+          (far_parts start (far_register r bytes) r
+            ++ in_far_stubs (start + far_stub_size) (first ++ rest) bytes)
+          (in_far_stubs start (first ++ rest) bytes)
+        ≡ cond test
+            (far_parts start (far_register r bytes) r
+              ++ in_far_stubs (start + far_stub_size) first bytes)
+            (in_far_stubs start first bytes)
+          ++ in_far_stubs (start + far_stub_size * cond test (suc (far_count first)) (far_count first))
+              rest bytes)
+      (goes_far r.field)
+      (λ _.
+        let parts = far_parts start (far_register r bytes) r in
+        let same : start + far_stub_size + far_stub_size * far_count first
+            ≡ start + far_stub_size * suc (far_count first) = omega in
+        ap (parts ++◌)
+          (in_far_stubs-append (start + far_stub_size) first rest bytes
+            ∙ ap (λ at. in_far_stubs (start + far_stub_size) first bytes
+                  ++ in_far_stubs at rest bytes) same)
+        ∙ sym (append_assoc parts
+            (in_far_stubs (start + far_stub_size) first bytes)
+            (in_far_stubs (start + far_stub_size * suc (far_count first)) rest bytes)))
+      λ _. in_far_stubs-append start first rest bytes
+
+pub far_stubs-append : (start : ℕ) (first rest : List (Relocation Symbol))
+    → far_stubs start (first ++ rest)
+      ≡ far_stubs start first ++ far_stubs (after start first) rest
+unfolding replicate
+far_stubs-append start [] rest = ap (λ at. far_stubs at rest) (after_none start)
+far_stubs-append start (r ∷ first) rest =
+    let head = replicate 28 0
+      ++ little_endian 4
+          (cond (is_branch r.field) 0xD61F_0200 (jump_word (start + 28) (r.offset + 4))) in
+    by_bool
+      (λ test.
+        cond test
+          (replicate 28 0
+            ++ little_endian 4
+                (cond (is_branch r.field) 0xD61F_0200 (jump_word (start + 28) (r.offset + 4)))
+            ++ far_stubs (start + far_stub_size) (first ++ rest))
+          (far_stubs start (first ++ rest))
+        ≡ cond test
+            (replicate 28 0
+              ++ little_endian 4
+                  (cond (is_branch r.field) 0xD61F_0200 (jump_word (start + 28) (r.offset + 4)))
+              ++ far_stubs (start + far_stub_size) first)
+            (far_stubs start first)
+          ++ far_stubs (start + far_stub_size * cond test (suc (far_count first)) (far_count first))
+              rest)
+      (goes_far r.field)
+      (λ _.
+        let word =
+          cond (is_branch r.field) 0xD61F_0200 (jump_word (start + 28) (r.offset + 4)) in
+        let same : start + far_stub_size + far_stub_size * far_count first
+            ≡ start + far_stub_size * suc (far_count first) = omega in
+        let later = far_stubs-append (start + far_stub_size) first rest
+          ∙ ap (λ at. far_stubs (start + far_stub_size) first ++ far_stubs at rest) same in
+        let more = far_stubs (start + far_stub_size * suc (far_count first)) rest in
+        ap (λ it. replicate 28 0 ++ little_endian 4 word ++ it) later
+        ∙ sym (append_assoc (replicate 28 0) (little_endian 4 word
+              ++ far_stubs (start + far_stub_size) first) more
+            ∙ ap (replicate 28 0 ++◌)
+                (append_assoc (little_endian 4 word) (far_stubs (start + far_stub_size) first)
+                  more)))
+      λ _. far_stubs-append start first rest
+
+pub turned-append : (start : ℕ) (first rest : List (Relocation Symbol)) (bytes : List ℕ)
+    → turned start (first ++ rest) bytes
+      ≡ turned (after start first) rest (turned start first bytes)
+turned-append start [] rest bytes =
+    ap (λ at. turned at rest bytes) (after_none start)
+turned-append start (r ∷ first) rest bytes =
+    let changed = cond (is_branch r.field) (fill Branch26 r.offset r.offset start bytes)
+      (overwrite r.offset (jump_word r.offset start) bytes) in
+    by_bool
+      (λ test.
+        cond test (turned (start + far_stub_size) (first ++ rest) changed)
+          (turned start (first ++ rest) bytes)
+        ≡ turned (start + far_stub_size * cond test (suc (far_count first)) (far_count first)) rest
+            (cond test (turned (start + far_stub_size) first changed) (turned start first bytes)))
+      (goes_far r.field)
+      (λ _.
+        let same : start + far_stub_size + far_stub_size * far_count first
+            ≡ start + far_stub_size * suc (far_count first) = omega in
+        turned-append (start + far_stub_size) first rest changed
+        ∙ ap (λ at. turned at rest (turned (start + far_stub_size) first changed)) same)
+      λ _. turned-append start first rest bytes
+
+-- A relocation of suiting code lies in it, and at a word.
+pub suit_far-at : (from : ℕ) (first : List (Relocation Symbol)) (r : Relocation Symbol)
+    (rest : List (Relocation Symbol)) (to : ℕ)
+    → suit_far from (first ++ r ∷ rest) to ≡ true
+    → (r.offset + width r.field ≤ to) × (at_far_word r ≡ true)
+suit_far-at from [] r rest to suit =
+    let found = far_first_suits from r rest to suit in (found.0.1, found.1)
+suit_far-at from (x ∷ first) r rest to suit =
+    suit_far-at (x.offset + width x.field) first r rest to
+      (far_first_suits from x (first ++ r ∷ rest) to suit).2
+
+-- ## What the loop that writes the stubs keeps
+
+pub record IsStubbing (code : Code) (done : List (Relocation Symbol)) (bytes : List ℕ)
+    (kept in_stubs : List (Relocation Symbol)) (stubs : List ℕ) : Type 0 where
+  pub bytes_is : bytes ≡ turned (start_of (length code.bytes)) done (padded code.bytes)
+  pub is_long : length bytes ≡ start_of (length code.bytes)
+  pub kept_is : kept ≡ far_kept done
+  pub in_is : in_stubs ≡ in_far_stubs (start_of (length code.bytes)) done code.bytes
+  pub stubs_is : stubs ≡ far_stubs (start_of (length code.bytes)) done
+
+pub stubbing_starts : (code : Code) (bytes : List ℕ) → bytes ≡ padded code.bytes
+    → IsStubbing code [] bytes [] [] []
+stubbing_starts code bytes is_padded =
+    record {
+      bytes_is = is_padded;
+      is_long = ap length is_padded ∙ length-padded code.bytes;
+      kept_is = refl;
+      in_is = refl;
+      stubs_is = refl;
+    }
+
+mod _ (code : Code) (done : List (Relocation Symbol)) (r : Relocation Symbol)
+    {bytes : List ℕ} {kept in_stubs : List (Relocation Symbol)} {stubs : List ℕ}
+    (holds : IsStubbing code done bytes kept in_stubs stubs) where
+  abbrev begin : ℕ
+  begin = start_of (length code.bytes)
+
+  pub stubbing_keeps : goes_far r.field ≡ false
+      → IsStubbing code (done ++ [ r ]) bytes (kept ++ [ r ]) in_stubs stubs
+  stubbing_keeps near =
+      let one_turned : (it : List ℕ) → turned (after begin done) [ r ] it ≡ it =
+        λ it. grind_qf only near in
+      let one_kept : far_kept [ r ] ≡ [ r ] = grind_qf only near in
+      let one_in : in_far_stubs (after begin done) [ r ] code.bytes ≡ [] = grind_qf only near in
+      let one_stubs : far_stubs (after begin done) [ r ] ≡ [] = grind_qf only near in
+      record {
+        bytes_is = holds.bytes_is
+          ∙ sym (turned-append begin done [ r ] (padded code.bytes) ∙ one_turned _);
+        is_long = holds.is_long;
+        kept_is = rw (far_kept-append done [ r ], one_kept, ← holds.kept_is) refl;
+        in_is = holds.in_is
+          ∙ sym (in_far_stubs-append begin done [ r ] code.bytes
+              ∙ ap (in_far_stubs begin done code.bytes ++◌) one_in ∙ append-nil _);
+        stubs_is = holds.stubs_is
+          ∙ sym (far_stubs-append begin done [ r ]
+              ∙ ap (far_stubs begin done ++◌) one_stubs ∙ append-nil _);
+      }
+
+  -- One that takes a stub, which starts where the stubs written so far end.
+  pub stubbing_stubs : goes_far r.field ≡ true
+      → r.offset + 4 ≤ length code.bytes
+      → (at : ℕ) → at ≡ begin + length stubs
+      → IsStubbing code (done ++ [ r ])
+          (cond (is_branch r.field) (fill Branch26 r.offset r.offset at bytes)
+            (overwrite r.offset (jump_word r.offset at) bytes))
+          kept (in_stubs ++ far_parts at (far_register r code.bytes) r)
+          (stubs ++ replicate 28 0
+            ++ little_endian 4
+                (cond (is_branch r.field) 0xD61F_0200 (jump_word (at + 28) (r.offset + 4))))
+  unfolding replicate
+  stubbing_stubs far inside at is_at =
+      let here : at ≡ after begin done =
+        omega only (is_at, ap length holds.stubs_is, length-far_stubs begin done) in
+      let fits : r.offset + 4 ≤ length bytes =
+        omega only (inside, holds.is_long, start_of-is (length code.bytes)) in
+      let changed = cond (is_branch r.field) (fill Branch26 r.offset r.offset at bytes)
+        (overwrite r.offset (jump_word r.offset at) bytes) in
+      let one_turned : turned at [ r ] bytes ≡ changed = grind_qf only far in
+      let parts = far_parts at (far_register r code.bytes) r in
+      let word =
+        cond (is_branch r.field) 0xD61F_0200 (jump_word (at + 28) (r.offset + 4)) in
+      let one_kept : far_kept [ r ] ≡ [] = grind_qf only far in
+      let one_in : in_far_stubs at [ r ] code.bytes ≡ parts =
+        rw (← append-nil parts) (grind_qf only far) in
+      let one_stubs : far_stubs at [ r ] ≡ replicate 28 0 ++ little_endian 4 word =
+        by_bool
+          (λ test.
+            cond test (replicate 28 0 ++ little_endian 4 word ++ []) []
+            ≡ replicate 28 0 ++ little_endian 4 word)
+          (goes_far r.field)
+          (λ _. ap (replicate 28 0 ++◌) (append-nil (little_endian 4 word)))
+          (λ no. absurd (grind_qf only (no, far))) in
+      record {
+        bytes_is = sym (turned-append begin done [ r ] (padded code.bytes)
+          ∙ ap (λ it. turned it [ r ] (turned begin done (padded code.bytes))) (sym here)
+          ∙ ap (turned at [ r ]) (sym holds.bytes_is) ∙ one_turned);
+        is_long =
+          by_test (λ it. length it ≡ start_of (length code.bytes)) (is_branch r.field)
+            (λ _. length-fill-in fills_branch r.offset r.offset at bytes fits ∙ holds.is_long)
+            λ _. length-overwrite r.offset (jump_word r.offset at) bytes fits ∙ holds.is_long;
+        kept_is = holds.kept_is
+          ∙ sym (far_kept-append done [ r ]
+              ∙ ap (far_kept done ++◌) one_kept ∙ append-nil _);
+        in_is = ap (◌++ parts) holds.in_is
+          ∙ sym (in_far_stubs-append begin done [ r ] code.bytes
+              ∙ ap (λ it. in_far_stubs begin done code.bytes ++ in_far_stubs it [ r ] code.bytes)
+                  (sym here)
+              ∙ ap (in_far_stubs begin done code.bytes ++◌) one_in);
+        stubs_is = append_assoc stubs (replicate 28 0) (little_endian 4 word)
+          ∙ ap (◌++ (replicate 28 0 ++ little_endian 4 word)) holds.stubs_is
+          ∙ sym (far_stubs-append begin done [ r ]
+              ∙ ap (λ it. far_stubs begin done ++ far_stubs it [ r ]) (sym here)
+              ∙ ap (far_stubs begin done ++◌) one_stubs);
+      }
+
+-- After the last one they are the far-stubbed code.
+pub stubbing_ends : {code : Code} {bytes : List ℕ} {kept in_stubs : List (Relocation Symbol)}
+    {stubs : List ℕ}
+    → IsStubbing code code.relocations bytes kept in_stubs stubs
+    → record (far_stubbed code) { bytes = bytes ++ stubs; relocations = kept ++ in_stubs }
+      ≡ far_stubbed code
+stubbing_ends holds =
+    rw (← holds.bytes_is, ← holds.kept_is, ← holds.in_is, ← holds.stubs_is) refl

@@ -5,6 +5,7 @@ pub mod Optimized
 pub mod Words
 pub mod Functions
 pub mod Veneered
+pub mod FarStubbed
 pub mod Loading
 pub mod Placed
 pub mod Relinked

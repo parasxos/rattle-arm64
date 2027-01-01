@@ -16,7 +16,8 @@ from Rattle.object.specs.Contents use relocations_of
 from Rattle.object.specs.Object use Declaration, Definition, Object, symbol_of
 from Rattle.object.specs.Veneers use is_branch, is_code_symbol
 from Rattle.object.types use
-    Branch26, Low12, Page21, WordHigh, WordLow, contents-Contents as Kinds, relocation-Field as Field,
+    Branch26, Far48, FarPage48, Low12, Page21, WordHigh, WordLow, contents-Contents as Kinds,
+    relocation-Field as Field,
     relocation-Relocation as Relocation, symbol-Symbol as Symbol, symbol-Symbol as Symbols
 from Rattle.runtime_theory.specs.Lemmas.Memory.Items use IsSoundCode
 from Rattle.x64_linking.specs.Lemmas.Loading use IsAarch64
@@ -108,7 +109,9 @@ of_field r is_it = by r.field refl
     by Page21 same = inr (inl same)
     by Low12 same = inr (inr (inl same))
     by WordLow same = inr (inr (inr (inl same)))
-    by WordHigh same = inr (inr (inr (inr same)))
+    by WordHigh same = inr (inr (inr (inr (inl same))))
+    by (Far48 what) same = inr (inr (inr (inr (inr (what, inl same)))))
+    by (FarPage48 what) same = inr (inr (inr (inr (inr (what, inr same)))))
     by field same =
         absurd (grind_qf only (ap is_of_aarch64 same, is_it))
 

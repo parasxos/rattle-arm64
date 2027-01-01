@@ -8,14 +8,18 @@
 --
 -- A `b` or a `bl` reaches 128 MiB, so a branch that doesn't reach its target goes to a veneer
 -- instead, which `Code.with_stubs` leaves after the code: `adrp x16`, `add x16` and `br x16`. An
--- address is an `adrp` and an `add`, which the linker fills in and which reach 4 GiB; `link` refuses more than 2 GiB.
+-- address is an `adrp` and an `add`, which the linker fills in and which reach 4 GiB.
+--
+-- In an executable larger than that, each `b`, `bl` and `adrp` goes to a far stub, which
+-- `Code.with_far_stubs` leaves after the code. It reaches any address.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.base.specs.Text use Bytes
-from Rattle.object.specs.Code use Code, field_value, little_endian, relocate
+from Rattle.object.specs.Code use Code, field_value, little_endian, relocate, word_at
+pub from Rattle.object.specs.FarStubs use jump_word
 from Rattle.object.types use
-    Branch26, Low12, Page21, relocation-Field as Field, relocation-Relocation as Relocation,
-    symbol-Symbol as Symbol
+    Branch26, Far48, FarPage48, Low12, Near, Page21, relocation-Field as Field,
+    relocation-Relocation as Relocation, symbol-Symbol as Symbol
 from RattleLemmas.Quantifiers use All
 from RattleLemmas.Tests use if◌then◌else◌
 from native.Bool use ltb
@@ -57,6 +61,10 @@ abbrev pub is_branch : Field → Bool
 is_branch Branch26 = true
 is_branch _ = false
 
+abbrev pub is_page : Field → Bool
+is_page Page21 = true
+is_page _ = false
+
 abbrev pub has_branch : {Target : Type 0} → List (Relocation Target) → Bool
 has_branch [] = false
 has_branch (r ∷ rest) = is_branch r.field || has_branch rest
@@ -75,46 +83,115 @@ veneer start target =
     ++ little_endian 4 (0x9100_0210 + field_value Low12 (start + 4) target)
     ++ little_endian 4 0xD61F_0200
 
--- The branch at `place` goes this far, to its veneer.
+-- ## Far stubs
+
+-- The seven words at `start` that put an address into register `r`, as the linker fills them in: `adr`,
+-- two `add`s or `sub`s, `ror #24`, two more, and `ror #40`. `field` is `Far48`, for the target, or
+-- `FarPage48`, for the start of its page.
+abbrev pub far_load : (field : ℕ → Field) → (r start target : ℕ) → Bytes
+far_load field r start target =
+    little_endian 4 (field_value (field (r * 8)) start target)
+    ++ little_endian 4 (field_value (field (r * 8 + 1)) (start + 4) target)
+    ++ little_endian 4 (field_value (field (r * 8 + 2)) (start + 8) target)
+    ++ little_endian 4 (field_value (field (r * 8 + 3)) (start + 12) target)
+    ++ little_endian 4 (field_value (field (r * 8 + 4)) (start + 16) target)
+    ++ little_endian 4 (field_value (field (r * 8 + 5)) (start + 20) target)
+    ++ little_endian 4 (field_value (field (r * 8 + 6)) (start + 24) target)
+
+-- A branch's stub: it puts the target into `x16` and jumps to it.
+abbrev pub far_branch : (start target : ℕ) → Bytes
+far_branch start target = far_load Far48 16 start target ++ little_endian 4 0xD61F_0200
+
+-- The stub of an `adrp r, target`: it puts the target's page into `r` and jumps to `back`.
+abbrev pub far_page : (r start target back : ℕ) → Bytes
+far_page r start target back =
+    far_load FarPage48 r start target ++ little_endian 4 (jump_word (start + 28) back)
+
+-- ## What takes the place of a branch or of an `adrp`
+
+-- The code at `start` jumps to `target`, and changes nothing but `x16`.
+pub data Jumps (text : Text) (start target : ℕ) : Type 0 where
+  by_veneer : ArePaged start target → HasText text start (veneer start target) → Jumps text start target
+  by_far_stub : HasText text start (far_branch start target) → Jumps text start target
+
+-- The word at `place` puts the page of `target` into register `r`, and the code goes on after it: it is an
+-- `adrp`, or a `b` to a stub.
+pub data Pages (text : Text) (r place target : ℕ) : Type 0 where
+  by_adrp :
+      ArePaged place target
+      → HasText text place (little_endian 4 (0x9000_0000 + r + field_value Page21 place target))
+      → Pages text r place target
+  by_stub :
+      (stub : ℕ)
+      → (place ≤ stub) × (stub + 32 ≤ place + 2 ^ 27) × (stub % 4 ≡ 0)  -- its last word jumps back
+      → IsUserAddress (stub + 28) × IsUserAddress target  -- a stub counts in 48 bits
+      → HasText text place (little_endian 4 (jump_word place stub))
+      → HasText text stub (far_page r stub target (place + 4))
+      → Pages text r place target
+
+-- A branch or an `adrp` at `place` goes this far, to its veneer or its stub.
+abbrev pub IsDetour : (place gap : ℕ) → Type 0
+IsDetour place gap = (gap < 2 ^ 27) × (gap % 4 ≡ 0) × ((place + gap) % 4 ≡ 0)
+
 pub record HasVeneer (text : Text) (place gap target : ℕ) : Type 0 where
-  pub is_near : (gap < 2 ^ 27) × (gap % 4 ≡ 0) × ((place + gap) % 4 ≡ 0)
-  pub is_paged : ArePaged (place + gap) target
-  pub has_text : HasText text (place + gap) (veneer (place + gap) target)
+  pub is_near : IsDetour place gap
+  pub goes_on : Jumps text (place + gap) target
   -- A far target is a function or a runtime routine, which layout aligns, or a C function, which
   -- the C ABI aligns. `br` to another address would fault.
   pub is_target : target % 4 ≡ 0
 
-abbrev pub Reaches : Linked → (gap : Option ℕ) → Field → (place target : ℕ) → Type 0
-Reaches image none Branch26 place target =
-    (place % 4 ≡ 0) × (target % 4 ≡ 0) × (target < place + 2 ^ 27) × (place ≤ target + 2 ^ 27)
-Reaches image (some gap) Branch26 place target = HasVeneer image.text place gap target
-Reaches image _ Page21 place target = ArePaged place target
-Reaches image _ _ place target = Unit
+pub record HasPageStub (text : Text) (r place gap target : ℕ) : Type 0 where
+  pub is_near : IsDetour place gap
+  pub jumps_back : gap + 32 ≤ 2 ^ 27
+  pub in_user_space : IsUserAddress (place + gap + 28) × IsUserAddress target
+  pub has_text : HasText text (place + gap) (far_page r (place + gap) target (place + 4))
 
--- How far the branch at each address goes to its veneer, if it does.
+-- `word` is what the code has at `place` before the linker fills it in: an `adrp` names its register there.
+abbrev pub Reaches : Linked → (gap : Option ℕ) → Field → (word place target : ℕ) → Type 0
+Reaches image none Branch26 _ place target =
+    (place % 4 ≡ 0) × (target % 4 ≡ 0) × (target < place + 2 ^ 27) × (place ≤ target + 2 ^ 27)
+Reaches image (some gap) Branch26 _ place target = HasVeneer image.text place gap target
+Reaches image none Page21 _ place target = ArePaged place target
+Reaches image (some gap) Page21 word place target = HasPageStub image.text (word % 32) place gap target
+Reaches image _ _ _ place target = Unit
+
+-- How far the branch or the `adrp` at each address goes to its veneer or its stub, if it does.
 abbrev pub Detours : Type 0
 Detours = (place : ℕ) → Option ℕ
 
--- What the field at `place` is filled for: its target, or the veneer of its branch.
+-- What the field at `place` is filled for: its target, or the veneer of its branch. An `adrp` that goes to a
+-- stub becomes a `b`, a whole word, which is filled in as a `Near`: a number that counts from the word's end.
 abbrev pub aimed : Linked → Detours → (base : ℕ) → Relocation Symbol → ℕ
 aimed image detours base r =
     elim (detours (base + r.offset)) [
       | none ↦ image.address r.target
-      | some gap ↦ if is_branch r.field then base + r.offset + gap else image.address r.target
+      | some gap ↦
+          if is_branch r.field then base + r.offset + gap
+          else if is_page r.field then base + r.offset + 4 + (0x1400_0000 + gap / 4)
+          else image.address r.target
     ]
 
 -- The relocation that names itself as its target, so that a field is filled for what it `aimed`.
-abbrev pub aiming : Relocation Symbol → Relocation (Relocation Symbol)
-aiming r = record { offset = r.offset; field = r.field; target = r }
+abbrev pub aiming : Detours → (base : ℕ) → Relocation Symbol → Relocation (Relocation Symbol)
+aiming detours base r = record {
+  offset = r.offset;
+  field =
+      elim (detours (base + r.offset)) [
+        | none ↦ r.field
+        | some _ ↦ if is_page r.field then Near else r.field
+      ];
+  target = r;
+}
 
 abbrev pub linked_bytes : Linked → Detours → (base : ℕ) → Code → Bytes
 linked_bytes image detours base code =
-    relocate (aimed image detours base) base (map aiming code.relocations) code.bytes
+    relocate (aimed image detours base) base (map (aiming detours base) code.relocations) code.bytes
 
-abbrev pub Arrives : Linked → Detours → (base : ℕ) → Relocation Symbol → Type 0
-Arrives image detours base r =
+abbrev pub Arrives : Linked → Detours → (base : ℕ) → (bytes : Bytes) → Relocation Symbol → Type 0
+Arrives image detours base bytes r =
     let place = base + r.offset in
-    is_limited r.field ≡ true → Reaches image (detours place) r.field place (image.address r.target)
+    is_limited r.field ≡ true
+    → Reaches image (detours place) r.field (word_at r.offset bytes) place (image.address r.target)
 
 -- ## Code
 
@@ -123,7 +200,7 @@ pub record IsLoaded (image : Linked) (base : ℕ) (code : Code) : Type 0 where
   pub is_inside : (image.start ≤ base) × (base + length code.bytes ≤ image.end)
   pub is_aligned : base % 4 ≡ 0  -- every instruction is a word, and a fetch has to be of one
   pub has_text : HasText image.text base (linked_bytes image detours base code)
-  pub reaches : All (Arrives image detours base) code.relocations
+  pub reaches : All (Arrives image detours base code.bytes) code.relocations
 
 unfoldable pub sign_extend : (bits a : ℕ) → ℕ
 sign_extend bits a =

@@ -7,6 +7,9 @@ a64_assembler.Loaded
 link.Lemmas.Stubs
 object.Lemmas.Aarch64
 object.Lemmas.Veneers
+object.Lemmas.FarStubs
+object.FarStubs
+object.Ways
 a64_assembler.Sequences
 tables.Labels
 tables.Linking

@@ -22,6 +22,7 @@ from Rattle.object.specs.Lemmas.Veneers use length-veneered, start_of-is
 from Rattle.object.specs.Object use Definition, Object, symbol_of
 from Rattle.object.specs.Types.Contents use Contents
 from Rattle.object.specs.Veneers use takes_veneers, with_veneers
+from Rattle.object.specs.Ways use Way, by_far_stubs, by_veneers, direct, laid, laid_contents
 from Rattle.object.types use
     LocalsEnd, LocalsStart, contents-Contents as Kinds, symbol-Runtime as Runtime, symbol-Symbol as Symbol
 from Rattle.table_linking.specs.Lemmas.Theorem use links_tables
@@ -32,7 +33,8 @@ from Rattle.x64_linking.specs.Lemmas.Functions use IsConstantIn, Loads, id_of
 from Rattle.x64_linking.specs.Lemmas.Image use
     address_is, address_of, code_range, image_bytes, image_linked, image_of, in_an_item, is_entry, is_fixed, linked_of, linking_of,
     offset_is, offset_of_data, settings_range, text_range
-from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach, laid, laid_contents
+from Rattle.x64_linking.specs.Lemmas.FarStubbed use no_shorter_far
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from Rattle.x64_linking.specs.Lemmas.Veneered use unveneered, veneers_taken
 from Rattle.x64_linking.specs.Objects use Choices, DefinesDescriptor, Defines
 from Rattle.assembler.specs.Machine use load
@@ -212,24 +214,19 @@ outside_cache : (start end from to : ℕ) (test : Bool) → test ≡ false
 outside_cache _ _ _ _ false _ outside = outside
 outside_cache _ _ _ _ true never _ = absurd (cc only never)
 
-laid_is_cache : (small : Bool) (contents : Contents)
-    → is_cache (laid_contents small contents) ≡ is_cache contents
-laid_is_cache true (Kinds.Code _) = refl
-laid_is_cache false (Kinds.Code _) = refl
-laid_is_cache true (Kinds.Constant _) = refl
-laid_is_cache false (Kinds.Constant _) = refl
-laid_is_cache true (Kinds.Variable _) = refl
-laid_is_cache false (Kinds.Variable _) = refl
-laid_is_cache true (Kinds.Zeroed _ _) = refl
-laid_is_cache false (Kinds.Zeroed _ _) = refl
-laid_is_cache true (Kinds.ThreadLocal _ _) = refl
-laid_is_cache false (Kinds.ThreadLocal _ _) = refl
-laid_is_cache true (Kinds.Cache _ _) = refl
-laid_is_cache false (Kinds.Cache _ _) = refl
+laid_is_cache : (way : Way) (contents : Contents)
+    → is_cache (laid_contents veneer_reach way contents) ≡ is_cache contents
+laid_is_cache _ (Kinds.Code _) = refl
+laid_is_cache _ (Kinds.Constant _) = refl
+laid_is_cache _ (Kinds.Variable _) = refl
+laid_is_cache _ (Kinds.Zeroed _ _) = refl
+laid_is_cache _ (Kinds.ThreadLocal _ _) = refl
+laid_is_cache _ (Kinds.Cache _ _) = refl
 
-laid_contents_no_shorter : (small : Bool) (contents : Contents)
-    → size_of contents ≤ size_of (laid_contents small contents)
-laid_contents_no_shorter false (Kinds.Code code) =
+code_no_shorter : (way : Way) (code : Code)
+    → length code.bytes ≤ length (Rattle.object.specs.Ways.laid_code veneer_reach way code).bytes
+code_no_shorter direct _ = omega
+code_no_shorter by_veneers code =
     elim (split (takes_veneers veneer_reach code)) [
       | inl takes ↦
           let longer = length-veneered veneer_reach code takes in
@@ -240,32 +237,28 @@ laid_contents_no_shorter false (Kinds.Code code) =
           let same = ap (λ (c : Code). length c.bytes) (unveneered veneer_reach code none_taken) in
           omega only (same)
     ]
-laid_contents_no_shorter false (Kinds.Constant _) = omega
-laid_contents_no_shorter false (Kinds.Variable _) = omega
-laid_contents_no_shorter false (Kinds.Zeroed _ _) = omega
-laid_contents_no_shorter false (Kinds.ThreadLocal _ _) = omega
-laid_contents_no_shorter false (Kinds.Cache _ _) = omega
-laid_contents_no_shorter true (Kinds.Code _) = omega
-laid_contents_no_shorter true (Kinds.Constant _) = omega
-laid_contents_no_shorter true (Kinds.Variable _) = omega
-laid_contents_no_shorter true (Kinds.Zeroed _ _) = omega
-laid_contents_no_shorter true (Kinds.ThreadLocal _ _) = omega
-laid_contents_no_shorter true (Kinds.Cache _ _) = omega
+code_no_shorter by_far_stubs code = no_shorter_far veneer_reach code
 
-laid_constant : (small : Bool) (constants : Data)
-    → laid_contents small (Kinds.Constant constants) ≡ Kinds.Constant constants
-laid_constant true _ = refl
-laid_constant false _ = refl
+laid_contents_no_shorter : (way : Way) (contents : Contents)
+    → size_of contents ≤ size_of (laid_contents veneer_reach way contents)
+laid_contents_no_shorter way (Kinds.Code code) = code_no_shorter way code
+laid_contents_no_shorter _ (Kinds.Constant _) = omega
+laid_contents_no_shorter _ (Kinds.Variable _) = omega
+laid_contents_no_shorter _ (Kinds.Zeroed _ _) = omega
+laid_contents_no_shorter _ (Kinds.ThreadLocal _ _) = omega
+laid_contents_no_shorter _ (Kinds.Cache _ _) = omega
 
-laid_cache : (small : Bool) (size align : ℕ)
-    → laid_contents small (Kinds.Cache size align) ≡ Kinds.Cache size align
-laid_cache true _ _ = refl
-laid_cache false _ _ = refl
+laid_constant : (way : Way) (constants : Data)
+    → laid_contents veneer_reach way (Kinds.Constant constants) ≡ Kinds.Constant constants
+laid_constant _ _ = refl
 
--- Veneers only add to the code.
-laid_is_no_shorter : (small : Bool) (it : Definition)
-    → size_of it.contents ≤ size_of (laid small it).contents
-laid_is_no_shorter small it = laid_contents_no_shorter small it.contents
+laid_cache : (way : Way) (size align : ℕ)
+    → laid_contents veneer_reach way (Kinds.Cache size align) ≡ Kinds.Cache size align
+laid_cache _ _ _ = refl
+
+laid_is_no_shorter : (way : Way) (it : Definition)
+    → size_of it.contents ≤ size_of (laid veneer_reach way it).contents
+laid_is_no_shorter way it = laid_contents_no_shorter way it.contents
 
 id_is : (item : Item) → id_of item ≡ Codes.id_of item
 id_is (type_item _) = refl
@@ -284,9 +277,9 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
         → program.base + inputs symbol ≤ top)
     (top_is_low : top < 2 ^ 48)
     (source : Program) (choices : Choices) (base : Linking) (table_space : Range)
-    (small : Bool) (definitions : List Definition)
+    (way : Way) (definitions : List Definition)
     -- What was linked is `definitions`, laid out.
-    (laid_same : definitions_of objects ≡ map (laid small) definitions)
+    (laid_same : definitions_of objects ≡ map (laid veneer_reach way) definitions)
     -- `link`'s input.
     (well_formed : All IsWellFormed (definitions_of objects))
     (loads : Loads
@@ -324,20 +317,20 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
   executable = Tables.executable_of loaded choices.tables definitions
 
   -- A definition, as it was laid out.
-  listed : (it : Definition) → IsIn it definitions → IsIn (laid small it) (definitions_of objects)
+  listed : (it : Definition) → IsIn it definitions → IsIn (laid veneer_reach way it) (definitions_of objects)
   listed it is =
-      subst (IsIn (laid small it)) (sym laid_same) (mapped_in (laid small) definitions it is)
+      subst (IsIn (laid veneer_reach way it)) (sym laid_same) (mapped_in (laid veneer_reach way) definitions it is)
 
   has_item : (it : Definition) → IsIn it definitions
-      → HasItem program.offset mapped program.base (laid small it)
+      → HasItem program.offset mapped program.base (laid veneer_reach way it)
   has_item it is =
       item_at (HasItem program.offset mapped program.base) (definitions_of objects)
-        (laid small it) program.has_items (listed it is)
+        (laid veneer_reach way it) program.has_items (listed it is)
 
   not_linux : (it : Definition) → IsIn it definitions → is_from_linux (symbol_of it) ≡ false
   not_linux it is =
-      own_symbol (symbol_of it) (laid small it).contents
-        (item_at IsWellFormed (definitions_of objects) (laid small it) well_formed
+      own_symbol (symbol_of it) (laid veneer_reach way it).contents
+        (item_at IsWellFormed (definitions_of objects) (laid veneer_reach way it) well_formed
           (listed it is)).0
 
   -- A definition's address is `link`'s.
@@ -380,19 +373,19 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
       → (a ≡ b) ⊎ ((at a + size_of first ≤ at b) ⊎ (at b + size_of second ≤ at a))
   apart a b first second x y =
       let (i, i_inside, is_x) =
-        index_of (definitions_of objects) (laid small x.it) x.it (listed x.it x.is_listed) in
+        index_of (definitions_of objects) (laid veneer_reach way x.it) x.it (listed x.it x.is_listed) in
       let (j, j_inside, is_y) =
-        index_of (definitions_of objects) (laid small y.it) x.it (listed y.it y.is_listed) in
-      let x_at : program.offset (symbol_of (laid small x.it)) ≡ program.offset a =
+        index_of (definitions_of objects) (laid veneer_reach way y.it) x.it (listed y.it y.is_listed) in
+      let x_at : program.offset (symbol_of (laid veneer_reach way x.it)) ≡ program.offset a =
         ap program.offset x.has_symbol in
-      let y_at : program.offset (symbol_of (laid small y.it)) ≡ program.offset b =
+      let y_at : program.offset (symbol_of (laid veneer_reach way y.it)) ≡ program.offset b =
         ap program.offset y.has_symbol in
-      let x_size : size_of first ≤ size_of (laid small x.it).contents =
-        subst (λ (c : Contents). size_of c ≤ size_of (laid small x.it).contents) x.has_contents
-          (laid_is_no_shorter small x.it) in
-      let y_size : size_of second ≤ size_of (laid small y.it).contents =
-        subst (λ (c : Contents). size_of c ≤ size_of (laid small y.it).contents) y.has_contents
-          (laid_is_no_shorter small y.it) in
+      let x_size : size_of first ≤ size_of (laid veneer_reach way x.it).contents =
+        subst (λ (c : Contents). size_of c ≤ size_of (laid veneer_reach way x.it).contents) x.has_contents
+          (laid_is_no_shorter way x.it) in
+      let y_size : size_of second ≤ size_of (laid veneer_reach way y.it).contents =
+        subst (λ (c : Contents). size_of c ≤ size_of (laid veneer_reach way y.it).contents) y.has_contents
+          (laid_is_no_shorter way y.it) in
       let ordered : (k l : ℕ) → k < l → l < length (definitions_of objects)
           → (p q : Definition)
           → get_or (definitions_of objects) k x.it ≡ p
@@ -412,7 +405,7 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
       let b_at = address_at y in
       elim (order i j) [
         | inr (inr same) ↦
-            let both : laid small x.it ≡ laid small y.it =
+            let both : laid veneer_reach way x.it ≡ laid veneer_reach way y.it =
               sym is_x ∙ ap (λ (n : ℕ). get_or (definitions_of objects) n x.it) same ∙ is_y in
             inl (sym x.has_symbol ∙ ap symbol_of both ∙ y.has_symbol)
         | inl less ↦
@@ -454,10 +447,10 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
         × at symbol + size ≤ end_of cache_words
   words symbol size own =
       let item = has_item own.it own.is_listed in
-      let is_cache_item : (laid small own.it).contents ≡ Kinds.Cache size 8 =
-        ap (laid_contents small) own.has_contents ∙ laid_cache small size 8 in
+      let is_cache_item : (laid veneer_reach way own.it).contents ≡ Kinds.Cache size 8 =
+        ap (laid_contents veneer_reach way) own.has_contents ∙ laid_cache way size 8 in
       let (k, inside, is_it) =
-        index_of (definitions_of objects) (laid small own.it) own.it
+        index_of (definitions_of objects) (laid veneer_reach way own.it) own.it
           (listed own.it own.is_listed) in
       let separates =
         rw (is_it, is_cache_item) at
@@ -496,15 +489,15 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
       let test =
         λ (d : Definition).
           is_fixed d.contents && in_range (range (at (symbol_of d)) (size_of d.contents)) here in
-      let passes : test (laid small it) ≡ true =
-        let same : (laid small it).contents ≡ Kinds.Constant constants =
-          ap (laid_contents small) is_constant ∙ laid_constant small constants in
-        let fixed : is_fixed (laid small it).contents ≡ true = ap is_fixed same in
-        let sized : size_of (laid small it).contents ≡ size_of it.contents =
+      let passes : test (laid veneer_reach way it) ≡ true =
+        let same : (laid veneer_reach way it).contents ≡ Kinds.Constant constants =
+          ap (laid_contents veneer_reach way) is_constant ∙ laid_constant way constants in
+        let fixed : is_fixed (laid veneer_reach way it).contents ≡ true = ap is_fixed same in
+        let sized : size_of (laid veneer_reach way it).contents ≡ size_of it.contents =
           ap size_of same ∙ sym (ap size_of is_constant) in
         grind_qf only (fixed, sized, inside) in
       let found : any test (definitions_of objects) ≡ true =
-        any_holds test (definitions_of objects) (laid small it) (listed it is) passes in
+        any_holds test (definitions_of objects) (laid veneer_reach way it) (listed it is) passes in
       let both =
         middle_of_three
           (in_range
@@ -662,26 +655,26 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
           let is_at : program.offset (symbol_of own)
               ≡ program.offset (Symbol.Runtime Runtime.Settings) =
             ap program.offset settings.has_symbol in
-          let long : 112 ≤ size_of (laid small own).contents =
+          let long : 112 ≤ size_of (laid veneer_reach way own).contents =
             omega only (
-              settings_size, ap size_of settings.has_contents, laid_is_no_shorter small own) in
+              settings_size, ap size_of settings.has_contents, laid_is_no_shorter way own) in
           let ends :
-              program.offset (symbol_of own) + size_of (laid small own).contents
+              program.offset (symbol_of own) + size_of (laid veneer_reach way own).contents
               ≤ program.offset (Symbol.Marker LocalsEnd) =
-            all_ends program.offset _ _ program.has_bounds.has_locals (laid small own).contents
+            all_ends program.offset _ _ program.has_bounds.has_locals (laid veneer_reach way own).contents
               item.is_in_range in
-          let plain : is_cache (laid small own).contents ≡ false =
-            laid_is_cache small own.contents
+          let plain : is_cache (laid veneer_reach way own).contents ≡ false =
+            laid_is_cache way own.contents
             ∙ ap is_cache settings.has_contents
             ∙ settings_plain in
           let (k, k_inside, is_it) =
-            index_of (definitions_of objects) (laid small own) own
+            index_of (definitions_of objects) (laid veneer_reach way own) own
               (listed own settings.is_listed) in
           let outside :
-              (program.offset (symbol_of own) + size_of (laid small own).contents
+              (program.offset (symbol_of own) + size_of (laid veneer_reach way own).contents
                 ≤ program.has_cache.start)
               ⊎ (program.has_cache.end ≤ program.offset (symbol_of own)) =
-            outside_cache _ _ _ _ (is_cache (laid small own).contents) plain
+            outside_cache _ _ _ _ (is_cache (laid veneer_reach way own).contents) plain
               (rw is_it at (program.has_cache.separates k own (omega only (k_inside)))) in
           (address_at settings, omega only (ends, long, is_at),
             elim outside [
@@ -702,7 +695,7 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
               ⊎ (program.base + program.has_cache.end ≤ address))
       in_constant it is_listed address fixed inside =
           let (own, is_own, is_it) =
-            preimage (laid small) definitions it (subst (IsIn it) laid_same is_listed) in
+            preimage (laid veneer_reach way) definitions it (subst (IsIn it) laid_same is_listed) in
           let item = has_item own is_own in
           let same : at (symbol_of own) ≡ program.base + program.offset (symbol_of own) =
             address_at (record {
@@ -711,24 +704,24 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
               has_symbol = refl;
               has_contents = refl;
             }) in
-          let fixed_own : is_fixed (laid small own).contents ≡ true =
+          let fixed_own : is_fixed (laid veneer_reach way own).contents ≡ true =
             ap (λ (d : Definition). is_fixed d.contents) is_it ∙ fixed in
           let ends :
-              program.offset (symbol_of own) + size_of (laid small own).contents
+              program.offset (symbol_of own) + size_of (laid veneer_reach way own).contents
               ≤ program.offset (Symbol.Marker LocalsEnd) =
-            fixed_ends program.offset _ _ program.has_bounds.has_locals (laid small own).contents
+            fixed_ends program.offset _ _ program.has_bounds.has_locals (laid veneer_reach way own).contents
               fixed_own item.is_in_range in
           let (k, k_inside, is_at) =
-            index_of (definitions_of objects) (laid small own) own (listed own is_own) in
+            index_of (definitions_of objects) (laid veneer_reach way own) own (listed own is_own) in
           let outside :
-              (program.offset (symbol_of own) + size_of (laid small own).contents
+              (program.offset (symbol_of own) + size_of (laid veneer_reach way own).contents
                 ≤ program.has_cache.start)
               ⊎ (program.has_cache.end ≤ program.offset (symbol_of own)) =
             not_in_cache program.offset program.has_cache.start program.has_cache.end _ _
-              (laid small own).contents fixed_own
+              (laid veneer_reach way own).contents fixed_own
               (rw is_at at (program.has_cache.separates k own (omega only (k_inside)))) in
           let in_own : in_range
-              (range (at (symbol_of own)) (size_of (laid small own).contents)) address ≡ true =
+              (range (at (symbol_of own)) (size_of (laid veneer_reach way own).contents)) address ≡ true =
             subst⁻¹
               (λ (d : Definition).
                 in_range (range (at (symbol_of d)) (size_of d.contents)) address ≡ true)
@@ -736,7 +729,7 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
               inside in
           let under :
               (at (symbol_of own) ≤ address)
-              × (address < at (symbol_of own) + size_of (laid small own).contents) =
+              × (address < at (symbol_of own) + size_of (laid veneer_reach way own).contents) =
             grind_qf only (in_own) in
           (omega only (under, same), omega only (under, same, ends, top_is_above),
             elim outside [
@@ -825,9 +818,9 @@ mod _ {objects : List Object} {mapped : ProcessImage} (program : HasProgram obje
           let constants : Data = record { bytes = built_in_bytes; pointers = []; align = 8 } in
           let inside : index < length built_in_bytes = is_inside built_in_bytes index found in
           let item = has_item built_in.it built_in.is_listed in
-          let same : laid small built_in.it ≡ record built_in.it { contents = Kinds.Constant constants } =
+          let same : laid veneer_reach way built_in.it ≡ record built_in.it { contents = Kinds.Constant constants } =
             ap (λ (c : Contents). record built_in.it { contents = c })
-              (ap (laid_contents small) built_in.has_contents ∙ laid_constant small constants) in
+              (ap (laid_contents veneer_reach way) built_in.has_contents ∙ laid_constant way constants) in
           let has =
             subst
               (λ (d : Definition).

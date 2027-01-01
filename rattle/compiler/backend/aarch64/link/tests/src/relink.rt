@@ -7,7 +7,7 @@ use crate::programs::{define, object_of, returns};
 use crate::reader::{load_alignment, number, range, section};
 use crate::stubs::{BSS, TEXT, address, far_target};
 use base::{ItemId, Name};
-use link::{Error, Relinker, Update};
+use link::{Relinker, Update};
 use object::{
     Batch, Code, Contents, Data, Declaration, Definition, Field, Object, Pointer, Relocation,
     Runtime, Symbol,
@@ -331,8 +331,9 @@ fn with_main(entry: &Batch, items: &[Batch]) -> Vec<Batch> {
     batches
 }
 
-/// Past what an `adrp` spans, `link` refuses the program. The relinker links it whole each time, with
-/// `link_far`'s stubs, and never patches it. The static here is aligned to 8 GiB.
+/// Past what an `adrp` spans, code has far stubs. The relinker links such a program whole each time and
+/// never patches it. Its file also has the spare room for patches, so its bytes aren't those of `link`.
+/// The static here is aligned to 8 GiB.
 #[test]
 fn a_program_past_4_gib_is_linked_whole() {
     let wide = symbol(4);
@@ -345,17 +346,21 @@ fn a_program_past_4_gib_is_linked_whole() {
         vec![Object::from_batches(batches, Vec::new())]
     };
     let (pool, mut relinker) = (Pool::new(1), Relinker::new());
-    assert!(matches!(link::link(&objects(), &pool), Err(Error::TooLarge)));
+    let mut files = vec![link::link(&objects(), &pool).expect("it links").to_vec()];
 
     for _ in 0..2u32 {
         let Ok(Update::Whole(rope)) = relinker.link(objects(), &pool) else {
             panic!("it is linked whole");
         };
-        let file = rope.to_vec();
+        files.push(rope.to_vec());
+    }
+    assert!(files.get(1) == files.get(2));
+
+    for file in &files {
         // The start is a `nop`, an `adrp`, which is now a branch to the stub, and an `add`.
-        assert_eq!(number(&section(&file, TEXT), 4, 4), 0x1400_0000 + 2);
-        let target = address(&file, BSS).div_ceil(1 << 33) << 33;
-        assert_eq!(far_target(&file, 12), target);
+        assert_eq!(number(&section(file, TEXT), 4, 4), 0x1400_0000 + 2);
+        let target = address(file, BSS).div_ceil(1 << 33) << 33;
+        assert_eq!(far_target(file, 12), target);
     }
 }
 

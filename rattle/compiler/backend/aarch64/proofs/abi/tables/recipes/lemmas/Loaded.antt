@@ -9,7 +9,7 @@
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Lemmas.Appends use split_text
 from Rattle.assembler.specs.Loaded use
-    Detours, HasText, IsLoaded, Linked, aimed, aiming, is_branch
+    Detours, HasText, IsLoaded, Linked, aimed, aiming, is_branch, is_page
 from Rattle.object.specs.Code use
     AreInside, Code, field_value, fill, little_endian, long_distance, overwrite, relocate, width
 from Rattle.object.specs.Lemmas.Relocate use
@@ -44,12 +44,13 @@ from std.Logic use inl, inr
 from std.Option use Option, none, some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
--- Its relocations are inside it, and none is a branch, so that none is aimed at a veneer.
+-- Its relocations are inside it, and none is a branch or an `adrp`, so that none is aimed at a veneer
+-- or a stub.
 abbrev IsWhole : Output → Type 0
 IsWhole it =
     AreInside it.relocations (length it.bytes)
     × ((image : Linked) (detours : Detours) (base : ℕ) (bytes : List ℕ)
-      → relocate (aimed image detours base) base (map aiming it.relocations) bytes
+      → relocate (aimed image detours base) base (map (aiming detours base) it.relocations) bytes
         ≡ relocate image.address base it.relocations bytes)
 
 data IsHalf : Field → Type 0 where
@@ -57,10 +58,22 @@ data IsHalf : Field → Type 0 where
   is_high : IsHalf Field.WordHigh
 
 aims_data : {field : Field} → IsHalf field → (gap : Option ℕ) (to place : ℕ)
-    → elim gap [ | none ↦ to | some own ↦ if is_branch field then place + own else to ] ≡ to
+    → elim gap [
+      | none ↦ to
+      | some own ↦
+          if is_branch field then place + own
+          else if is_page field then place + 4 + (0x1400_0000 + own / 4)
+          else to
+    ] ≡ to
 aims_data _ none _ _ = refl
 aims_data is_low (some _) _ _ = refl
 aims_data is_high (some _) _ _ = refl
+
+keeps_field : {field : Field} → IsHalf field → (gap : Option ℕ)
+    → elim gap [ | none ↦ field | some _ ↦ if is_page field then Field.Near else field ] ≡ field
+keeps_field _ none = refl
+keeps_field is_low (some _) = refl
+keeps_field is_high (some _) = refl
 
 as_word : {field : Field}
     → IsHalf field
@@ -266,11 +279,12 @@ mod _ (executable : Executable) (address : ℕ) (linked : Linked)
             ap
               (λ (all : List (Relocation (Relocation Symbol))).
                 relocate (aimed image detours base) base all bytes)
-              (map_both aiming old.relocations [ last ])
+              (map_both (aiming detours base) old.relocations [ last ])
             ∙ relocates_last (aimed image detours base) base
-                (map aiming old.relocations) (aiming last) bytes
+                (map (aiming detours base) old.relocations) (aiming detours base last) bytes
             ∙ (λ i.
-                fill field (length old.bytes) (base + length old.bytes)
+                fill (keeps_field half (detours (base + length old.bytes)) i) (length old.bytes)
+                  (base + length old.bytes)
                   (aims_data half (detours (base + length old.bytes)) (image.address symbol)
                     (base + length old.bytes) i)
                   (whole.1 image detours base bytes i))

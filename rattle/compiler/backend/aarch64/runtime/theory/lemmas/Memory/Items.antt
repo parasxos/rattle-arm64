@@ -27,22 +27,28 @@ use Rattle.object.specs.Code as Machine
 from Rattle.object.specs.Code use AreInside, relocate
 from Rattle.object.types use relocation-Relocation as Relocation
 from Rattle.base.specs.Text use Bytes
-from Rattle.link.specs.Link use is_code, suits
+from Rattle.link.specs.Link use all_relocations, has_page, is_code, suits
 from Rattle.link.specs.Loading use executable
 from Prim.Native.Nat use suc, zero
-from Rattle.object.specs.Contents use pointers_of, size_of
+from Rattle.object.specs.Contents use pointers_of, relocations_of, size_of
+from Rattle.object.specs.FarStubs use
+    far_kept, far_parts, far_register, far_stub_size, goes_far, in_far_stubs, takes_far_stubs
 from Rattle.object.specs.Veneers use in_veneers, is_branch, kept, start_of, takes_veneers
+from Rattle.object.specs.Ways use Way, by_far_stubs, by_veneers, direct, laid, laid_code, laid_contents
 from Rattle.runtime_theory.specs.Lemmas.Memory.Inputs use items_own, items_suit, targets_own, targets_satisfy
 use Rattle.x64_linking.specs.Lemmas.Placed as Placed
 use RattleTables.Table as Listing
 from Rattle.x64_linking.specs.Lemmas.Loading use
-    IsAarch64, Written, laid, laid_code, laid_contents, laid_is, veneer_reach, written_is_loaded
+    IsAarch64, Written, laid_is, veneer_reach, written_is_loaded
+from Rattle.x64_linking.specs.Lemmas.FarStubbed use far_taken, unstubbed
 from Rattle.x64_linking.specs.Lemmas.Veneered use unveneered, veneers_taken
 from Rattle.x64_linking.specs.Objects use Defines
 from Rattle.object.specs.Object use Definition, Object, symbol_of
 from Rattle.object.specs.Types.Contents use Contents
 from Rattle.object.types use
     LoadAddress, LocalsEnd, LocalsStart, PointersEnd, PointersStart, contents-Contents as Kinds,
+    relocation-Field as Field,
+    Far48, FarPage48,
     symbol-Runtime as Runtime, symbol-Symbol as Symbol
 from Rattle.runtime.specs.Inputs use IsInputBounds, bounds_symbol
 from Rattle.runtime.specs.Object use IsSettings
@@ -849,13 +855,14 @@ mod _ (mapped : Mapped) where
 
   -- ## Code is loaded at its symbol
 
-  laid_true_contents : (contents : Contents) → laid_contents true contents ≡ contents
-  laid_true_contents (Kinds.Code _) = refl
-  laid_true_contents (Kinds.Constant _) = refl
-  laid_true_contents (Kinds.Variable _) = refl
-  laid_true_contents (Kinds.Zeroed _ _) = refl
-  laid_true_contents (Kinds.ThreadLocal _ _) = refl
-  laid_true_contents (Kinds.Cache _ _) = refl
+  laid_direct_contents : (contents : Contents)
+      → laid_contents veneer_reach direct contents ≡ contents
+  laid_direct_contents (Kinds.Code _) = refl
+  laid_direct_contents (Kinds.Constant _) = refl
+  laid_direct_contents (Kinds.Variable _) = refl
+  laid_direct_contents (Kinds.Zeroed _ _) = refl
+  laid_direct_contents (Kinds.ThreadLocal _ _) = refl
+  laid_direct_contents (Kinds.Cache _ _) = refl
 
   -- The linking crate's lemmas list definitions as tables do; this file goes by index.
   listed_at : (all : List Definition) (i : ℕ) (default : Definition) → i < length all
@@ -880,15 +887,15 @@ mod _ (mapped : Mapped) where
       }
 
   -- The image was laid out from the definitions as they are.
-  laid_same : definitions_of mapped.objects ≡ map (laid true) items
+  laid_same : definitions_of mapped.objects ≡ map (laid veneer_reach direct) items
   laid_same = from items
     where
-      from : (all : List Definition) → all ≡ map (laid true) all
+      from : (all : List Definition) → all ≡ map (laid veneer_reach direct) all
       from [] = refl
       from (first ∷ rest) =
           ap₂ (λ (it : Definition) (more : List Definition). it ∷ more)
             (sym (ap (λ (c : Contents). record first { contents = c })
-              (laid_true_contents first.contents)))
+              (laid_direct_contents first.contents)))
             (from rest)
 
   -- A routine's symbol that a definition refers to is at a word.
@@ -1030,12 +1037,69 @@ mod _ (mapped : Mapped) where
       All-cons P x first (All-head P x (first ++ more) each)
         (before P first more (All-tail P x (first ++ more) each))
 
-  from_laid : (small : Bool) (code : Machine.Code) (P : Relocation Symbol → Type 0)
-      → All P (laid_code small code).relocations
+  all_split : (P : Relocation Symbol → Type 0) (xs ys : List (Relocation Symbol))
+      → All P (xs ++ ys)
+      → All P xs × All P ys
+  all_split P [] ys all = (All-nil P, all)
+  all_split P (x ∷ xs) ys all =
+      let rest = all_split P xs ys (All-tail P x (xs ++ ys) all) in
+      (All-cons P x xs (All-head P x (xs ++ ys) all) rest.0, rest.1)
+
+  -- What holds of each relocation of what was laid out, and looks at its target alone, holds of each of the
+  -- code's.
+  from_far : (rs : List (Relocation Symbol)) (start : ℕ) (bytes : List ℕ)
+      (P : Relocation Symbol → Type 0)
+      → ((r : Relocation Symbol) (offset : ℕ) (field : Field)
+          → P (record r { offset = offset; field = field })
+          → P r)
+      → All P (far_kept rs)
+      → All P (in_far_stubs start rs bytes)
+      → All P rs
+  from_far [] _ _ P _ _ _ = All-nil P
+  from_far (r ∷ rest) start bytes P same stay stubs =
+      elim (split (goes_far r.field)) [
+        | inl is_far ↦
+          let parts = far_parts start (far_register r bytes) r in
+          let more = in_far_stubs (start + far_stub_size) rest bytes in
+          let both : All P (parts ++ more) =
+            subst (λ (b : Bool). All P (cond b (parts ++ more) (in_far_stubs start rest bytes)))
+              is_far stubs in
+          let kept_ones : All P (far_kept rest) =
+            subst (λ (b : Bool). All P (cond b (far_kept rest) (r ∷ far_kept rest))) is_far stay in
+          let halves = all_split P parts more both in
+          let kind = λ (k : ℕ).
+            cond (is_branch r.field) (Far48 (far_register r bytes * 8 + k))
+              (FarPage48 (far_register r bytes * 8 + k)) in
+          let part = λ (k : ℕ). record r { offset = start + 4 * k; field = kind k } in
+          let first =
+            All-head P (part 0) [ part 1, part 2, part 3, part 4, part 5, part 6 ] halves.0 in
+          All-cons P r rest (same r (start + 4 * 0) (kind 0) first)
+            (from_far rest (start + far_stub_size) bytes P same kept_ones halves.1)
+        | inr is_near ↦
+          let both : All P (r ∷ far_kept rest) =
+            subst (λ (b : Bool). All P (cond b (far_kept rest) (r ∷ far_kept rest))) is_near stay in
+          let later : All P (in_far_stubs start rest bytes) =
+            subst
+              (λ (b : Bool).
+                All P
+                  (cond b
+                    (far_parts start (far_register r bytes) r
+                      ++ in_far_stubs (start + far_stub_size) rest bytes)
+                    (in_far_stubs start rest bytes)))
+              is_near stubs in
+          All-cons P r rest (All-head P r (far_kept rest) both)
+            (from_far rest start bytes P same (All-tail P r (far_kept rest) both) later)
+      ]
+
+  from_laid : (way : Way) (code : Machine.Code) (P : Relocation Symbol → Type 0)
+      → ((r : Relocation Symbol) (offset : ℕ) (field : Field)
+          → P (record r { offset = offset; field = field })
+          → P r)
+      → All P (laid_code veneer_reach way code).relocations
       → All (λ (r : Relocation Symbol). is_branch r.field ≡ true → P r) code.relocations
       → All P code.relocations
-  from_laid true _ _ each _ = each
-  from_laid false code P each branches =
+  from_laid direct _ _ _ each _ = each
+  from_laid by_veneers code P _ each branches =
       elim (split (takes_veneers veneer_reach code)) [
         | inl takes ↦
             from_kept P code.relocations
@@ -1048,41 +1112,76 @@ mod _ (mapped : Mapped) where
             subst (λ (it : Machine.Code). All P it.relocations)
               (unveneered veneer_reach code takes_none) each
       ]
+  from_laid by_far_stubs code P same each _ =
+      elim (split (takes_far_stubs veneer_reach code)) [
+        | inl takes ↦
+            let start = start_of (length code.bytes) in
+            let halves =
+              all_split P (far_kept code.relocations)
+                (in_far_stubs start code.relocations code.bytes)
+                (subst (λ (it : Machine.Code). All P it.relocations)
+                  (far_taken veneer_reach code takes) each) in
+            from_far code.relocations start code.bytes P same halves.0 halves.1
+        | inr takes_none ↦
+            subst (λ (it : Machine.Code). All P it.relocations)
+              (unstubbed veneer_reach code takes_none) each
+      ]
 
-  laid_is_listed : (small : Bool) (all : List Definition) (it : Definition)
+  laid_is_listed : (way : Way) (all : List Definition) (it : Definition)
       → Listing.IsIn it all
-      → Listing.IsIn (laid small it) (map (laid small) all)
+      → Listing.IsIn (laid veneer_reach way it) (map (laid veneer_reach way) all)
   laid_is_listed _ [] _ never = absurd never
-  laid_is_listed _ (_ ∷ _) _ (inl same) = inl (ap (laid _) same)
-  laid_is_listed small (_ ∷ rest) it (inr later) = inr (laid_is_listed small rest it later)
+  laid_is_listed way (_ ∷ _) _ (inl same) = inl (ap (laid veneer_reach way) same)
+  laid_is_listed way (_ ∷ rest) it (inr later) = inr (laid_is_listed way rest it later)
 
-  laid_defines : (small : Bool) (definitions : List Definition)
-      → items ≡ map (laid small) definitions
+  laid_defines : (way : Way) (definitions : List Definition)
+      → items ≡ map (laid veneer_reach way) definitions
       → {s : Symbol} {c : Machine.Code}
       → Defines definitions s (Kinds.Code c)
-      → Defines items s (Kinds.Code (laid_code small c))
-  laid_defines small definitions are_laid {c = c} found = record {
-    it = laid small found.it;
+      → Defines items s (Kinds.Code (laid_code veneer_reach way c))
+  laid_defines way definitions are_laid {c = c} found = record {
+    it = laid veneer_reach way found.it;
     is_listed =
-        subst⁻¹ (Listing.IsIn (laid small found.it)) are_laid
-          (laid_is_listed small definitions found.it found.is_listed);
+        subst⁻¹ (Listing.IsIn (laid veneer_reach way found.it)) are_laid
+          (laid_is_listed way definitions found.it found.is_listed);
     has_symbol = found.has_symbol;
-    has_contents = ap (laid_contents small) found.has_contents ∙ laid_is small c;
+    has_contents = ap (laid_contents veneer_reach way) found.has_contents ∙ laid_is way c;
   }
 
-  -- The compiler's code, at `symbol`: `link` laid out `definitions` as the items, with veneers where
-  -- the image is not small.
-  pub laid_code_is_loaded : (small : Bool) (definitions : List Definition)
-      → items ≡ map (laid small) definitions
+  page_in_first : (first rest : List (Relocation Symbol)) → has_page first ≡ true
+      → has_page (first ++ rest) ≡ true
+  page_in_first [] _ never = absurd (cc only never)
+  page_in_first (r ∷ first) rest has = grind_qf only (has, page_in_first first rest)
+
+  page_in_rest : (first rest : List (Relocation Symbol)) → has_page rest ≡ true
+      → has_page (first ++ rest) ≡ true
+  page_in_rest [] _ has = has
+  page_in_rest (r ∷ first) rest has = grind_qf only (has, page_in_rest first rest has)
+
+  -- An `adrp` of one definition is one of the program's.
+  page_listed : (all : List Definition) (it : Definition) → Listing.IsIn it all
+      → has_page (relocations_of it.contents) ≡ true
+      → has_page (all_relocations all) ≡ true
+  page_listed [] _ never _ = absurd never
+  page_listed (first ∷ rest) it (inl same) has =
+      page_in_first (relocations_of first.contents) (all_relocations rest)
+        (subst (λ (d : Definition). has_page (relocations_of d.contents) ≡ true) same has)
+  page_listed (first ∷ rest) it (inr later) has =
+      page_in_rest (relocations_of first.contents) (all_relocations rest)
+        (page_listed rest it later has)
+
+  -- The compiler's code, at `symbol`: `link` laid out `definitions` as the items, in the way `way`.
+  pub laid_code_is_loaded : (way : Way) (definitions : List Definition)
+      → items ≡ map (laid veneer_reach way) definitions
       → (symbol : Symbol) (code : Machine.Code)
       → Defines definitions symbol (Kinds.Code code)
       → IsSoundCode definitions code
       → IsLoaded linked_of (address_of symbol) code
   unfolding linked_of loaded_bytes
-  laid_code_is_loaded small definitions are_laid symbol code defines sound =
+  laid_code_is_loaded way definitions are_laid symbol code defines sound =
       let offset = mapped.program.offset in
-      let out = laid_code small code in
-      let placed = laid_defines small definitions are_laid defines in
+      let out = laid_code veneer_reach way code in
+      let placed = laid_defines way definitions are_laid defines in
       let it = placed.it in
       let is_item : IsIn items it = index_of items it placed.is_listed in
       let is_code : it.contents ≡ Kinds.Code out = placed.has_contents in
@@ -1111,15 +1210,15 @@ mod _ (mapped : Mapped) where
             → (offset r.target % 16 ≡ 0) × (is_from_linux r.target ≡ false)) code.relocations =
         λ k default inside is_it.
           let (to, to_is) = to_code k default inside is_it in
-          let found = code_is_at_a_slot _ (laid_code small to) (laid_defines small definitions are_laid to_is) in
+          let found = code_is_at_a_slot _ (laid_code veneer_reach way to) (laid_defines way definitions are_laid to_is) in
           (found.0, found.1) in
       let at_targets : All (λ (r : Relocation Symbol). offset_of r.target ≡ offset r.target)
           code.relocations =
-        from_laid small code (λ r. offset_of r.target ≡ offset r.target) laid_at λ k default inside is_it.
+        from_laid way code (λ r. offset_of r.target ≡ offset r.target) (λ _ _ _ it. it) laid_at λ k default inside is_it.
           offset_is_link_s _ λ _. omega only (branch_slot k default inside is_it).0 in
       let targets_own_ : All (λ (r : Relocation Symbol). is_from_linux r.target ≡ false)
           code.relocations =
-        from_laid small code (λ r. is_from_linux r.target ≡ false) laid_own λ k default inside is_it.
+        from_laid way code (λ r. is_from_linux r.target ≡ false) (λ _ _ _ it. it) laid_own λ k default inside is_it.
           (branch_slot k default inside is_it).1 in
       let size : size_of it.contents ≡ length out.bytes = ap size_of is_code in
       let named : offset (symbol_of it) ≡ offset symbol = ap offset placed.has_symbol in
@@ -1149,7 +1248,7 @@ mod _ (mapped : Mapped) where
                 rw (is_text, is_in_item is_fixed owns (ap is_fixed is_code), item_holds owns,
                   is_code, placed.has_symbol, is_index);
           } in
-      let written : Written linked_of base offset_of small symbol code = record {
+      let written : Written linked_of base offset_of way symbol code = record {
         has_text =
             subst⁻¹
               (λ (at : ℕ).
@@ -1164,19 +1263,24 @@ mod _ (mapped : Mapped) where
             omega only
               (at_symbol, below_end, text_end, relocated, size, named, strings_are_placed);
         is_aligned = omega only (at_symbol, slot);
-        fits = omega only (at_symbol, below_end, text_end, mapped.program.below);
+        paged = λ has.
+            let on_page : has_page (all_relocations items) ≡ true =
+              page_listed items it placed.is_listed
+                (subst⁻¹ (λ (c : Contents). has_page (relocations_of c) ≡ true) is_code has) in
+            let low = mapped.program.pages_reach on_page in
+            (omega only (at_symbol, below_end, text_end, relocated, size, named, low),
+              λ k default inside.
+                let target = (get_or code.relocations k default).target in
+                let last =
+                  mapped.program.has_bounds.last target (targets_own_ k default inside) in
+                omega only (at_targets k default inside, last, low));
         fields = fields;
         has_room = has_room;
-        targets = λ k default inside.
-            let target = (get_or code.relocations k default).target in
-            let last =
-              mapped.program.has_bounds.last target (targets_own_ k default inside) in
-            omega only (at_targets k default inside, last, mapped.program.below);
         branch_targets = λ k default inside is_it.
             omega only (at_targets k default inside, (branch_slot k default inside is_it).0);
-        direct = λ why k default inside is_it.
+        near = λ takes_none k default inside is_it.
             let near =
-              Placed.direct mapped.objects (at_entry mapped.process) (full_of mapped.program) small definitions are_laid
+              Placed.near mapped.objects (at_entry mapped.process) (full_of mapped.program) way definitions are_laid
                 loaded_bytes
                 (λ address bytes from_start to_end has.
                   loaded_bytes_have_text address bytes from_start to_end (entry_bytes has))
@@ -1185,12 +1289,12 @@ mod _ (mapped : Mapped) where
                 (λ j d within is_branching.
                   (sites j d within is_branching,
                     omega only (branch_slot j d within is_branching).0))
-                why k default inside is_it in
+                takes_none k default inside is_it in
             rw (at_symbol, at_targets k default inside) near;
       } in
       let loaded =
         written_is_loaded linked_of base offset_of mapped.program.has_bounds.is_aligned.0
-          (λ _. refl) small symbol code written in
+          (λ _. refl) way symbol code written in
       subst (λ (at : ℕ). IsLoaded linked_of (base + at) code) at_symbol loaded
 
   pub code_is_loaded : {it : Definition} (code : Machine.Code)
@@ -1207,7 +1311,7 @@ mod _ (mapped : Mapped) where
         has_symbol = refl;
         has_contents = is_code;
       } in
-      laid_code_is_loaded true items laid_same symbol code defines
+      laid_code_is_loaded direct items laid_same symbol code defines
         (mapped.code_is_sound symbol code defines)
 
   -- A definition of `definitions` with code, as the linking lemmas list it.

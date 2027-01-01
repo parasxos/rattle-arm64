@@ -10,7 +10,7 @@
 
 from A64.Conditions use holds
 from A64.State use Nzcv
-from A64Native.Chip64 use Allows, core_of
+from A64Native.Chip64 use Allows, Shows64, Takes, core_of
 pub from A64Native.Running use
     Abi, AfterReserves, AreWords, From, Goal, IsValidWorld, Runner, World, already, may_read,
     past_choice, past_frame, past_table, processor_of, rights_of, state_of, the_processor
@@ -21,7 +21,7 @@ from A64Small.Flags64 use
     is_known, masked, test, test_words, unknown_flags
 from A64Small.Machine64 use
     CanExecute64, IsTarget, MayGive64, access_of64, destination64, execute64, start_of
-from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.a64_assembler.specs.Assembler use
     Is, JumpsFar, Label, LoadsPage, LoadsPageOnly, Placement, RefersTo, RefersToAddress, Skips,
     from_far, from_near, label_address, opposite, ◌▹◌
@@ -37,7 +37,7 @@ from RattleFunction.Frames use frames_after
 from RattleFunction.Operations use
     HasFaulted, IsLocal, IsOverflowing, IsPanicking, at_builtin, perform_local, resumed,
     touched_after
-from RattleFunction.Processor use overflow, panic, program_in
+from RattleFunction.Processor use Cpu, overflow, panic, program_in
 from RattleFunction.Simulation use
     Reaches, State, aborts, assumes, by_instruction, by_memory, by_step, faults, panics
 from RattleInstances.Thread use ThreadStep, chooses, reserves
@@ -544,9 +544,9 @@ set_register-own r s =
 
 -- ## Symbols
 
-pub starts_target : {target : ℕ} {at : Placement} {from to : ℕ}
-    → JumpsFar target at from to → IsTarget from
-starts_target far = (omega only far.has_text.in_user_space, far.is_aligned)
+pub starts_target : {target : ℕ} {at : Placement} {from : ℕ}
+    → JumpsFar target at from → IsTarget from
+starts_target far = (far.in_user_space, far.is_aligned)
 
 -- A `b` to a symbol, near or by a veneer, is one word.
 pub ends_of : {target : ℕ} {at : Placement} {from to : ℕ}
@@ -572,32 +572,74 @@ mod _ {at : Placement} {runner : Runner at.image} {goal : Goal runner} {w : Worl
       → From goal w from s
   run_ret code is_target rest = run_counted code is_target tt λ _ _. rest
 
+  -- Steps of the processor, and then the rest.
+  pub takes_all : (count : ℕ) {Then : Cpu runner.chip.Registers → Type 0}
+      (registers : runner.chip.Registers) (bytes : ℕ → ℕ) (steps instructions : ℕ)
+      → Takes runner.chip count runner.setting.image (rights_of w)
+          (record { registers = registers; bytes = bytes }) Then
+      → ((after : Cpu runner.chip.Registers)
+          → Then after
+          → Reaches (the_processor runner) runner.setting goal.Holds
+              (state_of w after.registers after.bytes steps (instructions + count)))
+      → Reaches (the_processor runner) runner.setting goal.Holds
+          (state_of w registers bytes steps instructions)
+  takes_all zero registers bytes steps instructions was rest =
+      let same : instructions + 0 ≡ instructions = omega in
+      subst
+        (λ n.
+          Reaches (the_processor runner) runner.setting goal.Holds (state_of w registers bytes steps n))
+        same (rest (record { registers = registers; bytes = bytes }) was)
+  takes_all (suc count) registers bytes steps instructions (may_run, goes) rest =
+      by_instruction may_run λ cpu went.
+        takes_all count cpu.registers cpu.bytes steps (suc instructions) (goes cpu went) λ after was.
+          let same : suc instructions + count ≡ instructions + suc count = omega in
+          subst
+            (λ n.
+              Reaches (the_processor runner) runner.setting goal.Holds
+                (state_of w after.registers after.bytes steps n))
+            (sym same) (rest after was)
+
+  -- The same, where the steps lead to an address with a core that has the same memory.
+  pub takes_to : {from to : ℕ} {s next : Core64}
+      → next.bytes ≡ s.bytes
+      → ((registers : runner.chip.Registers)
+          → Shows64 runner.chip registers from s
+          → ((a : ℕ) → s.bytes a < 256)
+          → ((a n : ℕ) → runner.setting.image.bytes a ≡ some n → n < 256)
+          → (more : ℕ)
+            × Takes runner.chip (suc more) runner.setting.image (rights_of w)
+                (record { registers = registers; bytes = s.bytes })
+                λ after. Shows64 runner.chip after.registers to next × (after.bytes ≡ s.bytes))
+      → From (after_an_instruction goal) w to next
+      → From goal w from s
+  takes_to {from} {to} {s} {next} same goes rest = record {
+    reaches = λ registers steps count shows counts. assumes λ valid.
+        let (more, takes) =
+          goes registers shows valid.0.has_bytes
+            (λ address n found.
+              subst (λ it. it < 256) (valid.0.has_image address n found)
+                (valid.0.has_bytes address)) in
+        takes_all (suc more) registers s.bytes steps count takes λ after (now_shows, has_bytes).
+          subst⁻¹
+            (λ bytes.
+              Reaches (the_processor runner) runner.setting goal.Holds
+                (state_of w after.registers bytes steps (count + suc more)))
+            (has_bytes ∙ sym same)
+            (rest.reaches after.registers steps (count + suc more) now_shows (omega only counts));
+  }
+
   -- `adrp` and `add` that the linker filled in.
   pub run_load_page : {from to : ℕ} {s : Core64} {r : Register} {target : ℕ}
       → LoadsPage r target at from to
       → number r < 31
       → From goal w to (set_register r target s)
       → From goal w from s
-  run_load_page {from} {to} {s} {r} {target} pair small rest = record {
-    reaches = λ registers steps count shows counts. assumes λ valid.
-        let (may_run, goes) =
-          runner.follows.loads_page runner.setting.image at (rights_of w) r target from to
-            registers s runner.has_code pair small shows valid.0.has_bytes
-            (λ address n found.
-              subst (λ it. it < 256) (valid.0.has_image address n found)
-                (valid.0.has_bytes address))
-            tt in
-        by_instruction may_run λ middle went_first.
-          let (may_run_again, goes_on) = goes middle went_first in
-          by_instruction may_run_again λ cpu went_second.
-            let (now_shows, has_bytes) = goes_on cpu went_second in
-            subst⁻¹
-              (λ bytes.
-                Reaches (the_processor runner) runner.setting goal.Holds
-                  (state_of w cpu.registers bytes steps (suc (suc count))))
-              has_bytes
-              (rest.reaches cpu.registers steps (suc (suc count)) now_shows (omega only counts));
-  }
+  run_load_page {from} {to} {s} {r} {target} pair small rest =
+      takes_to refl
+        (λ registers shows are_bytes image_bytes.
+          runner.follows.loads_page runner.setting.image at (rights_of w) r target from to registers s
+            runner.has_code pair small shows are_bytes image_bytes tt)
+        (forget_instruction rest)
 
   -- The `adrp` alone.
   pub run_load_page_only : {from to : ℕ} {s : Core64} {r : Register} {target : ℕ}
@@ -605,54 +647,25 @@ mod _ {at : Placement} {runner : Runner at.image} {goal : Goal runner} {w : Worl
       → number r < 31
       → From goal w to (set_register r (target / 4096 * 4096) s)
       → From goal w from s
-  run_load_page_only {from} {to} {s} {r} {target} page small rest = record {
-    reaches = λ registers steps count shows counts. assumes λ valid.
-        let (may_run, goes) =
+  run_load_page_only {from} {to} {s} {r} {target} page small rest =
+      takes_to refl
+        (λ registers shows are_bytes image_bytes.
           runner.follows.loads_page_only runner.setting.image at (rights_of w) r target from to
-            registers s runner.has_code page small shows valid.0.has_bytes
-            (λ address n found.
-              subst (λ it. it < 256) (valid.0.has_image address n found)
-                (valid.0.has_bytes address))
-            tt in
-        by_instruction may_run λ cpu went.
-          let (now_shows, has_bytes) = goes cpu went in
-          subst⁻¹
-            (λ bytes.
-              Reaches (the_processor runner) runner.setting goal.Holds
-                (state_of w cpu.registers bytes steps (suc count)))
-            has_bytes
-            (rest.reaches cpu.registers steps (suc count) now_shows (omega only counts));
-  }
+            registers s runner.has_code page small shows are_bytes image_bytes tt)
+        (forget_instruction rest)
 
-  -- A veneer: `adrp x16`, `add x16` and `br x16`.
-  pub run_jump_far : {from to : ℕ} {s : Core64} {target : ℕ}
-      → JumpsFar target at from to
+  -- A veneer or a far stub.
+  pub run_jump_far : {from : ℕ} {s : Core64} {target : ℕ}
+      → JumpsFar target at from
       → IsTarget target
       → From (after_an_instruction goal) w target (set_register X16 target s)
       → From goal w from s
-  run_jump_far {from} {to} {s} {target} far (is_low, is_aligned) rest = record {
-    reaches = λ registers steps count shows counts. assumes λ valid.
-        let (may_run, goes) =
-          runner.follows.goes_far runner.setting.image at (rights_of w) target from to
-            registers s runner.has_code far is_low is_aligned shows valid.0.has_bytes
-            (λ address n found.
-              subst (λ it. it < 256) (valid.0.has_image address n found)
-                (valid.0.has_bytes address))
-            tt in
-        by_instruction may_run λ first first_went.
-          let (may_run_second, goes_second) = goes first first_went in
-          by_instruction may_run_second λ second second_went.
-            let (may_run_third, goes_third) = goes_second second second_went in
-            by_instruction may_run_third λ cpu third_went.
-              let (now_shows, has_bytes) = goes_third cpu third_went in
-              subst⁻¹
-                (λ bytes.
-                  Reaches (the_processor runner) runner.setting goal.Holds
-                    (state_of w cpu.registers bytes steps (suc (suc (suc count)))))
-                has_bytes
-                (rest.reaches cpu.registers steps (suc (suc (suc count))) now_shows
-                  (omega only counts));
-  }
+  run_jump_far {from} {s} {target} far (is_low, is_aligned) rest =
+      takes_to refl
+        (λ registers shows are_bytes image_bytes.
+          runner.follows.goes_far runner.setting.image at (rights_of w) target from registers s
+            runner.has_code far is_low is_aligned shows are_bytes image_bytes tt)
+        rest
 
   mod _ {from to : ℕ} {s : Core64} {target : ℕ} where
     pub run_load_address : {r : Register}

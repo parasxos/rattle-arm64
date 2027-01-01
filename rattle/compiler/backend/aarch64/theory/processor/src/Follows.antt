@@ -20,25 +20,30 @@ use A64.State as M
 from A64.State use State, gpr_sp
 use A64.Step as Model
 from A64Chip.Shows use Agree, FlagsShown, Shows, Wf
-from A64Native.Chip64 use Allows, Follows64, HasCode, Shows64, Suits
-from A64Native.Steps use number-injective, set_register-same, set_register-twice, starts_at
+from A64Native.Chip64 use Allows, Follows64, HasCode, Shows64, Suits, Takes
+from A64Native.Steps use number-injective, set_register-same, set_register-twice
 from A64Processor.Cases use Offsetless, runs_of
 from A64Processor.Chip use a64_chip, shown
 from A64Processor.Fetch use Fetches
 from A64Processor.Instruction use seen_access
 from A64Processor.Registers use Registers, state_of
-from A64Processor.Relocated use Encoded, page_only_of, page_pair_of, veneer_of
+from A64Processor.Far use
+    Executes, does_imm, goes_far_stub, one, page_stub_runs
+from A64Processor.Relocated use Encoded, add_of, adrp_of, veneer_of
 from A64Small.Core64 use Core64, read_zr, set_register, write_zr
 from A64Small.Machine64 use
-    CanExecute64, IsTarget, MayGive64, access_of64, destination64, execute64, page_of, start_of
+    IsTarget, access_of64, execute64, page_of, start_of
 from A64Small.Zr use field_is_low, zr_is_kept
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.a64_assembler.specs.Assembler use
     InRange, Is, JumpsFar, LoadsPage, LoadsPageOnly, Placement
 from Rattle.a64_assembler.specs.Encoding use encode, fp_number, number, reg_field
 from Rattle.a64_assembler.specs.Instructions use
     Add, AluImm, Instruction, JumpIndirect, LoadPage, Register, Relative, X16, Zr
-from Rattle.object.specs.Code use little_number
+from Rattle.a64_assembler.specs.Loaded use ArePaged, HasText, IsUserAddress, by_adrp, by_far_stub, by_stub, by_veneer, veneer
+from Rattle.object.specs.Code use field_value, little_number
+from Rattle.object.specs.Lemmas.Relocate use length-little_endian
+from Rattle.object.types use Low12
 use RattleFunction.Processor as P
 from RattleFunction.Processor use Cpu, Image, Rights, atomic, plain
 from native.Bool use eqb
@@ -77,14 +82,9 @@ LoadsPageSteps =
     → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
     → Allows rights none
     → let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
-      a64_chip.MayRun image rights cpu
-      × ((middle : Cpu Registers)
-          → a64_chip.Step image rights cpu middle
-          → a64_chip.MayRun image rights middle
-            × ((after : Cpu Registers)
-                → a64_chip.Step image rights middle after
-                → Shows64 a64_chip after.registers to (set_register r address s)
-                  × (after.bytes ≡ s.bytes)))
+      (more : ℕ)
+      × Takes a64_chip (suc more) image rights cpu λ after.
+          Shows64 a64_chip after.registers to (set_register r address s) × (after.bytes ≡ s.bytes)
 
 abbrev pub LoadsPageOnlySteps : Type 0
 LoadsPageOnlySteps =
@@ -98,36 +98,27 @@ LoadsPageOnlySteps =
     → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
     → Allows rights none
     → let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
-      a64_chip.MayRun image rights cpu
-      × ((after : Cpu Registers)
-          → a64_chip.Step image rights cpu after
-          → Shows64 a64_chip after.registers to (set_register r (address / 4096 * 4096) s)
-            × (after.bytes ≡ s.bytes))
+      (more : ℕ)
+      × Takes a64_chip (suc more) image rights cpu λ after.
+          Shows64 a64_chip after.registers to (set_register r (address / 4096 * 4096) s)
+          × (after.bytes ≡ s.bytes)
 
 abbrev pub GoesFarSteps : Type 0
 GoesFarSteps =
-    (image : Image) (at : Placement) (rights : Rights) (address from to : ℕ)
+    (image : Image) (at : Placement) (rights : Rights) (address from : ℕ)
     (registers : Registers) (s : Core64)
     → HasCode image at.image
-    → JumpsFar address at from to
-    → address < 2 ^ 48
+    → JumpsFar address at from
+    → IsUserAddress address
     → address % 4 ≡ 0
     → Shows64 a64_chip registers from s
     → ((a : ℕ) → s.bytes a < 256)
     → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
     → Allows rights none
     → let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
-      a64_chip.MayRun image rights cpu
-      × ((first : Cpu Registers)
-          → a64_chip.Step image rights cpu first
-          → a64_chip.MayRun image rights first
-            × ((second : Cpu Registers)
-                → a64_chip.Step image rights first second
-                → a64_chip.MayRun image rights second
-                  × ((after : Cpu Registers)
-                      → a64_chip.Step image rights second after
-                      → Shows64 a64_chip after.registers address (set_register X16 address s)
-                        × (after.bytes ≡ s.bytes))))
+      (more : ℕ)
+      × Takes a64_chip (suc more) image rights cpu λ after.
+          Shows64 a64_chip after.registers address (set_register X16 address s) × (after.bytes ≡ s.bytes)
 
 -- ## Small facts
 
@@ -263,27 +254,6 @@ shows_state {registers} {pc} {s} {bytes} shows same_bytes = record {
   flags = shows.flags;
 }
 
--- What the chip is to do for each instruction, which is the `executes` of `Follows64`.
-abbrev pub Executes : Type 0
-Executes =
-    (image : Image) (at : Placement) (rights : Rights) (i : Instruction) (from to : ℕ)
-    (registers : Registers) (s : Core64)
-    → HasCode image at.image
-    → Is i at from to
-    → Shows64 a64_chip registers from s
-    → ((address : ℕ) → s.bytes address < 256)
-    → ((address n : ℕ) → image.bytes address ≡ some n → n < 256)
-    → CanExecute64 i to s
-    → Allows rights (access_of64 i s)
-    → Suits rights i
-    → let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
-      a64_chip.MayRun image rights cpu
-      × ((after : Cpu Registers)
-          → a64_chip.Step image rights cpu after
-          → (result : ℕ) × MayGive64 i s result
-            × Shows64 a64_chip after.registers (destination64 i to s) (execute64 i to result s)
-            × (after.bytes ≡ (execute64 i to result s).bytes))
-
 pub executes_by : Slices → Executes
 executes_by slices = λ image at rights i from to registers s has_code code shows s_small image_small
       can_execute allowed suits.
@@ -376,58 +346,102 @@ page_core {r} {offset} {from} {to} {address} {s} result small starts page_ok =
     write_zr_set r small (page_of (start_of to) offset) s
     ∙ ap (λ w. set_register r w s) (ap (λ f. page_of f offset) starts ∙ page_ok)
 
+-- The `add` of the low 12 bits to the page.
+pub adds_low : (r : Register) → number r < 31 → (address to result : ℕ) (s : Core64)
+    → address < 2 ^ 64
+    → execute64 (AluImm Add r r (address % 4096) false) to result (set_register r (address / 4096 * 4096) s)
+      ≡ set_register r address s
+adds_low r small address to result s in_range =
+    does_imm true false r small (address % 4096) (address / 4096 * 4096) to result s
+    ∙ ap (λ w. set_register r w s) (omega only (in_range))
+
 pub loads_page_by : Slices → LoadsPageSteps
 loads_page_by slices image at rights r address from to registers s has_code pair small shows s_small
     image_small allowed =
-  let (offset, k, first, second, page_ok, k_ok) = page_pair_of slices.encoded at r address from to pair small in
-  let in_range : address < 2 ^ 64 =
-    omega only (pair.is_paged, pair.has_text.in_user_space, pair.ends) in
-  let core1 : Core64 = set_register r (address / 4096 * 4096) s in
-  let (may1, goes1) =
-    executes_by slices image at rights (Relative (LoadPage r) offset) from (from + 4) registers s
-      has_code first shows s_small image_small tt allowed (suits_of rights allowed _) in
-  (may1, λ middle step1.
-    let (result1, _, shows1, bytes1) = goes1 middle step1 in
-    let core_one = page_core result1 small (start_plus from) page_ok in
-    let shows_mid : Shows64 a64_chip middle.registers (from + 4) core1 =
-      subst (λ c. Shows64 a64_chip middle.registers (from + 4) c) core_one shows1 in
-    let bytes_mid : middle.bytes ≡ s.bytes = bytes1 ∙ ap (λ c. c.bytes) core_one in
-    let same_cpu : record { registers = middle.registers; bytes = s.bytes } ≡ middle =
-      ap (λ b. record { registers = middle.registers; bytes = b }) (sym bytes_mid) in
-    let (may2, goes2) =
-      executes_by slices image at rights (AluImm Add r r k false) (from + 4) to middle.registers
-        core1 has_code second shows_mid s_small image_small tt allowed (suits_of rights allowed _) in
-    (subst (λ c. a64_chip.MayRun image rights c) same_cpu may2,
-     λ after step2.
-       let (result2, _, shows2, bytes2) = goes2 after (subst⁻¹ (λ c. a64_chip.Step image rights c after) same_cpu step2) in
-       let core_two : execute64 (AluImm Add r r k false) to result2 core1 ≡ set_register r address s =
-         add_immediate r small k to result2 core1
-         ∙ ap (λ w. set_register r ((w + k) % 2 ^ 64) core1) (set_register-same r (address / 4096 * 4096) s)
-         ∙ set_register-twice r (address / 4096 * 4096) ((address / 4096 * 4096 + k) % 2 ^ 64) s
-         ∙ ap (λ w. set_register r w s) (omega only (k_ok, in_range)) in
-       (subst (λ c. Shows64 a64_chip after.registers to c) core_two shows2,
-        bytes2 ∙ ap (λ c. c.bytes) core_two)))
+    let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
+    let last : Core64 = set_register r address s in
+    let page : Core64 = set_register r (address / 4096 * 4096) s in
+    let Then : Cpu Registers → Type 0 = λ after.
+      Shows64 a64_chip after.registers to last × (after.bytes ≡ s.bytes) in
+    let low : from + 8 ≤ 2 ^ 48 =
+      omega only (pair.has_low.in_user_space, length-little_endian 4 (0x9100_0000 + number r * 33 + field_value Low12 (from + 4) address)) in
+    -- from the page, the `add`
+    let finish : address < 2 ^ 64 → (cpu2 : Cpu Registers)
+        → Shows64 a64_chip cpu2.registers (from + 4) page → cpu2.bytes ≡ page.bytes
+        → Takes a64_chip 1 image rights cpu2 Then =
+      λ in_range cpu2 shows2 bytes2.
+        one (executes_by slices) image at rights (AluImm Add r r (address % 4096) false) (from + 4) to
+          page last to 0 cpu2 Then has_code
+          (subst (λ e. Is (AluImm Add r r (address % 4096) false) at (from + 4) e) (omega only (pair.ends))
+             (add_of slices.encoded at r address (from + 4) small pair.has_low (omega only (pair.is_aligned))))
+          shows2 bytes2 s_small image_small tt refl allowed
+          (λ result. adds_low r small address to result s in_range) refl
+          (λ done shows_done bytes_done. (shows_done, bytes_done)) in
+    elim pair.has_page [
+      | by_adrp paged text ↦
+          let user : from < 2 ^ 48 = omega only (low) in
+          let in_range : address < 2 ^ 64 = omega only (paged, user) in
+          let (offset, code, page_ok) =
+            adrp_of slices.encoded at r address from small paged text pair.is_aligned in
+          (1, one (executes_by slices) image at rights (Relative (LoadPage r) offset) from (from + 4)
+             s page (from + 4) 1 cpu Then has_code code shows refl s_small image_small tt refl allowed
+             (λ result. page_core result small (start_plus from) page_ok) refl
+             (λ a1 shows1 bytes1. finish in_range a1 shows1 bytes1))
+      | by_stub stub (above, near, stub_aligned) (stub_low, target_low) first words ↦
+          let in_range : address < 2 ^ 64 = omega only (target_low) in
+          (9, page_stub_runs (executes_by slices) image at rights r from stub address 1 s cpu Then
+             has_code small first words pair.is_aligned above near stub_aligned stub_low
+             target_low shows refl s_small image_small allowed
+             (λ a1 shows1 bytes1. finish in_range a1 shows1 bytes1))
+    ]
 
 pub loads_page_only_by : Slices → LoadsPageOnlySteps
 loads_page_only_by slices image at rights r address from to registers s has_code page small shows
     s_small image_small allowed =
-  let (offset, code, page_ok) = page_only_of slices.encoded at r address from to page small in
-  let (may, goes) =
-    executes_by slices image at rights (Relative (LoadPage r) offset) from to registers s has_code
-      code shows s_small image_small tt allowed (suits_of rights allowed _) in
-  (may, λ after step.
-    let (result, _, shows', bytes') = goes after step in
-    let core_one = page_core result small (starts_at code) page_ok in
-    (subst (λ c. Shows64 a64_chip after.registers to c) core_one shows',
-     bytes' ∙ ap (λ c. c.bytes) core_one))
+    let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
+    let last : Core64 = set_register r (address / 4096 * 4096) s in
+    let Then : Cpu Registers → Type 0 = λ after.
+      Shows64 a64_chip after.registers to last × (after.bytes ≡ s.bytes) in
+    elim page.has_page [
+      | by_adrp paged text ↦
+          let (offset, code, page_ok) =
+            adrp_of slices.encoded at r address from small paged text page.is_aligned in
+          (0, one (executes_by slices) image at rights (Relative (LoadPage r) offset) from (from + 4)
+             s last to 0 cpu Then has_code code shows refl s_small image_small tt refl allowed
+             (λ result. page_core result small (start_plus from) page_ok) (sym page.ends)
+             (λ done shows_done bytes_done. (shows_done, bytes_done)))
+      | by_stub stub (above, near, stub_aligned) (stub_low, target_low) first words ↦
+          (8, page_stub_runs (executes_by slices) image at rights r from stub address 0 s cpu Then
+             has_code small first words page.is_aligned above near stub_aligned stub_low
+             target_low shows refl s_small image_small allowed
+             (λ done shows_done bytes_done.
+                (subst (λ p. Shows64 a64_chip done.registers p last) (sym page.ends) shows_done,
+                 bytes_done)))
+    ]
 
-pub goes_far_by : Slices → GoesFarSteps
-goes_far_by slices image at rights address from to registers s has_code far is_low is_aligned
-    shows s_small image_small allowed =
-  let (offset, k, first, second, third, page_ok, k_ok) = veneer_of slices.encoded at address from to far in
+pub veneer_goes : (slices : Slices)
+    → (image : Image) (at : Placement) (rights : Rights) (address from : ℕ)
+    → (registers : Registers) (s : Core64)
+    → HasCode image at.image
+    → ArePaged from address
+    → HasText at.image.text from (veneer from address)
+    → from % 4 ≡ 0
+    → IsUserAddress address
+    → address % 4 ≡ 0
+    → Shows64 a64_chip registers from s
+    → ((a : ℕ) → s.bytes a < 256)
+    → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
+    → Allows rights none
+    → let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
+      Takes a64_chip 3 image rights cpu λ after.
+        Shows64 a64_chip after.registers address (set_register X16 address s) × (after.bytes ≡ s.bytes)
+veneer_goes slices image at rights address from registers s has_code paged whole aligned is_low
+    is_aligned shows s_small image_small allowed =
+  let (offset, k, first, second, third, page_ok, k_ok) =
+    veneer_of slices.encoded at address from paged whole aligned in
   let small : number X16 < 31 = omega in
-  let in_range : address < 2 ^ 64 =
-    omega only (far.is_paged, far.has_text.in_user_space, far.ends) in
+  let user : from < 2 ^ 48 = omega only (whole.in_user_space) in
+  let in_range : address < 2 ^ 64 = omega only (paged, user) in
   let core1 : Core64 = set_register X16 (address / 4096 * 4096) s in
   let core2 : Core64 = set_register X16 address s in
   let (may1, goes1) =
@@ -464,7 +478,7 @@ goes_far_by slices image at rights address from to registers s has_code far is_l
        let target : IsTarget (read_zr X16 core2) =
          subst⁻¹ IsTarget (set_register-same X16 address s) (is_low, is_aligned) in
        let (may3, goes3) =
-         executes_by slices image at rights (JumpIndirect X16) (from + 8) to two.registers core2
+         executes_by slices image at rights (JumpIndirect X16) (from + 8) (from + 12) two.registers core2
            has_code third shows_two s_small image_small target allowed (suits_of rights allowed _) in
        (subst (λ c. a64_chip.MayRun image rights c) same_two may3,
         λ three step3.
@@ -473,6 +487,18 @@ goes_far_by slices image at rights address from to registers s has_code far is_l
           (subst (λ p. Shows64 a64_chip three.registers p core2) (set_register-same X16 address s)
              shows3,
            bytes3))))
+
+pub goes_far_by : Slices → GoesFarSteps
+goes_far_by slices image at rights address from registers s has_code far is_low is_aligned
+    shows s_small image_small allowed =
+  elim far.goes_on [
+    | by_far_stub text ↦
+        (7, goes_far_stub (executes_by slices) image at rights address from registers s has_code text
+           far.in_user_space far.is_aligned is_low is_aligned shows s_small image_small allowed)
+    | by_veneer paged text ↦
+        (2, veneer_goes slices image at rights address from registers s has_code paged text
+           far.is_aligned is_low is_aligned shows s_small image_small allowed)
+  ]
 
 pub shown_small : (registers : Registers) (r : Register) → shown (state_of (record { registers = registers; bytes = λ _. 0 })) r < 2 ^ 64
 shown_small registers r =

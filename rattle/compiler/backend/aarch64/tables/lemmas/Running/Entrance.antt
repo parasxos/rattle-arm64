@@ -15,7 +15,8 @@ from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.a64_assembler.specs.Assembler use
     GoesByVeneer, Is, Label as Bound, LoadsPage, LoadsPageOnly, Placement, RefersNear, RefersFar,
     Nothing, RefersToAddress, from_far, from_near, label_address
-from Rattle.a64_assembler.specs.Loaded use IsUserAddress, Linked
+from Rattle.a64_assembler.specs.Loaded use IsUserAddress, Linked, Pages, Text, by_adrp, by_stub
+from Rattle.object.specs.Lemmas.Relocate use length-little_endian
 from Rattle.a64_assembler.types use
     Sp, X0, X1, X2, X3, X9, X30, instruction-Instruction as Instruction,
     instruction-Register as Physical, instruction-RelativeOp as RelativeOp, Branch, BranchIf,
@@ -79,6 +80,14 @@ entrance_is_listed = comes_first entered (bodies names)
 
 -- ## Where each line ends, a place that a branch may go to
 
+-- An `adrp`, or the branch to its stub, is a word.
+pages_user : {text : Text} {r place target : ℕ} → Pages text r place target
+    → IsUserAddress (place + 4)
+pages_user (by_adrp _ held) =
+    omega only (held.in_user_space, length-little_endian 4 _)
+pages_user (by_stub _ _ _ held _) =
+    omega only (held.in_user_space, length-little_endian 4 _)
+
 mod _ {at : Placement} {from to : ℕ} where
   is_after : {i : Instruction} → Is i at from to → IsTarget to
   is_after code =
@@ -93,10 +102,11 @@ mod _ {at : Placement} {from to : ℕ} where
   near_ends (BranchIfZero _) (_, one, _) = is_after one
   near_ends (BranchIfNonzero _) (_, one, _) = is_after one
   near_ends (LoadAddress _) pair =
-      (subst⁻¹ IsUserAddress pair.ends pair.has_text.in_user_space,
+      (subst⁻¹ IsUserAddress pair.ends
+          (omega only (pair.has_low.in_user_space, length-little_endian 4 _)),
         omega only (pair.ends, pair.is_aligned))
   near_ends (LoadPage _) page =
-      (subst⁻¹ IsUserAddress page.ends page.has_text.in_user_space,
+      (subst⁻¹ IsUserAddress page.ends (pages_user page.has_page),
         omega only (page.ends, page.is_aligned))
 
   far_ends : (op : RelativeOp) {address : ℕ} → RefersFar op address at from to → IsTarget to

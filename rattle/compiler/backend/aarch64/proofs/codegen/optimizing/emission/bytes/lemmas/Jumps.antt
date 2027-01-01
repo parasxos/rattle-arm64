@@ -2,7 +2,7 @@
 -- SPDX-License-Identifier: Apache-2.0
 
 -- A jump, a call and a return, and making and unmaking a frame (unit J). The target of a jump or a
--- call may be reached through a veneer, which is three native steps more and changes only `x16`.
+-- call may be reached through a veneer or a far stub, which is some native steps more and changes only `x16`.
 
 from A64Native.Chip64 use Shows64
 use A64Native.Chip64 as Native
@@ -18,14 +18,14 @@ from Rattle.assembler.specs.Follows use
     AllPass, Allows, Chip, Follows, HasCode, Placed, Runs, Shows
 from Rattle.assembler.specs.Instructions use
     Call, CallIndirect, JumpIndirect, Condition, Instruction, Jump, JumpIf, JumpIfNear, Register, Relative, RelativeOp, Ret, Rsp
-from Rattle.assembler.specs.Lemmas.Running use starts_low, through_x16, words_at
+from Rattle.assembler.specs.Lemmas.Running use through_x16, words_at
 from Rattle.assembler.specs.Loaded use IsUserAddress
 from Rattle.assembler.specs.Lowering use add_offset, float, magnitude, reach, reach_code, real
 from Rattle.assembler.specs.Machine use Core, Flags, IsCodeAddress, register_number, set_link
 use Rattle.assembler.specs.Machine as V
 from Rattle.ids.types use Label
 from Rattle.o3_bytes.specs.Behaves use Stands, is_mirrored, kept
-from Rattle.o3_bytes.specs.Lemmas.Single use reowed, answered
+from Rattle.o3_bytes.specs.Lemmas.Single use reowed, answered, takes_goes
 from Rattle.o3_bytes.specs.Behaves use
     Calls, Comes, Fits, From, FromWith, Goes, HasFrame, IsBytes, IsShown, ItemBehaves, Jumps, LineBehaves,
     LineText, Reloaded, Returns, Setter, Weakens, enter_words, entered, frame_top, leave_words, left,
@@ -325,9 +325,9 @@ held other none = other
 mod _ {chip : Chip} (follows : Follows chip) {image : Image} {text : Placement}
     (has_code : HasCode image text.image)
     (image_bytes : (address n : ℕ) → image.bytes address ≡ some n → n < 256) where
-  -- A veneer's three steps.
-  veneer_goes : {from to target : ℕ} {v : Core} {Last : Cpu chip.Registers → Type 0}
-      → JumpsFar target text from to
+  -- A veneer's or a far stub's steps.
+  veneer_goes : {from target : ℕ} {v : Core} {Last : Cpu chip.Registers → Type 0}
+      → JumpsFar target text from
       → IsUserAddress target
       → (readable writable : ℕ → Bool)
       → (cpu : Cpu chip.Registers)
@@ -339,17 +339,16 @@ mod _ {chip : Chip} (follows : Follows chip) {image : Image} {text : Placement}
           → later.bytes ≡ v.bytes
           → Last later)
       → Goes chip image (plain readable writable) Last cpu
-  veneer_goes {from} {to} {target} {v} far is_low readable writable cpu shows same small finish =
+  veneer_goes {from} {target} {v} far is_low readable writable cpu shows same small finish =
       let n = shows.native in
       -- It writes no memory: it is run with the processor's own bytes.
       let n_now = record n { bytes = cpu.bytes } in
-      let (may_run, goes) =
-        follows.native.goes_far image (words_at text.image) (plain readable writable) target from to cpu.registers
+      let (more, takes) =
+        follows.native.goes_far image (words_at text.image) (plain readable writable) target from cpu.registers
           n_now has_code
           (record {
-            has_text = far.has_text;
-            ends = far.ends;
-            is_paged = far.is_paged;
+            goes_on = far.goes_on;
+            in_user_space = far.in_user_space;
             is_aligned = far.is_aligned;
           })
           is_low far.is_target
@@ -362,28 +361,22 @@ mod _ {chip : Chip} (follows : Follows chip) {image : Image} {text : Placement}
             flags = shows.is_shown.flags;
           })
           small image_bytes tt in
-      (may_run,
-          λ first went_first _.
-            let (may_run_second, goes_second) = goes first went_first in
-            Comes.goes_on may_run_second λ second went_second _.
-              let (may_run_third, goes_third) = goes_second second went_second in
-              Comes.goes_on may_run_third λ later went_third _.
-                let (now_shows, has_bytes) = goes_third later went_third in
-                Comes.has_come (finish later
-                  (record {
-                    native = Small.set_register A.X16 target n_now;
-                    is_shown = now_shows;
-                    represents = through_x16 target (record {
-                      registers = shows.represents.registers;
-                      xmm = shows.represents.xmm;
-                      uppers = shows.represents.uppers;
-                      link = shows.represents.link;
-                      flags = shows.represents.flags;
-                      bytes = same;
-                    });
-                    stack = shows.stack;
-                  })
-                  (has_bytes ∙ same)))
+      takes_goes more small takes λ later (now_shows, has_bytes).
+        finish later
+          (record {
+            native = Small.set_register A.X16 target n_now;
+            is_shown = now_shows;
+            represents = through_x16 target (record {
+              registers = shows.represents.registers;
+              xmm = shows.represents.xmm;
+              uppers = shows.represents.uppers;
+              link = shows.represents.link;
+              flags = shows.represents.flags;
+              bytes = same;
+            });
+            stack = shows.stack;
+          })
+          (has_bytes ∙ same)
 
   -- A jump to `target`, near or through a veneer. It changes nothing of the virtual state, so what is
   -- known of it stays known.
@@ -425,7 +418,7 @@ mod _ {chip : Chip} (follows : Follows chip) {image : Image} {text : Placement}
               (virtual_runs follows has_code image_bytes
                 {Last = λ later. Shows chip later.registers far.veneer v × (later.bytes ≡ v.bytes)}
                 (Stands.plain code) readable writable cpu shown.shows
-                shown.same_bytes small (subst⁻¹ IsUserAddress lands (starts_low far.goes_on)) tt
+                shown.same_bytes small (subst⁻¹ IsUserAddress lands (far.goes_on.in_user_space)) tt
                 λ _ _ later shows bytes.
                   (subst (λ pc. Shows chip later.registers pc v) lands shows, bytes))
               λ there arrived small_there.
@@ -508,7 +501,7 @@ mod _ {chip : Chip} (follows : Follows chip) {image : Image} {text : Placement}
                   Shows chip later.registers (cond taken far.veneer to) v × (later.bytes ≡ v.bytes)}
                 (Stands.plain code) readable writable cpu shown.shows
                 shown.same_bytes small
-                (subst⁻¹ IsUserAddress lands (starts_low far.goes_on), known) tt
+                (subst⁻¹ IsUserAddress lands (far.goes_on.in_user_space), known) tt
                 λ _ _ later shows bytes.
                   (subst (λ address. Shows chip later.registers (cond taken address to) v) lands shows,
                     bytes))
@@ -595,7 +588,7 @@ mod _ {chip : Chip} (follows : Follows chip) {image : Image} {text : Placement}
                 {Last = λ later.
                   Shows chip later.registers (cond taken far.veneer to) v × (later.bytes ≡ v.bytes)}
                 (Stands.plain code) readable writable cpu shows same small
-                (subst⁻¹ IsUserAddress lands (starts_low far.goes_on), known) tt
+                (subst⁻¹ IsUserAddress lands (far.goes_on.in_user_space), known) tt
                 λ _ _ later shown bytes.
                   (subst (λ address. Shows chip later.registers (cond taken address to) v) lands shown,
                     bytes))
@@ -903,7 +896,7 @@ mod _ {chip : Chip} (follows : Follows chip) {image : Image} {text : Placement}
                 {Last = λ later. Shows chip later.registers far.veneer linked
                     × (later.bytes ≡ linked.bytes)}
                 (Stands.plain code) readable writable cpu shown.shows
-                shown.same_bytes small (subst⁻¹ IsUserAddress lands (starts_low far.goes_on)) tt
+                shown.same_bytes small (subst⁻¹ IsUserAddress lands (far.goes_on.in_user_space)) tt
                 λ _ _ later shows bytes.
                   (subst (λ pc. Shows chip later.registers pc linked) lands shows, bytes))
               λ there arrived small_there.

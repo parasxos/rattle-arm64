@@ -136,7 +136,8 @@ from Rattle.runtime_theory.specs.Lemmas.Memory.Items use IsSoundCode
 from Rattle.runtime.specs.Routines use Hole
 use Rattle.object.specs.Code as ObjectCode
 from Rattle.object.specs.Types.Contents use Contents
-from Rattle.x64_linking.specs.Lemmas.Loading use laid, laid_contents
+from Rattle.object.specs.Ways use Way, laid, laid_contents
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from Rattle.object.types use contents-Contents as Kinds
 use RattleMachine.Machine
 from RattleMachine.Machine use State, faulted, halted
@@ -860,24 +861,19 @@ mod _ (given : Behavior.Source) {host : Processor.Host} {mapped : Mapped}
       }
 
 -- A definition of data is laid as it is.
-laid_data : (small : Bool) (it : Definition) → is_code it.contents ≡ false → laid small it ≡ it
-laid_data small it is_data =
-    ap (λ (c : Contents). record it { contents = c }) (same small it.contents is_data)
+laid_data : (way : Way) (it : Definition) → is_code it.contents ≡ false
+    → laid veneer_reach way it ≡ it
+laid_data way it is_data =
+    ap (λ (c : Contents). record it { contents = c }) (same it.contents is_data)
   where
-    same : (small : Bool) (contents : Contents) → is_code contents ≡ false
-        → laid_contents small contents ≡ contents
-    same true (Kinds.Code _) never = absurd (cc only never)
-    same false (Kinds.Code _) never = absurd (cc only never)
-    same true (Kinds.Constant _) _ = refl
-    same true (Kinds.Variable _) _ = refl
-    same true (Kinds.Zeroed _ _) _ = refl
-    same true (Kinds.ThreadLocal _ _) _ = refl
-    same true (Kinds.Cache _ _) _ = refl
-    same false (Kinds.Constant _) _ = refl
-    same false (Kinds.Variable _) _ = refl
-    same false (Kinds.Zeroed _ _) _ = refl
-    same false (Kinds.ThreadLocal _ _) _ = refl
-    same false (Kinds.Cache _ _) _ = refl
+    same : (contents : Contents) → is_code contents ≡ false
+        → laid_contents veneer_reach way contents ≡ contents
+    same (Kinds.Code _) never = absurd (cc only never)
+    same (Kinds.Constant _) _ = refl
+    same (Kinds.Variable _) _ = refl
+    same (Kinds.Zeroed _ _) _ = refl
+    same (Kinds.ThreadLocal _ _) _ = refl
+    same (Kinds.Cache _ _) _ = refl
 
 linked_item :
     {given : Behavior.Source} {objects linked : List Object} (runtime : IsServed given objects)
@@ -890,7 +886,7 @@ linked_item {objects} {linked} runtime out _ is_data (index, it, is_index, is_it
       part_is_in (λ (object : Object). object.definitions) objects runtime.is_linked
         (rw is_it at (index_is_in runtime.object.definitions index it is_index)) in
     (it,
-      subst (IsIn (definitions_of linked)) (laid_data out.small it (is_data it holds))
+      subst (IsIn (definitions_of linked)) (laid_data out.way it (is_data it holds))
         (item_of_laid out there),
       holds)
 

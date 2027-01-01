@@ -276,12 +276,12 @@ mod _ (mapped : Mapped) where
       let in_cache_word = fits.slot 7 omega in
       let slot_small : (hole.slot < 2 ^ 31) × (slot_of hole < 2 ^ 63) =
         grind_qf only
-          (is_small, in_cache_word, mapped.program.has_cache.is_in_range, mapped.program.below,
+          (is_small, in_cache_word, mapped.program.has_cache.is_in_range, mapped.program.is_small,
             limits.in_user_space, image_is_low mapped, limits.has_locals) in
       let variable = fits.place cache in
       let offset_small : (hole.offset < 2 ^ 31) × (entry.place < 2 ^ 63) =
         omega only (is_small, variable.is_inside, item_is_inside mapped variable.is_item,
-          mapped.program.below, limits.in_user_space, image_is_low mapped) in
+          mapped.program.is_small, limits.in_user_space, image_is_low mapped) in
       let shortcut = site.at.image.address (Symbols.Shortcut hole.id) in
       let static_at = site.at.image.address (Symbols.Static hole.id) in
       let runs : Performs task (FillsHoleCode hole ▹ Rest) s =

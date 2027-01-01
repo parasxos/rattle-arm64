@@ -1,0 +1,672 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The chip through a far stub. Its seven words compute an address from their own: `adr r, .`, two
+-- `add`s or `sub`s, `ror #24`, two more and `ror #40`. The words that `field_value` gives are the words
+-- of those instructions, and running them leaves the target in `r`, for any start and target below
+-- 2^48. A branch's stub then jumps by `br x16`.
+
+use A64Processor.Relocations as Relocations
+from A64.Proofs.RoundTrip.Basics use bool_cases
+from A64Native.Chip64 use Allows, HasCode, Shows64, Suits, Takes
+from A64Native.Steps use set_register-same, set_register-twice
+from A64Processor.Chip use a64_chip
+from A64Processor.Registers use Registers
+from A64Small.Core64 use Core64, IsUserAddress, read_zr, rotate_right, set_register
+from A64Small.Machine64 use
+    CanExecute64, CarryOk, IsTarget, MayGive64, access_of64, destination64, execute64, start_of
+from A64Small.Zr use field_is_low
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.a64_assembler.specs.Assembler use InRange, Is, Placement
+from Rattle.a64_assembler.specs.Encoding use encode, encode_word, number, reg_field, relative, sp_fits, word, zero_fits
+from Rattle.a64_assembler.specs.Instructions use
+    Branch, Sp, Zr, Add, AluImm, AluOp, Instruction, JumpIndirect, LoadAddress, Register, Relative, Rotate, ShiftImm,
+    Sub, X16
+from Rattle.a64_assembler.specs.Loaded use HasText, displace, far_branch, far_load, far_page, jump_word, sign_extend
+from Rattle.object.specs.Code use distance, far_words, field_value, little_endian, long_distance
+from Rattle.object.specs.Lemmas.Aarch64 use IsInBranchRange, fills_branch
+from Rattle.object.specs.Lemmas.Relocate use length-little_endian
+from Rattle.object.types use Far48, FarPage48
+from RattleFunction.Processor use Cpu, Image, Rights, atomic, plain
+from native.Bool use leb, ltb
+from native.List use get_or, length, length-append
+from std.Bool use Bool, cond, false, true
+from std.Logic use inl, inr
+from std.List use List, [], ◌∷◌, ◌++◌
+from std.Option use Option, none, some
+from native.Nat use add_assoc, suc-add, zero-add
+from Prim.Native.Nat use suc, zero
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+-- What the chip is to do for each instruction, which is the `executes` of `Follows64`.
+abbrev pub Executes : Type 0
+Executes =
+    (image : Image) (at : Placement) (rights : Rights) (i : Instruction) (from to : ℕ)
+    (registers : Registers) (s : Core64)
+    → HasCode image at.image
+    → Is i at from to
+    → Shows64 a64_chip registers from s
+    → ((address : ℕ) → s.bytes address < 256)
+    → ((address n : ℕ) → image.bytes address ≡ some n → n < 256)
+    → CanExecute64 i to s
+    → Allows rights (access_of64 i s)
+    → Suits rights i
+    → let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
+      a64_chip.MayRun image rights cpu
+      × ((after : Cpu Registers)
+          → a64_chip.Step image rights cpu after
+          → (result : ℕ) × MayGive64 i s result
+            × Shows64 a64_chip after.registers (destination64 i to s) (execute64 i to result s)
+            × (after.bytes ≡ (execute64 i to result s).bytes))
+
+-- ## The words, as the assembler encodes them
+
+-- The opcode of an `add` or a `sub` of an immediate.
+abbrev pub opcode : Bool → ℕ
+opcode true = 0x9100_0000
+opcode false = 0xD100_0000
+
+opcode_top : (way : Bool) → opcode way ≤ 0xD100_0000
+opcode_top true = omega
+opcode_top false = omega
+
+abbrev pub way_op : Bool → AluOp
+way_op true = Add
+way_op false = Sub
+
+pub field_of : (r : Register) → number r < 31 → reg_field r ≡ number r
+field_of Sp small = absurd (omega only (small))
+field_of Zr small = absurd (omega only (small))
+field_of r small = refl
+
+pub names_of : (r : Register) → number r < 31
+    → (zero_fits r ≡ true) × (sp_fits r ≡ true)
+names_of Sp small = absurd (omega only (small))
+names_of Zr small = absurd (omega only (small))
+names_of r small = (refl, refl)
+
+adr-is-encoded : (r : Register) → number r < 31
+    → little_endian 4 (0x1000_0000 + number r) ≡ encode (Relative (LoadAddress r) 0)
+unfolding encode encode_word relative
+adr-is-encoded r small =
+    rw ((names_of r small).0, field_of r small)
+      (Relocations.little_endian-word _ ∙ ap word omega)
+
+imm-is-encoded : (way shifted : Bool) (r : Register) (k : ℕ) → number r < 31 → k < 4096
+    → little_endian 4 (opcode way + cond shifted 0x400000 0 + number r * 33 + k * 1024)
+      ≡ encode (AluImm (way_op way) r r k shifted)
+unfolding encode encode_word
+imm-is-encoded true shifted r k small low =
+    let fits : ltb k 4096 ≡ true = grind in
+    rw (fits, (names_of r small).1, field_of r small)
+      (Relocations.little_endian-word _ ∙ ap word omega)
+imm-is-encoded false shifted r k small low =
+    let fits : ltb k 4096 ≡ true = grind in
+    rw (fits, (names_of r small).1, field_of r small)
+      (Relocations.little_endian-word _ ∙ ap word omega)
+
+ror-is-encoded : (r : Register) (k : ℕ) → number r < 31 → k < 64
+    → little_endian 4 (0x93C0_0000 + number r * 65536 + number r * 33 + k * 1024)
+      ≡ encode (ShiftImm Rotate r r k)
+unfolding encode encode_word
+ror-is-encoded r k small low =
+    let fits : ltb k 64 ≡ true = grind in
+    simp ((names_of r small).0, fits, field_of r small) (Relocations.little_endian-word _ ∙ ap word omega)
+
+-- ## The words that the linker fills in
+
+-- One field of a stub at `start`: the distance counts from `start`, whichever word it is.
+far_value : (r k start place target ahead : ℕ)
+    → r < 32 → k < 8
+    → place ≡ start + 4 * k
+    → start < 2 ^ 48
+    → long_distance start target ≡ ahead
+    → field_value (Far48 (r * 8 + k)) place target ≡ get_or (far_words r ahead) k 0 % 2 ^ 32
+far_value r k start place target ahead small_r small_k at low far =
+    let register : (r * 8 + k) / 8 ≡ r = omega in
+    let which : (r * 8 + k) % 8 ≡ k = omega in
+    let back : long_distance (4 * k) place ≡ start = omega in
+    ap (λ w. get_or (far_words w (long_distance (long_distance (4 * ((r * 8 + k) % 8)) place) target))
+            ((r * 8 + k) % 8) 0 % 2 ^ 32) register
+    ∙ ap (λ w. get_or (far_words r (long_distance (long_distance (4 * w) place) target)) w 0 % 2 ^ 32)
+        which
+    ∙ ap (λ p. get_or (far_words r (long_distance p target)) k 0 % 2 ^ 32) back
+    ∙ ap (λ a. get_or (far_words r a) k 0 % 2 ^ 32) far
+
+-- The seven words for a distance `d`, forward or backward.
+abbrev pub stub_words : (way : Bool) (r d : ℕ) → List ℕ
+stub_words way r d =
+    let low = opcode way + (r * 32 + r) in
+    let high = low + 2 ^ 22 in
+    let rotate = 0x93C0_0000 + r * 2 ^ 16 + (r * 32 + r) in
+    [ 0x1000_0000 + r, low + d % 4096 * 1024, high + d / 2 ^ 12 % 4096 * 1024, rotate + 24 * 1024,
+      low + d / 2 ^ 24 % 4096 * 1024, high + d / 2 ^ 36 % 4096 * 1024, rotate + 40 * 1024 ]
+
+words_forward : (r d : ℕ) → ltb d (2 ^ 63) ≡ true → far_words r d ≡ stub_words true r d
+words_forward r d is_forward = rw (is_forward) refl
+
+words_backward : (r d : ℕ) → ltb (2 ^ 64 - d) (2 ^ 63) ≡ false → 2 ^ 64 - (2 ^ 64 - d) ≡ d
+    → far_words r (2 ^ 64 - d) ≡ stub_words false r d
+words_backward r d is_backward around = rw (is_backward, around) refl
+
+-- Which way the target is, and how far.
+pub record Far (start target : ℕ) : Type 0 where
+  pub way : Bool
+  pub d : ℕ
+  pub measured : cond way (target ≡ start + d) (start ≡ target + d)
+  pub words : (r : ℕ) → r < 31 → far_words r (long_distance start target) ≡ stub_words way r d
+
+far_of : (start target : ℕ) → start < 2 ^ 48 → target < 2 ^ 48 → Far start target
+far_of start target low_start low_target =
+    elim (bool_cases (leb start target)) [
+      | inl forward ↦
+          let below : start ≤ target = grind in
+          let d = target - start in
+          let ahead : long_distance start target ≡ d = omega in
+          let is_forward : ltb d (2 ^ 63) ≡ true = grind in
+          record {
+            way = true;
+            d = d;
+            measured = omega;
+            words = λ r small.
+              ap (far_words r) ahead
+              ∙ words_forward r d is_forward;
+          }
+      | inr backward ↦
+          let above : target < start = grind in
+          let d = start - target in
+          let ahead : long_distance start target ≡ 2 ^ 64 - d = omega in
+          let is_backward : ltb (2 ^ 64 - d) (2 ^ 63) ≡ false = grind in
+          let around : 2 ^ 64 - (2 ^ 64 - d) ≡ d = omega in
+          record {
+            way = false;
+            d = d;
+            measured = omega;
+            words = λ r small.
+              ap (far_words r) ahead
+              ∙ words_backward r d is_backward around;
+          }
+    ]
+
+-- ## The arithmetic
+
+-- `ror` of a word by 24 and by 40.
+abbrev pub turn24 : ℕ → ℕ
+turn24 v = v % 2 ^ 64 / 2 ^ 24 + v % 2 ^ 24 * 2 ^ 40
+
+abbrev pub turn40 : ℕ → ℕ
+turn40 v = v % 2 ^ 64 / 2 ^ 40 + v % 2 ^ 40 * 2 ^ 24
+
+abbrev pub step : Bool → (v k : ℕ) → ℕ
+step true v k = (v + k) % 2 ^ 64
+step false v k = (v + (2 ^ 64 - k % 2 ^ 64)) % 2 ^ 64
+
+-- What the register holds after each word.
+abbrev pub after1 : Bool → (start d : ℕ) → ℕ
+after1 way start d = step way start (d % 4096)
+
+abbrev pub after2 : Bool → (start d : ℕ) → ℕ
+after2 way start d = step way (after1 way start d) (d / 2 ^ 12 % 4096 * 4096)
+
+abbrev pub after3 : Bool → (start d : ℕ) → ℕ
+after3 way start d = turn24 (after2 way start d)
+
+abbrev pub after4 : Bool → (start d : ℕ) → ℕ
+after4 way start d = step way (after3 way start d) (d / 2 ^ 24 % 4096)
+
+abbrev pub after5 : Bool → (start d : ℕ) → ℕ
+after5 way start d = step way (after4 way start d) (d / 2 ^ 36 % 4096 * 4096)
+
+abbrev pub after6 : Bool → (start d : ℕ) → ℕ
+after6 way start d = turn40 (after5 way start d)
+
+-- The turned word with the target's high part below and its low 24 bits on top turns back to it.
+back_again : (target : ℕ) → target < 2 ^ 48
+    → turn40 (target / 2 ^ 24 + target % 2 ^ 24 * 2 ^ 40) ≡ target
+back_again target low =
+    let v = target / 2 ^ 24 + target % 2 ^ 24 * 2 ^ 40 in
+    let whole : v % 2 ^ 64 ≡ v = omega in
+    let top : v / 2 ^ 40 ≡ target % 2 ^ 24 = omega in
+    let bottom : v % 2 ^ 40 ≡ target / 2 ^ 24 = omega in
+    omega only (whole, top, bottom)
+
+lands : (way : Bool) (start target d : ℕ)
+    → start < 2 ^ 48
+    → target < 2 ^ 48
+    → cond way (target ≡ start + d) (start ≡ target + d)
+    → after6 way start d ≡ target
+lands true start target d low_start low_target measured =
+    let two : after2 true start d ≡ start + d % 2 ^ 24 = omega in
+    let q : ℕ = (start + d % 2 ^ 24) / 2 ^ 24 in
+    let m : (start + d % 2 ^ 24) % 2 ^ 24 ≡ target % 2 ^ 24 = omega in
+    let three : after3 true start d ≡ q + target % 2 ^ 24 * 2 ^ 40 =
+      ap turn24 two ∙ omega in
+    let parts : d / 2 ^ 24 % 4096 + d / 2 ^ 36 % 4096 * 4096 ≡ d / 2 ^ 24 = omega in
+    let sum : q + d / 2 ^ 24 ≡ target / 2 ^ 24 = omega in
+    let five : after5 true start d ≡ target / 2 ^ 24 + target % 2 ^ 24 * 2 ^ 40 =
+      ap (λ v. step true (step true v (d / 2 ^ 24 % 4096)) (d / 2 ^ 36 % 4096 * 4096)) three
+      ∙ omega in
+    ap turn40 five ∙ back_again target low_target
+lands false start target d low_start low_target measured =
+    let two : after2 false start d ≡ target + d / 2 ^ 24 * 2 ^ 24 = omega in
+    let three : after3 false start d ≡ target / 2 ^ 24 + d / 2 ^ 24 + target % 2 ^ 24 * 2 ^ 40 =
+      ap turn24 two ∙ omega in
+    let parts : d / 2 ^ 24 % 4096 + d / 2 ^ 36 % 4096 * 4096 ≡ d / 2 ^ 24 = omega in
+    let five : after5 false start d ≡ target / 2 ^ 24 + target % 2 ^ 24 * 2 ^ 40 =
+      ap (λ v. step false (step false v (d / 2 ^ 24 % 4096)) (d / 2 ^ 36 % 4096 * 4096)) three
+      ∙ omega in
+    ap turn40 five ∙ back_again target low_target
+
+-- ## Running the words
+
+far-size : (r start target : ℕ) → length (far_load Far48 r start target) ≡ 28
+far-size r start target =
+    simp (length-append, length-little_endian) refl
+
+get_or-front : (xs ys : List ℕ) (i : ℕ) → i < length xs → get_or (xs ++ ys) i 0 ≡ get_or xs i 0
+get_or-front [] ys i is_index = absurd omega
+get_or-front (x ∷ xs) ys zero is_index = refl
+get_or-front (x ∷ xs) ys (suc i) is_index = get_or-front xs ys i omega
+
+get_or-back : (xs ys : List ℕ) (i : ℕ) → get_or (xs ++ ys) (length xs + i) 0 ≡ get_or ys i 0
+get_or-back [] ys i = ap (λ n. get_or ys n 0) (zero-add i)
+get_or-back (x ∷ xs) ys i =
+    ap (λ n. get_or (x ∷ xs ++ ys) n 0) (suc-add (length xs) i) ∙ get_or-back xs ys i
+
+-- The text that holds two lists one after the other holds each.
+pub split : {p : ℕ → Option ℕ} {address : ℕ} (xs ys : List ℕ)
+    → HasText p address (xs ++ ys)
+    → HasText p address xs × HasText p (address + length xs) ys
+split {p} {address} xs ys text =
+    let size = length-append xs ys in
+    (record {
+      in_user_space = omega text.in_user_space;
+      byte = λ i is_index. text.byte i omega ∙ ap some (get_or-front xs ys i is_index);
+    },
+      record {
+        in_user_space = omega text.in_user_space;
+        byte = λ i is_index.
+            ap p (add_assoc address (length xs) i)
+            ∙ text.byte (length xs + i) omega
+            ∙ ap some (get_or-back xs ys i);
+      })
+
+-- A word in the text that is the encoding of an instruction is that instruction.
+pub is_word : (i : Instruction) (at : Placement) (from to f w : ℕ)
+    → HasText at.image.text from (little_endian 4 f)
+    → f ≡ w
+    → little_endian 4 w ≡ encode i
+    → from % 4 ≡ 0
+    → to ≡ from + 4
+    → Is i at from to
+is_word i at from to f w text filled encoded aligned ends =
+    let same : little_endian 4 f ≡ encode i = ap (little_endian 4) filled ∙ encoded in
+    let size : length (little_endian 4 f) ≡ 4 = length-little_endian 4 f in
+    let in_range : InRange i = sym (ap length same) ∙ size in
+    record {
+      has_text = subst (λ l. HasText at.image.text from l) same text;
+      ends = ends ∙ ap (λ n. from + n) (sym in_range);
+      in_range = in_range;
+      is_aligned = aligned;
+    }
+
+pub suits_none : (rights : Rights) → Allows rights none → (i : Instruction) → Suits rights i
+suits_none (plain _ _) _ _ = tt
+suits_none (atomic _) bad _ = absurd bad
+
+-- The chip takes one instruction that accesses nothing and leaves `core'`, and goes on at `next`.
+pub one : Executes
+    → (image : Image) (at : Placement) (rights : Rights) (i : Instruction) (from to : ℕ)
+    → (core core' : Core64) (next n : ℕ) (cpu : Cpu Registers) (Then : Cpu Registers → Type 0)
+    → HasCode image at.image
+    → Is i at from to
+    → Shows64 a64_chip cpu.registers from core
+    → cpu.bytes ≡ core.bytes
+    → ((a : ℕ) → core.bytes a < 256)
+    → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
+    → CanExecute64 i to core
+    → access_of64 i core ≡ none
+    → Allows rights none
+    → ((result : ℕ) → execute64 i to result core ≡ core')
+    → destination64 i to core ≡ next
+    → ((after : Cpu Registers)
+        → Shows64 a64_chip after.registers next core'
+        → after.bytes ≡ core'.bytes
+        → Takes a64_chip n image rights after Then)
+    → Takes a64_chip (suc n) image rights cpu Then
+one executes image at rights i from to core core' next n cpu Then has_code code shows bytes small
+    image_small can access allowed does goes rest =
+    let same : record { registers = cpu.registers; bytes = core.bytes } ≡ cpu =
+      ap (λ b. record { registers = cpu.registers; bytes = b }) (sym bytes) in
+    let (may, steps) =
+      executes image at rights i from to cpu.registers core has_code code shows small image_small can
+        (subst⁻¹ (λ a. Allows rights a) access allowed) (suits_none rights allowed i) in
+    (subst (λ c. a64_chip.MayRun image rights c) same may,
+     λ after step.
+       let (result, _, shows', bytes') =
+         steps after (subst⁻¹ (λ c. a64_chip.Step image rights c after) same step) in
+       rest after
+         (subst (λ p. Shows64 a64_chip after.registers p core') goes
+            (subst (λ c. Shows64 a64_chip after.registers (destination64 i to core) c) (does result)
+               shows'))
+         (bytes' ∙ ap (λ c. c.bytes) (does result)))
+
+-- Neither takes the carry flag.
+carry_free : (way : Bool) (s : Core64) → CarryOk (way_op way) s
+carry_free true _ = tt
+carry_free false _ = tt
+
+-- What an `add` or a `sub` of an immediate leaves in the register, and `ror`.
+abbrev pub imm_value : (k : ℕ) → Bool → ℕ
+imm_value k shifted = cond shifted (k * 4096) k
+
+pub does_imm : (way shifted : Bool) (r : Register) → number r < 31 → (k v to result : ℕ) (s : Core64)
+    → execute64 (AluImm (way_op way) r r k shifted) to result (set_register r v s)
+      ≡ set_register r (step way v (imm_value k shifted)) s
+does_imm true shifted r small k v to result s =
+    rw (field_is_low r small, set_register-same r v s, set_register-twice r v) refl
+does_imm false shifted r small k v to result s =
+    rw (field_is_low r small, set_register-same r v s, set_register-twice r v) refl
+
+does_ror : (r : Register) → number r < 31 → (k v to result : ℕ) (s : Core64)
+    → execute64 (ShiftImm Rotate r r k) to result (set_register r v s)
+      ≡ set_register r (rotate_right 64 v k) s
+does_ror r small k v to result s =
+    rw (field_is_low r small, set_register-same r v s, set_register-twice r v) refl
+
+does_adr : (r : Register) → number r < 31 → (from result : ℕ) (s : Core64)
+    → from < 2 ^ 48
+    → execute64 (Relative (LoadAddress r) 0) (from + 4) result s ≡ set_register r from s
+unfolding sign_extend
+does_adr r small from result s low =
+    let starts : displace (start_of (from + 4)) 0 ≡ from = grind in
+    rw (field_is_low r small, starts) refl
+
+-- The seven words of a stub leave the target in `r`.
+pub far_load_runs : Executes
+    → (image : Image) (at : Placement) (rights : Rights) (r : Register) (from target n : ℕ)
+    → (s : Core64) (cpu : Cpu Registers) (Then : Cpu Registers → Type 0)
+    → HasCode image at.image
+    → HasText at.image.text from (far_load Far48 (number r) from target)
+    → number r < 31
+    → from < 2 ^ 48
+    → target < 2 ^ 48
+    → from % 4 ≡ 0
+    → Shows64 a64_chip cpu.registers from s
+    → cpu.bytes ≡ s.bytes
+    → ((a : ℕ) → s.bytes a < 256)
+    → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
+    → Allows rights none
+    → ((after : Cpu Registers)
+        → Shows64 a64_chip after.registers (from + 28) (set_register r target s)
+        → after.bytes ≡ s.bytes
+        → Takes a64_chip n image rights after Then)
+    → Takes a64_chip (suc (suc (suc (suc (suc (suc (suc n))))))) image rights cpu Then
+far_load_runs executes image at rights r from target n s cpu Then has_code text small low_start
+    low_target aligned shows bytes s_small image_small allowed rest =
+    let R = number r in
+    let far = far_of from target low_start low_target in
+    let way = far.way in
+    let d = far.d in
+    let top : opcode way ≤ 0xD100_0000 = opcode_top way in
+    let value : (k : ℕ) → k < 8 → (what : ℕ) → what ≡ R * 8 + k → (place : ℕ) → place ≡ from + 4 * k
+        → field_value (Far48 what) place target ≡ get_or (stub_words way R d) k 0 % 2 ^ 32 =
+      λ k small_k what which place at_place.
+        ap (λ w. field_value (Far48 w) place target) which
+        ∙ far_value R k from place target (long_distance from target) (omega only (small)) small_k
+          at_place low_start refl
+        ∙ ap (λ l. get_or l k 0 % 2 ^ 32) (far.words R small) in
+    let w0 = little_endian 4 (field_value (Far48 (R * 8)) from target) in
+    let w1 = little_endian 4 (field_value (Far48 (R * 8 + 1)) (from + 4) target) in
+    let w2 = little_endian 4 (field_value (Far48 (R * 8 + 2)) (from + 8) target) in
+    let w3 = little_endian 4 (field_value (Far48 (R * 8 + 3)) (from + 12) target) in
+    let w4 = little_endian 4 (field_value (Far48 (R * 8 + 4)) (from + 16) target) in
+    let w5 = little_endian 4 (field_value (Far48 (R * 8 + 5)) (from + 20) target) in
+    let w6 = little_endian 4 (field_value (Far48 (R * 8 + 6)) (from + 24) target) in
+    let (text05, text6) = split (w0 ++ w1 ++ w2 ++ w3 ++ w4 ++ w5) w6 text in
+    let (text04, text5) = split (w0 ++ w1 ++ w2 ++ w3 ++ w4) w5 text05 in
+    let (text03, text4) = split (w0 ++ w1 ++ w2 ++ w3) w4 text04 in
+    let (text02, text3) = split (w0 ++ w1 ++ w2) w3 text03 in
+    let (text01, text2) = split (w0 ++ w1) w2 text02 in
+    let (text0, text1) = split w0 w1 text01 in
+    let one_word : (f : ℕ) → length (little_endian 4 f) ≡ 4 = λ f. length-little_endian 4 f in
+    let size1 : length (w0 ++ w1) ≡ 8 =
+      length-append w0 w1 ∙ (omega only (one_word (field_value (Far48 (R * 8)) from target), one_word (field_value (Far48 (R * 8 + 1)) (from + 4) target))) in
+    let size2 : length (w0 ++ w1 ++ w2) ≡ 12 =
+      length-append (w0 ++ w1) w2 ∙ (omega only (size1, one_word (field_value (Far48 (R * 8 + 2)) (from + 8) target))) in
+    let size3 : length (w0 ++ w1 ++ w2 ++ w3) ≡ 16 =
+      length-append (w0 ++ w1 ++ w2) w3 ∙ (omega only (size2, one_word (field_value (Far48 (R * 8 + 3)) (from + 12) target))) in
+    let size4 : length (w0 ++ w1 ++ w2 ++ w3 ++ w4) ≡ 20 =
+      length-append (w0 ++ w1 ++ w2 ++ w3) w4 ∙ (omega only (size3, one_word (field_value (Far48 (R * 8 + 4)) (from + 16) target))) in
+    let size5 : length (w0 ++ w1 ++ w2 ++ w3 ++ w4 ++ w5) ≡ 24 =
+      length-append (w0 ++ w1 ++ w2 ++ w3 ++ w4) w5 ∙ (omega only (size4, one_word (field_value (Far48 (R * 8 + 5)) (from + 20) target))) in
+    let moved : (a b : ℕ) (l : List ℕ) → a ≡ b → HasText at.image.text a l → HasText at.image.text b l =
+      λ a b l same t. subst (λ x. HasText at.image.text x l) same t in
+    let low12 : d % 4096 < 4096 = omega in
+    let i0 = is_word (Relative (LoadAddress r) 0) at from (from + 4) _ _ text0
+      (value 0 omega (R * 8) omega from omega) (ap (little_endian 4) omega ∙ adr-is-encoded r small) aligned refl in
+    let i1 = is_word (AluImm (way_op way) r r (d % 4096) false) at (from + 4) (from + 8) _ _
+      (moved _ (from + 4) w1 (ap (λ z. from + z) (one_word _)) text1) (value 1 omega (R * 8 + 1) omega (from + 4) omega)
+      (ap (little_endian 4) omega ∙ imm-is-encoded way false r (d % 4096) small omega) omega omega in
+    let i2 = is_word (AluImm (way_op way) r r (d / 2 ^ 12 % 4096) true) at (from + 8) (from + 12) _ _
+      (moved _ (from + 8) w2 (ap (λ z. from + z) size1) text2) (value 2 omega (R * 8 + 2) omega (from + 8) omega)
+      (ap (little_endian 4) omega ∙ imm-is-encoded way true r (d / 2 ^ 12 % 4096) small omega)
+      omega omega in
+    let i3 = is_word (ShiftImm Rotate r r 24) at (from + 12) (from + 16) _ _
+      (moved _ (from + 12) w3 (ap (λ z. from + z) size2) text3) (value 3 omega (R * 8 + 3) omega (from + 12) omega)
+      (ap (little_endian 4) omega ∙ ror-is-encoded r 24 small omega) omega omega in
+    let i4 = is_word (AluImm (way_op way) r r (d / 2 ^ 24 % 4096) false) at (from + 16) (from + 20) _ _
+      (moved _ (from + 16) w4 (ap (λ z. from + z) size3) text4) (value 4 omega (R * 8 + 4) omega (from + 16) omega)
+      (ap (little_endian 4) omega ∙ imm-is-encoded way false r (d / 2 ^ 24 % 4096) small omega)
+      omega omega in
+    let i5 = is_word (AluImm (way_op way) r r (d / 2 ^ 36 % 4096) true) at (from + 20) (from + 24) _ _
+      (moved _ (from + 20) w5 (ap (λ z. from + z) size4) text5) (value 5 omega (R * 8 + 5) omega (from + 20) omega)
+      (ap (little_endian 4) omega ∙ imm-is-encoded way true r (d / 2 ^ 36 % 4096) small omega)
+      omega omega in
+    let i6 = is_word (ShiftImm Rotate r r 40) at (from + 24) (from + 28) _ _
+      (moved _ (from + 24) w6 (ap (λ z. from + z) size5) text6) (value 6 omega (R * 8 + 6) omega (from + 24) omega)
+      (ap (little_endian 4) omega ∙ ror-is-encoded r 40 small omega) omega omega in
+    let c : ℕ → Core64 = λ v. set_register r v s in
+    one executes image at rights _ from (from + 4) s (c from) (from + 4) (suc (suc (suc (suc (suc (suc n)))))) cpu Then has_code i0 shows
+      bytes s_small image_small tt refl allowed
+      (λ result. does_adr r small from result s low_start) refl
+      (λ a1 shows1 bytes1.
+    one executes image at rights _ (from + 4) (from + 8) (c from) (c (after1 way from d)) (from + 8)
+      (suc (suc (suc (suc (suc n))))) a1 Then has_code i1 shows1 bytes1 s_small image_small (carry_free way _) refl allowed
+      (λ result. does_imm way false r small (d % 4096) from (from + 8) result s) refl
+      (λ a2 shows2 bytes2.
+    one executes image at rights _ (from + 8) (from + 12) (c (after1 way from d))
+      (c (after2 way from d)) (from + 12) (suc (suc (suc (suc n)))) a2 Then has_code i2 shows2 bytes2 s_small image_small (carry_free way _)
+      refl allowed
+      (λ result. does_imm way true r small (d / 2 ^ 12 % 4096) (after1 way from d) (from + 12) result s)
+      refl
+      (λ a3 shows3 bytes3.
+    one executes image at rights _ (from + 12) (from + 16) (c (after2 way from d))
+      (c (after3 way from d)) (from + 16) (suc (suc (suc n))) a3 Then has_code i3 shows3 bytes3 s_small image_small tt
+      refl allowed
+      (λ result. does_ror r small 24 (after2 way from d) (from + 16) result s) refl
+      (λ a4 shows4 bytes4.
+    one executes image at rights _ (from + 16) (from + 20) (c (after3 way from d))
+      (c (after4 way from d)) (from + 20) (suc (suc n)) a4 Then has_code i4 shows4 bytes4 s_small image_small (carry_free way _)
+      refl allowed
+      (λ result. does_imm way false r small (d / 2 ^ 24 % 4096) (after3 way from d) (from + 20) result s)
+      refl
+      (λ a5 shows5 bytes5.
+    one executes image at rights _ (from + 20) (from + 24) (c (after4 way from d))
+      (c (after5 way from d)) (from + 24) (suc n) a5 Then has_code i5 shows5 bytes5 s_small image_small (carry_free way _)
+      refl allowed
+      (λ result. does_imm way true r small (d / 2 ^ 36 % 4096) (after4 way from d) (from + 24) result s)
+      refl
+      (λ a6 shows6 bytes6.
+    one executes image at rights _ (from + 24) (from + 28) (c (after5 way from d))
+      (c (after6 way from d)) (from + 28) n a6 Then has_code i6 shows6 bytes6 s_small image_small tt
+      refl allowed
+      (λ result. does_ror r small 40 (after5 way from d) (from + 28) result s) refl
+      (λ a7 shows7 bytes7.
+        let arrived : after6 way from d ≡ target =
+          lands way from target d low_start low_target far.measured in
+        rest a7 (subst (λ v. Shows64 a64_chip a7.registers (from + 28) (c v)) arrived shows7)
+          bytes7)))))))
+
+-- ## A branch's stub
+
+br-encoded : little_endian 4 0xD61F_0200 ≡ encode (JumpIndirect X16)
+unfolding encode encode_word little_endian
+br-encoded = refl
+
+br-word : (at : Placement) (from : ℕ)
+    → HasText at.image.text from (little_endian 4 0xD61F_0200)
+    → from % 4 ≡ 0
+    → Is (JumpIndirect X16) at from (from + 4)
+br-word at from text aligned =
+    is_word (JumpIndirect X16) at from (from + 4) _ _ text refl br-encoded aligned refl
+
+-- The seven words of `far_load Far48 16 from address` and `br x16`, run from `from`, reach `address`
+-- with `x16` the address and nothing else changed.
+pub goes_far_stub : Executes
+    → (image : Image) (at : Placement) (rights : Rights) (address from : ℕ)
+    → (registers : Registers) (s : Core64)
+    → HasCode image at.image
+    → HasText at.image.text from (far_branch from address)
+    → IsUserAddress from
+    → from % 4 ≡ 0
+    → IsUserAddress address
+    → address % 4 ≡ 0
+    → Shows64 a64_chip registers from s
+    → ((a : ℕ) → s.bytes a < 256)
+    → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
+    → Allows rights none
+    → let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
+      Takes a64_chip 8 image rights cpu λ after.
+        Shows64 a64_chip after.registers address (set_register X16 address s) × (after.bytes ≡ s.bytes)
+goes_far_stub executes image at rights address from registers s has_code text low_start aligned
+    low_target target_aligned shows s_small image_small allowed =
+    let small : number X16 < 31 = omega in
+    let cpu : Cpu Registers = record { registers = registers; bytes = s.bytes } in
+    let (load, jump) = split (far_load Far48 16 from address) (little_endian 4 0xD61F_0200) text in
+    let size : length (far_load Far48 16 from address) ≡ 28 =
+      far-size 16 from address in
+    let br = br-word at (from + 28)
+      (subst (λ n. HasText at.image.text (from + n) (little_endian 4 0xD61F_0200)) size jump) omega in
+    let last : Core64 = set_register X16 address s in
+    let Then : Cpu Registers → Type 0 = λ after.
+      Shows64 a64_chip after.registers address last × (after.bytes ≡ s.bytes) in
+    far_load_runs executes image at rights X16 from address 1 s cpu Then has_code load small
+      low_start low_target aligned shows refl s_small image_small allowed
+      (λ after shows' bytes'.
+        let target : IsTarget (read_zr X16 last) =
+          subst⁻¹ IsTarget (set_register-same X16 address s) (low_target, target_aligned) in
+        one executes image at rights (JumpIndirect X16) (from + 28) (from + 28 + 4) last last address 0
+          after Then has_code br shows' bytes' s_small image_small target refl allowed (λ result. refl)
+          (set_register-same X16 address s)
+          (λ done shows_done bytes_done. (shows_done, bytes_done)))
+
+-- ## The stub of an `adrp`
+
+-- A `b` to a target within its reach.
+b-encoded : (place target : ℕ) → IsInBranchRange place target
+    → little_endian 4 (jump_word place target) ≡ encode (Relative Branch (distance place target))
+b-encoded place target in_range =
+    Relocations.little_endian-word _
+    ∙ sym (Relocations.fill_placeholder fills_branch 0x1400_0000 place target omega)
+    ∙ Relocations.branch-is-encoded place target in_range
+
+b-lands : (place target : ℕ) → IsInBranchRange place target → place < 2 ^ 48 → target < 2 ^ 48
+    → displace (start_of (place + 4)) (distance place target) ≡ target
+unfolding sign_extend
+b-lands place target (aligned, inl forward) low_place low_target =
+    let starts : start_of (place + 4) ≡ place = omega in
+    ap (λ a. displace a (distance place target)) starts ∙ grind only (forward, low_place, low_target)
+b-lands place target (aligned, inr backward) low_place low_target =
+    let starts : start_of (place + 4) ≡ place = omega in
+    ap (λ a. displace a (distance place target)) starts ∙ grind only (backward, low_place, low_target)
+
+-- A `b` takes the code to its target and changes nothing.
+pub jumps_to : Executes
+    → (image : Image) (at : Placement) (rights : Rights) (from target n : ℕ)
+    → (core : Core64) (cpu : Cpu Registers) (Then : Cpu Registers → Type 0)
+    → HasCode image at.image
+    → HasText at.image.text from (little_endian 4 (jump_word from target))
+    → from % 4 ≡ 0
+    → IsInBranchRange from target
+    → from < 2 ^ 48
+    → target < 2 ^ 48
+    → target % 4 ≡ 0
+    → Shows64 a64_chip cpu.registers from core
+    → cpu.bytes ≡ core.bytes
+    → ((a : ℕ) → core.bytes a < 256)
+    → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
+    → Allows rights none
+    → ((after : Cpu Registers)
+        → Shows64 a64_chip after.registers target core
+        → after.bytes ≡ core.bytes
+        → Takes a64_chip n image rights after Then)
+    → Takes a64_chip (suc n) image rights cpu Then
+jumps_to executes image at rights from target n core cpu Then has_code text aligned in_range low_from
+    low_target target_aligned shows bytes core_small image_small allowed rest =
+    let i = Relative Branch (distance from target) in
+    let code : Is i at from (from + 4) =
+      is_word i at from (from + 4) (jump_word from target) (jump_word from target) text refl
+        (b-encoded from target in_range) aligned refl in
+    let there = b-lands from target in_range low_from low_target in
+    one executes image at rights i from (from + 4) core core target n cpu Then has_code code shows
+      bytes core_small image_small
+      (subst⁻¹ IsTarget there (low_target, target_aligned)) refl allowed (λ result. refl) there rest
+
+-- The `b` at `from`, the seven words at `stub` and the `b` back leave the target's page in `r` and go on
+-- after the `adrp`.
+pub page_stub_runs : Executes
+    → (image : Image) (at : Placement) (rights : Rights) (r : Register) (from stub target n : ℕ)
+    → (s : Core64) (cpu : Cpu Registers) (Then : Cpu Registers → Type 0)
+    → HasCode image at.image
+    → number r < 31
+    → HasText at.image.text from (little_endian 4 (jump_word from stub))
+    → HasText at.image.text stub (far_page (number r) stub target (from + 4))
+    → from % 4 ≡ 0
+    → from ≤ stub
+    → stub + 32 ≤ from + 2 ^ 27
+    → stub % 4 ≡ 0
+    → IsUserAddress (stub + 28)
+    → IsUserAddress target
+    → Shows64 a64_chip cpu.registers from s
+    → cpu.bytes ≡ s.bytes
+    → ((a : ℕ) → s.bytes a < 256)
+    → ((a n : ℕ) → image.bytes a ≡ some n → n < 256)
+    → Allows rights none
+    → ((after : Cpu Registers)
+        → Shows64 a64_chip after.registers (from + 4) (set_register r (target / 4096 * 4096) s)
+        → after.bytes ≡ s.bytes
+        → Takes a64_chip n image rights after Then)
+    → Takes a64_chip (suc (suc (suc (suc (suc (suc (suc (suc (suc n))))))))) image rights cpu Then
+page_stub_runs executes image at rights r from stub target n s cpu Then has_code small first words
+    aligned above near stub_aligned stub_low target_low shows bytes s_small image_small allowed rest =
+    let page = target / 4096 * 4096 in
+    let (load, back) =
+      split (far_load FarPage48 (number r) stub target) (little_endian 4 (jump_word (stub + 28) (from + 4)))
+        words in
+    let size : length (far_load FarPage48 (number r) stub target) ≡ 28 =
+      far-size (number r) stub page in
+    let back_text =
+      subst (λ n. HasText at.image.text (stub + n) (little_endian 4 (jump_word (stub + 28) (from + 4))))
+        size back in
+    let low_stub : stub < 2 ^ 48 = omega only (stub_low) in
+    let low_next : from + 4 < 2 ^ 48 = omega only (first.in_user_space, length-little_endian 4 (jump_word from stub)) in
+    let low_from : from < 2 ^ 48 = omega in
+    let low_page : page < 2 ^ 48 = omega in
+    let forward : long_distance from stub ≡ stub - from = omega in
+    let backward : long_distance (stub + 28) (from + 4) ≡ 2 ^ 64 - (stub + 24 - from) = omega in
+    let there : IsInBranchRange from stub =
+      (omega only (forward, above, aligned, stub_aligned), inl (omega only (forward, above, near))) in
+    let here : IsInBranchRange (stub + 28) (from + 4) =
+      (omega only (backward, above, near, aligned, stub_aligned),
+       inr (omega only (backward, above, near))) in
+    let last : Core64 = set_register r page s in
+    jumps_to executes image at rights from stub (suc (suc (suc (suc (suc (suc (suc (suc n)))))))) s cpu Then has_code first aligned there low_from
+      low_stub stub_aligned shows bytes s_small image_small allowed
+      (λ a1 shows1 bytes1.
+        far_load_runs executes image at rights r stub page (suc n) s a1 Then has_code load small low_stub
+          low_page stub_aligned shows1 bytes1 s_small image_small allowed
+          (λ a2 shows2 bytes2.
+            jumps_to executes image at rights (stub + 28) (from + 4) n last a2 Then has_code back_text
+              (omega only (stub_aligned)) here stub_low low_next (omega only (aligned)) shows2 bytes2
+              s_small image_small allowed rest))

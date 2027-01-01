@@ -108,12 +108,7 @@ for kind, to in (('specs', 'src/specs'), ('lemmas', 'src/specs/Lemmas')):
         for file in files:
             path = os.path.join(folder, file)
             changes[f'{to}/{os.path.relpath(path, f"{a64}/link/{kind}")}'] = path
-# `modules-proofs` mounts x86-64's `Lemmas.Stubs` for `baseline/linking`'s `Relinked`. It is about x86-64's stubs,
-# and nothing of this library uses it: leave it out.
-listed = f'{mounts}/link/src/specs/Lemmas.antt'
-with open(listed, 'rb') as file:
-    changes['src/specs/Lemmas.antt'] = file.read().replace(b'pub mod Stubs\n', b'')
-config = project('link', changes, without=('src/specs/Lemmas/Stubs.antt',))
+config = project('link', changes)
 config['name'] = 'Mounted_link_a64'
 config['mounts'].update({'X86': f'{model}/chip', 'X86User': f'{model}/user', 'A64': f'{a64}/model/a64'})
 config['mounts']['Rattle.machine_constants'] = f'{out}/machine_constants'

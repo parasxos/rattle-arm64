@@ -309,8 +309,7 @@ program_at_stack {objects} {loaded} can_link program places =
         locals_are_zeros = program.locals_are_zeros;
         locals_are_tight = program.locals_are_tight;
         is_small = program.is_small;
-        is_reachable = program.is_reachable;
-        below = program.below;
+        pages_reach = program.pages_reach;
       starts = program.starts;
         has_pointers = rw (pointers_same program.offset places (definitions_of objects) own targets)
             program.has_pointers;

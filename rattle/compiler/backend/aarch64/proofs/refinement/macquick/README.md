@@ -115,7 +115,8 @@ These are unproved baseline builds. No x86 executable is built.
 made. It takes the `HasCompiledFormBeside` and the stand-in of the program that the MIR optimizer was given,
 both of which the source of the compiler's `build` ensures (`HasForm`). Its premises about safety and the host
 are of that program. `mac_follows_built_beside` takes them from `HasForm`, and `mac_fair_built_beside` says of
-the same build that a whole fair run is a behaviour of that program.
+the same build that a whole fair run is a behaviour of that program. `mac_witness_beside` gives one host,
+launch and process of the model that meet the premises about the launch together.
 
 ## Premises
 

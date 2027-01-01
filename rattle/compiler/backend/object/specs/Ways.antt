@@ -1,0 +1,35 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The ways in which the linker makes an executable's code reach what it names, on AArch64.
+
+from Prim.Native.Nat use ℕ
+from Rattle.object.specs.Code use Code
+from Rattle.object.specs.FarStubs use with_far_stubs
+from Rattle.object.specs.Object use Definition, Object
+from Rattle.object.specs.Types.Contents use Contents
+from Rattle.object.specs.Veneers use with_veneers
+use Rattle.object.types as Kinds
+from std.List use map
+
+pub data Way : Type 0 where
+  direct : Way  -- a `b` and an `adrp` reach everything
+  by_veneers : Way  -- an `adrp` does, and a `b` reaches its own code's veneers
+  by_far_stubs : Way  -- a `b` reaches its own code's stubs, and they reach everything
+
+-- `reach` is how far a `b` reaches.
+mod _ (reach : ℕ) where
+  abbrev pub laid_code : Way → Code → Code
+  laid_code direct code = code
+  laid_code by_veneers code = with_veneers reach code
+  laid_code by_far_stubs code = with_far_stubs reach code
+
+  abbrev pub laid_contents : Way → Contents → Contents
+  laid_contents way (Kinds.Code code) = Kinds.Code (laid_code way code)
+  laid_contents _ contents = contents
+
+  abbrev pub laid : Way → Definition → Definition
+  laid way it = record it { contents = laid_contents way it.contents }
+
+  abbrev pub laid_object : Way → Object → Object
+  laid_object way object = record object { definitions = map (laid way) object.definitions }

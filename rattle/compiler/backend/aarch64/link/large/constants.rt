@@ -1,0 +1,28 @@
+// Copyright 2026 Anthropic PBC
+// SPDX-License-Identifier: Apache-2.0
+
+//! A safe program whose constants take 4.5 GB, so it goes through the linker's stubs, and it has a proof.
+
+const ROOM_BYTES: usize = 1_500_000_000;
+
+#[derive(Drop)]
+enum Constant {
+    Small(u8),
+    Large([u8; ROOM_BYTES]),
+}
+
+static THIRTY: Constant = Constant::Small(30);
+static TEN: Constant = Constant::Small(10);
+static TWO: Constant = Constant::Small(2);
+
+#[inline(never)]
+fn value(constant: &Constant) -> u8 {
+    match constant {
+        Constant::Small(value) => *value,
+        Constant::Large(_) => 0,
+    }
+}
+
+fn main() -> u8 {
+    value(&THIRTY).wrapping_add(value(&TEN)).wrapping_add(value(&TWO))
+}

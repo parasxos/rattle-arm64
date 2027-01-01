@@ -29,7 +29,8 @@ its imports are bound to, and the stubs. The stubs belong to the one `svc` step,
   the writer in `../../../macos/writer` returns, `IsMacFile` says it, under our model of the loader
   (`arm64-evidence/wc/launched`). This theorem doesn't use that yet.
 - Tables, statics and foreign code. The theorem adds no premise about them to the accepted build's own, and it
-  widens none: it is for builds with no added copies of functions in their tables (`no_copies`), statics as the
+  widens none: it is for builds with no added copies of functions in their tables (`no_copies`; for builds
+  with copies see [BuiltBeside.antt](../macquick/specs/BuiltBeside.antt)), statics as the
   program declares them, and foreign code only where the proof has a meaning for it and it makes no system
   call. The shim and `gate.s` are not the program's foreign code: they are the premise of the `svc` step, and
   nothing is proved of their words.

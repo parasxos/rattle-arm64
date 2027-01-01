@@ -21,6 +21,7 @@ from Rattle.linux.specs.Lemmas.Executable use chip_of
 from Rattle.macfair.specs.Fair use mac_run_is_allowed
 from Rattle.macrun.specs.Trusted use MacLaunch
 from Rattle.macrun_theorem.specs.BuiltFair use MacFairFollows
+from Rattle.macrun_theorem.specs.Exists use a_host, a_launch, host_is, mac_launch_exists
 from Rattle.macrun_theorem.specs.Lemmas.Follows use mac_follows, mac_source
 from Rattle.macrun_theorem.specs.Statement use MacFollows
 from Rattle.x64_linking.specs.Foreign use HoldsForeign
@@ -45,7 +46,7 @@ from X86User.Linux.Execve.Loaded use Launch, ProcessImage
 use X86User.Linux.Host as Linux
 from X86User.Linux.Host use boot
 from X86User.Machine.Interface use U64
-from std.Bool use true
+from std.Bool use false, true
 from std.List use List, map
 from std.Logic use inl, inr
 from std.Option use none
@@ -74,6 +75,17 @@ mod _ (config : RuntimeConfig) (given program : Program) (main : ℕ) (copies : 
   -- The one that was compiled, with its copies declared.
   abbrev pub compiled : Given.Source
   compiled = record { program = program; main = main_call main; config = config }
+
+  -- The launch premises of the two theorems below can be met together, at any stack size, by one host,
+  -- launch and process of the model. It is no launch that macOS was seen to make.
+  pub mac_witness_beside : config.uses_avx512 ≡ false
+      → (size : ℕ)
+      → let source = launched a_launch size (plain_source written) in
+      IsHost source a_host a_launch × (a_host.vdsoFile ≡ none)
+      × ((process : ProcessImage)
+          × MacLaunch form.linked.sizes form.linked.entry form.linked.body process (boot a_host)
+            (Loading.file_of bytes) a_launch)
+  mac_witness_beside no_avx512 _ = (host_is _ no_avx512, refl, mac_launch_exists form.linked)
 
   compiled_host : {host : Linux.Host} {launch : Launch} {size : ℕ}
       → MayStandIn (launched launch size (declaring compiled form.holds.choices.tables.copies))

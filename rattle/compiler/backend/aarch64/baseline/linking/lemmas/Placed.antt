@@ -12,7 +12,7 @@
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Loaded use HasText, Linked
-from Rattle.link.specs.Link use all_relocations, definitions_of, is_cache, is_code, is_from_linux
+from Rattle.link.specs.Link use all_relocations, definitions_of, has_page, is_cache, is_code, is_from_linux
 use Rattle.link.specs.Link as Link
 from Rattle.link.specs.Loading use HasBytes, HasSegmentBytes, byte_of, executable
 from X86User.Linux.Execve.Loaded use ProcessImage
@@ -23,15 +23,15 @@ from Rattle.object.specs.Code use AreInside, Code, relocate, width
 from Rattle.object.specs.Contents use pointers_of, relocations_of, size_of
 from Rattle.object.specs.Object use Definition, Object, symbol_of
 from Rattle.object.specs.Types.Contents use Contents
-from Rattle.object.specs.Veneers use is_branch, takes_veneers
+from Rattle.object.specs.Veneers use is_branch
+from Rattle.object.specs.Ways use Way, laid, laid_code, laid_contents
 from Rattle.object.types use
     Address, AddressOrStub, contents-Pointer as Pointer, Branch26, LocalsEnd, Marker, contents-Contents as Kinds,
     relocation-Field as Field, relocation-Relocation as Relocation,
     symbol-Symbol as Symbol, symbol-Symbol as Symbols
 from Rattle.x64_linking.specs.Lemmas.Image use linked_of, text_range
 from Rattle.x64_linking.specs.Lemmas.Loading use
-    IsAarch64, IsNear, laid, laid_code, laid_contents, laid_is, veneer_reach
-from Rattle.x64_linking.specs.Lemmas.Veneered use unveneered
+    IsAarch64, IsNear, as_laid, laid_is, takes_detours, veneer_reach
 from Rattle.x64_linking.specs.Objects use Defines
 from X86.Init use ◌∈◌
 from X86.Std.List use head, tail
@@ -63,8 +63,8 @@ of_mapped P f (first ∷ rest) each it (inr later) =
     of_mapped P f rest (All-tail P (f first) (map f rest) each) it later
 
 mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram objects process)
-    (small : Bool) (definitions : List Definition)
-    (laid_same : definitions_of objects ≡ map (laid small) definitions)
+    (way : Way) (definitions : List Definition)
+    (laid_same : definitions_of objects ≡ map (laid veneer_reach way) definitions)
     (linked : Linked)
     (text_has : (address : ℕ) (bytes : List ℕ)
       → program.base + program.has_text.start ≤ address
@@ -76,22 +76,22 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
   -- What `HasProgram` says of the definition as it was laid out.
   mod _ (symbol : Symbol) (code : Code) (defines : Defines definitions symbol (Kinds.Code code)) where
     abbrev item : Definition
-    item = laid small defines.it
+    item = laid veneer_reach way defines.it
 
     has_item : HasItem program.offset process program.base item
     has_item =
-        of_mapped (HasItem program.offset process program.base) (laid small) definitions
+        of_mapped (HasItem program.offset process program.base) (laid veneer_reach way) definitions
           (subst (All (HasItem program.offset process program.base)) laid_same program.has_items)
           defines.it defines.is_listed
 
-    contents : item.contents ≡ Kinds.Code (laid_code small code)
-    contents = ap (laid_contents small) defines.has_contents ∙ laid_is small code
+    contents : item.contents ≡ Kinds.Code (laid_code veneer_reach way code)
+    contents = ap (laid_contents veneer_reach way) defines.has_contents ∙ laid_is way code
 
     at : start_of_item program.offset item ≡ program.offset symbol
     at = ap program.offset defines.has_symbol
 
     -- Its end is below the room for the thread locals.
-    ends : program.offset symbol + length (laid_code small code).bytes
+    ends : program.offset symbol + length (laid_code veneer_reach way code).bytes
         < program.offset (Marker LocalsEnd)
     ends =
         let range =
@@ -115,7 +115,7 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
                   × (end_of_item program.offset it ≤ program.has_text.end))
                 ((end_of_item program.offset it ≤ program.has_text.start)
                   ⊎ (program.has_text.end ≤ start_of_item program.offset it)))
-            (laid small) definitions
+            (laid veneer_reach way) definitions
             (subst
               (All (λ (it : Definition).
                 MatchBool (is_code it.contents)
@@ -135,12 +135,12 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
           contents separates
 
     pub has_text : HasText linked.text (program.base + program.offset symbol)
-        (relocate program.offset (program.offset symbol) (laid_code small code).relocations
-          (laid_code small code).bytes)
+        (relocate program.offset (program.offset symbol) (laid_code veneer_reach way code).relocations
+          (laid_code veneer_reach way code).bytes)
     has_text =
         let same : initial_bytes program.offset item
-            ≡ relocate program.offset (program.offset symbol) (laid_code small code).relocations
-              (laid_code small code).bytes =
+            ≡ relocate program.offset (program.offset symbol) (laid_code veneer_reach way code).relocations
+              (laid_code veneer_reach way code).bytes =
           λ i. Rattle.link.specs.Memory.bytes_at program.offset (at i) (contents i) in
         let mapped =
           subst
@@ -151,8 +151,8 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
         subst
           (λ (address : ℕ).
             HasText linked.text address
-              (relocate program.offset (program.offset symbol) (laid_code small code).relocations
-                (laid_code small code).bytes))
+              (relocate program.offset (program.offset symbol) (laid_code veneer_reach way code).relocations
+                (laid_code veneer_reach way code).bytes))
           (ap (λ (n : ℕ). program.base + n) at)
           (subst (HasText linked.text (program.base + start_of_item program.offset item)) same
             (text_has (program.base + start_of_item program.offset item)
@@ -162,11 +162,8 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
               mapped))
 
     pub is_inside : (linked.start ≤ program.base + program.offset symbol)
-        × (program.base + program.offset symbol + length (laid_code small code).bytes ≤ linked.end)
+        × (program.base + program.offset symbol + length (laid_code veneer_reach way code).bytes ≤ linked.end)
     is_inside = (omega only (from_base), omega only (ends, to_end))
-
-    pub fits : program.offset symbol + length (laid_code small code).bytes ≤ 2 ^ 32
-    fits = omega only (ends, program.below)
 
     pub starts_a_slot : ¬ ((id : ℕ) × (symbol ≡ Symbols.ThreadLocal id))
         → program.offset symbol % 16 ≡ 0
@@ -176,16 +173,52 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
           | inr aligned ↦ subst (λ (n : ℕ). n % 16 ≡ 0) at aligned
         ]
 
-    pub targets : All (λ (r : Relocation Symbol). is_from_linux r.target ≡ false) code.relocations
-        → All (λ (r : Relocation Symbol). program.offset r.target < 2 ^ 32) code.relocations
-    targets ours = λ i default inside.
-        let target = (get_or code.relocations i default).target in
-        let last = program.has_bounds.last target (ours i default inside) in
-        omega only (last, program.below)
+    -- Where what is laid out has an `adrp`, the image is one that it spans.
+    pub paged : All (λ (r : Relocation Symbol). is_from_linux r.target ≡ false) code.relocations
+        → has_page (laid_code veneer_reach way code).relocations ≡ true
+        → (program.offset symbol + length (laid_code veneer_reach way code).bytes ≤ 2 ^ 32)
+          × All (λ (r : Relocation Symbol). program.offset r.target < 2 ^ 32) code.relocations
+    paged ours page =
+        let below : program.offset (Marker LocalsEnd) < 2 ^ 32 =
+          program.pages_reach
+            (subst⁻¹
+              (λ (all : List Definition). has_page (all_relocations all) ≡ true)
+              laid_same
+              (some_page definitions defines.it defines.is_listed
+                (subst⁻¹ (λ (c : Contents). has_page (relocations_of c) ≡ true) contents page))) in
+        (omega only (ends, below),
+          λ i default inside.
+            let target = (get_or code.relocations i default).target in
+            let last = program.has_bounds.last target (ours i default inside) in
+            omega only (last, below))
+      where
+        page_before : (rs more : List (Relocation Symbol)) → has_page rs ≡ true
+            → has_page (rs ++ more) ≡ true
+        page_before [] _ never = absurd (cc only never)
+        page_before (first ∷ rest) more found = grind_qf only (found, page_before rest more)
 
-  -- Where no veneer is made, what was laid out is the code.
+        page_after : (rs more : List (Relocation Symbol)) → has_page more ≡ true
+            → has_page (rs ++ more) ≡ true
+        page_after [] _ found = found
+        page_after (first ∷ rest) more found = grind_qf only (page_after rest more found)
+
+        some_page : (all : List Definition) (it : Definition) → IsIn it all
+            → has_page (relocations_of (laid veneer_reach way it).contents) ≡ true
+            → has_page (all_relocations (map (laid veneer_reach way) all)) ≡ true
+        some_page [] _ never _ = absurd never
+        some_page (first ∷ rest) it (inl here) found =
+            page_before (relocations_of (laid veneer_reach way first).contents)
+              (all_relocations (map (laid veneer_reach way) rest))
+              (subst (λ (x : Definition). has_page (relocations_of (laid veneer_reach way x).contents)
+                ≡ true) here found)
+        some_page (first ∷ rest) it (inr later) found =
+            page_after (relocations_of (laid veneer_reach way first).contents)
+              (all_relocations (map (laid veneer_reach way) rest))
+              (some_page rest it later found)
+
+  -- Where no veneer or stub is made, what was laid out is the code.
   mod _ (symbol : Symbol) (code : Code) (defines : Defines definitions symbol (Kinds.Code code)) where
-    pub direct : All IsAarch64 code.relocations
+    pub near : All IsAarch64 code.relocations
         → AreInside code.relocations (length code.bytes)
         → All (λ (r : Relocation Symbol). is_branch r.field ≡ true
             → (to : Code) × Defines definitions r.target (Kinds.Code to))
@@ -193,12 +226,12 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
         → All (λ (r : Relocation Symbol). is_branch r.field ≡ true
             → (r.offset % 4 ≡ 0) × (program.offset r.target % 4 ≡ 0))
           code.relocations
-        → (small ≡ true) ⊎ (takes_veneers veneer_reach code ≡ false)
+        → takes_detours way code ≡ false
         → All (λ (r : Relocation Symbol).
             is_branch r.field ≡ true → IsNear program.offset (program.offset symbol) r)
           code.relocations
-    direct fields has_room to_code sites why =
-        let same : laid_code small code ≡ code = as_it_is small why in
+    near fields has_room to_code sites why =
+        let same : laid_code veneer_reach way code ≡ code = as_laid way code why in
         λ i default inside is_it.
           let r = get_or code.relocations i default in
           let (to, to_is) = to_code i default inside is_it in
@@ -215,7 +248,7 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
           let room = has_room i default inside in
           let here = in_text symbol code defines in
           let there = in_text r.target to to_is in
-          let size : length (laid_code small code).bytes ≡ length code.bytes =
+          let size : length (laid_code veneer_reach way code).bytes ≡ length code.bytes =
             ap (λ (it : Code). length it.bytes) same in
           let ends : end_of_item program.offset (item symbol code defines)
               ≡ program.offset symbol + length code.bytes =
@@ -232,13 +265,6 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
               (short, room, width_positive r.field, here.0, ends, here.1, there.0, there.1,
                 target_at, at symbol code defines, program.has_text.is_in_range))
       where
-        as_it_is : (it : Bool)
-            → (it ≡ true) ⊎ (takes_veneers veneer_reach code ≡ false)
-            → laid_code it code ≡ code
-        as_it_is true _ = refl
-        as_it_is false (inl wrong) = absurd (cc only wrong)
-        as_it_is false (inr takes_none) = unveneered veneer_reach code takes_none
-
         width_positive : (field : Field) → 0 < width field
         width_positive (Address _) = omega
         width_positive (AddressOrStub _) = omega
@@ -251,8 +277,12 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
         branch_field _ (inr (inr (inl is_low))) is_it = absurd (cc only (is_it, ap is_branch is_low))
         branch_field _ (inr (inr (inr (inl is_word)))) is_it =
             absurd (cc only (is_it, ap is_branch is_word))
-        branch_field _ (inr (inr (inr (inr is_word)))) is_it =
+        branch_field _ (inr (inr (inr (inr (inl is_word))))) is_it =
             absurd (cc only (is_it, ap is_branch is_word))
+        branch_field _ (inr (inr (inr (inr (inr (_, inl is_far)))))) is_it =
+            absurd (cc only (is_it, ap is_branch is_far))
+        branch_field _ (inr (inr (inr (inr (inr (_, inr is_far)))))) is_it =
+            absurd (cc only (is_it, ap is_branch is_far))
 
         branch_before : (rs more : List (Relocation Symbol)) → Link.has_branch rs ≡ true
             → Link.has_branch (rs ++ more) ≡ true
@@ -281,32 +311,33 @@ mod _ (objects : List Object) (process : ProcessImage) (program : HasProgram obj
             → it.contents ≡ Kinds.Code code
             → (i : ℕ) (default : Relocation Symbol) → i < length code.relocations
             → (get_or code.relocations i default).field ≡ Branch26
-            → Link.has_branch (all_relocations (map (laid small) all)) ≡ true
+            → Link.has_branch (all_relocations (map (laid veneer_reach way) all)) ≡ true
         some_branch [] _ never _ _ _ _ _ = absurd never
         some_branch (first ∷ rest) it (inl here) has_code i default inside is_one =
-            let laid_first : (laid small first).contents ≡ Kinds.Code (laid_code small code) =
-              ap (laid_contents small) (subst⁻¹ (λ (x : Definition). x.contents ≡ Kinds.Code code)
+            let laid_first : (laid veneer_reach way first).contents
+                ≡ Kinds.Code (laid_code veneer_reach way code) =
+              ap (laid_contents veneer_reach way) (subst⁻¹ (λ (x : Definition). x.contents ≡ Kinds.Code code)
                 (sym here) has_code)
-              ∙ laid_is small code in
-            branch_before (relocations_of (laid small first).contents)
-              (all_relocations (map (laid small) rest))
+              ∙ laid_is way code in
+            branch_before (relocations_of (laid veneer_reach way first).contents)
+              (all_relocations (map (laid veneer_reach way) rest))
               (subst⁻¹
                 (λ (c : Contents). Link.has_branch (relocations_of c) ≡ true)
                 laid_first
                 (subst⁻¹
                   (λ (laid_out : Code). Link.has_branch laid_out.relocations ≡ true)
-                  (as_it_is small why)
+                  (as_laid way code why)
                   (at_index code.relocations i default inside is_one)))
         some_branch (first ∷ rest) it (inr later) has_code i default inside is_one =
-            branch_after (relocations_of (laid small first).contents)
-              (all_relocations (map (laid small) rest))
+            branch_after (relocations_of (laid veneer_reach way first).contents)
+              (all_relocations (map (laid veneer_reach way) rest))
               (some_branch rest it later has_code i default inside is_one)
 
   pub has_labels : (k : ℕ) (default : Definition)
-      → k + 1 < length (map (laid small) definitions)
+      → k + 1 < length (map (laid veneer_reach way) definitions)
       → Labels program.offset
-        (get_or (map (laid small) definitions) k default)
-        (get_or (map (laid small) definitions) (k + 1) default)
+        (get_or (map (laid veneer_reach way) definitions) k default)
+        (get_or (map (laid veneer_reach way) definitions) (k + 1) default)
   has_labels =
       subst
         (λ (all : List Definition).

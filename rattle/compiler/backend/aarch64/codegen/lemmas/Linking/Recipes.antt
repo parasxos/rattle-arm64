@@ -28,7 +28,9 @@ from Rattle.link.specs.Link use is_code
 from Rattle.object.specs.Contents use size_of
 from Rattle.object.specs.Veneers use start_of, takes_veneers
 from Rattle.object.specs.Lemmas.Veneers use length-veneered, start_of-is
-from Rattle.x64_linking.specs.Lemmas.Loading use laid, laid_contents, veneer_reach
+from Rattle.object.specs.Ways use Way, by_far_stubs, by_veneers, direct, laid, laid_contents
+from Rattle.x64_linking.specs.Lemmas.FarStubbed use no_shorter_far
+from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach
 from Rattle.x64_linking.specs.Lemmas.Veneered use split, unveneered, veneers_taken
 from Rattle.object.types use contents-Contents as Kinds
 from Rattle.x64_linking.specs.Objects use Defines
@@ -85,21 +87,22 @@ mod _ (mapped : Mapped) where
       rounds true n is_at_word = omega only is_at_word
       rounds false _ _ = refl
 
--- Veneers only lengthen.
-grows : (small : Bool) (contents : Contents)
-    → size_of contents ≤ size_of (laid_contents small contents)
-grows true _ = omega only
-grows false (Kinds.Code code) =
+-- Veneers and far stubs only lengthen.
+grows : (way : Way) (contents : Contents)
+    → size_of contents ≤ size_of (laid_contents veneer_reach way contents)
+grows direct (Kinds.Code _) = omega only
+grows by_far_stubs (Kinds.Code code) = no_shorter_far veneer_reach code
+grows by_veneers (Kinds.Code code) =
     split (takes_veneers veneer_reach code)
       (λ takes.
         rw (veneers_taken veneer_reach code takes) (
           omega only (length-veneered veneer_reach code takes, start_of-is (length code.bytes))))
       λ none_taken. rw (unveneered veneer_reach code none_taken) (omega only)
-grows false (Kinds.Constant _) = omega only
-grows false (Kinds.Variable _) = omega only
-grows false (Kinds.Zeroed _ _) = omega only
-grows false (Kinds.ThreadLocal _ _) = omega only
-grows false (Kinds.Cache _ _) = omega only
+grows _ (Kinds.Constant _) = omega only
+grows _ (Kinds.Variable _) = omega only
+grows _ (Kinds.Zeroed _ _) = omega only
+grows _ (Kinds.ThreadLocal _ _) = omega only
+grows _ (Kinds.Cache _ _) = omega only
 
 mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : Space)
     (is_space : IsSpace mapped space)
@@ -107,15 +110,15 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
     (is_x86_64 : source.program.declarations.target ≡ x86_64)
     (depth_fits : source.program.declarations.limits.max_type_depth < 2 ^ 32)
     (has_descriptor : HasDescriptorIn choices mapped)
-    (small : Bool) (definitions : List Definition)
-    (laid_same : items mapped ≡ map (laid small) definitions)
+    (way : Way) (definitions : List Definition)
+    (laid_same : items mapped ≡ map (laid veneer_reach way) definitions)
     (sound : HasSoundCode definitions) where
   as_laid : {symbol : Symbol} {contents : Contents}
       → Defines definitions symbol contents
-      → Defines (items mapped) symbol (laid_contents small contents)
+      → Defines (items mapped) symbol (laid_contents veneer_reach way contents)
   as_laid {symbol} {contents} it =
-      subst⁻¹ (λ (list : List Definition). Defines list symbol (laid_contents small contents))
-        laid_same (defines_laid small definitions it)
+      subst⁻¹ (λ (list : List Definition). Defines list symbol (laid_contents veneer_reach way contents))
+        laid_same (defines_laid way definitions it)
 
   abbrev image : Image
   image = image_in choices mapped space
@@ -181,7 +184,7 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
     is_mapped = omega only mapped.program.has_bounds.is_above_null;
     has_text = λ address n found.
         (image_has_code mapped space (symbols_in choices mapped) address n found).0;
-    code = λ _ _ it. (loads mapped small definitions laid_same sound).code it;
+    code = λ _ _ it. (loads mapped way definitions laid_same sound).code it;
     are_apart = λ a b first second x y.
         let one = as_laid x in
         let two = as_laid y in
@@ -189,8 +192,8 @@ mod _ (source : Behavior.Source) (choices : Choices) (mapped : Mapped) (space : 
           elim (are_apart mapped one two) [
             | inl same ↦ inl same
             | inr apart ↦ inr (elim apart [
-                | inl below ↦ inl (omega only (below, grows small first))
-                | inr above ↦ inr (omega only (above, grows small second))
+                | inl below ↦ inl (omega only (below, grows way first))
+                | inr above ↦ inr (omega only (above, grows way second))
               ])
           ]);
     are_aligned = λ _ _ it.

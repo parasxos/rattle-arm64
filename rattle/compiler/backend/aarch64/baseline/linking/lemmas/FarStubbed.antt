@@ -1,0 +1,1191 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Code that the linker gave far stubs, once it is loaded, is the code without them loaded: `IsLoaded`,
+-- whose branches go to the stubs and whose `adrp`s are `b`s to theirs. Only AArch64 has this. The linker
+-- lays out `with_far_stubs reach code` (`object/specs/FarStubs.antt`) and fills in its relocations, and
+-- what the proofs speak of is `code`.
+
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use Rattle.assembler.specs.Loaded as Loaded
+from Rattle.assembler.specs.Loaded use
+    Arrives, Detours, HasPageStub, HasText, HasVeneer, IsLoaded, Linked, aimed, aiming, linked_bytes
+from Rattle.object.specs.Code use
+    Code, distance, field_value, fill, little_endian, overwrite, relocate, width, word_at
+from Rattle.object.specs.FarStubs use
+    at_far_word, far_count, far_kept, far_parts, far_register, far_stub_size, far_stubbed, far_stubs,
+    goes_far, has_far, in_far_stubs, jump_word, suit_far, takes_far_stubs, turned, with_far_stubs
+from Rattle.object.specs.Lemmas.Relocate use
+    fill-after, inside_larger, length-fill, length-relocate
+from Rattle.object.specs.Lemmas.Veneers use length-padded, start_of-is, width_pos
+from Rattle.object.specs.Veneers use is_branch, padded, start_of
+from Rattle.object.types use
+    Address, AddressOrStub, Branch26, Far48, FarHigh, FarLow, FarPage48, Low12, Near, NearOrStub, Page21,
+    WordHigh, WordLow, relocation-Field as Field, relocation-Relocation as Relocation,
+    symbol-Symbol as Symbol
+from Rattle.x64_linking.specs.Lemmas.Veneered use
+    branch_shifts, fill-comm, has_left, has_right, relocate_both, relocate_within, split
+from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-nil, All-tail
+from RattleLemmas.Quantifiers use All
+from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, leb-eq-true_iff
+from native.List use length, length-append, length-replicate, replicate
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, fun_ext, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+-- ## The fields that go to a stub
+
+far_is : (field : Field) → goes_far field ≡ true → (field ≡ Branch26) ⊎ (field ≡ Page21)
+far_is Branch26 _ = inl refl
+far_is Page21 _ = inr refl
+far_is (Address _) not_so = absurd (cc only not_so)
+far_is (AddressOrStub _) not_so = absurd (cc only not_so)
+far_is (Far48 _) not_so = absurd (cc only not_so)
+far_is (FarPage48 _) not_so = absurd (cc only not_so)
+far_is FarHigh not_so = absurd (cc only not_so)
+far_is FarLow not_so = absurd (cc only not_so)
+far_is Low12 not_so = absurd (cc only not_so)
+far_is Near not_so = absurd (cc only not_so)
+far_is (NearOrStub _) not_so = absurd (cc only not_so)
+far_is WordHigh not_so = absurd (cc only not_so)
+far_is WordLow not_so = absurd (cc only not_so)
+
+far_width : (field : Field) → goes_far field ≡ true → width field ≡ 4
+far_width field far =
+    elim (far_is field far) [
+      | inl is ↦ ap width is
+      | inr is ↦ ap width is
+    ]
+
+-- ## The relocations that suit
+
+suit_first : (from : ℕ) (r : Relocation Symbol) (rest : List (Relocation Symbol)) (size : ℕ)
+    → suit_far from (r ∷ rest) size ≡ true
+    → (from ≤ r.offset) × (at_far_word r ≡ true)
+      × (suit_far (r.offset + width r.field) rest size ≡ true)
+suit_first from r rest size suit =
+    ((leb-eq-true_iff from r.offset).0 (grind_qf only suit), grind_qf only suit, grind_qf only suit)
+
+suit_from : (from less : ℕ) (rs : List (Relocation Symbol)) (size : ℕ)
+    → suit_far from rs size ≡ true
+    → less ≤ from
+    → suit_far less rs size ≡ true
+suit_from from less [] size suit is_less =
+    (leb-eq-true_iff less size).1 (omega only (is_less, (leb-eq-true_iff from size).0 suit))
+suit_from from less (r ∷ rest) size suit is_less =
+    let (above, _, _) = suit_first from r rest size suit in
+    grind_qf only
+      (suit, (leb-eq-true_iff less r.offset).1 (omega only (above, is_less)),
+        (leb-eq-true_iff from r.offset).1 above)
+
+suit_end : (from : ℕ) (rs : List (Relocation Symbol)) (size : ℕ)
+    → suit_far from rs size ≡ true
+    → from ≤ size
+suit_end from [] size suit = (leb-eq-true_iff from size).0 suit
+suit_end from (r ∷ rest) size suit =
+    let (above, _, later) = suit_first from r rest size suit in
+    omega only (above, suit_end (r.offset + width r.field) rest size later)
+
+far_word_at : (r : Relocation Symbol) → at_far_word r ≡ true → goes_far r.field ≡ true
+    → r.offset % 4 ≡ 0
+far_word_at r is_at far = (eqb-eq-true_iff (r.offset % 4) 0).0 (grind_qf only (is_at, far))
+
+-- Every relocation of code that takes stubs lies within it, and so does each one that stays.
+suit_inside : (from : ℕ) (rs : List (Relocation Symbol)) (size : ℕ)
+    → suit_far from rs size ≡ true
+    → All (λ (r : Relocation Symbol). r.offset + width r.field ≤ size) rs
+suit_inside from [] size _ = All-nil (λ (r : Relocation Symbol). r.offset + width r.field ≤ size)
+suit_inside from (r ∷ rest) size suit =
+    let (_, _, later) = suit_first from r rest size suit in
+    All-cons (λ (it : Relocation Symbol). it.offset + width it.field ≤ size) r rest
+      (suit_end (r.offset + width r.field) rest size later)
+      (suit_inside (r.offset + width r.field) rest size later)
+
+kept_inside : (rs : List (Relocation Symbol)) (size : ℕ)
+    → All (λ (r : Relocation Symbol). r.offset + width r.field ≤ size) rs
+    → All (λ (r : Relocation Symbol). r.offset + width r.field ≤ size) (far_kept rs)
+kept_inside [] size _ = All-nil (λ (r : Relocation Symbol). r.offset + width r.field ≤ size)
+kept_inside (r ∷ rest) size inside =
+    let Inside : Relocation Symbol → Type 0 = λ r. r.offset + width r.field ≤ size in
+    let later = kept_inside rest size (All-tail Inside r rest inside) in
+    split (goes_far r.field)
+      (λ far.
+        subst⁻¹ (All Inside) (ap (λ (c : Bool). cond c (far_kept rest) (r ∷ far_kept rest)) far)
+          later)
+      λ stays.
+        subst⁻¹ (All Inside) (ap (λ (c : Bool). cond c (far_kept rest) (r ∷ far_kept rest)) stays)
+          (All-cons Inside r (far_kept rest) (All-head Inside r rest inside) later)
+
+-- ## What a relocation that goes to a stub does to the code
+
+abbrev far_field : Field → Field
+far_field Branch26 = Branch26
+far_field _ = Near
+
+-- What its field is filled for: the stub at `at`, or, for the `b` that an `adrp` becomes, a number that
+-- counts from the word's end.
+abbrev far_target : (r : Relocation Symbol) → (at : ℕ) → ℕ
+far_target r at = cond (is_branch r.field) at (r.offset + 4 + jump_word r.offset at)
+
+abbrev turn : (r : Relocation Symbol) → (at : ℕ) → List ℕ → List ℕ
+turn r at bytes = fill (far_field r.field) r.offset r.offset (far_target r at) bytes
+
+near_is : (offset word : ℕ) (bytes : List ℕ) → word < 2 ^ 32
+    → fill Near offset offset (offset + 4 + word) bytes ≡ overwrite offset word bytes
+near_is offset word bytes short =
+    ap (λ (it : ℕ). overwrite offset it bytes) {x = distance (offset + 4) (offset + 4 + word)}
+      {y = word} (omega only short)
+
+jump_short : (place target : ℕ) → jump_word place target < 2 ^ 32
+jump_short place target = omega
+
+turn_is : (r : Relocation Symbol) (at : ℕ) (bytes : List ℕ) → goes_far r.field ≡ true
+    → cond (is_branch r.field) (fill Branch26 r.offset r.offset at bytes)
+        (overwrite r.offset (jump_word r.offset at) bytes)
+      ≡ turn r at bytes
+turn_is r at bytes far =
+    elim (far_is r.field far) [
+      | inl is ↦
+          subst⁻¹
+            (λ (field : Field).
+              cond (is_branch field) (fill Branch26 r.offset r.offset at bytes)
+                (overwrite r.offset (jump_word r.offset at) bytes)
+              ≡ fill (far_field field) r.offset r.offset
+                (cond (is_branch field) at (r.offset + 4 + jump_word r.offset at)) bytes)
+            is refl
+      | inr is ↦
+          subst⁻¹
+            (λ (field : Field).
+              cond (is_branch field) (fill Branch26 r.offset r.offset at bytes)
+                (overwrite r.offset (jump_word r.offset at) bytes)
+              ≡ fill (far_field field) r.offset r.offset
+                (cond (is_branch field) at (r.offset + 4 + jump_word r.offset at)) bytes)
+            is (sym (near_is r.offset (jump_word r.offset at) bytes (jump_short r.offset at)))
+    ]
+
+far_field_width : (field : Field) → goes_far field ≡ true → width (far_field field) ≡ 4
+far_field_width field far =
+    elim (far_is field far) [
+      | inl is ↦ ap (λ (it : Field). width (far_field it)) is
+      | inr is ↦ ap (λ (it : Field). width (far_field it)) is
+    ]
+
+length-turn : (r : Relocation Symbol) (at : ℕ) (bytes : List ℕ) → goes_far r.field ≡ true
+    → r.offset + 4 ≤ length bytes
+    → length (turn r at bytes) ≡ length bytes
+length-turn r at bytes far inside =
+    length-fill r.offset r.offset (far_target r at) bytes (far_field r.field)
+      (omega only (far_field_width r.field far, inside))
+
+turned_far : (at : ℕ) (r : Relocation Symbol) (rest : List (Relocation Symbol)) (bytes : List ℕ)
+    → goes_far r.field ≡ true
+    → turned at (r ∷ rest) bytes ≡ turned (at + far_stub_size) rest (turn r at bytes)
+turned_far at r rest bytes far =
+    ap
+      (λ (c : Bool).
+        cond c
+          (turned (at + far_stub_size) rest
+            (cond (is_branch r.field) (fill Branch26 r.offset r.offset at bytes)
+              (overwrite r.offset (jump_word r.offset at) bytes)))
+          (turned at rest bytes))
+      far
+    ∙ ap (turned (at + far_stub_size) rest) (turn_is r at bytes far)
+
+turned_near : (at : ℕ) (r : Relocation Symbol) (rest : List (Relocation Symbol)) (bytes : List ℕ)
+    → goes_far r.field ≡ false
+    → turned at (r ∷ rest) bytes ≡ turned at rest bytes
+turned_near at r rest bytes stays =
+    ap
+      (λ (c : Bool).
+        cond c
+          (turned (at + far_stub_size) rest
+            (cond (is_branch r.field) (fill Branch26 r.offset r.offset at bytes)
+              (overwrite r.offset (jump_word r.offset at) bytes)))
+          (turned at rest bytes))
+      stays
+
+length-turned : (from at : ℕ) (rs : List (Relocation Symbol)) (size : ℕ) (bytes : List ℕ)
+    → suit_far from rs size ≡ true
+    → size ≤ length bytes
+    → length (turned at rs bytes) ≡ length bytes
+length-turned from at [] size bytes _ _ = refl
+length-turned from at (r ∷ rest) size bytes suit long =
+    let (_, _, later) = suit_first from r rest size suit in
+    split (goes_far r.field)
+      (λ far.
+        let inside : r.offset + 4 ≤ length bytes =
+          omega only (suit_end (r.offset + width r.field) rest size later, far_width r.field far, long) in
+        let same = length-turn r at bytes far inside in
+        ap length (turned_far at r rest bytes far)
+        ∙ length-turned (r.offset + width r.field) (at + far_stub_size) rest size (turn r at bytes)
+            later (omega only (long, same))
+        ∙ same)
+      λ stays.
+        ap length (turned_near at r rest bytes stays)
+        ∙ length-turned (r.offset + width r.field) at rest size bytes later long
+
+-- A fill goes through the changes that come after it.
+turned_after : (field : Field) (offset place target : ℕ) (at : ℕ) (rs : List (Relocation Symbol))
+    (size : ℕ) (bytes : List ℕ)
+    → suit_far (offset + width field) rs size ≡ true
+    → size ≤ length bytes
+    → fill field offset place target (turned at rs bytes)
+      ≡ turned at rs (fill field offset place target bytes)
+turned_after field offset place target at [] size bytes _ _ = refl
+turned_after field offset place target at (next ∷ rest) size bytes suit long =
+    let (above, _, later) = suit_first (offset + width field) next rest size suit in
+    split (goes_far next.field)
+      (λ far.
+        let wide = far_width next.field far in
+        let narrow = far_field_width next.field far in
+        let inside : next.offset + 4 ≤ length bytes =
+          omega only (suit_end (next.offset + width next.field) rest size later, wide, long) in
+        let filled = turn next at bytes in
+        let same = length-turn next at bytes far inside in
+        ap (fill field offset place target) (turned_far at next rest bytes far)
+        ∙ turned_after field offset place target (at + far_stub_size) rest size filled
+            (suit_from (next.offset + width next.field) (offset + width field) rest size later
+              (omega only above))
+            (omega only (long, same))
+        ∙ ap (turned (at + far_stub_size) rest)
+            (sym (fill-comm field offset place target (far_field next.field) next.offset next.offset
+              (far_target next at) bytes above (omega only (inside, narrow))))
+        ∙ sym (turned_far at next rest (fill field offset place target bytes) far))
+      λ stays.
+        ap (fill field offset place target) (turned_near at next rest bytes stays)
+        ∙ turned_after field offset place target at rest size bytes
+            (suit_from (next.offset + width next.field) (offset + width field) rest size later
+              (omega only above))
+            long
+        ∙ sym (turned_near at next rest (fill field offset place target bytes) stays)
+
+-- ## Where each branch and `adrp` goes
+
+-- How far the one at `place` is from its stub, where the first stub is `at` bytes into the code.
+detour : (base at : ℕ) → List (Relocation Symbol) → Detours
+detour base at [] _ = none
+detour base at (r ∷ rest) place =
+    cond (goes_far r.field)
+      (cond (eqb (base + r.offset) place)
+        (some (at - r.offset))
+        (detour base (at + far_stub_size) rest place))
+      (detour base at rest place)
+
+-- Detours that agree from the first relocation on fill in the same.
+agree : (image : Linked) (base from : ℕ) (rs : List (Relocation Symbol)) (size : ℕ)
+    (one other : Detours) (bytes : List ℕ)
+    → suit_far from rs size ≡ true
+    → ((place : ℕ) → base + from ≤ place → one place ≡ other place)
+    → relocate (aimed image one base) base (map (aiming one base) rs) bytes
+      ≡ relocate (aimed image other base) base (map (aiming other base) rs) bytes
+agree image base from [] size one other bytes _ _ = refl
+agree image base from (r ∷ rest) size one other bytes suit same =
+    let (above, _, later) = suit_first from r rest size suit in
+    let found = same (base + r.offset) (omega only above) in
+    let fill_with = λ (gap : Option ℕ).
+      let detours : Detours = λ _. gap in
+      fill (aiming detours base r).field r.offset (base + r.offset) (aimed image detours base r)
+        bytes in
+    let here = ap fill_with found in
+    ap (relocate (aimed image one base) base (map (aiming one base) rest)) here
+    ∙ agree image base (r.offset + width r.field) rest size one other _ later
+        (λ place is_after. same place (omega only (is_after, above)))
+
+-- A field that goes to no stub is filled for its target, whatever the detours.
+head_kept : (image : Linked) (base : ℕ) (detours : Detours) (r : Relocation Symbol) (bytes : List ℕ)
+    → goes_far r.field ≡ false
+    → fill (aiming detours base r).field r.offset (base + r.offset) (aimed image detours base r) bytes
+      ≡ fill r.field r.offset (base + r.offset) (image.address r.target) bytes
+head_kept image base detours r bytes stays =
+    let plain_branch : Loaded.is_branch r.field ≡ false = not_branch r.field stays in
+    let plain_page : Loaded.is_page r.field ≡ false = not_page r.field stays in
+    let filled : (gap : Option ℕ) → detours (base + r.offset) ≡ gap
+        → (aiming detours base r).field ≡ r.field
+          × (aimed image detours base r ≡ image.address r.target) =
+      λ gap found. (grind_qf only (found, plain_page), grind_qf only (found, plain_branch, plain_page)) in
+    let (is_field, is_target) = filled (detours (base + r.offset)) refl in
+    λ i. fill (is_field i) r.offset (base + r.offset) (is_target i) bytes
+  where
+    not_branch : (field : Field) → goes_far field ≡ false → Loaded.is_branch field ≡ false
+    not_branch Branch26 not_so = absurd (cc only not_so)
+    not_branch (Address _) _ = refl
+    not_branch (AddressOrStub _) _ = refl
+    not_branch (Far48 _) _ = refl
+    not_branch (FarPage48 _) _ = refl
+    not_branch FarHigh _ = refl
+    not_branch FarLow _ = refl
+    not_branch Low12 _ = refl
+    not_branch Near _ = refl
+    not_branch (NearOrStub _) _ = refl
+    not_branch Page21 _ = refl
+    not_branch WordHigh _ = refl
+    not_branch WordLow _ = refl
+
+    not_page : (field : Field) → goes_far field ≡ false → Loaded.is_page field ≡ false
+    not_page Page21 not_so = absurd (cc only not_so)
+    not_page (Address _) _ = refl
+    not_page (AddressOrStub _) _ = refl
+    not_page (Far48 _) _ = refl
+    not_page (FarPage48 _) _ = refl
+    not_page FarHigh _ = refl
+    not_page FarLow _ = refl
+    not_page Low12 _ = refl
+    not_page Near _ = refl
+    not_page (NearOrStub _) _ = refl
+    not_page Branch26 _ = refl
+    not_page WordHigh _ = refl
+    not_page WordLow _ = refl
+
+-- A branch or an `adrp` that goes to its stub is filled in as the linker changed it.
+head_far : (image : Linked) (base : ℕ) (detours : Detours) (r : Relocation Symbol) (at : ℕ)
+    (bytes : List ℕ)
+    → goes_far r.field ≡ true
+    → detours (base + r.offset) ≡ some (at - r.offset)
+    → r.offset + 4 ≤ at
+    → at < r.offset + 2 ^ 27
+    → r.offset % 4 ≡ 0
+    → at % 4 ≡ 0
+    → fill (aiming detours base r).field r.offset (base + r.offset) (aimed image detours base r) bytes
+      ≡ turn r at bytes
+head_far image base detours r at bytes far found after near word at_word_at =
+    elim (far_is r.field far) [
+      | inl is ↦
+          let chosen : aimed image detours base r ≡ base + r.offset + (at - r.offset) =
+            rw (found, is) refl in
+          let target : aimed image detours base r ≡ base + at = chosen ∙ omega only after in
+          let field : (aiming detours base r).field ≡ Branch26 = rw (found, is) refl in
+          (λ i. fill (field i) r.offset (base + r.offset) (target i) bytes)
+          ∙ branch_shifts base r.offset at bytes
+          ∙ sym (ap2_turn Branch26 at (ap far_field is) (ap (λ (it : Field). cond (is_branch it) at (r.offset + 4 + jump_word r.offset at)) is))
+      | inr is ↦
+          let word_is : jump_word r.offset at ≡ 0x1400_0000 + (at - r.offset) / 4 =
+            omega only (after, near, word, at_word_at) in
+          let chosen : aimed image detours base r
+              ≡ base + r.offset + 4 + (0x1400_0000 + (at - r.offset) / 4) =
+            rw (found, is) refl in
+          let target : aimed image detours base r ≡ base + r.offset + 4 + jump_word r.offset at =
+            chosen ∙ ap (λ (it : ℕ). base + r.offset + 4 + it) (sym word_is) in
+          let field : (aiming detours base r).field ≡ Near = rw (found, is) refl in
+          let short = jump_short r.offset at in
+          (λ i. fill (field i) r.offset (base + r.offset) (target i) bytes)
+          ∙ ap (λ (it : ℕ). overwrite r.offset it bytes)
+              {x = distance (base + r.offset + 4) (base + r.offset + 4 + jump_word r.offset at)}
+              {y = jump_word r.offset at}
+              (omega only short)
+          ∙ sym (near_is r.offset (jump_word r.offset at) bytes short)
+          ∙ sym (ap2_turn Near (r.offset + 4 + jump_word r.offset at) (ap far_field is)
+              (ap (λ (it : Field). cond (is_branch it) at (r.offset + 4 + jump_word r.offset at)) is))
+    ]
+  where
+    ap2_turn : (field : Field) (target : ℕ)
+        → far_field r.field ≡ field
+        → far_target r at ≡ target
+        → turn r at bytes ≡ fill field r.offset r.offset target bytes
+    ap2_turn field target is_field is_target =
+        λ i. fill (is_field i) r.offset r.offset (is_target i) bytes
+
+-- The bytes of the code, as the linker leaves them: the relocations that stay, filled in over the
+-- changed code, are the code's relocations filled in for what they aim at.
+prefix : (image : Linked) (base from at : ℕ) (rs : List (Relocation Symbol)) (size : ℕ)
+    (bytes : List ℕ)
+    → suit_far from rs size ≡ true
+    → size ≤ length bytes
+    → size ≤ at
+    → at % 4 ≡ 0
+    → at + far_stub_size * far_count rs ≤ 2 ^ 27
+    → relocate image.address base (far_kept rs) (turned at rs bytes)
+      ≡ relocate (aimed image (detour base at rs) base) base (map (aiming (detour base at rs) base) rs)
+        bytes
+unfolding detour
+prefix image base from at [] size bytes _ _ _ _ _ = refl
+prefix image base from at (r ∷ rest) size bytes suit long after at_word_at fits =
+    let (_, is_at_word, later) = suit_first from r rest size suit in
+    let D = detour base at (r ∷ rest) in
+    split (goes_far r.field)
+      (λ far.
+        let wide = far_width r.field far in
+        let inside : r.offset + 4 ≤ size =
+          omega only (suit_end (r.offset + width r.field) rest size later, wide) in
+        let filled = turn r at bytes in
+        let same = length-turn r at bytes far (omega only (inside, long)) in
+        let more : far_count (r ∷ rest) ≡ suc (far_count rest) =
+          ap (λ (c : Bool). cond c (suc (far_count rest)) (far_count rest)) far in
+        let next = at + far_stub_size in
+        let E = detour base next rest in
+        let found : D (base + r.offset) ≡ some (at - r.offset) =
+          ap
+            (λ (c : Bool).
+              cond c
+                (cond (eqb (base + r.offset) (base + r.offset)) (some (at - r.offset))
+                  (E (base + r.offset)))
+                (detour base at rest (base + r.offset)))
+            far
+          ∙ ap (λ (c : Bool). cond c (some (at - r.offset)) (E (base + r.offset)))
+              ((eqb-eq-true_iff (base + r.offset) (base + r.offset)).1 refl) in
+        let head =
+          head_far image base D r at bytes far found (omega only (inside, after))
+            (omega only (fits, more)) (far_word_at r is_at_word far) at_word_at in
+        let tail : relocate (aimed image D base) base (map (aiming D base) rest) filled
+            ≡ relocate (aimed image E base) base (map (aiming E base) rest) filled =
+          agree image base (r.offset + width r.field) rest size D E filled later
+            λ place is_after.
+              let other : eqb (base + r.offset) place ≡ false =
+                (eqb-eq-false_iff (base + r.offset) place).1
+                  (λ equal. absurd (omega only (equal, is_after, wide))) in
+              ap
+                (λ (c : Bool).
+                  cond c
+                    (cond (eqb (base + r.offset) place) (some (at - r.offset)) (E place))
+                    (detour base at rest place))
+                far
+              ∙ ap (λ (c : Bool). cond c (some (at - r.offset)) (E place)) other in
+        let kept_is : far_kept (r ∷ rest) ≡ far_kept rest =
+          ap (λ (c : Bool). cond c (far_kept rest) (r ∷ far_kept rest)) far in
+        (λ i. relocate image.address base (kept_is i) (turned_far at r rest bytes far i))
+        ∙ prefix image base (r.offset + width r.field) next rest size filled later
+            (omega only (long, same)) (omega only after) (omega only at_word_at) (omega only (fits, more))
+        ∙ sym (
+          ap (relocate (aimed image D base) base (map (aiming D base) rest)) head
+          ∙ tail))
+      λ stays.
+        let inside : r.offset + width r.field ≤ size =
+          suit_end (r.offset + width r.field) rest size later in
+        let filled = fill r.field r.offset (base + r.offset) (image.address r.target) bytes in
+        let same : length filled ≡ length bytes =
+          length-fill r.offset (base + r.offset) (image.address r.target) bytes r.field
+            (omega only (inside, long)) in
+        let fewer : far_count (r ∷ rest) ≡ far_count rest =
+          ap (λ (c : Bool). cond c (suc (far_count rest)) (far_count rest)) stays in
+        let tail : D ≡ detour base at rest =
+          fun_ext λ place.
+            ap
+              (λ (c : Bool).
+                cond c
+                  (cond (eqb (base + r.offset) place) (some (at - r.offset))
+                    (detour base (at + far_stub_size) rest place))
+                  (detour base at rest place))
+              stays in
+        let kept_is : far_kept (r ∷ rest) ≡ r ∷ far_kept rest =
+          ap (λ (c : Bool). cond c (far_kept rest) (r ∷ far_kept rest)) stays in
+        (λ i. relocate image.address base (kept_is i) (turned_near at r rest bytes stays i))
+        ∙ ap (relocate image.address base (far_kept rest))
+            (turned_after r.field r.offset (base + r.offset) (image.address r.target) at rest size
+              bytes later long)
+        ∙ prefix image base (r.offset + width r.field) at rest size filled later
+            (omega only (long, same)) after at_word_at (omega only (fits, fewer))
+        ∙ sym (
+          ap (relocate (aimed image D base) base (map (aiming D base) rest))
+            (head_kept image base D r bytes stays)
+          ∙ (λ i. relocate (aimed image (tail i) base) base (map (aiming (tail i) base) rest) filled))
+
+-- ## One stub filled in
+
+-- The seven words that a stub's relocations fill.
+filled_words : (a b c d e f g j : ℕ)
+    → overwrite 24 g
+        (overwrite 20 f
+          (overwrite 16 e
+            (overwrite 12 d
+              (overwrite 8 c
+                (overwrite 4 b (overwrite 0 a (replicate 28 0 ++ little_endian 4 j)))))))
+      ≡ little_endian 4 a ++ little_endian 4 b ++ little_endian 4 c ++ little_endian 4 d
+        ++ little_endian 4 e ++ little_endian 4 f ++ little_endian 4 g ++ little_endian 4 j
+unfolding overwrite little_endian replicate
+filled_words a b c d e f g j = refl
+
+-- The field of a stub's `k`th word, of a branch or of an `adrp`.
+abbrev part_of : (branch : Bool) → (register k : ℕ) → Field
+part_of branch register k =
+    cond branch (Far48 (register * 8 + k)) (FarPage48 (register * 8 + k))
+
+abbrev part_field : (r : Relocation Symbol) (register k : ℕ) → Field
+part_field r register k = part_of (is_branch r.field) register k
+
+-- The relocations of the stub at `at`, as those of a stub at 0 that are moved there.
+abbrev moved : (at : ℕ) → List (Relocation Symbol) → List (Relocation Symbol)
+moved at [] = []
+moved at (p ∷ rest) = record p { offset = at + p.offset } ∷ moved at rest
+
+parts_moved : (at register : ℕ) (r : Relocation Symbol)
+    → far_parts at register r ≡ moved at (far_parts 0 register r)
+parts_moved at register r =
+    let one : (k : ℕ) → at + 4 * k ≡ at + (0 + 4 * k) = λ k. omega only in
+    λ i.
+      [ record r { offset = one 0 i; field = part_field r register 0 },
+        record r { offset = one 1 i; field = part_field r register 1 },
+        record r { offset = one 2 i; field = part_field r register 2 },
+        record r { offset = one 3 i; field = part_field r register 3 },
+        record r { offset = one 4 i; field = part_field r register 4 },
+        record r { offset = one 5 i; field = part_field r register 5 },
+        record r { offset = one 6 i; field = part_field r register 6 } ]
+
+relocate_moved : (address : Symbol → ℕ) (base : ℕ) (front bytes : List ℕ)
+    (rs : List (Relocation Symbol))
+    → relocate address base (moved (length front) rs) (front ++ bytes)
+      ≡ front ++ relocate address (base + length front) rs bytes
+relocate_moved address base front bytes [] = refl
+relocate_moved address base front bytes (p ∷ rest) =
+    let place = base + length front + p.offset in
+    let target = address p.target in
+    ap
+      (λ (it : ℕ).
+        relocate address base (moved (length front) rest)
+          (fill p.field (length front + p.offset) it target (front ++ bytes)))
+      {x = base + (length front + p.offset)} {y = place} (omega only)
+    ∙ ap (relocate address base (moved (length front) rest))
+        (fill-after p.offset place target bytes p.field front)
+    ∙ relocate_moved address base front (fill p.field p.offset place target bytes) rest
+
+-- What a stub at `start` is, once filled in.
+abbrev stub_text : (address : Symbol → ℕ) (base at : ℕ) (r : Relocation Symbol) (bytes : List ℕ) → List ℕ
+stub_text address base at r bytes =
+    cond (is_branch r.field)
+      (Loaded.far_branch (base + at) (address r.target))
+      (Loaded.far_page (far_register r bytes) (base + at) (address r.target) (base + r.offset + 4))
+
+abbrev stub_end : (r : Relocation Symbol) (at : ℕ) → ℕ
+stub_end r at = cond (is_branch r.field) 0xD61F_0200 (jump_word (at + 28) (r.offset + 4))
+
+-- The stub before the linker fills it in.
+abbrev stub_blank : (r : Relocation Symbol) (at : ℕ) → List ℕ
+stub_blank r at = replicate 28 0 ++ little_endian 4 (stub_end r at)
+
+length-stub_blank : (r : Relocation Symbol) (at : ℕ) → length (stub_blank r at) ≡ far_stub_size
+unfolding little_endian replicate
+length-stub_blank r at = refl
+
+-- The stub's words, relocated as if the stub were all there is.
+stub_alone : (address : Symbol → ℕ) (base at register : ℕ) (r : Relocation Symbol) (branch : Bool)
+    → relocate address (base + at)
+        [ record r { offset = 0 + 4 * 0; field = part_of branch register 0 },
+          record r { offset = 0 + 4 * 1; field = part_of branch register 1 },
+          record r { offset = 0 + 4 * 2; field = part_of branch register 2 },
+          record r { offset = 0 + 4 * 3; field = part_of branch register 3 },
+          record r { offset = 0 + 4 * 4; field = part_of branch register 4 },
+          record r { offset = 0 + 4 * 5; field = part_of branch register 5 },
+          record r { offset = 0 + 4 * 6; field = part_of branch register 6 } ]
+        (stub_blank r at)
+      ≡ little_endian 4
+            (field_value (part_of branch register 0) (base + at + 0) (address r.target))
+        ++ little_endian 4
+            (field_value (part_of branch register 1) (base + at + 4) (address r.target))
+        ++ little_endian 4
+            (field_value (part_of branch register 2) (base + at + 8) (address r.target))
+        ++ little_endian 4
+            (field_value (part_of branch register 3) (base + at + 12) (address r.target))
+        ++ little_endian 4
+            (field_value (part_of branch register 4) (base + at + 16) (address r.target))
+        ++ little_endian 4
+            (field_value (part_of branch register 5) (base + at + 20) (address r.target))
+        ++ little_endian 4
+            (field_value (part_of branch register 6) (base + at + 24) (address r.target))
+        ++ little_endian 4 (stub_end r at)
+stub_alone address base at register r true = filled_words _ _ _ _ _ _ _ _
+stub_alone address base at register r false = filled_words _ _ _ _ _ _ _ _
+
+-- The seven words and what follows them are `far_load` and that.
+load_is : (field : ℕ → Field) (register start target : ℕ) (last : List ℕ)
+    → little_endian 4 (field_value (field (register * 8 + 0)) (start + 0) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 1)) (start + 4) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 2)) (start + 8) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 3)) (start + 12) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 4)) (start + 16) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 5)) (start + 20) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 6)) (start + 24) target)
+        ++ last
+      ≡ Loaded.far_load field register start target ++ last
+unfolding little_endian
+load_is field register start target last =
+    (λ i.
+      little_endian 4
+          (field_value (field (ap (λ (n : ℕ). n) {x = register * 8 + 0} {y = register * 8} omega i))
+            (ap (λ (n : ℕ). n) {x = start + 0} {y = start} omega i) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 1)) (start + 4) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 2)) (start + 8) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 3)) (start + 12) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 4)) (start + 16) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 5)) (start + 20) target)
+        ++ little_endian 4 (field_value (field (register * 8 + 6)) (start + 24) target)
+        ++ last)
+
+stub_words : (address : Symbol → ℕ) (base at : ℕ) (r : Relocation Symbol) (bytes : List ℕ)
+    → relocate address (base + at) (far_parts 0 (far_register r bytes) r) (stub_blank r at)
+      ≡ stub_text address base at r bytes
+stub_words address base at r bytes =
+    stub_alone address base at (far_register r bytes) r (is_branch r.field)
+    ∙ split (is_branch r.field)
+        (λ branch.
+          let sixteen : far_register r bytes ≡ 16 =
+            ap (λ (c : Bool). cond c 16 (word_at r.offset bytes % 32)) branch in
+          let back : stub_end r at ≡ 0xD61F_0200 =
+            ap (λ (c : Bool). cond c 0xD61F_0200 (jump_word (at + 28) (r.offset + 4))) branch in
+          ap
+            (λ (c : Bool).
+              words (part_of c (far_register r bytes)) (base + at) (address r.target)
+                (little_endian 4 (stub_end r at)))
+            branch
+          ∙ (λ i.
+            words (part_of true (sixteen i)) (base + at) (address r.target)
+              (little_endian 4 (back i)))
+          ∙ load_is Far48 16 (base + at) (address r.target) (little_endian 4 0xD61F_0200)
+          ∙ sym (ap (λ (c : Bool). cond c
+                  (Loaded.far_branch (base + at) (address r.target))
+                  (Loaded.far_page (far_register r bytes) (base + at) (address r.target)
+                    (base + r.offset + 4)))
+                branch))
+        λ page.
+          let back : stub_end r at ≡ jump_word (base + at + 28) (base + r.offset + 4) =
+            ap (λ (c : Bool). cond c 0xD61F_0200 (jump_word (at + 28) (r.offset + 4))) page
+            ∙ ap (λ (it : ℕ). 0x1400_0000 + it)
+                {x = field_value Branch26 (at + 28) (r.offset + 4)}
+                {y = field_value Branch26 (base + at + 28) (base + r.offset + 4)}
+                (omega only) in
+          ap
+            (λ (c : Bool).
+              words (part_of c (far_register r bytes)) (base + at) (address r.target)
+                (little_endian 4 (stub_end r at)))
+            page
+          ∙ ap
+              (λ (it : ℕ).
+                words (part_of false (far_register r bytes)) (base + at) (address r.target)
+                  (little_endian 4 it))
+              back
+          ∙ load_is FarPage48 (far_register r bytes) (base + at) (address r.target)
+              (little_endian 4 (jump_word (base + at + 28) (base + r.offset + 4)))
+          ∙ sym (ap (λ (c : Bool). cond c
+                  (Loaded.far_branch (base + at) (address r.target))
+                  (Loaded.far_page (far_register r bytes) (base + at) (address r.target)
+                    (base + r.offset + 4)))
+                page)
+  where
+    words : (field : ℕ → Field) (start target : ℕ) (last : List ℕ) → List ℕ
+    words field start target last =
+        little_endian 4 (field_value (field 0) (start + 0) target)
+        ++ little_endian 4 (field_value (field 1) (start + 4) target)
+        ++ little_endian 4 (field_value (field 2) (start + 8) target)
+        ++ little_endian 4 (field_value (field 3) (start + 12) target)
+        ++ little_endian 4 (field_value (field 4) (start + 16) target)
+        ++ little_endian 4 (field_value (field 5) (start + 20) target)
+        ++ little_endian 4 (field_value (field 6) (start + 24) target)
+        ++ last
+
+stub_filled : (address : Symbol → ℕ) (base : ℕ) (r : Relocation Symbol) (front back code : List ℕ)
+    → relocate address base (far_parts (length front) (far_register r code) r)
+        (front ++ (stub_blank r (length front) ++ back))
+      ≡ front ++ (stub_text address base (length front) r code ++ back)
+stub_filled address base r front back code =
+    let at = length front in
+    let parts = far_parts 0 (far_register r code) r in
+    let blank = stub_blank r at in
+    let size = length-stub_blank r at in
+    ap (λ (rs : List (Relocation Symbol)). relocate address base rs (front ++ (blank ++ back)))
+      (parts_moved at (far_register r code) r)
+    ∙ relocate_moved address base front (blank ++ back) parts
+    ∙ ap (front ++◌)
+        (relocate_within address (base + at) parts blank back
+            (parts_inside (far_register r code) (length blank) (omega only size))
+          ∙ ap (◌++ back) (stub_words address base at r code))
+  where
+    parts_inside : (register size : ℕ) → 28 ≤ size
+        → All (λ (p : Relocation Symbol). p.offset + width p.field ≤ size) (far_parts 0 register r)
+    parts_inside register size long =
+        let Inside : Relocation Symbol → Type 0 = λ p. p.offset + width p.field ≤ size in
+        let narrow : (k : ℕ) → width (part_field r register k) ≡ 4 =
+          λ k.
+            split (is_branch r.field)
+              (λ is_it. ap (λ (c : Bool). width (part_of c register k)) is_it)
+              λ is_not. ap (λ (c : Bool). width (part_of c register k)) is_not in
+        let part : (k : ℕ) → Relocation Symbol =
+          λ k. record r { offset = 0 + 4 * k; field = part_field r register k } in
+        let one : (k : ℕ) → k ≤ 6 → Inside (part k) =
+          λ k few. omega only (few, narrow k, long) in
+        let none_left = All-nil Inside in
+        let from6 = All-cons Inside (part 6) [] (one 6 omega) none_left in
+        let from5 = All-cons Inside (part 5) [ part 6 ] (one 5 omega) from6 in
+        let from4 = All-cons Inside (part 4) [ part 5, part 6 ] (one 4 omega) from5 in
+        let from3 = All-cons Inside (part 3) [ part 4, part 5, part 6 ] (one 3 omega) from4 in
+        let from2 = All-cons Inside (part 2) [ part 3, part 4, part 5, part 6 ] (one 2 omega) from3 in
+        let from1 =
+          All-cons Inside (part 1) [ part 2, part 3, part 4, part 5, part 6 ] (one 1 omega) from2 in
+        All-cons Inside (part 0) [ part 1, part 2, part 3, part 4, part 5, part 6 ] (one 0 omega)
+          from1
+
+-- ## The stubs filled in
+
+-- The stubs, as they are loaded, the first of which is `at` bytes into the code.
+filled : (address : Symbol → ℕ) (base at : ℕ) → List (Relocation Symbol) → List ℕ → List ℕ
+filled address base at [] _ = []
+filled address base at (r ∷ rest) code =
+    cond (goes_far r.field)
+      (stub_text address base at r code ++ filled address base (at + far_stub_size) rest code)
+      (filled address base at rest code)
+
+length-stub_text : (address : Symbol → ℕ) (base at : ℕ) (r : Relocation Symbol) (bytes : List ℕ)
+    → length (stub_text address base at r bytes) ≡ far_stub_size
+unfolding little_endian
+length-stub_text address base at r bytes =
+    split (is_branch r.field)
+      (λ branch. rw (branch) refl)
+      λ page. rw (page) refl
+
+stubs_filled : (address : Symbol → ℕ) (base at : ℕ) (rs : List (Relocation Symbol))
+    (front code : List ℕ)
+    → length front ≡ at
+    → relocate address base (in_far_stubs at rs code) (front ++ far_stubs at rs)
+      ≡ front ++ filled address base at rs code
+unfolding filled
+stubs_filled address base at [] front code _ = refl
+stubs_filled address base at (r ∷ rest) front code long =
+    split (goes_far r.field)
+      (λ far.
+        let added = stub_text address base at r code in
+        let more = front ++ added in
+        let longer : length more ≡ at + far_stub_size =
+          omega only (length-append front added, long, length-stub_text address base at r code) in
+        let after = far_stubs (at + far_stub_size) rest in
+        let parts = far_parts at (far_register r code) r in
+        let one : relocate address base parts (front ++ (stub_blank r at ++ after)) ≡ more ++ after =
+          rw (long) at (stub_filled address base r front after code)
+          ∙ sym (append_assoc front added after) in
+        let blank : far_stubs at (r ∷ rest) ≡ stub_blank r at ++ after =
+          ap
+            (λ (c : Bool).
+              cond c
+                (replicate 28 0 ++ little_endian 4 (stub_end r at) ++ after)
+                (far_stubs at rest))
+            far in
+        let relocations : in_far_stubs at (r ∷ rest) code
+            ≡ parts ++ in_far_stubs (at + far_stub_size) rest code =
+          ap
+            (λ (c : Bool).
+              cond c (parts ++ in_far_stubs (at + far_stub_size) rest code)
+                (in_far_stubs at rest code))
+            far in
+        (λ i. relocate address base (relocations i) (front ++ blank i))
+        ∙ relocate_both address base parts (in_far_stubs (at + far_stub_size) rest code)
+            (front ++ (stub_blank r at ++ after))
+        ∙ ap (relocate address base (in_far_stubs (at + far_stub_size) rest code)) one
+        ∙ stubs_filled address base (at + far_stub_size) rest more code longer
+        ∙ append_assoc front added (filled address base (at + far_stub_size) rest code)
+        ∙ ap
+            (λ (c : Bool).
+              front
+                ++ cond c (added ++ filled address base (at + far_stub_size) rest code)
+                  (filled address base at rest code))
+            (sym far))
+      λ stays.
+        (λ i.
+          relocate address base
+            (ap
+              (λ (c : Bool).
+                cond c
+                  (far_parts at (far_register r code) r
+                    ++ in_far_stubs (at + far_stub_size) rest code)
+                  (in_far_stubs at rest code))
+              stays i)
+            (front
+              ++ ap
+                (λ (c : Bool).
+                  cond c
+                    (replicate 28 0 ++ little_endian 4 (stub_end r at)
+                      ++ far_stubs (at + far_stub_size) rest)
+                    (far_stubs at rest))
+                stays i))
+        ∙ stubs_filled address base at rest front code long
+        ∙ ap
+            (λ (c : Bool).
+              front
+                ++ cond c
+                  (stub_text address base at r code
+                    ++ filled address base (at + far_stub_size) rest code)
+                  (filled address base at rest code))
+            (sym stays)
+
+-- ## What each relocation reaches
+
+mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (code : List ℕ) (detours : Detours) where
+  -- Every relocation of the code arrives: a branch and an `adrp` by their stubs, and the rest ask
+  -- nothing.
+  arrives : (from at : ℕ) (rs : List (Relocation Symbol)) (size : ℕ)
+      → suit_far from rs size ≡ true
+      → size ≤ at
+      → at % 4 ≡ 0
+      → at + far_stub_size * far_count rs ≤ 2 ^ 27
+      → ((place : ℕ) → base + from ≤ place → detours place ≡ detour base at rs place)
+      → HasText image.text (base + at) (filled image.address base at rs code)
+      → All (λ (r : Relocation Symbol).
+          is_branch r.field ≡ true → image.address r.target % 4 ≡ 0) rs
+      → All (Arrives image detours base code) rs
+  unfolding detour filled
+  arrives from at [] size _ _ _ _ _ _ _ = All-nil (Arrives image detours base code)
+  arrives from at (r ∷ rest) size suit after at_word_at fits same has_text targets =
+      let (above, is_at_word, later) = suit_first from r rest size suit in
+      let Target : Relocation Symbol → Type 0 =
+        λ r. is_branch r.field ≡ true → image.address r.target % 4 ≡ 0 in
+      let other_targets = All-tail Target r rest targets in
+      split (goes_far r.field)
+        (λ far.
+          let wide = far_width r.field far in
+          let inside : r.offset + 4 ≤ size =
+            omega only (suit_end (r.offset + width r.field) rest size later, wide) in
+          let more : far_count (r ∷ rest) ≡ suc (far_count rest) =
+            ap (λ (c : Bool). cond c (suc (far_count rest)) (far_count rest)) far in
+          let gap = at - r.offset in
+          let E = detour base (at + far_stub_size) rest in
+          let here : detour base at (r ∷ rest) (base + r.offset) ≡ some gap =
+            ap
+              (λ (c : Bool).
+                cond c
+                  (cond (eqb (base + r.offset) (base + r.offset)) (some gap) (E (base + r.offset)))
+                  (detour base at rest (base + r.offset)))
+              far
+            ∙ ap (λ (c : Bool). cond c (some gap) (E (base + r.offset)))
+                ((eqb-eq-true_iff (base + r.offset) (base + r.offset)).1 refl) in
+          let found : detours (base + r.offset) ≡ some gap =
+            same (base + r.offset) (omega only above) ∙ here in
+          let added = stub_text image.address base at r code in
+          let text : HasText image.text (base + at)
+              (added ++ filled image.address base (at + far_stub_size) rest code) =
+            subst (HasText image.text (base + at))
+              (ap
+                (λ (c : Bool).
+                  cond c
+                    (added ++ filled image.address base (at + far_stub_size) rest code)
+                    (filled image.address base at rest code))
+                far)
+              has_text in
+          let next =
+            arrives (r.offset + width r.field) (at + far_stub_size) rest size later
+              (omega only after)
+              (omega only at_word_at)
+              (omega only (fits, more))
+              (λ place is_after.
+                let differs : eqb (base + r.offset) place ≡ false =
+                  (eqb-eq-false_iff (base + r.offset) place).1
+                    (λ equal. absurd (omega only (equal, is_after, wide))) in
+                same place (omega only (is_after, above))
+                ∙ ap
+                  (λ (c : Bool).
+                    cond c
+                      (cond (eqb (base + r.offset) place) (some gap) (E place))
+                      (detour base at rest place))
+                  far
+                ∙ ap (λ (c : Bool). cond c (some gap) (E place)) differs)
+              (subst (λ n. HasText image.text n
+                    (filled image.address base (at + far_stub_size) rest code))
+                (omega only (length-stub_text image.address base at r code))
+                (has_right added _ text))
+              other_targets in
+          let offset_word = far_word_at r is_at_word far in
+          let there : base + r.offset + gap ≡ base + at = omega only (inside, after) in
+          let near : Loaded.IsDetour (base + r.offset) gap =
+            (omega only (fits, more), omega only (offset_word, at_word_at, inside, after),
+              omega only (there, word, at_word_at)) in
+          let stub : HasText image.text (base + r.offset + gap) added =
+            subst (λ p. HasText image.text p added) (sym there) (has_left added _ text) in
+          let here_arrives : Arrives image detours base code r =
+            elim (far_is r.field far) [
+              | inl is ↦
+                  let branch : is_branch r.field ≡ true = ap is_branch is in
+                  let jumps : HasText image.text (base + r.offset + gap)
+                      (Loaded.far_branch (base + r.offset + gap) (image.address r.target)) =
+                    subst (λ p. HasText image.text (base + r.offset + gap) p)
+                      (ap
+                          (λ (c : Bool).
+                            cond c
+                              (Loaded.far_branch (base + at) (image.address r.target))
+                              (Loaded.far_page (far_register r code) (base + at)
+                                (image.address r.target) (base + r.offset + 4)))
+                          branch
+                        ∙ ap (λ p. Loaded.far_branch p (image.address r.target)) (sym there))
+                      stub in
+                  let veneered : HasVeneer image.text (base + r.offset) gap (image.address r.target) =
+                    record {
+                      is_near = near;
+                      goes_on = Loaded.by_far_stub jumps;
+                      is_target = All-head Target r rest targets branch;
+                    } in
+                  λ _. subst⁻¹
+                    (λ (it : Option ℕ × Field).
+                      Loaded.Reaches image it.0 it.1 (word_at r.offset code) (base + r.offset)
+                        (image.address r.target))
+                    (λ i. (found i, is i))
+                    veneered
+              | inr is ↦
+                  let page : is_branch r.field ≡ false = ap is_branch is in
+                  let register : far_register r code ≡ word_at r.offset code % 32 =
+                    ap (λ (c : Bool). cond c 16 (word_at r.offset code % 32)) page in
+                  let loads : HasText image.text (base + r.offset + gap)
+                      (Loaded.far_page (word_at r.offset code % 32) (base + r.offset + gap)
+                        (image.address r.target) (base + r.offset + 4)) =
+                    subst (λ p. HasText image.text (base + r.offset + gap) p)
+                      (ap
+                          (λ (c : Bool).
+                            cond c
+                              (Loaded.far_branch (base + at) (image.address r.target))
+                              (Loaded.far_page (far_register r code) (base + at)
+                                (image.address r.target) (base + r.offset + 4)))
+                          page
+                        ∙ (λ i.
+                          Loaded.far_page (register i) (sym there i) (image.address r.target)
+                            (base + r.offset + 4)))
+                      stub in
+                  let stubbed : HasPageStub image.text (word_at r.offset code % 32) (base + r.offset)
+                      gap (image.address r.target) =
+                    record {
+                      is_near = near;
+                      jumps_back = omega only (fits, more, there, word, at_word_at, inside, after);
+                      in_user_space =
+                          (omega only
+                              (stub.in_user_space,
+                                length-stub_text image.address base at r code),
+                            omega only (image.has_symbol r.target, image.in_user_space));
+                      has_text = loads;
+                    } in
+                  λ _. subst⁻¹
+                    (λ (it : Option ℕ × Field).
+                      Loaded.Reaches image it.0 it.1 (word_at r.offset code) (base + r.offset)
+                        (image.address r.target))
+                    (λ i. (found i, is i))
+                    stubbed
+            ] in
+          All-cons (Arrives image detours base code) r rest here_arrives next)
+        λ stays.
+          let next =
+            arrives (r.offset + width r.field) at rest size later after at_word_at
+              (omega only
+                (fits, ap (λ (c : Bool). cond c (suc (far_count rest)) (far_count rest)) stays))
+              (λ place is_after.
+                same place (omega only (is_after, above))
+                ∙ ap
+                  (λ (c : Bool).
+                    cond c
+                      (cond (eqb (base + r.offset) place) (some (at - r.offset))
+                        (detour base (at + far_stub_size) rest place))
+                      (detour base at rest place))
+                  stays)
+              (subst (HasText image.text (base + at))
+                (ap
+                  (λ (c : Bool).
+                    cond c
+                      (stub_text image.address base at r code
+                        ++ filled image.address base (at + far_stub_size) rest code)
+                      (filled image.address base at rest code))
+                  stays)
+                has_text)
+              other_targets in
+          All-cons (Arrives image detours base code) r rest
+            (λ limited. absurd (cc only (limited, unlimited r.field stays)))
+            next
+    where
+      unlimited : (field : Field) → goes_far field ≡ false → Loaded.is_limited field ≡ false
+      unlimited Branch26 not_so = absurd (cc only not_so)
+      unlimited Page21 not_so = absurd (cc only not_so)
+      unlimited (Address _) _ = refl
+      unlimited (AddressOrStub _) _ = refl
+      unlimited (Far48 _) _ = refl
+      unlimited (FarPage48 _) _ = refl
+      unlimited FarHigh _ = refl
+      unlimited FarLow _ = refl
+      unlimited Low12 _ = refl
+      unlimited Near _ = refl
+      unlimited (NearOrStub _) _ = refl
+      unlimited WordHigh _ = refl
+      unlimited WordLow _ = refl
+
+-- ## The stubbed code, loaded
+
+pub unstubbed : (reach : ℕ) (code : Code) → takes_far_stubs reach code ≡ false
+    → with_far_stubs reach code ≡ code
+unfolding with_far_stubs
+unstubbed reach code takes_none = ap (λ (c : Bool). cond c (far_stubbed code) code) takes_none
+
+pub far_taken : (reach : ℕ) (code : Code) → takes_far_stubs reach code ≡ true
+    → with_far_stubs reach code ≡ far_stubbed code
+unfolding with_far_stubs
+far_taken reach code takes = ap (λ (c : Bool). cond c (far_stubbed code) code) takes
+
+-- Empty code has no branch and no `adrp`.
+no_far : (rs : List (Relocation Symbol)) → suit_far 0 rs 0 ≡ true → has_far rs ≡ false
+no_far [] _ = refl
+no_far (r ∷ rest) suit =
+    let (_, _, later) = suit_first 0 r rest 0 suit in
+    absurd
+      (omega only (suit_end (r.offset + width r.field) rest 0 later, width_pos r.field))
+
+pub stays_empty_far : (reach : ℕ) (code : Code) → length code.bytes ≡ 0
+    → with_far_stubs reach code ≡ code
+stays_empty_far reach code empty =
+    split (takes_far_stubs reach code)
+      (λ takes.
+        let has : has_far code.relocations ≡ true = grind_qf only takes in
+        let suit : suit_far 0 code.relocations 0 ≡ true =
+          subst (λ (n : ℕ). suit_far 0 code.relocations n ≡ true) empty (grind_qf only takes) in
+        absurd (cc only (has, no_far code.relocations suit)))
+      (unstubbed reach code)
+
+page_width : (field : Field) → Loaded.is_page field ≡ true → width field ≡ 4
+page_width Page21 _ = refl
+page_width (Address _) not_so = absurd (cc only not_so)
+page_width (AddressOrStub _) not_so = absurd (cc only not_so)
+page_width (Far48 _) not_so = absurd (cc only not_so)
+page_width (FarPage48 _) not_so = absurd (cc only not_so)
+page_width FarHigh not_so = absurd (cc only not_so)
+page_width FarLow not_so = absurd (cc only not_so)
+page_width Low12 not_so = absurd (cc only not_so)
+page_width Near not_so = absurd (cc only not_so)
+page_width (NearOrStub _) not_so = absurd (cc only not_so)
+page_width Branch26 not_so = absurd (cc only not_so)
+page_width WordHigh not_so = absurd (cc only not_so)
+page_width WordLow not_so = absurd (cc only not_so)
+
+-- A field that is filled for its stub takes as much room as it did.
+same_width : (field : Field) (gap : Option ℕ)
+    → width
+        (elim gap [
+          | none ↦ field
+          | some _ ↦ cond (Loaded.is_page field) Near field
+        ])
+      ≡ width field
+same_width field none = refl
+same_width field (some _) =
+    split (Loaded.is_page field)
+      (λ is_it.
+        ap (λ (c : Bool). width (cond c Near field)) is_it ∙ sym (page_width field is_it))
+      λ is_not. ap (λ (c : Bool). width (cond c Near field)) is_not
+
+-- Far stubs only add room.
+pub no_shorter_far : (reach : ℕ) (code : Code)
+    → length code.bytes ≤ length (with_far_stubs reach code).bytes
+no_shorter_far reach code =
+    split (takes_far_stubs reach code)
+      (λ takes.
+        let same = ap (λ (it : Code). length it.bytes) (far_taken reach code takes) in
+        let size = length code.bytes in
+        let start = start_of size in
+        let whole = padded code.bytes in
+        let word = start_of-is size in
+        let whole_size : length whole ≡ start = length-padded code.bytes in
+        let suit : suit_far 0 code.relocations size ≡ true = grind_qf only takes in
+        let changed = turned start code.relocations whole in
+        let changed_size : length changed ≡ start =
+          length-turned 0 start code.relocations size whole suit (omega only (word, whole_size))
+          ∙ whole_size in
+        omega only
+          (same, length-append changed (far_stubs start code.relocations), changed_size, word))
+      λ takes_none.
+        let same = ap (λ (it : Code). length it.bytes) (unstubbed reach code takes_none) in
+        omega only same
+
+mod _ (image : Linked) (base : ℕ) (code : Code) (reach : ℕ) (small : reach ≤ 2 ^ 27)
+    (takes : takes_far_stubs reach code ≡ true)
+    (is_inside : (image.start ≤ base)
+      × (base + length (with_far_stubs reach code).bytes ≤ image.end))
+    (is_aligned : base % 4 ≡ 0)
+    (has_text : HasText image.text base
+      (relocate image.address base (with_far_stubs reach code).relocations
+        (with_far_stubs reach code).bytes))
+    (targets : All (λ (r : Relocation Symbol).
+      is_branch r.field ≡ true → image.address r.target % 4 ≡ 0) code.relocations) where
+  -- What the linker lays out for a definition, `with_far_stubs reach` of its code, loaded and filled in,
+  -- is the definition's code loaded.
+  pub is_far_loaded : IsLoaded image base code
+  is_far_loaded =
+      let same : with_far_stubs reach code ≡ far_stubbed code = far_taken reach code takes in
+      let size = length code.bytes in
+      let start = start_of size in
+      let rs = code.relocations in
+      let count = far_count rs in
+      let suit : suit_far 0 rs size ≡ true = grind_qf only takes in
+      let fits : start + far_stub_size * count ≤ reach =
+        (leb-eq-true_iff (start + far_stub_size * count) reach).0 (grind_qf only takes) in
+      let word = start_of-is size in
+      let whole = padded code.bytes in
+      let whole_size : length whole ≡ start = length-padded code.bytes in
+      let changed = turned start rs whole in
+      let changed_size : length changed ≡ start =
+        length-turned 0 start rs size whole suit (omega only (word, whole_size)) ∙ whole_size in
+      let inside = suit_inside 0 rs size suit in
+      let kept_bytes = relocate image.address base (far_kept rs) changed in
+      let D = detour base start rs in
+      let linked = linked_bytes image D base code in
+      let zeros = replicate (start - size) 0 in
+      let aiming_inside : All (λ (r : Relocation (Relocation Symbol)).
+            r.offset + width r.field ≤ length code.bytes)
+          (map (aiming D base) rs) =
+        aimed_inside D rs size inside in
+      let linked_size : length linked ≡ size =
+        length-relocate (aimed image D base) base (map (aiming D base) rs) code.bytes aiming_inside in
+      let is_kept : kept_bytes ≡ linked ++ zeros =
+        prefix image base 0 start rs size whole suit (omega only (word, whole_size))
+          (omega only word) (omega only word) (omega only (fits, small))
+        ∙ relocate_within (aimed image D base) base (map (aiming D base) rs) code.bytes zeros
+          aiming_inside in
+      let kept_size : length kept_bytes ≡ start =
+        ap length is_kept
+        ∙ length-append linked zeros
+        ∙ omega only (linked_size, length-replicate {A = ℕ} (start - size) 0, word) in
+      let added = far_stubs start rs in
+      let loaded_bytes : relocate image.address base (far_stubbed code).relocations
+            (far_stubbed code).bytes
+          ≡ linked ++ (zeros ++ filled image.address base start rs code.bytes) =
+        relocate_both image.address base (far_kept rs) (in_far_stubs start rs code.bytes)
+          (far_stubbed code).bytes
+        ∙ ap (relocate image.address base (in_far_stubs start rs code.bytes))
+            (relocate_within image.address base (far_kept rs) changed added
+              (subst⁻¹
+                (λ (n : ℕ).
+                  All (λ (r : Relocation Symbol). r.offset + width r.field ≤ n) (far_kept rs))
+                changed_size
+                (inside_larger (far_kept rs) size start (kept_inside rs size inside)
+                  (omega only word))))
+        ∙ stubs_filled image.address base start rs kept_bytes code.bytes kept_size
+        ∙ ap (◌++ filled image.address base start rs code.bytes) is_kept
+        ∙ append_assoc linked zeros (filled image.address base start rs code.bytes) in
+      let text : HasText image.text base
+          (linked ++ (zeros ++ filled image.address base start rs code.bytes)) =
+        subst (HasText image.text base) loaded_bytes
+          (subst
+            (λ (it : Code).
+              HasText image.text base (relocate image.address base it.relocations it.bytes))
+            same
+            has_text) in
+      let stub_text_there : HasText image.text (base + start)
+          (filled image.address base start rs code.bytes) =
+        subst (λ n. HasText image.text n (filled image.address base start rs code.bytes))
+          (omega only (linked_size, length-replicate {A = ℕ} (start - size) 0, word))
+          (has_right zeros _ (has_right linked _ text)) in
+      let bound : base + length (far_stubbed code).bytes ≤ image.end =
+        subst (λ (it : Code). base + length it.bytes ≤ image.end) same is_inside.1 in
+      let longer : size ≤ length (far_stubbed code).bytes =
+        omega only (length-append changed added, changed_size, word) in
+      record {
+        detours = D;
+        is_inside = (is_inside.0, omega only (bound, longer));
+        is_aligned = is_aligned;
+        has_text = has_left linked _ text;
+        reaches =
+            arrives image base is_aligned code.bytes D 0 start rs size suit (omega only word)
+              (omega only word)
+              (omega only (fits, small))
+              (λ _ _. refl)
+              stub_text_there
+              targets;
+      }
+    where
+      aimed_inside : (detours : Detours) (relocations : List (Relocation Symbol)) (size : ℕ)
+          → All (λ (r : Relocation Symbol). r.offset + width r.field ≤ size) relocations
+          → All (λ (r : Relocation (Relocation Symbol)). r.offset + width r.field ≤ size)
+            (map (aiming detours base) relocations)
+      aimed_inside detours [] size _ =
+          All-nil (λ (r : Relocation (Relocation Symbol)). r.offset + width r.field ≤ size)
+      aimed_inside detours (r ∷ rest) size inside =
+          let Inside : Relocation Symbol → Type 0 = λ r. r.offset + width r.field ≤ size in
+          let Aimed : Relocation (Relocation Symbol) → Type 0 =
+            λ r. r.offset + width r.field ≤ size in
+          All-cons Aimed (aiming detours base r) (map (aiming detours base) rest)
+            (omega only
+              (All-head Inside r rest inside, same_width r.field (detours (base + r.offset))))
+            (aimed_inside detours rest size (All-tail Inside r rest inside))

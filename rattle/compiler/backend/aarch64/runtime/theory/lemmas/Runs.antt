@@ -51,18 +51,18 @@ pub data Runs (image : Image) (readable writable : ℕ → Bool) (Then : (pc : �
           → MayGive64 i s result
           → Runs image readable writable Then (destination64 i to s) (execute64 i to result s))
       → Runs image readable writable Then from s
-  -- The `adrp` and the `add` that the linker filled in, which are two steps that `Follows64` has one
-  -- statement for.
+  -- The `adrp` and the `add` that the linker filled in, or the far stub in the `adrp`'s place: steps
+  -- that `Follows64` has one statement for.
   loads_page : {at : Placement} {r : Register} {address from to : ℕ} {s : Core64}
       → HasCode image at.image
       → LoadsPage r address at from to
       → number r < 31
       → Runs image readable writable Then to (set_register r address s)
       → Runs image readable writable Then from s
-  -- A veneer to a user address, three steps, which leaves `x16` the address.
-  goes_far : {at : Placement} {address from to : ℕ} {s : Core64}
+  -- A veneer or a far stub to a user address, which leaves `x16` the address.
+  goes_far : {at : Placement} {address from : ℕ} {s : Core64}
       → HasCode image at.image
-      → JumpsFar address at from to
+      → JumpsFar address at from
       → IsUserAddress address
       → address % 4 ≡ 0
       → Runs image readable writable Then address (set_register X16 address s)

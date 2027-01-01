@@ -17,13 +17,18 @@ from Rattle.object.specs.Code use Code
 from Rattle.object.specs.Contents use pointers_of, relocations_of, size_of
 from Rattle.object.specs.Object use Declaration, Definition, Object, symbol_of
 from Rattle.object.specs.Types.Contents use Contents
+from Rattle.object.specs.FarStubs use
+    far_kept, far_register, far_stub_size, goes_far, in_far_stubs, takes_far_stubs
 from Rattle.object.specs.Veneers use in_veneers, is_branch, kept, start_of, takes_veneers, veneer_size
+from Rattle.object.specs.Ways use
+    Way, by_far_stubs, by_veneers, direct, laid, laid_code, laid_contents
 from Rattle.object.types use
     contents-Pointer as Pointer, symbol-Runtime as Runtime, contents-Contents as Kinds, LocalsEnd, Low12, Marker, Page21,
     relocation-Relocation as Relocation,
     symbol-Symbol as Symbol, symbol-Symbol as Symbols
 from Rattle.x64_linking.specs.Lemmas.Image use is_entry
-from Rattle.x64_linking.specs.Lemmas.Loading use veneer_reach, laid, laid_code, laid_contents, laid_is
+from Rattle.x64_linking.specs.Lemmas.FarStubbed use far_taken, unstubbed
+from Rattle.x64_linking.specs.Lemmas.Loading use laid_is, veneer_reach
 from Rattle.x64_linking.specs.Lemmas.Veneered use unveneered, veneers_taken
 from Rattle.x64_linking.specs.Objects use Defines, DefinesDescriptor
 from X86.Init use ◌∈◌
@@ -185,12 +190,69 @@ targets_kept P start (first ∷ rest) stay moved r found =
     split true = inl refl
     split false = inr refl
 
--- A veneer pass loses no target.
-laid_targets : (P : Symbol → Type 0) (small : Bool) (code : Code)
-    → ((r : Relocation Symbol) → IsIn r (laid_code small code).relocations → P r.target)
+-- Nor is one lost to far stubs: each is still a target, of a relocation that stays or of its stub's words.
+far_targets : (P : Symbol → Type 0) (start : ℕ) (rs : List (Relocation Symbol)) (bytes : List ℕ)
+    → ((r : Relocation Symbol) → IsIn r (far_kept rs) → P r.target)
+    → ((r : Relocation Symbol) → IsIn r (in_far_stubs start rs bytes) → P r.target)
+    → (r : Relocation Symbol) → IsIn r rs → P r.target
+far_targets _ _ [] _ _ _ _ never = absurd never
+far_targets P start (first ∷ rest) bytes stay moved r found =
+    elim (either_way (goes_far first.field)) [
+      | inl far ↦
+          let stays : far_kept (first ∷ rest) ≡ far_kept rest =
+            ap (λ (b : Bool). cond b (far_kept rest) (first ∷ far_kept rest)) far in
+          let parts = Rattle.object.specs.FarStubs.far_parts start (far_register first bytes) first in
+          let later = in_far_stubs (start + far_stub_size) rest bytes in
+          let moves : in_far_stubs start (first ∷ rest) bytes ≡ parts ++ later =
+            ap
+              (λ (b : Bool). cond b (parts ++ later) (in_far_stubs start rest bytes))
+              far in
+          elim found [
+            | inl same ↦
+                let part : Relocation Symbol =
+                  get_or parts 0 first in
+                subst (λ (it : Relocation Symbol). P it.target) (sym same)
+                  (moved part
+                    (subst⁻¹ (IsIn part) moves (among_first part parts later (inl refl))))
+            | inr deeper ↦
+                far_targets P (start + far_stub_size) rest bytes
+                  (λ it inside. stay it (subst⁻¹ (IsIn it) stays inside))
+                  (λ it inside. moved it (subst⁻¹ (IsIn it) moves (among_rest it parts later inside)))
+                  r deeper
+          ]
+      | inr near ↦
+          let stays : far_kept (first ∷ rest) ≡ first ∷ far_kept rest =
+            ap (λ (b : Bool). cond b (far_kept rest) (first ∷ far_kept rest)) near in
+          let moves : in_far_stubs start (first ∷ rest) bytes ≡ in_far_stubs start rest bytes =
+            ap
+              (λ (b : Bool).
+                cond b
+                  (Rattle.object.specs.FarStubs.far_parts start (far_register first bytes) first
+                    ++ in_far_stubs (start + far_stub_size) rest bytes)
+                  (in_far_stubs start rest bytes))
+              near in
+          elim found [
+            | inl same ↦
+                subst (λ (it : Relocation Symbol). P it.target) (sym same)
+                  (stay first (subst⁻¹ (IsIn first) stays (inl refl)))
+            | inr deeper ↦
+                far_targets P start rest bytes
+                  (λ it inside. stay it (subst⁻¹ (IsIn it) stays (inr inside)))
+                  (λ it inside. moved it (subst⁻¹ (IsIn it) moves inside))
+                  r deeper
+          ]
+    ]
+  where
+    either_way : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+    either_way true = inl refl
+    either_way false = inr refl
+
+-- The linker's passes lose no target.
+pub laid_targets : (P : Symbol → Type 0) (way : Way) (code : Code)
+    → ((r : Relocation Symbol) → IsIn r (laid_code veneer_reach way code).relocations → P r.target)
     → (r : Relocation Symbol) → IsIn r code.relocations → P r.target
-laid_targets _ true _ holds r found = holds r found
-laid_targets P false code holds r found =
+laid_targets _ direct _ holds r found = holds r found
+laid_targets P by_veneers code holds r found =
     elim (split (takes_veneers veneer_reach code)) [
       | inl takes ↦
           let veneered_are = ap (λ (it : Code). it.relocations) (veneers_taken veneer_reach code takes) in
@@ -210,12 +272,32 @@ laid_targets P false code holds r found =
     split : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
     split true = inl refl
     split false = inr refl
+laid_targets P by_far_stubs code holds r found =
+    elim (split (takes_far_stubs veneer_reach code)) [
+      | inl takes ↦
+          let stubbed_are = ap (λ (it : Code). it.relocations) (far_taken veneer_reach code takes) in
+          far_targets P (start_of (length code.bytes)) code.relocations code.bytes
+            (λ it inside.
+              holds it
+                (subst⁻¹ (IsIn it) stubbed_are (among_first it (far_kept code.relocations) _ inside)))
+            (λ it inside.
+              holds it
+                (subst⁻¹ (IsIn it) stubbed_are (among_rest it (far_kept code.relocations) _ inside)))
+            r found
+      | inr takes_none ↦
+          let same = ap (λ (it : Code). it.relocations) (unstubbed veneer_reach code takes_none) in
+          holds r (subst⁻¹ (IsIn r) same found)
+    ]
+  where
+    split : (b : Bool) → (b ≡ true) ⊎ (b ≡ false)
+    split true = inl refl
+    split false = inr refl
 
 -- ## From `CanLink`
 
-mod _ (objects : List Object) (can_link : CanLink objects) (small : Bool)
+mod _ (objects : List Object) (can_link : CanLink objects) (way : Way)
     (definitions : List Definition)
-    (laid_same : definitions_of objects ≡ map (laid small) definitions) where
+    (laid_same : definitions_of objects ≡ map (laid veneer_reach way) definitions) where
   abbrev pub IsDefined : Symbol → Type 0
   IsDefined symbol =
       (to : Definition) × IsIn to (definitions_of objects) × (symbol_of to ≡ symbol)
@@ -356,14 +438,14 @@ mod _ (objects : List Object) (can_link : CanLink objects) (small : Bool)
   may_use o at (Symbols.Shortcut id) may = inr (used_is_defined o at (Symbols.Shortcut id) may)
 
   laid_listed : (it : Definition) → IsIn it definitions
-      → IsIn (laid small it) (definitions_of objects)
+      → IsIn (laid veneer_reach way it) (definitions_of objects)
   laid_listed it found =
-      subst⁻¹ (IsIn (laid small it)) laid_same (into_mapped (laid small) it definitions found)
+      subst⁻¹ (IsIn (laid veneer_reach way it)) laid_same (into_mapped (laid veneer_reach way) it definitions found)
 
   unlaid : (to : Definition) → IsIn to (definitions_of objects)
-      → (it : Definition) × IsIn it definitions × (laid small it ≡ to)
+      → (it : Definition) × IsIn it definitions × (laid veneer_reach way it ≡ to)
   unlaid to found =
-      out_of_mapped (laid small) to definitions (subst (IsIn to) laid_same found)
+      out_of_mapped (laid veneer_reach way) to definitions (subst (IsIn to) laid_same found)
 
   -- Each target of the compiler's code is a marker of the linker's or a definition.
   pub code_targets : (it : Definition) → IsIn it definitions
@@ -373,22 +455,22 @@ mod _ (objects : List Object) (can_link : CanLink objects) (small : Bool)
   code_targets it found code contents =
       laid_targets
         (λ symbol. ((marker : _) × (symbol ≡ Symbols.Marker marker)) ⊎ IsDefined symbol)
-        small code
+        way code
         λ r inside.
           let is_laid = laid_listed it found in
-          let (object, listed, at) = object_of objects (laid small it) is_laid in
+          let (object, listed, at) = object_of objects (laid veneer_reach way it) is_laid in
           let uses =
             each_of (λ (o : Object). All (Link.AllTargets (Link.MayUse objects o)) o.definitions)
               objects can_link.has_targets object listed in
           let (in_code, _) =
             each_of (Link.AllTargets (Link.MayUse objects object)) object.definitions uses
-              (laid small it) at in
-          let relocations : relocations_of (laid small it).contents
-              ≡ (laid_code small code).relocations =
-            ap relocations_of (ap (laid_contents small) contents ∙ laid_is small code) in
+              (laid veneer_reach way it) at in
+          let relocations : relocations_of (laid veneer_reach way it).contents
+              ≡ (laid_code veneer_reach way code).relocations =
+            ap relocations_of (ap (laid_contents veneer_reach way) contents ∙ laid_is way code) in
           may_use object listed r.target
             (each_of (λ (r : Relocation Symbol). Link.MayUse objects object r.target)
-              (laid_code small code).relocations
+              (laid_code veneer_reach way code).relocations
               (subst
                 (All (λ (r : Relocation Symbol). Link.MayUse objects object r.target))
                 relocations in_code)
@@ -408,13 +490,8 @@ mod _ (objects : List Object) (can_link : CanLink objects) (small : Bool)
           ]
 
   laid_constant : (word : _)
-      → laid_contents small (Kinds.Constant word) ≡ Kinds.Constant word
-  laid_constant word = either small
-    where
-      either : (b : Bool)
-          → laid_contents b (Kinds.Constant word) ≡ Kinds.Constant word
-      either true = refl
-      either false = refl
+      → laid_contents veneer_reach way (Kinds.Constant word) ≡ Kinds.Constant word
+  laid_constant word = refl
 
   -- A descriptor's word points at the thunk, so the thunk is defined.
   pub thunks_are_defined : (id : ℕ)
@@ -423,19 +500,19 @@ mod _ (objects : List Object) (can_link : CanLink objects) (small : Bool)
   thunks_are_defined id descriptor =
       let defines = descriptor.is_defined in
       let is_laid = laid_listed defines.it defines.is_listed in
-      let (object, listed, at) = object_of objects (laid small defines.it) is_laid in
+      let (object, listed, at) = object_of objects (laid veneer_reach way defines.it) is_laid in
       let uses =
         each_of (λ (o : Object). All (Link.AllTargets (Link.MayUse objects o)) o.definitions)
           objects can_link.has_targets object listed in
       let (_, pointers) =
         each_of (Link.AllTargets (Link.MayUse objects object)) object.definitions uses
-          (laid small defines.it) at in
+          (laid veneer_reach way defines.it) at in
       let word = descriptor.is_descriptor.word in
-      let contents : pointers_of (laid small defines.it).contents ≡ word.pointers =
-        ap (λ (c : Contents). pointers_of (laid_contents small c))
+      let contents : pointers_of (laid veneer_reach way defines.it).contents ≡ word.pointers =
+        ap (λ (c : Contents). pointers_of (laid_contents veneer_reach way c))
           (defines.has_contents ∙ descriptor.is_descriptor.is_constant)
         ∙ ap pointers_of (laid_constant word) in
-      let has : pointers_of (laid small defines.it).contents
+      let has : pointers_of (laid veneer_reach way defines.it).contents
           ≡ [ record { offset = 0; target = Symbols.Thunk id; addend = 0 } ] =
         contents ∙ descriptor.is_descriptor.has_pointer in
       let may =

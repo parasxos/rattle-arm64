@@ -8,15 +8,15 @@
 
 from Prim.Native.Nat use bit_and, suc, zero, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.assembler.specs.Lemmas.Detours use
-    aimed_plain, all_apart, inside_aiming, length-linked_bytes, loaded_directly
+    aiming_plain, all_apart, inside_aiming, length-linked_bytes, loaded_directly
 use Rattle.assembler.specs.Loaded as Loaded
 from Rattle.assembler.specs.Loaded use
-    ArePaged, Arrives, Detours, HasText, HasVeneer, IsLoaded, Linked, aimed, aiming, linked_bytes
+    Arrives, Detours, HasText, HasVeneer, IsLoaded, Linked, aimed, aiming, linked_bytes
 from Rattle.object.specs.Code use
-    Code, distance, field_value, fill, little_endian,
+    Code, field_value, fill, little_endian,
     overwrite, relocate, width, word_at
 from Rattle.object.specs.Lemmas.Aarch64 use
-    IsFilled, fill-append-own, fill-is-merged, fill-shift-own, fills_branch, fills_low, fills_page
+    fill-append-own, fill-is-merged, fill-shift-own, fills_branch, fills_low, fills_page
 from Rattle.object.specs.Lemmas.Relocate use
     fill-after, inside_larger, length-fill, length-overwrite
 from Rattle.object.specs.Lemmas.Veneers use
@@ -30,7 +30,6 @@ from Rattle.object.types use
     relocation-Relocation as Relocation, symbol-Symbol as Symbol
 from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-nil, All-tail
 from RattleLemmas.Quantifiers use All
-from RattleLemmas.Tests use if◌then◌else◌
 from native.Bool use eqb, eqb-eq-false_iff, eqb-eq-true_iff, leb-eq-true_iff
 from native.List use
     drop, get_or, drop-append_of_le, length, length-append, length-replicate, length-take, replicate, take, take-append-drop, take-append_of_le
@@ -56,7 +55,7 @@ either_way : (P : List ℕ → List ℕ → Type 0) (test : Bool) {a b c d : Lis
 either_way _ true first _ = first
 either_way _ false _ second = second
 
-fill-append : (field : Field) (offset place target : ℕ) (bytes more : List ℕ)
+pub fill-append : (field : Field) (offset place target : ℕ) (bytes more : List ℕ)
     → offset + width field ≤ length bytes
     → fill field offset place target (bytes ++ more) ≡ fill field offset place target bytes ++ more
 fill-append (Address _) offset _ _ bytes more fits = overwrite-append _ _ bytes more omega
@@ -75,7 +74,7 @@ fill-append Low12 offset place target bytes more fits =
 fill-append _ offset _ _ bytes more fits = overwrite-append _ _ bytes more fits
 
 -- The order of two fills whose bytes are apart doesn't matter.
-fill-comm : (first : Field) (offset₁ place₁ target₁ : ℕ) (second : Field)
+pub fill-comm : (first : Field) (offset₁ place₁ target₁ : ℕ) (second : Field)
     (offset₂ place₂ target₂ : ℕ) (bytes : List ℕ)
     → offset₁ + width first ≤ offset₂
     → offset₂ + width second ≤ length bytes
@@ -145,7 +144,7 @@ suit_end from (r ∷ rest) size suit =
 
 -- ## A branch is filled for its distance, wherever the code is
 
-branch_shifts : (base offset at : ℕ) (bytes : List ℕ)
+pub branch_shifts : (base offset at : ℕ) (bytes : List ℕ)
     → fill Branch26 offset (base + offset) (base + at) bytes ≡ fill Branch26 offset offset at bytes
 branch_shifts base offset at bytes =
     ap (λ place. fill Branch26 offset place (base + at) bytes) {x = base + offset}
@@ -232,26 +231,70 @@ agree : (image : Linked) (base from : ℕ) (rs : List (Relocation Symbol)) (size
     (one other : Detours) (bytes : List ℕ)
     → suit_veneers from rs size ≡ true
     → ((place : ℕ) → base + from ≤ place → one place ≡ other place)
-    → relocate (aimed image one base) base (map aiming rs) bytes
-      ≡ relocate (aimed image other base) base (map aiming rs) bytes
+    → relocate (aimed image one base) base (map (aiming one base) rs) bytes
+      ≡ relocate (aimed image other base) base (map (aiming other base) rs) bytes
 agree image base from [] size one other bytes _ _ = refl
 agree image base from (r ∷ rest) size one other bytes suit same =
     let (above, _, later) = suit_first from r rest size suit in
-    let here : aimed image one base r ≡ aimed image other base r =
-      ap
-        (λ (found : Option ℕ).
-          elim found [
-            | none ↦ image.address r.target
-            | some gap ↦ if is_branch r.field then base + r.offset + gap else image.address r.target
-          ])
-        (same (base + r.offset) (omega only above)) in
-    ap
-      (λ target.
-        relocate (aimed image one base) base (map aiming rest)
-          (fill r.field r.offset (base + r.offset) target bytes))
-      here
+    let found = same (base + r.offset) (omega only above) in
+    let fill_with = λ (gap : Option ℕ).
+      let detours : Detours = λ _. gap in
+      fill (aiming detours base r).field r.offset (base + r.offset) (aimed image detours base r)
+        bytes in
+    let here = ap fill_with found in
+    ap (relocate (aimed image one base) base (map (aiming one base) rest)) here
     ∙ agree image base (r.offset + width r.field) rest size one other _ later
         (λ place is_after. same place (omega only (is_after, above)))
+
+-- No branch that comes later is at an earlier place.
+none_before : (base at from place : ℕ) (rs : List (Relocation Symbol)) (size : ℕ)
+    → suit_veneers from rs size ≡ true
+    → place < base + from
+    → detour base at rs place ≡ none
+unfolding detour
+none_before base at from place [] size _ _ = refl
+none_before base at from place (r ∷ rest) size suit early =
+    let (above, _, later) = suit_first from r rest size suit in
+    let wide : 4 ≤ width r.field = width_pos r.field in
+    split (is_branch r.field)
+      (λ is_it.
+        let other : eqb (base + r.offset) place ≡ false =
+          (eqb-eq-false_iff (base + r.offset) place).1
+            (λ equal. absurd (omega only (equal, early, above))) in
+        ap
+          (λ (c : Bool).
+            cond c
+              (cond (eqb (base + r.offset) place) (some (at - r.offset))
+                (detour base (at + veneer_size) rest place))
+              (detour base at rest place))
+          is_it
+        ∙ ap
+          (λ (c : Bool). cond c (some (at - r.offset)) (detour base (at + veneer_size) rest place))
+          other
+        ∙ none_before base (at + veneer_size) (r.offset + width r.field) place rest size later
+            (omega only (early, above, wide)))
+      λ is_not.
+        ap
+          (λ (c : Bool).
+            cond c
+              (cond (eqb (base + r.offset) place) (some (at - r.offset))
+                (detour base (at + veneer_size) rest place))
+              (detour base at rest place))
+          is_not
+        ∙ none_before base at (r.offset + width r.field) place rest size later
+            (omega only (early, above, wide))
+
+-- Where there is no detour, a field is filled for its target.
+at_none : (image : Linked) (base : ℕ) (detours : Detours) (r : Relocation Symbol) (bytes : List ℕ)
+    → detours (base + r.offset) ≡ none
+    → fill (aiming detours base r).field r.offset (base + r.offset) (aimed image detours base r) bytes
+      ≡ fill r.field r.offset (base + r.offset) (image.address r.target) bytes
+at_none image base detours r bytes found =
+    ap
+      (λ (gap : Option ℕ).
+        let other : Detours = λ _. gap in
+        fill (aiming other base r).field r.offset (base + r.offset) (aimed image other base r) bytes)
+      found
 
 aimed_veneer : (detours : Detours) (base : ℕ) (image : Linked) (r : Relocation Symbol) (gap : ℕ)
     → is_branch r.field ≡ true
@@ -267,7 +310,8 @@ prefix : (image : Linked) (base from at : ℕ) (rs : List (Relocation Symbol)) (
     → size ≤ length bytes
     → size ≤ at
     → relocate image.address base (kept rs) (V.aimed at rs bytes)
-      ≡ relocate (aimed image (detour base at rs) base) base (map aiming rs) bytes
+      ≡ relocate (aimed image (detour base at rs) base) base (map (aiming (detour base at rs) base) rs)
+        bytes
 unfolding detour
 prefix image base from at [] size bytes _ _ _ = refl
 prefix image base from at (r ∷ rest) size bytes suit long after =
@@ -298,13 +342,17 @@ prefix image base from at (r ∷ rest) size bytes suit long after =
                     (detour base (at + veneer_size) rest (base + r.offset)))
                 ((eqb-eq-true_iff (base + r.offset) (base + r.offset)).1 refl))
           ∙ omega only (inside, after) in
-        let head : fill r.field r.offset (base + r.offset) (aimed image D base r) bytes ≡ filled =
-          ap (λ it. fill it r.offset (base + r.offset) (aimed image D base r) bytes) is_field
+        let not_page : Loaded.is_page r.field ≡ false = ap Loaded.is_page is_field in
+        let head : fill (aiming D base r).field r.offset (base + r.offset) (aimed image D base r)
+              bytes
+            ≡ filled =
+          ap (λ it. fill it r.offset (base + r.offset) (aimed image D base r) bytes)
+            (aiming_plain D base r not_page ∙ is_field)
           ∙ ap (λ it. fill Branch26 r.offset (base + r.offset) it bytes) here
           ∙ branch_shifts base r.offset at bytes in
-        let tail : relocate (aimed image D base) base (map aiming rest) filled
-            ≡ relocate (aimed image (detour base (at + veneer_size) rest) base) base
-              (map aiming rest) filled =
+        let E = detour base (at + veneer_size) rest in
+        let tail : relocate (aimed image D base) base (map (aiming D base) rest) filled
+            ≡ relocate (aimed image E base) base (map (aiming E base) rest) filled =
           agree image base (r.offset + width r.field) rest size D
             (detour base (at + veneer_size) rest) filled later
             λ place is_after.
@@ -332,7 +380,7 @@ prefix image base from at (r ∷ rest) size bytes suit long after =
         ∙ prefix image base (r.offset + width r.field) (at + veneer_size) rest size filled later
             (omega only (long, same)) (omega only after)
         ∙ sym (
-          ap (relocate (aimed image D base) base (map aiming rest)) head
+          ap (relocate (aimed image D base) base (map (aiming D base) rest)) head
           ∙ tail))
       λ is_not.
         let inside : r.offset + width r.field ≤ size =
@@ -341,8 +389,6 @@ prefix image base from at (r ∷ rest) size bytes suit long after =
         let same : length filled ≡ length bytes =
           length-fill r.offset (base + r.offset) (image.address r.target) bytes r.field
             (omega only (inside, long)) in
-        let here : aimed image (detour base at (r ∷ rest)) base r ≡ image.address r.target =
-          aimed_plain (detour base at (r ∷ rest)) base image r is_not in
         let tail : detour base at (r ∷ rest) ≡ detour base at rest =
           fun_ext λ place.
             ap
@@ -353,6 +399,11 @@ prefix image base from at (r ∷ rest) size bytes suit long after =
                     (detour base (at + veneer_size) rest place))
                   (detour base at rest place))
               is_not in
+        let D = detour base at (r ∷ rest) in
+        let none_here : D (base + r.offset) ≡ none =
+          ap (λ (d : Detours). d (base + r.offset)) tail
+          ∙ none_before base at (r.offset + width r.field) (base + r.offset) rest size later
+              (omega only (width_pos r.field)) in
         ap
           (λ (c : Bool).
             relocate image.address base
@@ -364,12 +415,13 @@ prefix image base from at (r ∷ rest) size bytes suit long after =
         ∙ (ap (relocate image.address base (kept rest))
               (aimed_after r.field r.offset (base + r.offset) (image.address r.target) at rest size
                 bytes later long)
-            ∙ prefix image base (r.offset + width r.field) at rest size filled later (omega only (long, same)) after
+            ∙ prefix image base (r.offset + width r.field) at rest size filled later
+                (omega only (long, same)) after
             ∙ sym (
-              ap (λ it. relocate (aimed image (detour base at (r ∷ rest)) base) base
-                  (map aiming rest)
-                  (fill r.field r.offset (base + r.offset) it bytes)) here
-              ∙ ap (λ d. relocate (aimed image d base) base (map aiming rest) filled) tail))
+              ap (relocate (aimed image D base) base (map (aiming D base) rest))
+                (at_none image base D r bytes none_here)
+              ∙ (λ i. relocate (aimed image (tail i) base) base (map (aiming (tail i) base) rest)
+                  filled)))
 
 
 -- ## Text in parts
@@ -385,7 +437,7 @@ get_or-right (first ∷ x) y i =
     ap (λ n. get_or (first ∷ (x ++ y)) n 0) {y = suc (length x + i)} (omega only)
     ∙ get_or-right x y i
 
-has_left : {text : Loaded.Text} {address : ℕ} (x y : List ℕ)
+pub has_left : {text : Loaded.Text} {address : ℕ} (x y : List ℕ)
     → HasText text address (x ++ y)
     → HasText text address x
 has_left x y has = record {
@@ -394,7 +446,7 @@ has_left x y has = record {
       has.byte i (omega only (short, length-append x y)) ∙ ap some (get_or-left x y i short);
 }
 
-has_right : {text : Loaded.Text} {address : ℕ} (x y : List ℕ)
+pub has_right : {text : Loaded.Text} {address : ℕ} (x y : List ℕ)
     → HasText text address (x ++ y)
     → HasText text (address + length x) y
 has_right {text} {address} x y has = record {
@@ -569,28 +621,27 @@ veneers_filled address base at (r ∷ rest) front long =
 
 -- ## What a branch with a veneer reaches, and every other field
 
--- A field that isn't a branch doesn't ask how far its place is from a veneer.
-reach_any : (image : Linked) (gap : Option ℕ) (field : Field) (place target : ℕ)
+-- A field that isn't a branch asks nothing of the word at its place where it goes to no veneer.
+word_free : (image : Linked) (field : Field) (one other place target : ℕ)
     → is_branch field ≡ false
-    → Loaded.Reaches image none field place target
-    → Loaded.Reaches image gap field place target
-reach_any image none _ _ _ _ reaches = reaches
-reach_any image (some gap) Branch26 _ _ is_not _ = absurd (cc only is_not)
-reach_any image (some _) Page21 _ _ _ reaches = reaches
-reach_any image (some _) (Address _) _ _ _ _ = tt
-reach_any image (some _) (Far48 _) _ _ _ _ = tt
-reach_any image (some _) (FarPage48 _) _ _ _ _ = tt
-reach_any image (some _) (AddressOrStub _) _ _ _ _ = tt
-reach_any image (some _) FarHigh _ _ _ _ = tt
-reach_any image (some _) FarLow _ _ _ _ = tt
-reach_any image (some _) Low12 _ _ _ _ = tt
-reach_any image (some _) Near _ _ _ _ = tt
-reach_any image (some _) (NearOrStub _) _ _ _ _ = tt
-reach_any image (some _) WordHigh _ _ _ _ = tt
-reach_any image (some _) WordLow _ _ _ _ = tt
+    → Loaded.Reaches image none field one place target
+    → Loaded.Reaches image none field other place target
+word_free image Branch26 _ _ _ _ is_not _ = absurd (cc only is_not)
+word_free image Page21 _ _ _ _ _ reaches = reaches
+word_free image (Address _) _ _ _ _ _ _ = tt
+word_free image (Far48 _) _ _ _ _ _ _ = tt
+word_free image (FarPage48 _) _ _ _ _ _ _ = tt
+word_free image (AddressOrStub _) _ _ _ _ _ _ = tt
+word_free image FarHigh _ _ _ _ _ _ = tt
+word_free image FarLow _ _ _ _ _ _ = tt
+word_free image Low12 _ _ _ _ _ _ = tt
+word_free image Near _ _ _ _ _ _ = tt
+word_free image (NearOrStub _) _ _ _ _ _ _ = tt
+word_free image WordHigh _ _ _ _ _ _ = tt
+word_free image WordLow _ _ _ _ _ _ = tt
 
 mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (reach : ℕ) (small : reach ≤ 2 ^ 27)
-    (detours : Detours) where
+    (detours : Detours) (laid_bytes bytes : List ℕ) where
   -- Every relocation of the code arrives: a branch by its veneer, the rest directly.
   arrives : (from at : ℕ) (rs : List (Relocation Symbol)) (size : ℕ)
       → suit_veneers from rs size ≡ true
@@ -599,13 +650,13 @@ mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (reach : ℕ) (small
       → at + veneer_size * branch_count rs ≤ reach
       → ((place : ℕ) → base + from ≤ place → detours place ≡ detour base at rs place)
       → HasText image.text (base + at) (filled image.address base at rs)
-      → All (Arrives image (λ _. none) base) (kept rs)
-      → All (Arrives image (λ _. none) base) (in_veneers at rs)
+      → All (Arrives image (λ _. none) base laid_bytes) (kept rs)
+      → All (Arrives image (λ _. none) base laid_bytes) (in_veneers at rs)
       → All (λ (r : Relocation Symbol).
           is_branch r.field ≡ true → image.address r.target % 4 ≡ 0) rs
-      → All (Arrives image detours base) rs
+      → All (Arrives image detours base bytes) rs
   unfolding detour filled
-  arrives from at [] size _ _ _ _ _ _ _ _ _ = All-nil (Arrives image detours base)
+  arrives from at [] size _ _ _ _ _ _ _ _ _ = All-nil (Arrives image detours base bytes)
   arrives from at (r ∷ rest) size suit after at_word_at fits same has_text direct in_stubs
       targets =
       let (above, is_at_word, later) = suit_first from r rest size suit in
@@ -649,11 +700,11 @@ mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (reach : ℕ) (small
                     (filled image.address base at rest))
                 is_it)
               has_text in
-          let stubs : All (Arrives image (λ _. none) base)
+          let stubs : All (Arrives image (λ _. none) base laid_bytes)
               (record r { offset = at; field = Page21 }
                 ∷ record r { offset = at + 4; field = Low12 }
                 ∷ in_veneers (at + veneer_size) rest) =
-            subst (All (Arrives image (λ _. none) base))
+            subst (All (Arrives image (λ _. none) base laid_bytes))
               (ap
                 (λ (c : Bool).
                   cond c
@@ -663,11 +714,11 @@ mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (reach : ℕ) (small
                     (in_veneers at rest))
                 is_it)
               in_stubs in
-          let kept_direct : All (Arrives image (λ _. none) base) (kept rest) =
-            subst (All (Arrives image (λ _. none) base))
+          let kept_direct : All (Arrives image (λ _. none) base laid_bytes) (kept rest) =
+            subst (All (Arrives image (λ _. none) base laid_bytes))
               (ap (λ (c : Bool). cond c (kept rest) (r ∷ kept rest)) is_it) direct in
           let paged =
-            All-head (Arrives image (λ _. none) base) (record r { offset = at; field = Page21 })
+            All-head (Arrives image (λ _. none) base laid_bytes) (record r { offset = at; field = Page21 })
               (record r { offset = at + 4; field = Low12 }
                 ∷ in_veneers (at + veneer_size) rest)
               stubs
@@ -698,10 +749,10 @@ mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (reach : ℕ) (small
                 (omega only (veneer_long (base + at) (image.address r.target)))
                 (has_right added _ text))
               kept_direct
-              (All-tail (Arrives image (λ _. none) base)
+              (All-tail (Arrives image (λ _. none) base laid_bytes)
                 (record r { offset = at + 4; field = Low12 })
                 (in_veneers (at + veneer_size) rest)
-                (All-tail (Arrives image (λ _. none) base)
+                (All-tail (Arrives image (λ _. none) base laid_bytes)
                   (record r { offset = at; field = Page21 })
                   (record r { offset = at + 4; field = Low12 }
                     ∷ in_veneers (at + veneer_size) rest)
@@ -715,24 +766,22 @@ mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (reach : ℕ) (small
               is_near =
                   (omega only (room, small), omega only (offset_word, at_word_at, inside, after),
                     omega only (there, word, at_word_at));
-              is_paged =
-                  subst (λ p. ArePaged p (image.address r.target)) (sym there) paged;
-              has_text =
-                  subst (λ p. HasText image.text p (Loaded.veneer p (image.address r.target)))
-                    (sym there)
-                    (has_left added _ text);
+              goes_on =
+                  subst (λ p. Loaded.Jumps image.text p (image.address r.target)) (sym there)
+                    (Loaded.by_veneer paged (has_left added _ text));
               is_target = All-head Target r rest targets is_it;
             } in
-          All-cons (Arrives image detours base) r rest
+          All-cons (Arrives image detours base bytes) r rest
             (λ _. subst⁻¹
               (λ (it : Option ℕ × Field).
-                Loaded.Reaches image it.0 it.1 (base + r.offset) (image.address r.target))
+                Loaded.Reaches image it.0 it.1 (word_at r.offset bytes) (base + r.offset)
+                (image.address r.target))
               (λ i. (found i, is_field i))
               veneered_at)
             next)
         λ is_not.
-          let direct_all : All (Arrives image (λ _. none) base) (r ∷ kept rest) =
-            subst (All (Arrives image (λ _. none) base))
+          let direct_all : All (Arrives image (λ _. none) base laid_bytes) (r ∷ kept rest) =
+            subst (All (Arrives image (λ _. none) base laid_bytes))
               (ap (λ (c : Bool). cond c (kept rest) (r ∷ kept rest)) is_not) direct in
           let wide : 4 ≤ width r.field = width_pos r.field in
           let next =
@@ -760,8 +809,8 @@ mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (reach : ℕ) (small
                       (filled image.address base at rest))
                   is_not)
                 has_text)
-              (All-tail (Arrives image (λ _. none) base) r (kept rest) direct_all)
-              (subst (All (Arrives image (λ _. none) base))
+              (All-tail (Arrives image (λ _. none) base laid_bytes) r (kept rest) direct_all)
+              (subst (All (Arrives image (λ _. none) base laid_bytes))
                 (ap
                   (λ (c : Bool).
                     cond c
@@ -772,11 +821,29 @@ mod _ (image : Linked) (base : ℕ) (word : base % 4 ≡ 0) (reach : ℕ) (small
                   is_not)
                 in_stubs)
               other_targets in
-          All-cons (Arrives image detours base) r rest
+          let none_here : detours (base + r.offset) ≡ none =
+            same (base + r.offset) (omega only above)
+            ∙ ap
+              (λ (c : Bool).
+                cond c
+                  (cond (eqb (base + r.offset) (base + r.offset))
+                    (some (at - r.offset))
+                    (detour base (at + veneer_size) rest (base + r.offset)))
+                  (detour base at rest (base + r.offset)))
+              is_not
+            ∙ none_before base at (r.offset + width r.field) (base + r.offset) rest size later
+                (omega only wide) in
+          All-cons (Arrives image detours base bytes) r rest
             (λ limited.
-              reach_any image (detours (base + r.offset)) r.field (base + r.offset)
-                (image.address r.target) is_not
-                (All-head (Arrives image (λ _. none) base) r (kept rest) direct_all limited))
+              subst⁻¹
+                (λ (gap : Option ℕ).
+                  Loaded.Reaches image gap r.field (word_at r.offset bytes) (base + r.offset)
+                    (image.address r.target))
+                none_here
+                (word_free image r.field (word_at r.offset laid_bytes) (word_at r.offset bytes)
+                  (base + r.offset) (image.address r.target) is_not
+                  (All-head (Arrives image (λ _. none) base laid_bytes) r (kept rest) direct_all
+                    limited)))
             next
 
 -- ## The veneered code, loaded
@@ -791,7 +858,7 @@ pub veneers_taken : (reach : ℕ) (code : Code) → takes_veneers reach code ≡
 unfolding with_veneers
 veneers_taken reach code takes = ap (λ (c : Bool). cond c (veneered code) code) takes
 
-relocate_both : (address : Symbol → ℕ) (base : ℕ) (first rest : List (Relocation Symbol))
+pub relocate_both : (address : Symbol → ℕ) (base : ℕ) (first rest : List (Relocation Symbol))
     (bytes : List ℕ)
     → relocate address base (first ++ rest) bytes
       ≡ relocate address base rest (relocate address base first bytes)
@@ -799,7 +866,7 @@ relocate_both address base [] rest bytes = refl
 relocate_both address base (r ∷ first) rest bytes = relocate_both address base first rest _
 
 -- Relocations that lie within the first bytes leave the others alone.
-relocate_within : {Target : Type 0} (address : Target → ℕ) (base : ℕ)
+pub relocate_within : {Target : Type 0} (address : Target → ℕ) (base : ℕ)
     (rs : List (Relocation Target)) (bytes more : List ℕ)
     → All (λ (r : Relocation Target). r.offset + width r.field ≤ length bytes) rs
     → relocate address base rs (bytes ++ more) ≡ relocate address base rs bytes ++ more
@@ -824,7 +891,8 @@ mod _ (image : Linked) (base : ℕ) (code : Code) (reach : ℕ) (small : reach �
     (has_text : HasText image.text base
       (relocate image.address base (with_veneers reach code).relocations
         (with_veneers reach code).bytes))
-    (reaches : All (Arrives image (λ _. none) base) (with_veneers reach code).relocations)
+    (reaches : All (Arrives image (λ _. none) base (with_veneers reach code).bytes)
+      (with_veneers reach code).relocations)
     (targets : All (λ (r : Relocation Symbol).
       is_branch r.field ≡ true → image.address r.target % 4 ≡ 0) code.relocations) where
   -- What the linker lays out for a definition, `with_veneers reach` of its code, loaded and filled in,
@@ -848,7 +916,7 @@ mod _ (image : Linked) (base : ℕ) (code : Code) (reach : ℕ) (small : reach �
                 HasText image.text base (relocate image.address base it.relocations it.bytes))
               same
               has_text)
-            (subst (λ (it : Code). All (Arrives image (λ _. none) base) it.relocations) same
+            (subst (λ (it : Code). All (Arrives image (λ _. none) base it.bytes) it.relocations) same
               reaches)
 
       veneered_loaded : takes_veneers reach code ≡ true → IsLoaded image base code
@@ -875,15 +943,15 @@ mod _ (image : Linked) (base : ℕ) (code : Code) (reach : ℕ) (small : reach �
           let zeros = replicate (start - size) 0 in
           let aiming_inside : All (λ (r : Relocation (Relocation Symbol)).
                 r.offset + width r.field ≤ length code.bytes)
-              (map aiming rs) =
-            inside_aiming rs size inside in
+              (map (aiming D base) rs) =
+            inside_aiming D base rs size inside in
           let linked_size : length linked ≡ size =
             length-linked_bytes D base image code inside in
           let is_kept : kept_bytes ≡ linked ++ zeros =
             prefix image base 0 start rs size whole suit
               (omega only (word, whole_size))
               (omega only word)
-            ∙ relocate_within (aimed image D base) base (map aiming rs) code.bytes zeros
+            ∙ relocate_within (aimed image D base) base (map (aiming D base) rs) code.bytes zeros
               aiming_inside in
           let kept_size : length kept_bytes ≡ start =
             ap length is_kept
@@ -917,9 +985,11 @@ mod _ (image : Linked) (base : ℕ) (code : Code) (reach : ℕ) (small : reach �
             subst (λ n. HasText image.text n (filled image.address base start rs))
               (omega only (linked_size, length-replicate {A = ℕ} (start - size) 0, word))
               (has_right zeros _ (has_right linked _ text)) in
+          let laid_bytes = (with_veneers reach code).bytes in
           let both =
-            all_apart (Arrives image (λ _. none) base) (kept rs) (in_veneers start rs)
-              (subst (λ (it : Code). All (Arrives image (λ _. none) base) it.relocations) same
+            all_apart (Arrives image (λ _. none) base laid_bytes) (kept rs) (in_veneers start rs)
+              (subst
+                (λ (it : Code). All (Arrives image (λ _. none) base laid_bytes) it.relocations) same
                 reaches) in
           let longer : length (veneered code).bytes ≡ start + veneer_size * count =
             length-veneered reach code takes in
@@ -932,7 +1002,8 @@ mod _ (image : Linked) (base : ℕ) (code : Code) (reach : ℕ) (small : reach �
             is_aligned = is_aligned;
             has_text = has_left linked _ text;
             reaches =
-                arrives image base is_aligned reach small D 0 start rs size suit (omega only word)
+                arrives image base is_aligned reach small D laid_bytes code.bytes 0 start rs size suit
+                  (omega only word)
                   (omega only word)
                   fits
                   (λ _ _. refl)

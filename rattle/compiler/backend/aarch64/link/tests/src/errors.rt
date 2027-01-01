@@ -4,7 +4,7 @@
 //! Which error is reported.
 
 use crate::programs::{
-    declare, define, define_function, function, jumps_to, link_far_on, link_on, object_of, points_into,
+    declare, define, define_function, function, jumps_to, link_on, object_of, points_into,
     returns, symbol,
 };
 use base::{ItemId, Name};
@@ -149,23 +149,43 @@ fn an_alignment_is_not_a_power_of_two() {
 #[test]
 fn room_to_align_counts_toward_the_limit() {
     let aligned = |align: u64| vec![defining("huge", Contents::Zeroed(0, align))];
-    if IS_AARCH64 {
-        // Nothing reaches further than 4 GiB.
-        assert!(link_on(1, aligned(1 << 31)).is_ok());
-        assert_fails(aligned(1 << 32), Error::TooLarge);
-        assert!(link_far_on(aligned(1 << 41)).is_ok());
-        // Within reach it writes what `link` writes.
-        assert!(matches!(
-            (link_on(1, aligned(1 << 20)), link_far_on(aligned(1 << 20))),
-            (Ok(near), Ok(far)) if near == far.to_vec()
-        ));
-    } else {
-        assert!(link_on(1, aligned(1 << 41)).is_ok());
-    }
+    // On AArch64 too: past 4 GiB, what an `adrp` spans, code has far stubs.
+    assert!(link_on(1, aligned(1 << 41)).is_ok());
 
     // The item's slot would fit, but Linux needs as much again to align the file.
     assert_fails(aligned(1 << 42), Error::TooLarge);
     assert_fails(aligned(1 << 63), Error::TooLarge);
+}
+
+/// On AArch64, past what an `adrp` spans, a function too long for far stubs keeps its `adrp`, and is
+/// named, not the shorter one before it, which has them.
+#[test]
+fn on_aarch64_a_function_too_long_for_far_stubs_is_named() {
+    if !IS_AARCH64 {
+        return;
+    }
+    let short = Code::new(
+        vec![0, 0, 0, 0x94],
+        vec![Relocation::new(0, Field::Branch26, function("long"))],
+    );
+    // An `adrp x1`, and then as much code as a branch reaches.
+    let mut bytes = vec![0; (1 << 27) + 4];
+    bytes[0] = 0x01;
+    bytes[3] = 0x90;
+    let long = Code::new(
+        bytes,
+        vec![Relocation::new(0, Field::Page21, symbol("last"))],
+    );
+    let definitions = vec![
+        define("short", Contents::Code(short)),
+        define_function("long", Contents::Code(long)),
+        define("wide", Contents::Zeroed(1, 1 << 33)),
+        define("last", Contents::Zeroed(1, 1)),
+    ];
+    assert_fails(
+        vec![object_of(definitions)],
+        Error::TooFar(Name::new("long")),
+    );
 }
 
 #[test]

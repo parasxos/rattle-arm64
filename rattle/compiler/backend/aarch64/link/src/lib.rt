@@ -3,12 +3,10 @@
 
 //! The linker. It joins objects into a static, position-independent ELF executable.
 //!
-//! Only adding up the items' sizes is serial. An executable of 2 GiB or more is laid out a second
-//! time, with stubs for the references that may not reach. On AArch64 that is 128 MiB, the reach of a
-//! `bl`. x86-64 links with stubs from 2 GiB on, the reach of its near references.
-//!
-//! An executable past 4 GiB, the reach of an `adrp`, is refused by `link`, and `link_far` lays it out
-//! with stubs that reach any address. No theorem covers that.
+//! Only adding up the items' sizes is serial. An executable in which some reference may not reach is
+//! laid out a second time. While an `adrp` spans it, 4 GiB, each function that has a `b` or a `bl` past
+//! its reach, 128 MiB, gets veneers. A larger one gets far stubs for each `b`, `bl` and `adrp`, which
+//! reach any address.
 //!
 //! After an edit, a [`Relinker`] can patch the executable instead. It is only tested.
 
@@ -72,7 +70,6 @@ pub enum Error {
     /// No object defines `Runtime::Start`.
     NoStart,
     /// The executable might take more than `MAX_IMAGE_BYTES` of memory, counting the room to align it.
-    /// On AArch64 `link` refuses past 4 GiB.
     TooLarge,
     /// The executable might take more than `MAX_OFFSET` bytes, and this code can't have stubs.
     TooFar(Name),
@@ -94,50 +91,13 @@ pub fn link(objects: &[Object], pool: &Pool) -> Result<Rope, Error>
         return write(objects, &layout, pool);
     }
 
-    let larger = stubs::added(objects, pool);
+    let veneered = stubs::added(objects, pool);
+    let larger = if stubs::pages_span(&veneered) {
+        veneered
+    } else {
+        far::added(objects, pool)
+    };
     write(&larger, &Layout::new_in(&larger, pool)?, pool)
-}
-
-/// Like `link`, but an executable that is past an `adrp`'s reach gets far stubs. No theorem covers
-/// this function.
-#[partial]
-pub fn link_far(objects: &[Object], pool: &Pool) -> Result<Rope, Error> {
-    match link(objects, pool) {
-        Err(Error::TooLarge) => {}
-        other => return other,
-    }
-
-    check_code(objects)?;
-    let farther = far::added(objects, pool);
-    write_far(&farther, &Layout::new_in(&farther, pool)?, pool)
-}
-
-/// `write`, for objects whose code has far stubs.
-#[partial]
-fn write_far(objects: &[Object], layout: &Layout<'_>, pool: &Pool) -> Result<Rope, Error>
-    requires { IsLayoutOf layout.now (definitions_of objects.now) }
-{
-    if !layout.defines(Symbol::Runtime(Runtime::Start)) {
-        return Err(Error::NoStart);
-    }
-    let Parts {
-        pointers,
-        rodata,
-        text,
-        variables,
-    } = Parts::new(objects, layout, pool)?;
-    far::check(objects)?;
-
-    let body = elf::join_sections(
-        layout.sizes(),
-        contents::joined(pointers),
-        contents::joined(rodata),
-        contents::joined(text),
-        contents::joined(variables),
-    );
-    let symbols = elf::SymbolTable::new(layout, pool)?;
-    let entry = layout.address(Symbol::Runtime(Runtime::Start));
-    Ok(elf::write(layout.sizes(), entry, body, symbols, pool))
 }
 
 #[partial]
@@ -243,9 +203,10 @@ fn suits_reference(size: u64, relocation: &Relocation<Symbol>) -> bool
     }
 
     match relocation.field() {
-        Field::Branch26 =>
+        Field::Branch26 | Field::Far48(_) =>
             relocation.offset() % 4 == 0 && is_code_symbol(relocation.target()),
-        Field::Page21 | Field::Low12 | Field::WordLow | Field::WordHigh => true,
+        Field::Page21 | Field::Low12 | Field::WordLow | Field::WordHigh | Field::FarPage48(_) =>
+            true,
         _ => false,
     }
 }

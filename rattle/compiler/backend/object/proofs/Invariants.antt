@@ -8,12 +8,15 @@ pub mod Stored
 pub mod Rope
 pub mod Relocation
 pub mod Group
+pub mod FarStubs
 pub mod File
 pub mod Directory
 pub mod Code
 pub from Rattle.object.crate.invariants.Code {𝓁} use code-all_inside
 pub from Rattle.object.crate.invariants.Directory {𝓁} use
     directory-impl-Targets-add_code, directory-impl-Targets-add_data, directory-targets_of
+pub from Rattle.object.crate.invariants.FarStubs {𝓁} use
+    far_stubs-far_count, far_stubs-far_stubbed, far_stubs-has_far, far_stubs-suit_far
 pub from Rattle.object.crate.invariants.File {𝓁} use
     file-all_or_none, file-checksums_of, file-copy_imports, file-cut, file-groups_in, file-index_of,
     file-room_for

@@ -4,10 +4,10 @@
 -- A 64-bit `add` and `cmp` of two registers, and a `jcc`: the virtual instruction that stands for
 -- each does on the chip what x86-64's does (`Behaves.antt`).
 
-from A64Native.Chip64 use Shows64
+from A64Native.Chip64 use Shows64, Takes
 use A64Native.Chip64 as Native
 from A64Small.Core64 use Core64
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌%◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 use Rattle.a64_assembler.specs.Instructions as A
 use Rattle.a64_assembler.specs.Assembler as N
 from Rattle.assembler.specs.Assembler use Is, IsOrdered, Placement, RefersTo
@@ -441,6 +441,26 @@ more_rights (Runs.arrived holds) = Runs.arrived holds
 more_rights (Runs.step j code can_execute is_allowed _ next) =
     Runs.step j code can_execute (allows_more _ is_allowed) tt λ result may_give.
       more_rights (next result may_give)
+
+mod _ {chip : Chip} {image : Image} {rights : Rights} where
+  -- A sequence of the processor theory's steps, and then the rest.
+  takes_comes : (count : ℕ) {Then Last : Cpu chip.Registers → Type 0} {cpu : Cpu chip.Registers}
+      → IsBytes chip cpu
+      → Takes chip count image rights cpu Then
+      → ((later : Cpu chip.Registers) → Then later → Last later)
+      → Comes chip image rights Last cpu
+  takes_comes zero _ was rest = Comes.has_come (rest _ was)
+  takes_comes (suc count) _ (may_run, goes) rest =
+      Comes.goes_on may_run λ later went small. takes_comes count small (goes later went) rest
+
+  -- At least one step of a sequence that the processor theory gives, and then the rest.
+  pub takes_goes : (more : ℕ) {Then Last : Cpu chip.Registers → Type 0} {cpu : Cpu chip.Registers}
+      → IsBytes chip cpu
+      → Takes chip (suc more) image rights cpu Then
+      → ((later : Cpu chip.Registers) → Then later → Last later)
+      → Goes chip image rights Last cpu
+  takes_goes more _ (may_run, goes) rest =
+      (may_run, λ later went small. takes_comes more small (goes later went) rest)
 
 mod _ {chip : Chip} (follows : Follows chip) {image : Image} {text : Placement}
     (has_code : HasCode image text.image)

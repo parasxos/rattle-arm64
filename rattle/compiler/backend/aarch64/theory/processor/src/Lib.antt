@@ -8,6 +8,7 @@
 -- `Follows64`, is proved by the slices of `A64Chip` and put together in `Follows`.
 
 pub mod Registers
+pub mod Far
 pub mod Fetch
 pub mod Instruction
 pub mod Chip

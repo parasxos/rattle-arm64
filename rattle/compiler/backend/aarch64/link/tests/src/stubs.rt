@@ -7,7 +7,7 @@ use a64_assembler::Assembler;
 use a64_assembler::Instruction::Relative;
 use a64_assembler::RelativeOp::{Branch, LoadAddress};
 use adapters::SECOND_PART;
-use crate::programs::{define, define_function, function, link_far_on, link_on, object_of, returns, symbol};
+use crate::programs::{define, define_function, function, link_on, link_sparse, object_of, returns, symbol};
 use crate::reader::{number, range, section, section_header};
 use machine_constants::IS_AARCH64;
 use object::{Code, Contents, Field, Relocation};
@@ -111,6 +111,27 @@ fn a_small_executable_has_no_stubs() {
         0xCC,
     ];
     assert_eq!(range(&text, 0, 25), expected);
+}
+
+/// FNV-1a.
+fn hash(file: &[u8]) -> u64 {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+
+    for &byte in file {
+        hash = (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    hash
+}
+
+/// A program under 4 GiB has no far stubs: it links to the bytes that the linker wrote before one
+/// `link` also took larger ones, both where its branches reach and where they go through veneers.
+#[test]
+fn on_aarch64_a_program_under_4_gib_links_to_the_same_bytes() {
+    if !IS_AARCH64 {
+        return;
+    }
+    assert_eq!(hash(&aarch64_executable(1 << 30, 0)), 1816149306753792541);
+    assert_eq!(hash(&aarch64_executable(1 << 30, 1 << 27)), 14000078641802127419);
 }
 
 /// On AArch64 only a branch has a veneer, and in code that is too large for it, it goes there however
@@ -240,7 +261,7 @@ pub fn far_target(file: &[u8], stub: usize) -> usize {
     }
 }
 
-/// On AArch64, past what an `adrp` spans, `link_far` sends each `bl` and `adrp` through a stub that
+/// On AArch64, past what an `adrp` spans, `link` sends each `bl` and `adrp` through a stub that
 /// lands on its target. The static here is aligned to 8 GiB, and another one comes after it.
 #[test]
 fn on_aarch64_a_far_stub_lands_on_its_target() {
@@ -268,7 +289,7 @@ fn on_aarch64_a_far_stub_lands_on_its_target() {
         define("wide", Contents::Zeroed(1, 1 << 33)),
         define("last", Contents::Zeroed(1, 1)),
     ];
-    let file = link_far_on(vec![object_of(definitions)])
+    let file = link_sparse(1, vec![object_of(definitions)])
         .expect("the program links")
         .to_vec();
     let text = section(&file, TEXT);
@@ -334,11 +355,7 @@ fn on_aarch64_the_way_to_enter_keeps_the_second_part() {
             define_function("enter", returns()),
         ];
         let objects = vec![object_of(definitions)];
-        let file = if far {
-            link_far_on(objects).expect("the program links").to_vec()
-        } else {
-            link_on(1, objects).expect("the program links")
-        };
+        let file = link_on(1, objects).expect("the program links");
         let text = section(&file, TEXT);
         let register = number(&text, 0, 4) % 32;
 

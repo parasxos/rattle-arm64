@@ -14,7 +14,8 @@ from Rattle.assembler.specs.Encoding use InRange, InRangeOrdered, encode, encode
 from Rattle.assembler.specs.Instructions use Condition, Instruction, Jump, JumpIf, JumpIfNear, LoadAddress, Call, Register,
     Relative, RelativeOp
 from Rattle.a64_assembler.specs.Loaded use is_branch
-from Rattle.assembler.specs.Loaded use ArePaged, HasText, IsLoaded, Linked, displace, veneer
+from Rattle.assembler.specs.Loaded use
+    HasText, IsLoaded, IsUserAddress, Jumps, Linked, Pages, displace
 from Rattle.assembler.specs.Lowering use condition, opposite, real
 use Rattle.a64_assembler.specs.Instructions as A
 from Rattle.base.specs.Text use Bytes
@@ -32,6 +33,7 @@ from std.Path use ◌≡◌
 -- A draft is the native one's, since the emit layer's assembler wraps the native assembler: nothing
 -- converts between them.
 pub from Rattle.a64_assembler.specs.Assembler use Draft, JumpWord, Label, draft, empty
+from Rattle.a64_assembler.specs.Assembler use low_word
 from Rattle.a64_assembler.specs.Labels use AllFar
 
 -- Nothing is refused on the way, and no jump is added that could be too short.
@@ -244,42 +246,41 @@ pub record Given (Fact : Type 0) (fragment : Fragment) (at : Placement) (from to
 
 -- ## Symbols
 
--- The two words of `adrp r, address` and `add r, r, address`, at `from`, with the linker's fields.
+-- The words of `adrp r, address` and `add r, r, address`, at `from`, with the linker's fields, where the
+-- `adrp` stays.
 abbrev pub page_pair : Register → (from address : ℕ) → Bytes
 page_pair r from address =
     little_endian 4 (0x9000_0000 + native_number (real r) + field_value Page21 from address)
-    ++ little_endian 4
-      (0x9100_0000 + native_number (real r) * 33 + field_value Low12 (from + 4) address)
+    ++ low_word (real r) (from + 4) address
 
--- Nothing else changes: not another register, and not the flags.
+-- `adrp r, address` and `add r, r, address`, where the `adrp` may go by a stub. Nothing else changes: not
+-- another register, and not the flags.
 pub record LoadsPage (r : Register) (address : ℕ) (at : Placement) (from to : ℕ) : Type 0 where
-  pub has_text : HasText at.image.text from (page_pair r from address)
+  pub has_page : Pages at.image.text (native_number (real r)) from address
+  pub has_low : HasText at.image.text (from + 4) (low_word (real r) (from + 4) address)
   pub ends : to ≡ from + 8
-  pub is_paged : ArePaged from address
   pub is_aligned : from % 4 ≡ 0
   pub is_named : native_number (real r) < 31  -- not `rsp`, which `add` would read
 
--- A veneer, which jumps to `address` and changes nothing but `x16`, which no register is.
-pub record JumpsFar (address : ℕ) (at : Placement) (from to : ℕ) : Type 0 where
-  pub has_text : HasText at.image.text from (veneer from address)
-  pub ends : to ≡ from + 12
-  pub is_paged : ArePaged from address
+-- A veneer or a far stub, which jumps to `address` and changes nothing but `x16`, which no register is.
+pub record JumpsFar (address : ℕ) (at : Placement) (from : ℕ) : Type 0 where
+  pub goes_on : Jumps at.image.text from address
+  pub in_user_space : IsUserAddress from
   pub is_aligned : from % 4 ≡ 0
   pub is_target : address % 4 ≡ 0
 
--- A call or a jump to a veneer.
+-- A call or a jump to a veneer or a far stub.
 pub record GoesByVeneer (op : RelativeOp) (address : ℕ) (at : Placement) (from to : ℕ) : Type 0 where
   pub veneer : ℕ
-  pub veneer_end : ℕ
   pub leaves : RefersTo op veneer at from to
-  pub goes_on : JumpsFar address at veneer veneer_end
+  pub goes_on : JumpsFar address at veneer
 
--- Where the linker has no choice: the pair for an address, and a branch that reaches.
+-- The pair for an address, whose `adrp` goes by a stub if it has to, and a branch that reaches.
 abbrev pub RefersNear : RelativeOp → (address : ℕ) → Fragment
 RefersNear (LoadAddress r) address = LoadsPage r address
 RefersNear op address = RefersTo op address
 
--- An address always has its pair, which reaches 4 GiB, and has no veneer.
+-- An address has no second way: `LoadsPage` says what its `adrp` may be.
 abbrev pub RefersFar : RelativeOp → (address : ℕ) → Fragment
 RefersFar (LoadAddress _) address at from to = ⊥
 RefersFar op address at from to = GoesByVeneer op address at from to

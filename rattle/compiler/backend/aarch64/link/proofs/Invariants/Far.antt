@@ -1,0 +1,21 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+from RattleGenerated.Prelude use ThisTarget
+mod Far {𝓁} ⦃this_target : ThisTarget⦄ where
+from Prim.Native.Nat use ◌-◌
+use Rattle.goal_lemmas.specs.Loops as loops
+use Rattle.link.crate.given {𝓁} as goal
+from Rattle.machine_constants.types use DIRECT_REACH
+from Rattle.object.specs.Ways use by_far_stubs, laid
+from native.List use take
+from std.List use map
+from std.Path use ◌≡◌
+
+abbrev pub far-in_batch : goal.far-in_batch-given {0}
+far-in_batch = record {
+  loop-definition = λ now.
+      loops.Counted now.definition-iterator-initial now.definition-iterator
+        λ definition-index. now.out
+          ≡ map (laid DIRECT_REACH by_far_stubs) (take definition-index now.batch.now);
+}

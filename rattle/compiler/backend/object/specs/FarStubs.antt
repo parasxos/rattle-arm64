@@ -1,0 +1,123 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Code after a function's end, through which its branches and its `adrp`s reach any address. On AArch64 an
+-- `adrp` reaches 4 GiB, so in a larger executable each `b`, `bl` and `adrp` goes to a stub of its own: seven
+-- words that compute an address from their own, which the linker fills in, and a jump.
+--
+-- A branch's stub puts the target into `x16` and jumps to it, as a veneer does. The stub of an `adrp` puts
+-- the target's page into the `adrp`'s register and jumps back to what follows the `adrp`.
+
+from Prim.Native.Nat use suc, ℕ, ◌%◌, ◌*◌, ◌+◌
+from Rattle.base.specs.Text use Bytes
+from Rattle.object.specs.Code use Code, field_value, fill, little_endian, overwrite, width, word_at
+from Rattle.object.specs.Veneers use at_word, is_branch, padded, start_of
+from Rattle.object.types use
+    Branch26, Far48, FarPage48, Page21, relocation-Field as Field, relocation-Relocation as Relocation,
+    symbol-Symbol as Symbol
+from native.Bool use eqb, leb
+from native.List use length, replicate
+from std.Bool use Bool, cond, false, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+
+abbrev pub goes_far : Field → Bool
+goes_far Branch26 = true
+goes_far Page21 = true
+goes_far _ = false
+
+abbrev pub has_far : List (Relocation Symbol) → Bool
+has_far [] = false
+has_far (r ∷ rest) = goes_far r.field || has_far rest
+
+abbrev pub far_count : List (Relocation Symbol) → ℕ
+far_count [] = 0
+far_count (r ∷ rest) = cond (goes_far r.field) (suc (far_count rest)) (far_count rest)
+
+-- A branch is at a word and names code, and an `adrp` is at a word.
+abbrev pub at_far_word : Relocation Symbol → Bool
+at_far_word r = at_word r && (not (goes_far r.field) || eqb (r.offset % 4) 0)
+
+-- They lie one after another between these offsets, and each branch and `adrp` is at a word.
+abbrev pub suit_far : (from : ℕ) → List (Relocation Symbol) → (to : ℕ) → Bool
+suit_far from [] to = leb from to
+suit_far from (r ∷ rest) to =
+    leb from r.offset && at_far_word r && suit_far (r.offset + width r.field) rest to
+
+abbrev pub far_stub_size : ℕ
+far_stub_size = 32
+
+-- `b target`, at `place`.
+abbrev pub jump_word : (place target : ℕ) → ℕ
+jump_word place target = 0x1400_0000 + field_value Branch26 place target
+
+-- ## A stub for each of them, the first of which is at `start`
+
+-- The relocations that stay.
+abbrev pub far_kept : List (Relocation Symbol) → List (Relocation Symbol)
+far_kept [] = []
+far_kept (r ∷ rest) = cond (goes_far r.field) (far_kept rest) (r ∷ far_kept rest)
+
+-- The seven words of the stub at `start`, for register `register`, aimed at the target of `r`.
+abbrev pub far_parts : (start register : ℕ) → Relocation Symbol → List (Relocation Symbol)
+far_parts start register r =
+    let part = λ (k : ℕ).
+      record r {
+        offset = start + 4 * k;
+        field = cond (is_branch r.field) (Far48 (register * 8 + k)) (FarPage48 (register * 8 + k));
+      } in
+    [ part 0, part 1, part 2, part 3, part 4, part 5, part 6 ]
+
+-- The register that the stub of `r` computes an address in: `x16` for a branch, and an `adrp`'s own, which is
+-- in its word's low five bits.
+abbrev pub far_register : Relocation Symbol → Bytes → ℕ
+far_register r bytes = cond (is_branch r.field) 16 (word_at r.offset bytes % 32)
+
+abbrev pub in_far_stubs : (start : ℕ) → List (Relocation Symbol) → Bytes → List (Relocation Symbol)
+in_far_stubs _ [] _ = []
+in_far_stubs start (r ∷ rest) bytes =
+    cond (goes_far r.field)
+      (far_parts start (far_register r bytes) r ++ in_far_stubs (start + far_stub_size) rest bytes)
+      (in_far_stubs start rest bytes)
+
+-- The code, each branch of which keeps its opcode and gets its distance to its stub in words, and each
+-- `adrp` of which is now a `b` to its stub.
+abbrev pub turned : (start : ℕ) → List (Relocation Symbol) → Bytes → Bytes
+turned _ [] bytes = bytes
+turned start (r ∷ rest) bytes =
+    cond (goes_far r.field)
+      (turned (start + far_stub_size) rest
+        (cond (is_branch r.field) (fill Branch26 r.offset r.offset start bytes)
+          (overwrite r.offset (jump_word r.offset start) bytes)))
+      (turned start rest bytes)
+
+-- The stubs before the linker fills them in: room for seven words, and `br x16` or the jump back.
+abbrev pub far_stubs : (start : ℕ) → List (Relocation Symbol) → Bytes
+far_stubs _ [] = []
+far_stubs start (r ∷ rest) =
+    cond (goes_far r.field)
+      (replicate 28 0
+        ++ little_endian 4
+            (cond (is_branch r.field) 0xD61F_0200 (jump_word (start + 28) (r.offset + 4)))
+        ++ far_stubs (start + far_stub_size) rest)
+      (far_stubs start rest)
+
+-- It has one, they are all at words, and the stubs are within a `b`'s reach.
+abbrev pub takes_far_stubs : (reach : ℕ) → Code → Bool
+takes_far_stubs reach code =
+    has_far code.relocations
+    && leb (start_of (length code.bytes) + far_stub_size * far_count code.relocations) reach
+    && suit_far 0 code.relocations (length code.bytes)
+
+abbrev pub far_stubbed : Code → Code
+far_stubbed code =
+    let start = start_of (length code.bytes) in
+    record {
+      bytes =
+          turned start code.relocations (padded code.bytes) ++ far_stubs start code.relocations;
+      relocations =
+          far_kept code.relocations ++ in_far_stubs start code.relocations code.bytes;
+    }
+
+-- `reach` is how far a branch reaches, 128 MiB.
+unfoldable pub with_far_stubs : (reach : ℕ) → Code → Code
+with_far_stubs reach code = cond (takes_far_stubs reach code) (far_stubbed code) code

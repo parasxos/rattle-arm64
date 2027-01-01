@@ -8,10 +8,11 @@ from Rattle.a64_assembler.specs.Assembler use
     Appends, Contains, Draft, Fragment, IsValid, JumpsReach, Meets, Placement, Separately, shifted
 from Rattle.a64_assembler.specs.Lemmas.Appends use
     grows, length-text, link, resolved-append, text, text-append, valid_with_bytes, weaken
-from Rattle.a64_assembler.specs.Lemmas.Detours use length-linked_bytes
+from Rattle.a64_assembler.specs.Lemmas.Detours use length-linked_bytes, width-positive, width-word
 from Rattle.a64_assembler.specs.Loaded use
     Arrives, Detours, IsLoaded, Linked, aimed, aiming, linked_bytes
 from Rattle.object.specs.Code use AreInside, Code, relocate
+from Rattle.object.specs.Lemmas.Aarch64 use word_at-after
 from Rattle.object.specs.Lemmas.Relocate use fill-after, inside_both, relocate-both
 from Rattle.object.types use relocation-Relocation as Relocation, symbol-Symbol as Symbol
 from RattleLemmas.Quantifiers use All
@@ -23,24 +24,27 @@ from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 mod _ (image : Linked) (detours : Detours) (base : ℕ) where
   relocate-shifted : (relocations : List (Relocation Symbol)) (front back : List ℕ)
       → relocate (aimed image detours base) base
-          (map aiming (map (shifted (length front)) relocations)) (front ++ back)
+          (map (aiming detours base) (map (shifted (length front)) relocations)) (front ++ back)
         ≡ front
           ++ relocate (aimed image detours (base + length front)) (base + length front)
-              (map aiming relocations) back
+              (map (aiming detours (base + length front)) relocations) back
   relocate-shifted [] front back = refl
   relocate-shifted (r ∷ rest) front back =
       let place = base + length front + r.offset in
       rw (← add_assoc base (length front) r.offset,
-          fill-after r.offset place (aimed image detours (base + length front) r) back r.field front)
+          fill-after r.offset place (aimed image detours (base + length front) r) back
+            (aiming detours (base + length front) r).field front)
         (relocate-shifted rest front _)
 
-  arrive_shifted : (relocations : List (Relocation Symbol)) (start : ℕ)
-      → All (Arrives image detours base) (map (shifted start) relocations)
-      → All (Arrives image detours (base + start)) relocations
-  arrive_shifted [] _ _ _ _ is_index = absurd omega
-  arrive_shifted (r ∷ _) start all zero _ _ = rw (add_assoc base start r.offset) (all 0 r omega)
-  arrive_shifted (_ ∷ rest) start all (suc k) default is_index =
-      arrive_shifted rest start (λ j other is_later. all (suc j) other omega) k default omega
+  arrive_shifted : (relocations : List (Relocation Symbol)) (front back : List ℕ)
+      → All (Arrives image detours base (front ++ back)) (map (shifted (length front)) relocations)
+      → All (Arrives image detours (base + length front) back) relocations
+  arrive_shifted [] _ _ _ _ _ is_index = absurd omega
+  arrive_shifted (r ∷ _) front back all zero _ _ =
+      rw (add_assoc base (length front) r.offset, ← word_at-after front back r.offset)
+        (all 0 (shifted (length front) r) omega)
+  arrive_shifted (_ ∷ rest) front back all (suc k) default is_index =
+      arrive_shifted rest front back (λ j other is_later. all (suc j) other omega) k default omega
 
 inside_shifted : (relocations : List (Relocation Symbol)) (start size : ℕ)
     → AreInside relocations size
@@ -88,10 +92,10 @@ mod _ {draft : Draft} (more : Code) (valid : IsValid draft)
       → text at detours (with_code draft more) ≡ text at detours draft ++ later_text at detours
   text-with_code at detours reached =
       let moved = map (shifted (length draft.code.bytes)) more.relocations in
-      let route = map aiming in
-      rw (map-append aiming draft.code.relocations moved) (
+      let route = aiming detours at.base in
+      rw (map-append route draft.code.relocations moved) (
         relocate-both (aimed at.image detours at.base) at.base
-          (map aiming draft.code.relocations) (map aiming moved) _
+          (map route draft.code.relocations) (map route moved) _
         ∙ ap (link at detours moved) (
             ap (link at detours draft.code.relocations) (resolved-append at valid reached more.bytes)
             ∙ text-append at valid reached detours more.bytes)
@@ -104,12 +108,15 @@ mod _ {draft : Draft} (more : Code) (valid : IsValid draft)
   appends_loaded =
       let start = length draft.code.bytes in
       let grown =
-        grows (map (shifted start) more.relocations) [] later_text valid valid_with_code refl refl refl
-          (sym (append-nil _)) (λ at detours reached. text-with_code at detours reached) in
+        grows (map (shifted start) more.relocations) [] later_text (λ _. more.bytes) valid
+          valid_with_code refl refl refl (sym (append-nil _))
+          (λ at detours reached. text-with_code at detours reached)
+          (λ at reached. resolved-append at valid reached more.bytes) in
       record {
         keeps = grown.keeps;
         adds = λ at placed.
             let code = grown.adds at placed in
+            let length_of : length code.front ≡ start = omega only (code.front_size) in
             let size = length-linked_bytes code.detours (at.base + start) at.image more inside in
             (omega only (code.ends, size),
               record {
@@ -118,8 +125,9 @@ mod _ {draft : Draft} (more : Code) (valid : IsValid draft)
                 is_aligned = omega only (placed.is_loaded.is_aligned, valid.whole);
                 has_text = code.has_text;
                 reaches =
-                    arrive_shifted at.image code.detours at.base more.relocations start
-                      code.reaches;
+                    rw (← length_of) (
+                      arrive_shifted at.image code.detours at.base more.relocations code.front
+                        more.bytes (rw length_of code.reaches));
               });
       }
 
