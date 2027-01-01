@@ -87,7 +87,33 @@ to a fresh runner. The recipient checks both file digests and installs the
 wheel offline without checking out the repository or installing Rattle.
 Run the workflow manually to repeat those checks.
 
-On 1 January 2027 the pinned compiler on macOS 27.3 rejected the control
-with proof reuse off. The failed goal required zero and reported a result
-of eight. No executable was produced. This ran only the negative control.
-The full uncached project and hosted artifact upload remain unverified.
+## Review a local run
+
+On 1 January 2027 the installed 0.4.2 compiler ran the release job's
+project step on macOS 27.3 with proof reuse disabled. The
+[receipt](records/core-0.4.2/rattle-receipt.json) binds the
+[JUnit report](records/core-0.4.2/rattle-junit.xml) to the
+[checkout](https://github.com/parasxos/rattle-arm64/tree/9e9233e9d26cae09a0054e37d758b64332b64352/setup-rattle/smoke).
+All three checks passed. The false contract promised zero and returned
+eight. The compiler rejected it without leaving an executable.
+
+The program check ends at MIR. The runtime test is a separate build
+without proofs. The core library excludes `any-outline-unproved`,
+`mem-unproved`, `object-unproved` and `slice-disjoint-unproved` from its
+checked inputs. The control uses a minimal prelude to isolate the expected
+proof failure. These files came from the local run. A hosted run uploads
+its own files through the workflow above.
+
+Run the same step from the checkout with the installed kit and compare
+the JUnit digest with the new receipt.
+
+```sh
+kit="$(brew --prefix rattle-arm64)/libexec"
+out="$(mktemp -d)"
+GITHUB_SHA="$(git rev-parse HEAD)" RATTLE_PROOF_CACHE=off \
+  RATTLE_MACOS_MIN=26.0 MACOSX_DEPLOYMENT_TARGET=26.0 \
+  "$kit/tools/python3" -IB setup-rattle/release_check.py \
+  --kit "$kit" --dest "$out" -- setup-rattle/smoke/app.crates
+shasum -a 256 "$out/rattle-junit.xml"
+cat "$out/rattle-receipt.json"
+```

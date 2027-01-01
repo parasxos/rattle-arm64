@@ -1,0 +1,21 @@
+{
+  "commit": "9e9233e9d26cae09a0054e37d758b64332b64352",
+  "project": "setup-rattle/smoke/app.crates",
+  "entry_sha256": "d233ee115623decd0b50764989696229b580bc6b070ec3c40c6a2885437bbb73",
+  "kit": "0.4.2",
+  "compiler_sha256": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+  "proof_cache": "off",
+  "limits": {
+    "executable": "The program verdict covers MIR only.",
+    "tests": "The test command builds a separate unproved program for the last crate.",
+    "control": "The false postcondition uses a minimal prelude."
+  },
+  "rejected_false_contract": true,
+  "output_sha256": "4a2ba40917bfd620fd968fb98e907365027d7e27ad746e0bcd3240bfc3d2d3bb",
+  "junit_sha256": "84d3061a808fc365617f5ed3c4d5d76a84baeda0cca3629f674a083f07337898",
+  "counts": {
+    "tests": 3,
+    "failures": 0,
+    "skipped": 0
+  }
+}
