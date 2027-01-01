@@ -25,7 +25,11 @@ FILES = (
         "demo.crates", "example/main.rt", "example/proofs/Lib.antt")),
     "macos/darwin-clocks/REFERENCE.md",
     "macos/bootstrap/explain.py",
-    "macos/native/replay.py", "macos/native/report.py",
+    "macos/native/replay.py", "macos/native/report.py", "macos/native/compare_modes.py",
+    "macos/proofs/constant/main.rt", "macos/hosted/modes-example/copies.rt",
+    *("macos/proofs/" + level + "/record.json" for level in ("constant", "quick", "optimized")),
+    *("macos/native/comparison/" + name for name in (
+        "baseline.json", "quick.json", "o3.json", "foreign.rt", "foreign.json")),
     "arm64-evidence/wc/relax/holds.py", "community/mac-reproduction/0.4.2-delivery.json",
     "macos/dialect/differential.py",
     "macos/modes/mode.py", "macos/llvm/main.c",

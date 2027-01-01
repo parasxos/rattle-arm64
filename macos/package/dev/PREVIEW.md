@@ -117,6 +117,20 @@ matching changes to the record and manifest.
 python3 -IB macos/native/check_replay.py --kit "$(brew --prefix rattle-arm64)/libexec"
 ```
 
+### Compare baseline, Quick and O3
+
+The [three examples](../../native/comparison/README.md) compare a checked
+exit request, two kinds of fallback and a foreign call refused before
+code generation. The first command reads the packaged receipts. The
+second repeats all three constant builds and checks the signed files.
+Omit `--case constant` to repeat every example. Neither command runs
+an application or repeats the archived kernel proofs.
+
+```sh
+rattle-mac replay --modes
+rattle-mac replay --modes --fresh --case constant
+```
+
 ### Keep the UDP relay and its receipt together
 
 The [relay](../../observe/service/README.md) forwards datagrams to stdout.

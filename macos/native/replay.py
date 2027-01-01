@@ -143,7 +143,11 @@ def replay(record, executable, image, mir):
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="rattle-mac replay", description=__doc__, allow_abbrev=False)
+    if sys.argv[1:2] == ["--modes"]:
+        import compare_modes
+        return compare_modes.main(sys.argv[2:])
+    parser = argparse.ArgumentParser(prog="rattle-mac replay", description=__doc__, allow_abbrev=False,
+                                     epilog="Use rattle-mac replay --modes --help to compare the three generators.")
     parser.add_argument("record", type=Path, help="trusted --record JSON or an extended record")
     parser.add_argument("executable", type=Path)
     parser.add_argument("--image", type=Path, required=True, help="file from --keep-image")

@@ -1,0 +1,27 @@
+{
+  "attempt": 1,
+  "compiled_by": "rattle-host verdict",
+  "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "coverage": "mac_follows_quick applies to these Quick objects only if they have a HasQuickForm.",
+  "fallbacks": [
+    "`copies::many` is left to the baseline generator (the flat backend: a variable's type is over 1 MiB, or has no layout)",
+    "`copies::same` is left to the baseline generator (the flat backend: a variable's type is over 1 MiB, or has no layout)"
+  ],
+  "file_check": true,
+  "inputs": {
+    "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+    "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+    "image": "a2c3f4750048a962026d051c60b53131b9c0edf2752a94ba741a1739d18da439",
+    "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+    "output": "eacf05947d375d5f9dd185137df67da14929cc7a736b220901e8416d54fbc376",
+    "source/copies": "955e2cb77adaf1818934fd3d44ad6e1bdd6a527cab4dd81cbf4cacc48800a818",
+    "transformed.mir": "ccdf5d5348a5f9392b2080271c06acdacbb6603a40c716bc2d3982ae4caa723e",
+    "verdict.mir": "977342b4ae30f10874f4883c4cccd4a203c726e62945307f93184500c9bdfc48"
+  },
+  "level": "quick",
+  "retries": [],
+  "settings": [],
+  "thread_starts": [],
+  "verified": "the program's MIR, under the ARM64 Linux model",
+  "writer": "rattle-native"
+}

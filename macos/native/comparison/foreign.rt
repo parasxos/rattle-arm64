@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+unsafe extern "C" {
+    pub safe fn declared_both(left: bool, right: bool) -> bool
+        ensures { result ≡ (left && right) };
+}
+
+fn main() -> u8 {
+    if declared_both(true, false) { 1 } else { 42 }
+}

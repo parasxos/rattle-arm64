@@ -1,0 +1,5 @@
+{
+  "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+  "error": "error: the program needs `foreign::declared_both`, which is foreign or which its crate's theorem leaves out",
+  "source": "673bdd89e0c9e6838b7c22c2fee30d2c28b8e6122c94c2b569fad4ad2139769b"
+}

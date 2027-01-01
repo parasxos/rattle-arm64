@@ -1,0 +1,33 @@
+{
+  "attempt": 3,
+  "compiled_by": "rattle-host verdict -O3 --whole-program",
+  "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+  "coverage": "mac_fair_built_beside applies under premises that report.py names.",
+  "fallbacks": [
+    "a try failed, so atomic operations stay atomic: `copies::many#782d69fae956b2af` can't be compiled: its stack frame is too large",
+    "the optimized MIR failed a check, so nothing is specialized or inlined: `copies::many#782d69fae956b2af` can't be compiled: its stack frame is too large"
+  ],
+  "file_check": true,
+  "inputs": {
+    "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+    "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+    "image": "4d2534717c947317a0c456f0a8c5546b4a9a43a048cc9fb505fe984c620ce20c",
+    "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+    "output": "52f3a0b5e524e0d467ee0aa1086c29d673d582ad5e82442a6eafd5ccb90054eb",
+    "source/copies": "955e2cb77adaf1818934fd3d44ad6e1bdd6a527cab4dd81cbf4cacc48800a818",
+    "transformed.mir": "6d0e2deaf5099c9d886d2725c454e27be85e45bb8b2e97d89f4c42d0a9609aab",
+    "verdict.mir": "977342b4ae30f10874f4883c4cccd4a203c726e62945307f93184500c9bdfc48"
+  },
+  "level": "o3",
+  "retries": [
+    "a try failed, so atomic operations stay atomic: `copies::many#782d69fae956b2af` can't be compiled: its stack frame is too large",
+    "the optimized MIR failed a check, so nothing is specialized or inlined: `copies::many#782d69fae956b2af` can't be compiled: its stack frame is too large"
+  ],
+  "settings": [
+    "-O3",
+    "--whole-program"
+  ],
+  "thread_starts": [],
+  "verified": "the program's MIR, under the ARM64 Linux model",
+  "writer": "rattle-native"
+}
