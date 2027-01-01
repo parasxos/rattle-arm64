@@ -1,0 +1,35 @@
+     0   4  SuperBlob magic: 0xfade0cc0
+     4   4  SuperBlob length: 0x73c
+     8   4  blob count: 0x1
+    12   4  slot of the blob: 0x0
+    16   4  offset of the blob: 0x14
+    20   4  CodeDirectory magic: 0xfade0c02
+    24   4  CodeDirectory length: 0x728
+    28   4  version: 0x20400
+    32   4  flags: 0x20002
+    36   4  hashOffset: 0x68
+    40   4  identOffset: 0x58
+    44   4  nSpecialSlots: 0x0
+    48   4  nCodeSlots: 0x36
+    52   4  codeLimit: 0x35f60
+    56   1  hashSize: 0x20
+    57   1  hashType: 0x2
+    58   1  platform: 0x0
+    59   1  pageSize: 0xc
+    60   4  spare2: 0x0
+    64   4  scatterOffset: 0x0
+    68   4  teamOffset: 0x0
+    72   4  spare3: 0x0
+    76   8  codeLimit64: 0x0
+    84   8  execSegBase: 0x0
+    92   8  execSegLimit: 0x8000
+   100   8  execSegFlags: 0x1
+   108  16  identifier: 0x726174746c652d6e6174697665000000
+   124 1728  hashes: 54 pages of 4096 bytes
+222876 bytes, SHA256 eb502f1690882b85538d40c343ae2a79e16592898348dae004130868ab984e3e
+recorded kernel transcript SHA256 64600fb90ff086d94efe099c7ba6b82343025c356bc16b6bc99712d3a3493e8a
+30 fields match the recorded Constant.trial, including 6 emitted words
+entry 0x100020040, main 0x100020000, gate 0x100005404
+refused changed load 43 at file offset 0x2001c by digest and witness comparison
+refused changed page hash at file offset 0x3669b by digest and signature reader
+refused changed identifier at file offset 0x35fcc by digest and signature reader
