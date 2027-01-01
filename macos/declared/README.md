@@ -24,6 +24,63 @@ before this feature, it also requires `hello` to be the same file from both.
 kit's linker takes no C functions. With the C object in `RATTLE_OBJECTS` it links functions that are
 not libSystem's.
 
+## Checked calls with Mac kit 0.4.2
+
+On Apple Silicon with Xcode command line tools, Python 3.11 or later and the installed 0.4.2
+proof records, run
+
+```sh
+KIT="$(brew --prefix rattle-arm64)/libexec"
+python3 -B macos/declared/released.py "$KIT"
+```
+
+[released.py](released.py) checks the installed manifests against 0.4.2, source
+`5682cfff3f6e0c4182c35f7bc048be98712c1c17`. It pins the logic and seven library proof records,
+ignores the user cache and stops on a missing or mismatched record. It uses the kit's hosted
+driver and `rattle-host` for a fresh application theorem and
+`verdict --target aarch64-macos --baseline --axiom app`. The kit's runtime and Apple tools link
+the assembly from that verdict. There is no bootstrap compilation of the program.
+
+On macOS 27.3 the [original](assuming/src/main.rt) and a [separate pair of integers](scope/pair.rt)
+got conditional MIR verdicts. The checker prints each complete `.axioms` record. Every safe C
+function below is assumed safe on its declared inputs, with valid results and no exit. The
+additional clauses apply on return. The last column reports observations from running the program.
+
+| Assumed C function | Additional clause | Observed |
+| --- | --- | --- |
+| `getpgid(i32) -> i32` | None | Process group equals the child's PID |
+| `declared_widths(u8, i16, u32, u64) -> u64` | None | `1004000000197` |
+| `declared_both(bool, bool) -> bool` | Conjunction | `true false false false` |
+| `declared_eight` with eight `u64` arguments and a `u64` result | None | `12345678` |
+| `declared_pair(usize, usize) -> usize` | Address minus length, floored at zero | `true true false` |
+
+For each resolved signature the checker derives a C prototype for Clang and the loads and
+extensions in [Calls.antt](../../rattle/compiler/backend/aarch64/adapters/specs/Calls.antt).
+The first six words come from saved registers at `x29 - 160` through `x29 - 120`. The next two
+come from `x29 + 16` and `x29 + 24`. C takes them in order in `x0` through `x7`. The adapter
+extends narrow integers by signedness, takes the low bit of each Boolean and moves the C result
+from `x0` to `x9` with the same extension rule. The [word check](#the-adapters-words) matched
+26, 31, 31, 32 and 26 instructions respectively. Loading the length into the address register
+instead was detected at word 19, counting from zero.
+
+### Direct byte slices are refused
+
+Run only [the minimal example](scope/bytes.rt) with
+`python3 -B macos/declared/released.py "$KIT" --case bytes`. The verdict step rejected
+`declared_bytes(x: &[u8]) -> usize` before writing assembly or an axiom record.
+
+```text
+error: unsupported C signature of `declared_bytes`: a macOS program declares up to eight integers or Booleans, and one or none back
+```
+
+The separate `--case pair` test passes `xs.as_ptr() as usize` and `xs.len()` explicitly.
+[Its C function](scope/pair.c) only subtracts integers. It never dereferences the address.
+The test uses an empty slice, three bytes including an embedded zero, and an intentionally
+wrong expected length. This checks transport of the two words. It gives no evidence about
+reading the bytes from C, their lifetime, or ownership. All C contracts remain assumptions.
+The verdict covers the program's MIR under those assumptions. The word comparison and the
+executions are tests. No theorem covers this Mac executable.
+
 ## Fixed calls through Clang
 
 For more than eight arguments, floats or structs by value, [values.py](values.py) generates an

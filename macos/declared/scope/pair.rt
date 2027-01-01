@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+// Check the transport of two words. No C function may dereference the address.
+unsafe extern "C" {
+    pub safe fn declared_pair(address: usize, length: usize) -> usize
+        ensures { result ≡ address - length };
+}
+
+fn sent(xs: &[u8], expected_length: usize) -> bool {
+    let address = xs.as_ptr() as usize;
+    declared_pair(address, xs.len()) == address.saturating_sub(expected_length)
+}
+
+#[unconfined]
+fn main() {
+    println!("{} {} {}", sent(b"", 0), sent(b"A\0\xff", 3), sent(b"A\0\xff", 2));
+}

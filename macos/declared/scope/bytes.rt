@@ -1,0 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+unsafe extern "C" {
+    pub safe fn declared_bytes(x: &[u8]) -> usize;
+}
+
+#[unconfined]
+fn main() {
+    println!("{}", declared_bytes(b"abc"));
+}

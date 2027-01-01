@@ -53,10 +53,10 @@ BODIES = {
 BRANCHES = (0x14000000, 0x94000000)
 
 
-def expected(folder):
+def expected(folder, bodies=None):
     """{name: words}, assembled from the text above."""
     found = {}
-    for name, (arguments, result) in BODIES.items():
+    for name, (arguments, result) in (BODIES if bodies is None else bodies).items():
         source, built = folder / f"{name}.s", folder / f"{name}.o"
         source.write_text("\n".join((SAVE, arguments, "bl .+0", result, LEAVE)) + "\n")
         common.run("xcrun", "clang", "-arch", "arm64", "-c", source, "-o", built)
@@ -66,7 +66,7 @@ def expected(folder):
     return found
 
 
-def adapters(program):
+def adapters(program, declared=None):
     """{name: address of its adapter's first word}, found from the branch to each C name."""
     places, _ = barriers.words(program)
     names = {}
@@ -76,7 +76,8 @@ def adapters(program):
     for line in common.run("xcrun", "otool", "-Iv", program).splitlines():
         if line.startswith("0x"):
             names[int(line.split()[0], 16)] = line.split()[-1]
-    wanted = {"_" + name: name for name in BODIES}
+    declared = BODIES if declared is None else declared
+    wanted = {"_" + name: name for name in declared}
 
     def calls(at):
         to = barriers.target(places.get(at, 0), at)
@@ -101,13 +102,13 @@ def adapters(program):
                 start -= 4
             common.need(name not in result, f"{name} has two adapters")
             result[name] = start
-    common.need(sorted(result) == sorted(BODIES), f"adapters found: {sorted(result)}")
+    common.need(sorted(result) == sorted(declared), f"adapters found: {sorted(result)}")
     return places, result
 
 
 def compare(program, words):
     """Raise at the first word that differs."""
-    places, found = adapters(program)
+    places, found = adapters(program, words)
     for name, start in sorted(found.items(), key=lambda item: item[1]):
         for index, wanted in enumerate(words[name]):
             word = places.get(start + 4 * index)
