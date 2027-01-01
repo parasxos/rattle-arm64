@@ -122,7 +122,50 @@ def disjoint(job, done, result):
     need(len({i for a, n in blocks for i in range(a, a + n)}) == 56, "aliased allocations")
 
 
-def project(machine, word, barrier):
+class Sample(NamedTuple):
+    frame: int
+    sp: int
+    entry: int
+    back: int
+    target: int
+    job: int
+    source: int
+    done: int
+    result: int
+    claim: int
+    early: int
+    count: int
+    value: int
+    initial: int
+
+    @classmethod
+    def parse(cls, row, base):
+        (frame, flags, stack, job, entry, number, sp, back, page, source, done, result,
+         claim, early, count, value, initial, target) = (int(x, 16) for x in row[3:])
+        need((flags, stack, number, page) == (0x50F00, sp, 220, 4096), "wrong clone fields")
+        return cls(frame, sp, entry + base, back + base, target + base, job, source,
+                   done, result, claim, early, count, value, initial)
+
+
+class Receipt(NamedTuple):
+    returned: int
+    callback: int
+    adopter: int
+    waker: int
+    address: int
+    width: int
+    printed: int
+
+
+class Native(NamedTuple):
+    create: Sample
+    adopt: Sample
+    receipt: Receipt
+    pc: int
+    argument: int
+
+
+def project(machine, word, barrier, sites, native):
     clone, site, sp, job, entry = machine.clone
     child, back, stack, zero, handed, code = machine.first
     run, argument = machine.run
@@ -135,14 +178,16 @@ def project(machine, word, barrier):
     disjoint(job, done, result)
     begin, events, end = machine.lifetime(job, 48, 8, 2)
     need(len(events) == 12, "extra or missing job access")
-    terms = {}
+    terms, accesses = {}, []
     for i, (w, r) in enumerate(zip(events[:6], events[6:])):
         need(w.address == job + 8 * i and run < r.step, "job layout or read before run")
         name = f"Job.word{i}"
         copy = ("first", "second", "tail")[i // 2]
         args = numbers(begin, w.step, clone, child, r.step, end, w.address, w.value, word(w.pc), word(r.pc))
-        terms[name] = (f"Transfer {numbers(begin)} {w.term(word)} {numbers(clone, barrier, child)} "
-                       f"{r.term(word)} {numbers(end)}", f"transferred {args} {copy} " + "earlier " * 5)
+        accesses.extend((w, r))
+        terms[name] = (f"Transfer {numbers(w.address, w.value, begin)} {w.term(word)} "
+                       f"{numbers(clone, barrier, child)} {r.term(word)} {numbers(end)}",
+                       f"transferred {args} {copy} " + "earlier " * 5)
 
     source = next(c.args[0] for c in machine.calls if c.name == "upper")
     need([e.value for e in events[:3]] == [source, done, result], "job differs from worker or join")
@@ -158,12 +203,35 @@ def project(machine, word, barrier):
     need(machine.wakes and machine.wakes[0][1] == done and signal.step < machine.wakes[0][0],
          "wrong completion wake")
     args = numbers(w.step, w2.step, signal.step, acquire.step, r.step, r2.step, result, done, w.value)
-    terms["Job.join"] = ("Joined " + " ".join(e.term(word) for e in (w, w2, old, signal, acquire, r, r2)),
+    publication = (w, w2, old, signal, acquire, r, r2)
+    indices = numbers(result, done, w.value, w.step, signal.step, r2.step)
+    terms["Job.join"] = (f"Joined {indices} " + " ".join(e.term(word) for e in publication),
                          f"joined {args} " + "earlier " * 5)
+
+    # Infer the offsets from the native sample. The six replay lemmas and
+    # the join must use those same offsets from their own heap/stack bases.
+    mac = native.adopt
+    offsets = (mac.job - mac.claim, mac.source - mac.count, mac.done - mac.claim, mac.result - mac.claim)
+    need(min(offsets) >= 0, "unexpected layout of the scoped job")
+    parent = next(c for c in machine.calls if c.name == "exchange")
+    wide, = [v for _, kind, address, width, v in parent.accesses
+             if (kind, address, width) == ("R", source, 8)]
+    lifetime = (f"(lifetime {numbers(begin, clone, child, end, f0, f1, r0, r1)} "
+                f"{init.term(word)} {numbers(*machine.wakes[0])})")
+    claim = (f"Handoff (sites {numbers(*sites, argument, wide)}) {lifetime} "
+             f"(boundary (sample {numbers(*native.create)}) (sample {numbers(*native.adopt)})) "
+             f"(receipt {numbers(*native.receipt)}) {numbers(native.pc, native.argument)}")
+    args = numbers(*sites, mac.frame, mac.sp, native.receipt.adopter, mac.value,
+                   events[3].value, events[5].value, mac.claim, mac.count, *offsets,
+                   begin, clone, child, end, w.step, signal.step, machine.wakes[0][0], r2.step,
+                   f0, f1, r0, r1, init.step, word(init.pc))
+    inputs = " ".join(e.term(word) for e in (*accesses, *publication))
+    proofs = " ".join(f'"{name}"' for name in terms)
+    terms["Job.handoff"] = (claim, f"connected {args} {inputs} {proofs} " + "earlier " * 7)
     return terms, signal.pc, acquire.pc
 
 
-def kernel(kit, work, terms, control=False):
+def kernel(kit, work, terms, control=None):
     proof = work / "observed.core.antt"
     text = Path(__file__).with_name("Handoff.core.antt").read_text()
     for name, (claim, witness) in terms.items():
@@ -176,11 +244,12 @@ def kernel(kit, work, terms, control=False):
     if not control:
         need(run.returncode == 0 and run.stdout.splitlines()[-1:] == ["passed"]
              and log.count("axioms: none") == len(terms), log[-1000:])
-        print("kernel accepted six transferred words and Job.join without axioms")
+        print("kernel accepted six transferred words, Job.join and Job.handoff without axioms")
     else:
-        reason = re.search(r'"Job\.join": (?:[0-9]+:[0-9]+: )?(IndexMismatch|TypeMismatch):', log)
+        name, change = control
+        reason = re.search(rf'"{re.escape(name)}": (?:[0-9]+:[0-9]+: )?(IndexMismatch|TypeMismatch):', log)
         need(run.returncode == 1 and reason and "passed" not in log.splitlines(), log[-1000:])
-        print(f"kernel refused Job.join ({reason[1]}) without the release, same replay output")
+        print(f"kernel refused {name} ({reason[1]}) {change}")
 
 
 def native(work, program, machine, delta, base):
@@ -194,22 +263,20 @@ def native(work, program, machine, delta, base):
     lines = [line.split() for line in run.stderr.splitlines()]
     need([line[0] for line in lines] in (["create", "adopt", "wake"], ["create", "adopt", "wake", "wake"]),
          "missing native handoff or extra event")
-    need(lines[0][2:] == lines[1][2:], "child received different frame or job")
-    (frame, flags, stack, job, entry, number, sp, back, page, source, done, result,
-     claim, early, count, value, initial) = (int(x, 16) for x in lines[0][2:])
-    need((flags, stack, entry + base, number, back + base, page, early, value, initial)
-         == (0x50F00, sp, machine.clone[4] + delta, 220, machine.clone[1] + delta + 4,
-             4096, 1, overlap.WIDE, 0), "native job or clone differs from linked replay")
-    need(sp and sp % 16 == 0 and frame and frame % 16 == 0 and claim and count and source
-         and job and job % 8 == 0 and done and result and done % 4 == result % 4 == 0,
-         "invalid frame or job address")
-    disjoint(job, done, result)
-    need([(int(a, 16), int(n, 16)) for _, a, n in lines[2:]] == [(done, 4), (count, 4)][:len(lines) - 2],
-         "native wake missed the completion flag")
+    create, adopt = (Sample.parse(row, base) for row in lines[:2])
+    frame, sp, entry, back, target, job = adopt[:6]
+    need(sp and sp % 16 == 0 and frame and frame % 16 == 0 and adopt.claim and adopt.count
+         and adopt.source and job and job % 8 == 0 and adopt.done and adopt.result
+         and adopt.done % 4 == adopt.result % 4 == 0, "invalid frame or job address")
+    disjoint(job, adopt.done, adopt.result)
+    returned, after = [base + int(row[1], 16) for row in lines[:2]]
+    callback, thread = base + int(lines[0][2], 16), int(lines[1][2], 16)
+    wakes = [tuple(int(x, 16) for x in row[1:]) for row in lines[2:]]
+    need(len(wakes[0]) == 3 and wakes[1:] in ([], [(thread, adopt.count, 4)]), "unexpected native wake")
+    receipt = Receipt(returned, callback, thread, *wakes[0], int(run.stdout.split()[-1]))
 
     # The callback passed to pthread_create calls adopt, then rat_resume.
     places, text = barriers.words(program)
-    callback, after = [base + int(row[1], 16) for row in lines[:2]]
     resume, = [int(line.split()[0], 16) for line in common.run("nm", "-n", program).splitlines()
                if line.endswith(" T _rat_resume")]
     need(callback in text and after in text and resume in text
@@ -222,8 +289,8 @@ def native(work, program, machine, delta, base):
     # are zero placeholders and no claim is made about their contents.
     cpu = linux.a64.Machine()
     cpu.add_region(frame, bytearray(784))
-    for offset, x in [(0, flags), (8, stack), (32, job), (40, entry + base), (64, number),
-                      (144, sp), (152, back + base)]:
+    for offset, x in [(0, 0x50F00), (8, sp), (24, 4096), (32, job), (40, entry), (64, 220),
+                      (144, sp), (152, back)]:
         cpu.put(frame + offset, 8, x)
     cpu.x[0] = frame
     for pc in range(resume, resume + 41 * 4, 4):
@@ -234,11 +301,20 @@ def native(work, program, machine, delta, base):
             linux.a64.decoded(places[pc])(cpu)
         if cpu.pc != pc:
             break
-    need(cpu.pc == back + base and cpu.sp == sp and cpu.x[0] == 0 and cpu.x[4] == job
-         and cpu.x[5] == entry + base, "linked resume did not restore child")
-    print(f"native callback {callback:#x}, matching frame and job, completion wake on job[1]")
-    print(f"linked resume {resume:#x} to {cpu.pc:#x}, x0 zero, stack and job restored")
+    need(cpu.pc == back and cpu.sp == sp and cpu.x[0] == 0 and cpu.x[4] == job
+         and cpu.x[5] == entry, "linked resume did not restore child")
+    # Continue with the *sampled* relocated descriptor word, which is not
+    # initialized in the file. Every PC must follow the linked replay path.
+    cpu.add_region(entry - 8, bytearray(target.to_bytes(8, "little")))
+    for pc in machine.start[:-1]:
+        need(cpu.pc == pc + delta, "linked child diverged before scoped::run")
+        linux.a64.decoded(places[cpu.pc])(cpu)
+        if cpu.pc == pc + delta:
+            cpu.pc += 4
+    print(f"native pthread_create at {returned - 4:#x}, callback {callback:#x}")
+    print(f"linked resume {resume:#x} through {back:#x} to scoped::run {cpu.pc:#x}")
     print("hardware stdout\n" + run.stdout, end="")
+    return Native(create, adopt, receipt, cpu.pc, cpu.x[0])
 
 
 def check(kit, work):
@@ -254,12 +330,29 @@ def check(kit, work):
          "runtime differs from RuntimeWords.antt")
     (call, fence), = [(pc, before) for pc, (name, before, _) in barriers.placed(program).items()
              if name == "_pthread_create"]
-    barrier = barriers.words(program)[0][fence]
+    places, _ = barriers.words(program)
+    barrier = places[fence]
+    # The runtime sets the pthread callback argument in X2 between the
+    # barrier and the call. Compare it to what the probe actually received.
+    launcher = linux.a64.Machine()
+    for pc in range(fence + 4, call, 4):
+        launcher.pc = pc
+        linux.a64.decoded(places[pc])(launcher)
     print(f"runtime barrier {fence:#x} before pthread_create {call:#x}")
-    terms, release, acquire = project(machine, word, barrier)
+    observed = native(work, program, machine, delta, base)
+    sites = (call, launcher.x[2], machine.clone[1] + delta, machine.clone[4] + delta, machine.start[-1] + delta)
+    terms, release, acquire = project(machine, word, barrier, sites, observed)
     print(f"seed {overlap.SEED}, result published at {release + delta:#x}, acquired at {acquire + delta:#x}")
     kernel(kit, work, terms)
-    native(work, program, machine, delta, base)
+
+    # Both samples still agree. Only the result slot is moved by one u32,
+    # leaving the launch, wake, replay accesses and hardware output intact.
+    shifted = observed.adopt._replace(result=observed.adopt.result + 4)
+    mismatch = observed._replace(create=shifted, adopt=shifted)
+    moved, _, _ = project(machine, word, barrier, sites, mismatch)
+    need(all(moved[k] == terms[k] for k in terms if k != "Job.handoff"),
+         "pointer control changed the replay")
+    kernel(kit, work, moved, ("Job.handoff", "with both native result pointers shifted"))
 
     # Re-link without the release bit. Never execute the altered file on hardware.
     changed = work / "unpublished.elf"
@@ -270,15 +363,17 @@ def check(kit, work):
     data[at:at + 4] = replacement.to_bytes(4, "little")
     changed.write_bytes(data)
     control = work / "unpublished"
-    other, altered, _, _ = linked(kit, changed, control)
-    need(barriers.placed(control).get(call) == ("_pthread_create", fence, None), "control changed launch")
-    wrong, site, read = project(other, altered, barriers.words(control)[0][fence])
+    other, altered, moved_by, other_base = linked(kit, changed, control)
+    need((other_base, moved_by, other.clone, other.start) == (base, delta, machine.clone, machine.start)
+         and barriers.placed(control).get(call) == ("_pthread_create", fence, None), "control changed launch")
+    control_words, _ = barriers.words(control)
+    need(all(control_words[pc] == places[pc] for pc in range(fence, call + 4, 4)), "control changed launcher")
+    wrong, site, read = project(other, altered, control_words[fence], sites, observed)
     need(site == release and read == acquire and altered(site) == replacement != word(release),
          "wrong control site or opcode")
-    need(all(terms[k] == wrong[k] for k in terms if k != "Job.join")
-         and wrong["Job.join"][0] == terms["Job.join"][0].replace(numbers(word(release)), numbers(replacement))
-         and wrong["Job.join"][1] == terms["Job.join"][1], "control changed more than the release")
-    kernel(kit, work, wrong, control=True)
+    need(wrong == {name: tuple(t.replace(numbers(word(release)), numbers(replacement)) for t in pair)
+                   for name, pair in terms.items()}, "control changed more than the release")
+    kernel(kit, work, wrong, ("Job.join", "without the release, same replay output"))
     print("PASS handoff (finite evidence, no scheduler or executable theorem)")
 
 

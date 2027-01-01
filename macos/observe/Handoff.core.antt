@@ -22,22 +22,27 @@ data CopyWords : Nat → Nat → Type 0 where
   second : CopyWords (\nat 2835432464) (\nat 2839626800)
   tail : CopyWords (\nat 4177526793) (\nat 4181721129)
 
--- Allocation return, parent write, clone position, runtime barrier,
+dmb : Nat
+dmb = \nat 3573758911
+
+-- Address and value, allocation return, parent write, clone position, runtime barrier,
 -- first child step, child read and deallocation. Check one word at a time.
-data Transfer : Nat → Access → Nat → Nat → Nat → Access → Nat → Type 0 where
+data Transfer : Nat → Nat → Nat → Access → Nat → Nat → Nat → Access → Nat → Type 0 where
   transferred : (alloc w clone child r free address value put get : Nat)
     → CopyWords put get → Before alloc w → Before w clone → Before clone child
     → Before child r → Before r free
-    → Transfer alloc (write (\nat 1) w put address (\nat 8) value)
-        clone (\nat 3573758911) child (read (\nat 2) r get address (\nat 8) value) free
+    → Transfer address value alloc (write (\nat 1) w put address (\nat 8) value)
+        clone dmb child (read (\nat 2) r get address (\nat 8) value) free
 
 -- The two result stores are STR and STUR. The flag swap is SWPAL W9,W9,[X0]
 -- (0xb8e98009), and the join loads with LDAR W9,[X0] (0x88dffc09).
 -- Both halves of the swap have one position. Both loads see the same result.
-data Joined : Access → Access → Access → Access → Access → Access → Access → Type 0 where
+-- Index by the result and flag addresses, value, first store, swap and last read.
+data Joined : Nat → Nat → Nat → Nat → Nat → Nat
+    → Access → Access → Access → Access → Access → Access → Access → Type 0 where
   joined : (w w2 s a r r2 result flag value : Nat)
     → Before w w2 → Before w2 s → Before s a → Before a r → Before r r2
-    → Joined
+    → Joined result flag value w s r2
         (write (\nat 2) w  (\nat 3103784969) result (\nat 4) value)
         (write (\nat 2) w2 (\nat 3089088515) result (\nat 4) value)
         (read  (\nat 2) s  (\nat 3102310409) flag   (\nat 4) (\nat 0))
@@ -45,3 +50,68 @@ data Joined : Access → Access → Access → Access → Access → Access → 
         (read  (\nat 1) a  (\nat 2296380425) flag   (\nat 4) (\nat 1))
         (read  (\nat 1) r  (\nat 3107979305) result (\nat 4) value)
         (read  (\nat 1) r2 (\nat 3093282851) result (\nat 4) value)
+
+plus : Nat → Nat → Nat
+plus = "Prim.Native.Nat.◌+◌"
+
+upper : Nat → Nat
+upper = λ x. "Prim.Native.Nat.shift_right" x (\nat 32)
+
+-- Linked pthread call and callback, clone, descriptor, scoped::run,
+-- replay argument and source value read by the parent.
+data Sites : Type 0 where
+  sites : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Sites
+
+-- Frame, SP, descriptor, continuation, descriptor target, job address,
+-- six job words, source value and initial flag at each libSystem boundary.
+data Sample : Type 0 where
+  sample : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat
+    → Nat → Nat → Nat → Nat → Sample
+
+data Boundary : Type 0 where
+  boundary : Sample → Sample → Boundary
+
+unchanged : Sample → Boundary
+unchanged = λ s. boundary s s
+
+-- Native call return, callback, adopter, waker, wake address/width, printed result.
+data Receipt : Type 0 where
+  receipt : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Receipt
+
+-- Job allocation, clone, child start, job free, allocation and free positions
+-- for the flag and result, flag initialization and child wake in the replay.
+data Lifetime : Type 0 where
+  lifetime : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Access → Nat → Nat → Lifetime
+
+-- The two heaps can move independently of the two parent stacks. Share
+-- offsets from each claim and counter, never absolute addresses or clocks.
+-- The adopted frame drives the linked path to the PC and X0 in the last
+-- two indices. OS creation and visibility are assumptions of the sampling.
+data Handoff : Sites → Lifetime → Boundary → Receipt → Nat → Nat → Type 0 where
+  connected : (call callback clonePC entry run frame sp thread source : Nat)
+    (heap stack macHeap macStack jobOff srcOff flagOff resultOff : Nat)
+    (alloc clone child free w signal wake last : Nat)
+    (flagBegin flagEnd resultBegin resultEnd init put : Nat)
+    (w0 r0 w1 r1 w2 r2 w3 r3 w4 r4 w5 r5 : Access)
+    (firstStore secondStore old set acquire firstRead secondRead : Access)
+    → Transfer (plus heap jobOff) (plus stack srcOff) alloc w0 clone dmb child r0 free
+    → Transfer (plus (plus heap jobOff) (\nat 8)) (plus heap flagOff)
+        alloc w1 clone dmb child r1 free
+    → Transfer (plus (plus heap jobOff) (\nat 16)) (plus heap resultOff)
+        alloc w2 clone dmb child r2 free
+    → Transfer (plus (plus heap jobOff) (\nat 24)) heap alloc w3 clone dmb child r3 free
+    → Transfer (plus (plus heap jobOff) (\nat 32)) (\nat 1) alloc w4 clone dmb child r4 free
+    → Transfer (plus (plus heap jobOff) (\nat 40)) stack alloc w5 clone dmb child r5 free
+    → Joined (plus heap resultOff) (plus heap flagOff) (upper source) w signal last
+        firstStore secondStore old set acquire firstRead secondRead
+    → Before flagBegin init → Before init alloc → Before resultBegin alloc
+    → Before free w → Before signal wake → Before last flagEnd → Before last resultEnd
+    → Handoff (sites call callback clonePC entry run (plus heap jobOff) source)
+        (lifetime alloc clone child free flagBegin flagEnd resultBegin resultEnd
+          (write (\nat 1) init put (plus heap flagOff) (\nat 4) (\nat 0)) wake (plus heap flagOff))
+        (unchanged
+          (sample frame sp entry (plus clonePC (\nat 4)) run (plus macHeap jobOff)
+            (plus macStack srcOff) (plus macHeap flagOff) (plus macHeap resultOff)
+            macHeap (\nat 1) macStack source (\nat 0)))
+        (receipt (plus call (\nat 4)) callback thread thread (plus macHeap flagOff) (\nat 4) (upper source))
+        run (plus macHeap jobOff)
