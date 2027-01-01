@@ -2,6 +2,8 @@
 # SPDX-License-Identifier: Apache-2.0
 """Select a source declaration or locate an observed native event.
 
+  rattle-trace events --follow > clicks.jsonl
+  rattle-trace resolve clicks.jsonl --event 1
   rattle-trace app main.rt
   rattle-trace source main.rt main
   rattle-trace inspect app.crates app::main
@@ -10,6 +12,8 @@
   rattle-trace element first run.json award
   rattle-trace page first run.json browse.html
 
+events streams marked web clicks from rattle-live web --trace as JSON Lines.
+resolve checks a saved click against the active web build and project files.
 app opens the active score keeper with clickable action branches in AppKit.
 source selects a unique top-level .rt function by name. It is a textual lookup.
 build and record run trusted marked C probes. element and pc use Apple DWARF.
@@ -44,6 +48,17 @@ if sys.argv[1:] in (["-h"], ["--help"]):
 sys.path.insert(0, str(folder))
 import rat_trace
 import sources
+
+
+if sys.argv[1:2] in (["events"], ["resolve"]):
+    import sqlite3
+    import clicks
+    try:
+        sys.exit(clicks.main(sys.argv[1:]))
+    except KeyboardInterrupt:
+        sys.exit(0)
+    except (OSError, RuntimeError, ValueError, sqlite3.Error) as error:
+        sys.exit(f"trace: {error}")
 
 
 def select():

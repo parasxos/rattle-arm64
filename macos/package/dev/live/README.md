@@ -100,6 +100,11 @@ pass the main file or crate manifest to `rattle-live web`. The default is
 `app.crates`. See [the page guide](../../../page/README.md) for source
 marks, timed actions and editor copies.
 
+For an editor, run `rattle-live web --trace --confine` and start
+`rattle-trace events --follow` in the project directory. See the
+[click example](../../../trace/README.md#send-web-clicks-to-an-editor)
+for saving marks and rejecting stale locations with `rattle-trace resolve`.
+
 ## Confine each version
 
 Add `--confine` to the first command on a database, as in

@@ -4,6 +4,68 @@ The native probe maps a recorded instruction to a C source line using Apple
 debug information. For Rattle guest code, supply a function association and
 two builds with matching machine bytes. These routes give different evidence.
 
+## Send web clicks to an editor
+
+Use the [local Mac preview](../package/dev/PREVIEW.md). The published 0.4.2
+kit predates this feature. In a new directory, run
+
+```sh
+rattle-live new --web count-page
+cd count-page
+rattle-live web --trace --confine
+```
+
+Open the private address and click **Add 10**. In another terminal with
+the same preview on PATH, change to `count-page` and run
+
+```sh
+rattle-trace events > clicks.jsonl
+rattle-trace resolve clicks.jsonl --event 1
+```
+
+The first event points to `button!` in `widgets/lib.rt`, line 9, column 5,
+in `stepper`. Keep the server running. In `main.rt`, change `STEP` to 7, save
+and wait for **Add 7**. The identical resolve command must now fail with
+`stale map`, even though the button's line stayed the same.
+
+An editor can read a stream of JSON objects, one per line. Resume after
+the last sequence it read. Click **Add 7** and watch for the new build.
+Interrupt with Control+C when done.
+
+```sh
+rattle-trace events --after 1 --follow | tee next.jsonl
+rattle-trace resolve next.jsonl
+```
+
+Each `rattle.click.v1` event names the absolute project entry point
+(`project`), its live SQLite revision (`version`), executable SHA-256
+(`build`), watched source fingerprint (`source`) and `sequence`.
+A button action gives `event` `click`, its `kind` and `action`. Clicking
+**source** or a drawing shape gives `event` `source` with a null action.
+A mapped event has a relative `file`, one-based `line` and `column`, and
+the enclosing top-level function name in `symbol`. These are macro marks
+and a textual declaration lookup. An unsupported or unmarked location
+has `unmapped` instead. The stream omits page text, application state
+and access tokens. Keep the project paths and recorded actions private.
+
+The stream includes history. Before opening a file, use `resolve` on
+the saved event, optionally selecting a sequence with `--event` (default
+last). It returns the checked event with an absolute `path`. It exits
+nonzero without a location for unmarked, changed, expired or stale events.
+This checks the original journal, active version, binary and project
+files, including edits that have yet to build. Keep the original local
+database even after stopping the server. It retains the latest 10,000
+clicks recorded with `--trace`. Both commands take `--project` (default
+`app.crates`) and `--db` (default `.rattle-live.sqlite` beside the entry
+point). Only use trusted programs and local databases.
+
+Run the installed example and its negative controls in headless Chrome
+from the repository root with
+
+```sh
+RATTLE_PREFIX="$(rattle-live --prefix)" python3 -IB macos/trace/test_clicks.py
+```
+
 ## Native probes on Apple Silicon
 
 Use Python 3.9 or later and Xcode command line tools. Work in a new directory.

@@ -41,6 +41,7 @@ async function api(path, body) {
   return data;
 }
 async function inspect(item, version) {
+  if (item.mark) await api("/api/mark", {mark: item.mark});
   const panel = document.getElementById("source");
   panel.hidden = false;
   if (!item.at) { panel.textContent = "no location recorded for this element"; return; }
@@ -141,7 +142,7 @@ function draw(data) {
     node.dataset.kind = item.kind;
     if (item.kind === "button") {
       node.id = "do-" + item.action;
-      node.onclick = () => act(item.action);
+      node.onclick = () => act(item.action, item.mark);
     }
     if (item.kind === "circle" || item.kind === "rect") {
       const [x, y, w, h] = item.text.split(",").map(Number);
@@ -173,7 +174,7 @@ function draw(data) {
   }
 }
 function fail(error) { document.getElementById("notice").textContent = error.message; }
-function act(action) { api("/api/action", {action}).then(draw, fail); }
+function act(action, mark) { api("/api/action", {action, mark}).then(draw, fail); }
 async function begin() {
   try { session = (await api("/api/session", {})).session; } catch (error) { fail(error); }
   poll();

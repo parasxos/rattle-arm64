@@ -273,6 +273,10 @@ def operate(args, code=None, digest=None):
             return record("undone", previous=current, version=previous, source=digest)
         if args.mode != "send" or args.action == "migrate":
             raise ValueError("expected an application action")
+        before_send = getattr(args, "before_send", None)
+        if before_send:
+            # Validate an observed click before running code. A failed action rolls its mark back.
+            before_send(db)
         after = transition(program(current), state, [args.action, *args.words], args.timeout, confine)
         db.execute("UPDATE versions SET state=? WHERE id=?", (after, current))
         journal(current, args.action, after)

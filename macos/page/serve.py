@@ -27,6 +27,7 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE.parent), str(HERE), str(HERE.parent / "trace")]
 sys.dont_write_bytecode = True
 import live  # noqa: E402
+import clicks  # noqa: E402
 from editors import Editors  # noqa: E402
 from compose import Composer  # noqa: E402
 
@@ -58,12 +59,13 @@ def diagnostic(error, texts, source):
 class App:
     """The live database of macos/live.py plus the watcher that fills it."""
 
-    def __init__(self, source, database, native, timeout=5, tick=None, confine=False):
+    def __init__(self, source, database, native, timeout=5, tick=None, confine=False, trace=False):
         self.source, self.database, self.timeout = Path(source).resolve(), Path(database), timeout
         self.tick, self.paused, self.lock = tick, False, threading.Lock()
         self.files = threading.Lock()  # Held while the owner's files change or are looked at.
         self.confine = confine
         self.database_rows("SELECT 1")
+        self.trace = clicks.Recorder(self) if trace else None
         self.editors = Editors(self)
         self.trial = Composer(self)
         self.viewers = {}  # session -> [fields disclosed to it, last heard from]
@@ -136,6 +138,9 @@ class App:
         """A snapshot for the browser: no state, and private text only where asked for."""
         data = self.snapshot()
         del data["state"]
+        if self.trace:
+            with self.lock:
+                self.trace.attach(data)
         fields = self.viewer(session) or set()
         for item in data["view"]["elements"]:
             if "private" in item and item["private"] not in fields:
@@ -254,12 +259,15 @@ class App:
             raise ValueError("that version is gone, reload")
         return rows[0][0]
 
-    def action(self, name, timed=False):
+    def action(self, name, timed=False, mark=None):
         if not isinstance(name, str) or not name.isidentifier() or name in ("view", "migrate"):
             raise ValueError("not an application action")
         with self.lock:
             if not (timed and self.paused):
-                live.operate(self.arguments("send", action=name, words=[]))
+                args = self.arguments("send", action=name, words=[])
+                if self.trace and mark is not None:
+                    args.before_send = lambda db: self.trace.record(db, mark, name)
+                live.operate(args)
 
 
 class Local(ThreadingHTTPServer):
@@ -375,8 +383,12 @@ class Handler(BaseHTTPRequestHandler):
         if (self.command, self.path) == ("GET", "/api/state"):
             return self.reply(200, app.shown(session))
         if (self.command, self.path) == ("POST", "/api/action"):
-            app.action(body["action"])
+            app.action(body["action"], mark=body.get("mark"))
             return self.done(session)
+        if app.trace and (self.command, self.path) == ("POST", "/api/mark"):
+            with app.lock, app.writing() as db:
+                app.trace.record(db, body["mark"])
+            return self.reply(200, {})
         if (self.command, self.path) == ("POST", "/api/pause"):
             with app.lock:  # The answer says that no tick is under way.
                 app.paused = bool(body["paused"])
@@ -409,9 +421,9 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "no such page"})
 
 
-def start(source, database, native, port=0, tick=None, confine=False):
+def start(source, database, native, port=0, tick=None, confine=False, trace=False):
     """Serve in background threads. Return the server, whose app watches the source."""
-    app = App(source, database, native, tick=tick, confine=confine)
+    app = App(source, database, native, tick=tick, confine=confine, trace=trace)
     server = Server(app, port)
     threading.Thread(target=app.watch, daemon=True).start()
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -442,11 +454,12 @@ def main(prefix=None):
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--tick", type=live.seconds, help='send the "tick" action every TICK seconds')
     parser.add_argument("--confine", action="store_true", help="run the program in a sandbox")
+    parser.add_argument("--trace", action="store_true", help="record page clicks for rattle-trace events")
     args = parser.parse_args(None if prefix is None else sys.argv[2:])
     if not args.source.is_file():
         parser.error(f"missing source {args.source}")
     database = args.db or args.source.parent / ".rattle-live.sqlite"
-    server = start(args.source, database, args.native, args.port, args.tick, args.confine)
+    server = start(args.source, database, args.native, args.port, args.tick, args.confine, args.trace)
     print(server.url, flush=True)
     try:
         while True:
