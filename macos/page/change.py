@@ -216,9 +216,12 @@ def change(app, ticket, operation):
         return result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", required=True, help="same compiler prefix as serve.py")
+def main(native=None):
+    parser = argparse.ArgumentParser(prog="rattle-live change" if native else None, description=__doc__)
+    if native is None:
+        parser.add_argument("--native", required=True, help="same compiler prefix as serve.py")
+    else:
+        parser.set_defaults(native=str(native))
     parser.add_argument("--db", type=Path)
     parser.add_argument("--effects", type=Path, help="read counts from the project's keyed database")
     parser.add_argument("--action", default="view", help="compare this action in the preview")

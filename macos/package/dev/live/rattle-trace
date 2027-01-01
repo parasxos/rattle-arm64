@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Select a source declaration or locate an observed native event.
 
+  rattle-trace explain --demo
   rattle-trace events --follow > clicks.jsonl
   rattle-trace resolve clicks.jsonl --event 1
   rattle-trace app main.rt
@@ -31,7 +32,13 @@ if sys.argv[1:2] == ["--version"]:
     import os
     report = Path(__file__).resolve().parents[1] / "share/rattle/identity.py"
     os.execv(sys.executable, [sys.executable, "-IB", report, *sys.argv[2:]])
-folder = Path(__file__).resolve().parents[1] / "share/rattle/macos/trace"
+prefix = Path(__file__).resolve().parents[1]
+folder = prefix / "share/rattle/macos/trace"
+if sys.argv[1:2] == ["explain"]:
+    sys.path.insert(0, str(folder))
+    import explain
+    sys.argv.pop(1)
+    sys.exit(explain.main(prefix))
 if sys.argv[1:2] == ["inspect"]:
     sys.path.insert(0, str(folder.parent / "inspect"))
     import function

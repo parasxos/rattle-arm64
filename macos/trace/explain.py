@@ -210,9 +210,14 @@ def start(app):
     return server
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--native", required=True, help="installed kit prefix")
+def main(native=None):
+    intro = __doc__.splitlines()[0] if native else __doc__
+    parser = argparse.ArgumentParser(prog="rattle-trace explain" if native else None,
+                                     description=intro, formatter_class=argparse.RawDescriptionHelpFormatter)
+    if native is None:
+        parser.add_argument("--native", required=True, help="installed kit prefix")
+    else:
+        parser.set_defaults(native=str(native))
     parser.add_argument("--save", type=Path, help="new file for redacted trial records")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--demo", action="store_true", help="use a temporary live counter")

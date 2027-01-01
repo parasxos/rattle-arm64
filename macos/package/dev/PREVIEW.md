@@ -28,7 +28,12 @@ Press **Add 7**, **Undo swap**, then **Add 10**. You should have 27.
 The [live guide](live/README.md) explains what undo keeps. Only run
 trusted programs. Saving can run code without a proof check.
 
-Press Control+C to stop the server. To try a checked build in the same shell, run
+Press Control+C to stop the server. Try the [counter that gets the wrong answer](live/README.md#see-why-the-counter-gives-14-instead-of-20)
+or [exchange a proposed edit](live/README.md#move-a-proposed-edit-between-macs).
+These commands use the preview in this shell. The 0.4.2 Homebrew commands
+stay as they were.
+
+To try a checked build in the same shell, run
 
 ```sh
 rattle-mac "$work/kit/examples/hello.rt" -o "$work/hello" --run

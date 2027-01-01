@@ -20,6 +20,7 @@ from test_change import edit  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 PREFIX = os.environ.get("RATTLE_PREFIX")
+INSTALLED = False
 check = unittest.TestCase()
 
 
@@ -36,8 +37,11 @@ def project(root, action):
 
 
 def owner(app, script, *args):
-    command = [sys.executable, "-B", HERE / script, "--native", PREFIX,
-               "--db", app.database, app.source, *args]
+    if INSTALLED:
+        command = [Path(PREFIX) / "bin/rattle-live", Path(script).stem]
+    else:
+        command = [sys.executable, "-B", HERE / script, "--native", PREFIX]
+    command.extend(["--db", app.database, app.source, *args])
     return json.loads(subprocess.check_output(command, timeout=90))
 
 
@@ -106,10 +110,12 @@ def receive(path):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--installed", action="store_true", help="use the installed owner commands")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--send", type=Path)
     mode.add_argument("--receive", type=Path)
     options = parser.parse_args()
+    INSTALLED = options.installed
     if not PREFIX:
         parser.error("set RATTLE_PREFIX to a Rattle installation")
     if options.send:

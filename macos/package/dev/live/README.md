@@ -43,6 +43,50 @@ window on an existing live session without starting a watcher. For a CLI
 only session, run `rattle-live watch --installed main.rt` and send actions
 from the same directory using `rattle-live send win`.
 
+## See why the counter gives 14 instead of 20
+
+In the [local preview](../PREVIEW.md), run
+
+```sh
+rattle-trace explain --demo
+```
+
+Open the private address, press **Add 10** twice and select **count 14**.
+The second calculation adds 2 to 5. Choose `saturating_mul` and press
+**Run trial**. The trial starts from the saved 7 and gives 17. Return to
+the live page and the count is still 14. See the [trace guide](../../../trace/README.md#from-a-wrong-value-to-a-trial)
+for saving the result and the limits on supported operations.
+
+## Move a proposed edit between Macs
+
+Use the preview on both Macs. Stop the page before changing files. A
+[staged proposal](../../../page/README.md) has a ticket. On the first Mac
+substitute that ticket for `TICKET` and export the reviewed change.
+
+```sh
+rattle-live change app.crates preview TICKET
+rattle-live exchange app.crates export change.json --ticket TICKET
+```
+
+Copy `change.json` to the same project on the second Mac. Read the source
+changes before running trusted code. Preview builds the proposal locally.
+
+```sh
+rattle-live exchange app.crates preview change.json
+```
+
+Use the new ticket printed by the second Mac for `LOCAL_TICKET`. To try
+the change and then reverse it, run
+
+```sh
+rattle-live change app.crates apply LOCAL_TICKET
+rattle-live change app.crates undo LOCAL_TICKET
+```
+
+The two Macs keep their own databases. Undo cannot reverse external effects.
+See [recovery and conflicts](../../../page/README.md) before applying changes
+to a working project.
+
 ## Edit a timed drawing
 
 [Create a local preview](../PREVIEW.md) with the 0.4.2 compiler. Use only

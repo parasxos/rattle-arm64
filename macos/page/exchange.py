@@ -81,9 +81,12 @@ def preview(app, path):
         raise
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--native", required=True, help="compiler prefix as for change.py")
+def main(native=None):
+    parser = argparse.ArgumentParser(prog="rattle-live exchange" if native else None, description=__doc__)
+    if native is None:
+        parser.add_argument("--native", required=True, help="compiler prefix as for change.py")
+    else:
+        parser.set_defaults(native=str(native))
     parser.add_argument("--db", type=Path)
     parser.add_argument("source", type=Path)
     parser.add_argument("operation", choices=("export", "preview"))

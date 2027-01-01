@@ -18,6 +18,9 @@ Use --installed directly after build or watch to select this installation.
 For global options, use --native "$(rattle-live --prefix)" on build or watch.
 For a pure u32 counter use new --llvm and build --llvm or watch --llvm.
 
+On a stopped page, use change to preview, apply or undo an edit. Use
+exchange to export a source change or try one locally. See change --help
+and exchange --help for the file and ticket arguments.
 Use rattle-live mcp --help to connect a trusted local editor over stdio.
 
 Each action starts a fresh process. Migration runs on activation and undo.
@@ -33,6 +36,13 @@ if sys.argv[1:2] == ["--version"]:
     import os
     report = prefix / "share/rattle/identity.py"
     os.execv(sys.executable, [sys.executable, "-IB", report, *sys.argv[2:]])
+if sys.argv[1:2] in (["change"], ["exchange"]):
+    sys.path.insert(0, str(prefix / "share/rattle/macos/page"))
+    if sys.argv.pop(1) == "change":
+        import change as owner
+    else:
+        import exchange as owner
+    sys.exit(owner.main(prefix))
 if sys.argv[1:2] == ["mcp"]:
     sys.path.insert(0, str(prefix / "share/rattle/macos/live"))
     import mcp
