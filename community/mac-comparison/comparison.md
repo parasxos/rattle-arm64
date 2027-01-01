@@ -4,6 +4,11 @@ Both builds may print `10`. Look at the proof row before deciding what
 that tells you. The Rattle ARM64 driver can check the program's MIR before
 it runs. MPE's plain route builds without that check.
 
+For execution time, see [five compute kernels](compute/README.md)
+and [three applications](applications/README.md). The first comparison
+covers several compiler modes. The second includes file sizes, decoded
+outputs and the functions sampled in each optimized program.
+
 Use Python 3.11 or newer. From this directory, set `OUR` and `MPE` to the
 absolute paths of the two `rattle-mac` commands in the [pinned kits](pins.json).
 Start with the two crates in [app.crates](fixtures/app.crates).
