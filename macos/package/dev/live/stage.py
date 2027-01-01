@@ -8,6 +8,7 @@ HERE = Path(__file__).resolve().parent
 TOOLS = ("rattle-live", "rattle-trace")
 FILES = (
     "macos/live.py", "macos/compare.py", "macos/trials/trial.py", "macos/trials/restrict.sb", "macos/live/main.rt", "macos/live/step.rt",
+    "macos/live/mcp.py", "macos/live/draft.py", "macos/live/MCP.md",
     "macos/live/step.c", "macos/live/step.py", "macos/llvm/lower.py",
     *("macos/page/" + name for name in (
         "serve.py", "page.html", "editors.py", "compose.py", "notices.py", "prove.py",

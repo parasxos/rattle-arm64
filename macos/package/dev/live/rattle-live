@@ -18,6 +18,8 @@ Use --installed directly after build or watch to select this installation.
 For global options, use --native "$(rattle-live --prefix)" on build or watch.
 For a pure u32 counter use new --llvm and build --llvm or watch --llvm.
 
+Use rattle-live mcp --help to connect a trusted local editor over stdio.
+
 Each action starts a fresh process. Migration runs on activation and undo.
 SQLite stores unencrypted state and up to eight active program versions.
 External effects cannot be undone. Only use trusted programs and databases.
@@ -31,6 +33,10 @@ if sys.argv[1:2] == ["--version"]:
     import os
     report = prefix / "share/rattle/identity.py"
     os.execv(sys.executable, [sys.executable, "-IB", report, *sys.argv[2:]])
+if sys.argv[1:2] == ["mcp"]:
+    sys.path.insert(0, str(prefix / "share/rattle/macos/live"))
+    import mcp
+    sys.exit(mcp.main(sys.argv[2:], prefix))
 if sys.argv[1:2] == ["web"]:
     sys.path.insert(0, str(prefix / "share/rattle/macos/page"))
     import serve

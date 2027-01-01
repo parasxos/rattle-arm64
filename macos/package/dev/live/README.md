@@ -105,10 +105,35 @@ For an editor, run `rattle-live web --trace --confine` and start
 [click example](../../../trace/README.md#send-web-clicks-to-an-editor)
 for saving marks and rejecting stale locations with `rattle-trace resolve`.
 
+## Share a draft with local editors
+
+Use the [local preview](../PREVIEW.md) and a trusted standalone program.
+In a new directory, start the owner once, then give each trusted editor
+a separate stdio process with a distinct name.
+
+```sh
+rattle-live new counter
+cd counter
+rattle-live --confine build --native "$(rattle-live --prefix)" main.rt
+rattle-live mcp --db "$PWD/.rattle-live.sqlite" --editor alice --source "$PWD/main.rt"
+```
+
+The [MCP guide](../../../live/MCP.md) shows how to claim lines, inspect
+the combined diff and compare a staged ticket with the running version.
+Only the owner can activate a ticket. Editor undo removes a line claim.
+The owner's undo switches the running executable. Neither rewrites source.
+
+Read the guide offline or check the installed preview from the checkout.
+
+```sh
+cat "$(rattle-live --prefix)/share/rattle/macos/live/MCP.md"
+python3 -IB macos/package/dev/live/editor_smoke.py "$(rattle-live --prefix)"
+```
+
 ## Confine each version
 
 Add `--confine` to the first command on a database, as in
-`rattle-live --confine build --installed main.rt`, `macos/live.py --confine` or
+`rattle-live --confine build --native "$(rattle-live --prefix)" main.rt`, `macos/live.py --confine` or
 `macos/page/serve.py --confine`. From then on every action, migration, trial and
 undo of every session in that database runs under `sandbox-exec` with the
 deny-by-default [profile](../../../trials/restrict.sb), with an empty
