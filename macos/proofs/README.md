@@ -64,33 +64,39 @@ inputs it gives the kernel. The baseline build is unproved. The extraction
 by [runtime.py](runtime.py), [holds.py](../../arm64-evidence/wc/relax/holds.py)
 and `nm` is trusted.
 
-[Runtime.antt](Runtime.antt) uses the [A64 decoder and steps](../../rattle/compiler/backend/aarch64/model/a64/src/Step.antt).
-It checks the PC at every word and requires every step to succeed. Assume
-the loader places the recorded instructions at their virtual addresses plus
-one common 16 KiB aligned slide below 2^45, rebases the plain `_rat_entry`
-pointer and preserves the eight bytes at `__TEXT,__rmeta`.
+[Runtime.antt](Runtime.antt) checks the PC at every word and requires every
+step to succeed. Assume the loader places the recorded instructions at their
+virtual addresses plus one common 16 KiB aligned slide below 2^45, rebases
+the plain `_rat_entry` pointer and preserves the eight bytes at
+`__TEXT,__rmeta`.
 
 * Start at [`_rat_enter`](../../rattle/compiler/backend/aarch64/macos/gate.s)
   with the rebased pointer in X1, as the [C shim](../../rattle/compiler/backend/aarch64/macos/shim.c)
   passes it. The four instructions there and the six [launcher](../native/runtime.s)
   words reach the slid guest base plus the ELF entry. The path from
   `LC_MAIN` through C to that call remains outside the proof.
-* At the first patched system call the branch reaches the first inline
-  stub. All ten stub words match the writer's `stub_words`. The two signed
-  displacements in the runtime metadata resolve to the independently read
-  symbols `_rat_key_offset` and [`_rat_gate`](../../rattle/compiler/backend/aarch64/macos/gate.s).
-  The last word branches directly, without a dyld import slot.
-* From word three the remaining eight steps reach `_rat_gate`. The kernel
-  must reject substituting the address of `_rat_resume` for that symbol
-  at `Runtime.gate`. The binding and branch are also proved separately to
-  disagree with the substitution.
+* Start separately at the first patched system call. The theorem `through`
+  follows the branch and all ten words of the first inline stub to the
+  slid [`_rat_gate`](../../rattle/compiler/backend/aarch64/macos/gate.s).
+  Each block passes the whole resulting state to the next.
+* The theorem `connected` joins this path to the runtime binding. The two
+  signed displacements in the metadata resolve to the independently read
+  symbols `_rat_key_offset` and `_rat_gate`. All ten words match the writer's
+  `stub_words`. The branch goes directly to the gate, without a dyld import
+  slot. Substituting `_rat_resume` fails both the binding and the branch
+  claims. The kernel must also reject the substitution at `Runtime.gate`.
 
-There is a gap at the first two stub words. The theorem `missing` checks
-that the current decoder returns `none` for both `0xd53bd070` (the read
-of TPIDRRO_EL0) and `0x927df210` (the immediate mask). No step across
-them is assumed. The suffix result concerns control flow in A64's flat
-memory. It establishes no access permissions, valid thread frame, gate
-behavior, or execution on macOS.
+The [A64 decoder and steps](../../rattle/compiler/backend/aarch64/model/a64/src/Step.antt)
+handle all but the first two stub words. The theorem `missing` checks that
+the decoder returns `none` for both. The local Darwin step handles only
+`0xd53bd070` (read TPIDRRO_EL0 into X16) and `0x927df210` (AND X16 with
+`0xfffffffffffffff8`). Assume the read succeeds. Its value is an arbitrary
+64 bit input independent of TPIDR_EL0. The theorem `prefix` proves that
+these two steps advance the PC by eight and leave that input in X16 with
+its low three bits cleared. Everything else in the state is unchanged.
+
+This is control flow in A64's flat memory. It establishes no access
+permissions, valid thread frame, gate behavior or execution on macOS.
 
 ## Build on Apple Silicon
 

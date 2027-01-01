@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check an emitted launcher and the modeled parts of a system call stub, without running it."""
+"""Check an emitted launcher, system call patch and inline stub without executing them."""
 import argparse
 import hashlib
 from pathlib import Path
@@ -16,7 +16,8 @@ from install import ROOT, native, rejected
 ARCH = entry.COMPILER / "backend/aarch64"
 PREFIX = entry.PREFIX + "Runtime."
 ROOTS = [PREFIX + name for name in
-         ("enter", "launch", "patch", "bound", "substituted", "missing", "connected", "wrong_branch")]
+         ("enter", "launch", "patch", "patch_state", "bound", "substituted", "missing",
+          "clear_low", "prefix", "to_gate", "through", "connected", "wrong_branch")]
 
 
 def processor(work):

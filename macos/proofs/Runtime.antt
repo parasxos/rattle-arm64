@@ -3,26 +3,31 @@
 -- Observed contains the words and addresses extracted by runtime.py.
 use Rattle.macho_writer.specs.Observed as O
 from Rattle.macho_writer.specs.MacFile use stub_words
-from A64.Base use load
-from A64.State use State, stepped, trapped, faulted
+from A64.Base use load, wrap
+from A64.State use Outcome, State, advance, set_gpr_zr, stepped, trapped, faulted, unmodelled
 from A64.Step use decode, run_word
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌
+from Prim.Native.Nat use bit_and, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from native.Bits use bit_and-bit_not-two-pow-sub-one
 from native.Bool use eqb, ltb
-from native.List use drop, get_or
+from native.List use drop, get_or, take
+from native.Nat use mod-lt
 from std.Bool use cond
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, some, none
-from std.Path use refl, ◌≡◌
+from std.Path use ap, fun_ext, refl, ◌∙◌, ◌≡◌
 
--- Use only the model's decoder and single step. Each word must be at the
--- current PC. A fault, trap or early jump cannot skip a word.
-abbrev pub at : ℕ → List ℕ → State → Option ℕ
-at pc [] s = some s.pc
-at pc (w ∷ rest) s = cond (eqb s.pc pc) (elim (run_word w s) [
-  | stepped next ↦ at (pc + 4) rest next
+-- Check each word's PC. At the end of a block, pass the whole state to
+-- the next block, including the actual PC even across a taken branch.
+abbrev pub block : (ℕ → State → Outcome) → ℕ → List ℕ → State → (State → Option ℕ) → Option ℕ
+block _ _ [] s k = k s
+block step pc (w ∷ rest) s k = cond (eqb s.pc pc) (elim (step w s) [
+  | stepped next ↦ block step (pc + 4) rest next k
   | trapped _ _ ↦ none
   | faulted _ ↦ none
 ]) none
+
+abbrev pub at : ℕ → List ℕ → State → Option ℕ
+at pc words s = block run_word pc words s (λ next. some next.pc)
 
 -- The C shim calls rat_enter(sp, rat_entry). In this file its four words
 -- directly precede the launcher. Check the jump and all six following PCs.
@@ -42,11 +47,16 @@ pub launch : (s : State) (slide : ℕ) → slide % 16384 ≡ 0 → slide < 2 ^ 4
 unfolding A64.Insn.Atomic.first
 launch s slide aligned small loaded = grind_qf only (aligned, small, loaded)
 
+pub patch_state : (s : State) (slide : ℕ) (k : State → Option ℕ) → slide < 2 ^ 45
+    → block run_word (O.site + slide) [ O.patch ] (record s { pc = O.site + slide }) k
+      ≡ k (record s { pc = O.stub + slide })
+unfolding A64.Insn.Atomic.first
+patch_state s slide k small = grind_qf only small
+
 pub patch : (s : State) (slide : ℕ) → slide < 2 ^ 45
     → at (O.site + slide) [ O.patch ] (record s { pc = O.site + slide })
       ≡ some (O.stub + slide)
-unfolding A64.Insn.Atomic.first
-patch s slide small = grind_qf only small
+patch s slide small = patch_state s slide (λ next. some next.pc) small
 
 -- Signed 32 bit displacement from L_info, as written by runtime.s.
 abbrev pub binding : ℕ → ℕ
@@ -73,24 +83,70 @@ unfolding A64.Insn.Atomic.first A64.Insn.Vector.decode_shift A64.Insn.Vector.dec
     A64.Insn.Vector.decode_floats A64.Insn.Vector.decode_narrow A64.Insn.Permute.decode
 missing = (refl, refl)
 
--- A separate result, starting at word three. No register or memory
--- assumptions are needed for this control transfer in A64's flat memory.
+-- A local step for exactly the two words at the head of the inline stub.
+-- TPIDRRO_EL0 is a separate input. State.tpidr holds TPIDR_EL0.
+abbrev pub darwin : (tpidrro word : ℕ) → State → Outcome
+darwin tpidrro word s =
+    cond (eqb word 0xd53bd070) (stepped (advance (set_gpr_zr 16 tpidrro s)))
+      (cond (eqb word 0x927df210)
+        (stepped (advance (set_gpr_zr 16 (bit_and (s.x 16) 0xfffffffffffffff8) s)))
+        (faulted unmodelled))
+
+-- MRS writes a 64 bit value and AND clears its low three bits.
+abbrev pub masked : ℕ → ℕ
+masked tpidrro = wrap tpidrro / 8 * 8
+
+pub clear_low : (tpidrro : ℕ) → bit_and (wrap tpidrro) 0xfffffffffffffff8 ≡ masked tpidrro
+clear_low tpidrro = bit_and-bit_not-two-pow-sub-one 64 3 (wrap tpidrro) (mod-lt tpidrro omega)
+
+-- Only X16 and PC change. This equality holds for any continuation.
+pub prefix : (s : State) (slide tpidrro : ℕ) (k : State → Option ℕ) → slide < 2 ^ 45
+    → block (darwin tpidrro) (O.stub + slide) (take 2 O.words) (record s { pc = O.stub + slide }) k
+      ≡ k (record (set_gpr_zr 16 (masked tpidrro) s) { pc = O.stub + 8 + slide })
+prefix s slide tpidrro k small =
+    let twice : set_gpr_zr 16 (bit_and (wrap tpidrro) 0xfffffffffffffff8) (set_gpr_zr 16 tpidrro s)
+                ≡ set_gpr_zr 16 (masked tpidrro) s =
+          ap (λ all. record s { x = all }) (fun_ext λ other. grind_qf only (clear_low tpidrro)) in
+    let done : block (darwin tpidrro) (O.stub + slide) (take 2 O.words)
+                   (record s { pc = O.stub + slide }) k
+               ≡ k (record (set_gpr_zr 16 (bit_and (wrap tpidrro) 0xfffffffffffffff8)
+                        (set_gpr_zr 16 tpidrro s)) { pc = O.stub + 8 + slide }) = grind_qf only small in
+    done ∙ ap (λ next. k (record next { pc = O.stub + 8 + slide })) twice
+
+-- From word three the regular decoder handles every word. No register or
+-- memory assumptions are needed for this control transfer in A64's flat memory.
 pub to_gate : (s : State) (slide : ℕ) → slide < 2 ^ 45
     → at (O.stub + 8 + slide) (drop 2 O.words) (record s { pc = O.stub + 8 + slide })
       ≡ some (O.rat_gate + slide)
 unfolding A64.Insn.Atomic.first
 to_gate s slide small = grind_qf only small
 
+-- Execute the actual patch and the entire inline stub without resetting PC.
+abbrev pub stub : (slide tpidrro : ℕ) → State → Option ℕ
+stub slide tpidrro s =
+    block (darwin tpidrro) (O.stub + slide) (take 2 O.words) s
+      (at (O.stub + 8 + slide) (drop 2 O.words))
+
+abbrev pub from_site : (s : State) (slide tpidrro : ℕ) → Option ℕ
+from_site s slide tpidrro =
+    block run_word (O.site + slide) [ O.patch ] (record s { pc = O.site + slide }) (stub slide tpidrro)
+
+pub through : (s : State) (slide tpidrro : ℕ) → slide < 2 ^ 45
+    → from_site s slide tpidrro ≡ some (O.rat_gate + slide)
+through s slide tpidrro small =
+    patch_state s slide (stub slide tpidrro) small
+    ∙ prefix s slide tpidrro (at (O.stub + 8 + slide) (drop 2 O.words)) small
+    ∙ to_gate (set_gpr_zr 16 (masked tpidrro) s) slide small
+
 -- Both the runtime's signed displacement and the actual last branch name
 -- this same destination. Substituting another symbol fails both tests.
 abbrev pub Gate : ℕ → Type 0
-Gate target = Bound target × ((s : State) (slide : ℕ) → slide < 2 ^ 45
-    → at (O.stub + 8 + slide) (drop 2 O.words) (record s { pc = O.stub + 8 + slide })
-      ≡ some (target + slide))
+Gate target = Bound target × ((s : State) (slide tpidrro : ℕ) → slide < 2 ^ 45
+    → from_site s slide tpidrro ≡ some (target + slide))
 
 pub connected : Gate O.rat_gate
-connected = (bound, to_gate)
+connected = (bound, through)
 
-pub wrong_branch : (s : State)
-    → ¬ (at (O.stub + 8) (drop 2 O.words) (record s { pc = O.stub + 8 }) ≡ some O.rat_resume)
-wrong_branch s claimed = grind_qf only (to_gate s 0 omega, claimed)
+pub wrong_branch : (s : State) (slide tpidrro : ℕ) → slide < 2 ^ 45
+    → ¬ (from_site s slide tpidrro ≡ some (O.rat_resume + slide))
+wrong_branch s slide tpidrro small claimed = grind_qf only (through s slide tpidrro small, claimed)
