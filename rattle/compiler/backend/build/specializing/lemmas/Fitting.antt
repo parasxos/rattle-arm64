@@ -7,7 +7,6 @@ from Prim.Native.Nat use ℕ
 from Rattle.apply.specs.Internal.Lookup use HasId, Lists, lookup
 from Rattle.apply.specs.Lemmas.Listing use
     is_declared, is_defined, is_listed, is_undefined, listed_item
-from Rattle.beside.specs.Beside use IsCompiledBeside
 from Rattle.codegen.specs.Closed use HasHeadOf
 from Rattle.codegen.specs.Crate use Crate
 from Rattle.codegen.specs.Files use Origin
@@ -43,6 +42,7 @@ from Rattle.specializing.specs.Internal.Checks use
 from Rattle.specializing.specs.Internal.Files use Linked
 from Rattle.specializing.specs.Internal.Kinds use AreOwned, HasThunkless, is_impl, is_type
 use Rattle.specializing.specs.Internal.Parts
+from Rattle.specializing.specs.Lemmas.Joining use fitted
 from Rattle.specializing.types use verdict-items-Items as Items
 from RattleBehavior.Budget use RuntimeConfig
 from RattleDenotation.Program use Program
@@ -484,8 +484,5 @@ mod _ {crates : List Crate} {main : ℕ} {items : Items} {shares : List Share}
       → it.shares ≡ shares
       → it.code.origins ≡ linked
       → OwnsData (declarations_of crates) it.code.locals it.code.holders
-      → IsCompiledBeside foreign limits config (map code_of crates) main it.code.bytes
-  is_built _ _ it is_link same_limits same_main same_shares same_origins locals =
-      rw (← same_main, ← same_limits)
-        (is_link.for_any crates (known_in sides) (keeps items) is_whole
-          (rw (same_limits, same_main, same_shares, same_origins, ← covers.are_these.0) fit) locals)
+      → Parts.HasFastForm foreign limits config (map code_of crates) main it.code.bytes
+  is_built = fitted (known_in sides) (keeps items) is_whole fit covers.are_these.0

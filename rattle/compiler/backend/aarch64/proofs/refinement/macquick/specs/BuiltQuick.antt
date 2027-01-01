@@ -1,53 +1,74 @@
 -- Copyright 2026 Anthropic PBC
 -- SPDX-License-Identifier: Apache-2.0
 
--- As in specializing's Joining.is_linked, but keep the objects and the body of this link.
+-- The objects and the body of the link that the Quick attempt returned.
 -- The worker proofs concern each part's own definitions. The verdict concerns all the crates.
 
 from Prim.Native.Nat use ℕ
+from Rattle.backend.types use Built, Program
 from Rattle.beside.specs.Beside use LacksAll
-from Rattle.beside.specs.Lemmas use beside_of
 from Rattle.codegen.specs.Crate use Crate
 from Rattle.codegen.specs.Files use Linked, Piece
 from Rattle.codegen.specs.Internal.Code use Known
-from Rattle.codegen.specs.Internal.Definitions use IsPartOf
 from Rattle.codegen.specs.Internal.Index use Every, declarations_of
 from Rattle.codegen.specs.Internal.Parts use OwnsData
 from Rattle.codegen.specs.Internal.Pieces use IsLinkOf
-from Rattle.codegen.specs.Lemmas.Parts.Items.Adding use part_of_prefix
 from Rattle.codegen.specs.Program use code_of
+from Rattle.codegen.types use error-BuildError as BuildError
 from Rattle.macquick.specs.Quick use HasQuickForm
 from Rattle.object.specs.Object use Definition
-from Rattle.specialized.specs.Internal.Shares use HasShare, Share
+from Rattle.specialized.specs.Internal.Shares use Share
 from Rattle.specialized.specs.Internal.Verdict use Fit, copies_in, shown_in, versions_of
-from Rattle.specialized.specs.Lemmas.Items.Theorem use items_are_built_fast
 from Rattle.specializing.specs.Internal.Files use Part
-from Rattle.specializing.specs.Internal.Parts use AreJoined, IsPart
+from Rattle.specializing.specs.Internal.Parts use AreJoined, BuildsFast, HasFastForm, IsPart
+from Rattle.specializing.specs.Lemmas.Joining use fast_of_code
 from Rattle.x64_linking.specs.Foreign use HoldsForeign
-from Rattle.x64_linking.specs.Lemmas.Foreign use holds_among_more
 from RattleBehavior.Budget use RuntimeConfig
+from RattleGenerated.Prelude use Ok, Result
+from RattleGuarantees.Crates use CrateCode
 from RattleLanguage.Limits use CompilationConfig
+from RattleLemmas.Results use IfOk
 from RattleMirOptimizer.Foreign use Foreign, IsTame
-from RattleMirOptimizer.Proofs.Lists use in_right
 from std.Bool use Bool
-from std.List use List, map, ◌++◌
+from std.List use List, [], map, ◌++◌
+from std.Path use ◌≡◌
 
--- The direct definitions of each share still occur together after adding the
--- pieces, foreign definitions, startup code and runtime.
-in_whole : {direct whole : List Definition} {share : Share}
-    → IsPartOf direct whole → HasShare direct share → HasShare whole share
-in_whole {whole = whole} part has =
-    let inner = has.are_linked in
-    let rest =
-      (part_of_prefix inner.before (has.definitions ++ inner.after) whole
-        (rw inner.is_whole at part)).1 in
-    record {
-      definitions = has.definitions;
-      is_share = has.is_share;
-      are_linked = (part_of_prefix has.definitions inner.after whole rest).0;
-    }
+pub quick_of_form :
+    {foreign : Foreign} {limits : CompilationConfig} {config : RuntimeConfig}
+    {old : List CrateCode} {main : ℕ} {bytes : List ℕ}
+    → HasFastForm foreign limits config old main bytes
+    → HasQuickForm foreign limits config old main bytes
+quick_of_form form = record {
+  objects = form.link.objects;
+  built = form.built;
+  can_link = form.link.can_link;
+  linked = rw (← form.same) form.link.body;
+}
 
--- The body travels with the link. The verdict supplies Fit and OwnsData for this code.
+-- The quick clause of specializing::build or specializing::build_with.
+pub quick_of_build :
+    {more : List Definition} {limits : CompilationConfig} {config : RuntimeConfig}
+    {old : List CrateCode} {main : ℕ} {bytes : List ℕ}
+    → BuildsFast more limits config old main bytes
+    → (foreign : Foreign) → HoldsForeign config.uses_avx512 foreign more → IsTame foreign
+    → HasQuickForm foreign limits config old main bytes
+quick_of_build build foreign holds tame = quick_of_form (build.each foreign holds tame)
+
+-- Use the two clauses of quick::executable on its *own* successful result.
+-- The input here is the MIR given to the generator, which may have passed through earlier passes.
+pub quick_of_success :
+    (program : Program) (crates : List Crate) (result : Result Built BuildError) (it : Built)
+    → IfOk result (λ out. BuildsFast program.assembly.now program.limits program.runtime
+        (map code_of crates) program.main out.bytes)
+    → IfOk result (λ out. out.retries ≡ [])
+    → result ≡ Ok it
+    → (foreign : Foreign) → HoldsForeign program.runtime.uses_avx512 foreign program.assembly.now
+    → IsTame foreign
+    → (it.retries ≡ []) × HasQuickForm foreign program.limits program.runtime
+        (map code_of crates) program.main it.bytes
+quick_of_success _ _ _ _ quick fresh ok foreign holds tame =
+    (rw ok at fresh, quick_of_build (rw ok at quick) foreign holds tame)
+
 pub quick_of_parts :
     {limits : CompilationConfig} {config : RuntimeConfig} {main : ℕ}
     {parts : List Part} {shares : List Share} {pieces : List Piece}
@@ -64,28 +85,6 @@ pub quick_of_parts :
     → HasQuickForm foreign limits config (map code_of crates) main code.bytes
 quick_of_parts {limits} {config} {main} {shares = shares} {direct = direct} {more} {code}
       joined workers lacks link foreign holds tame crates known keeps is_whole fit locals =
-    let parts = joined.is_code workers in
-    record {
-      objects = link.objects;
-      built =
-          items_are_built_fast limits config crates main shares code.origins known keeps is_whole
-            (link.joined ++ (direct ++ more)) link.own link.entry link.objects
-            (beside_of foreign holds tame lacks)
-            (holds_among_more
-              (λ it listed. in_right it link.joined _ (in_right it direct more listed)) holds)
-            code.holders fit
-            (λ whole has_all.
-              let (prefix, rest) = part_of_prefix link.joined (direct ++ more) whole has_all in
-              let own = (part_of_prefix direct more whole rest).0 in
-              let origins = ((link.are_joined.adds parts.are_pieces).within whole prefix).1 in
-              (record { each = λ it listed. in_whole own (parts.has_shares.each it listed) },
-                record {
-                  each = λ origin listed. record {
-                    it = origins.each origin listed;
-                    uses_none = link.use_none.each origin listed;
-                  };
-                }))
-            link.starts link.with_runtime (rw link.has_locals at locals);
-      can_link = link.can_link;
-      linked = link.body;
-    }
+    quick_of_form
+      (fast_of_code (joined.is_code workers) lacks link foreign holds tame crates known keeps
+        is_whole fit locals)

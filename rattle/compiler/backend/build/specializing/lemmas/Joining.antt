@@ -4,33 +4,37 @@
 -- Parts join into the code of all their shares and pieces, which links.
 
 from Prim.Native.Nat use ℕ
-from Rattle.beside.specs.Beside use LacksAll
+from Rattle.beside.specs.Beside use BuildsBeside, IsCompiledBeside, LacksAll
 from Rattle.beside.specs.Lemmas use beside_of
 use Rattle.codegen.specs.Files as Compiled
-from Rattle.codegen.specs.Files use Piece
-from Rattle.codegen.specs.Internal.Copies use StartsListed
-from Rattle.codegen.specs.Internal.Definitions use IsPartOf, WithRuntime
-from Rattle.codegen.specs.Internal.Index use Every
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Files use Origin, Piece
+from Rattle.codegen.specs.Internal.Code use Known
+from Rattle.codegen.specs.Internal.Definitions use IsPartOf
+from Rattle.codegen.specs.Internal.Index use Every, declarations_of
+from Rattle.codegen.specs.Internal.Parts use OwnsData
 from Rattle.codegen.specs.Internal.Pieces use IsLinkOf
 from Rattle.codegen.specs.Lemmas.Joining use every_both, every_none, every_split
 from Rattle.codegen.specs.Lemmas.Parts.Items.Adding use part_of_prefix
 from Rattle.codegen.specs.Program use code_of
 from Rattle.object.specs.Object use Definition
-from Rattle.runtime.specs.Object use every_call
 from Rattle.specialized.specs.Internal.Shares use HasShare, Share
-from Rattle.specialized.specs.Internal.Verdict use copies_in, shown_in, versions_of
+from Rattle.specialized.specs.Internal.Verdict use Fit, copies_in, shown_in, versions_of
 from Rattle.specialized.specs.Lemmas.Items.Theorem use items_are_built_fast
 from Rattle.specialized.specs.Lemmas.Linking use fast_build
-from Rattle.specializing.specs.Internal.Files use Part
-from Rattle.specializing.specs.Internal.Parts use AreCodeOf, AreJoined, IsLinkedBeside
+from Rattle.specializing.specs.Internal.Files use Linked, Part
+from Rattle.specializing.specs.Internal.Parts use
+    AreCodeOf, AreJoined, BuildsFast, HasFastForm, IsLinkedBeside
 from Rattle.x64_linking.specs.Foreign use HoldsForeign
 from Rattle.x64_linking.specs.Lemmas.Foreign use holds_among_more
 from RattleBehavior.Budget use RuntimeConfig
+from RattleGuarantees.Crates use CrateCode
 from RattleLanguage.Limits use CompilationConfig
 from RattleMirOptimizer.Foreign use Foreign, IsTame
 from RattleMirOptimizer.Proofs.Lists use in_right
+from std.Bool use Bool
 from std.List use List, [], append-nil, map, ◌++◌, ◌∷◌
-from std.Path use subst⁻¹, sym
+from std.Path use refl, sym, ◌≡◌
 
 part_of_part : {few some_more whole : List Definition}
     → IsPartOf few some_more
@@ -89,6 +93,61 @@ one_more_part done last earlier = record {
       all_codes (earlier.is_code before) own.is_code;
 }
 
+-- Keep the same link as the objects in the specialization theorem.
+pub fast_of_code :
+    {limits : CompilationConfig} {config : RuntimeConfig} {main : ℕ}
+    {shares : List Share} {pieces : List Piece}
+    {direct more : List Definition} {code : Compiled.Linked}
+    → AreCodeOf shares pieces direct
+    → LacksAll more (shown_in (versions_of shares))
+    → (link : IsLinkOf limits config pieces (direct ++ more) (copies_in (versions_of shares))
+        main code)
+    → (foreign : Foreign) → HoldsForeign config.uses_avx512 foreign more → IsTame foreign
+    → (crates : List Crate) (known : Known) (keeps is_whole : ℕ → Bool)
+    → Fit limits crates main shares code.origins known keeps is_whole
+    → OwnsData (declarations_of crates) code.locals code.holders
+    → HasFastForm foreign limits config (map code_of crates) main code.bytes
+fast_of_code {limits} {config} {main} {shares = shares} {pieces} {direct = direct} {more} {code}
+      parts lacks link foreign holds tame crates known keeps is_whole fit locals =
+    record {
+      shares = shares;
+      pieces = pieces;
+      definitions = direct ++ more;
+      code = code;
+      link = link;
+      built =
+          items_are_built_fast limits config crates main shares code.origins known keeps is_whole
+            (link.joined ++ (direct ++ more)) link.own link.entry link.objects
+            (beside_of foreign holds tame lacks)
+            (holds_among_more
+              (λ it listed. in_right it link.joined _ (in_right it direct more listed)) holds)
+            code.holders fit
+            (λ whole has_all.
+              let (prefix, rest) = part_of_prefix link.joined (direct ++ more) whole has_all in
+              let own = (part_of_prefix direct more whole rest).0 in
+              let origins = ((link.are_joined.adds parts.are_pieces).within whole prefix).1 in
+              (record { each = λ it listed. still_has own (parts.has_shares.each it listed) },
+                record {
+                  each = λ origin listed. record {
+                    it = origins.each origin listed;
+                    uses_none = link.use_none.each origin listed;
+                  };
+                }))
+            link.starts link.with_runtime (rw link.has_locals at locals);
+      same = refl;
+    }
+
+pub compiled_fast :
+    {foreign : Foreign} {limits : CompilationConfig} {config : RuntimeConfig}
+    {old : List CrateCode} {main : ℕ} {bytes : List ℕ}
+    → HasFastForm foreign limits config old main bytes
+    → IsCompiledBeside foreign limits config old main bytes
+compiled_fast {foreign} {limits} {config} {old} {main} form =
+    let link = form.link in
+    rw (← form.same)
+      (fast_build foreign limits config old main link.objects form.code.bytes form.built
+        link.can_link link.is_static link.loads)
+
 pub is_linked :
     {config : RuntimeConfig} {shares : List Share} {pieces : List Piece}
     {direct more : List Definition} {main : ℕ} {code : Compiled.Linked} {reached one_pass : List ℕ}
@@ -104,33 +163,56 @@ is_linked {config} {shares} {direct = direct} {more = more} {code = code} {limit
       link lacks foreign holds is_tame =
     record {
       for_any = λ crates known keeps is_whole fit locals.
-          let started =
-            subst⁻¹
-              (λ main.
-                (starts : StartsListed main (copies_in (versions_of shares))
-                  (link.joined ++ (direct ++ more)) link.entry link.own)
-                × WithRuntime starts.ids code.holders every_call limits link.own link.entry config
-                    link.objects)
-              link.has_main (link.starts, link.with_runtime) in
-          fast_build foreign code.limits config (map code_of crates) code.main link.objects
-            code.bytes
-            (items_are_built_fast code.limits config crates code.main shares code.origins known
-              keeps is_whole (link.joined ++ (direct ++ more)) link.own link.entry link.objects
-              (beside_of foreign holds is_tame lacks)
-              (holds_among_more
-                (λ it listed. in_right it link.joined _ (in_right it direct more listed)) holds)
-              code.holders fit
-              (λ whole has_all.
-                let (has_joined, has_rest) =
-                  part_of_prefix link.joined (direct ++ more) whole has_all in
-                (all_still_have (part_of_prefix direct more whole has_rest).0 parts.has_shares,
-                  let has = ((link.are_joined.adds parts.are_pieces).within _ has_joined).1 in
-                    record {
-                      each = λ origin listed. record {
-                        it = rw link.has_limits (has.each origin listed);
-                        uses_none = link.use_none.each origin listed;
-                      };
-                    }))
-              started.0 (rw link.has_limits started.1) (rw link.has_locals at locals))
-            link.can_link link.is_static link.loads;
+          rw (link.has_limits, link.has_main)
+            (fast_of_code parts lacks link foreign holds is_tame crates known keeps is_whole
+              (rw (link.has_limits, link.has_main) at fit) locals);
     }
+
+-- Turn the verdict's fit for the checked origins into a form for this file.
+pub fitted :
+    {crates : List Crate} {main : ℕ} {shares : List Share} {linked origins : List Origin}
+    {limits : CompilationConfig}
+    → (known : Known) (keeps is_whole : ℕ → Bool)
+    → Fit limits crates main shares origins known keeps is_whole
+    → origins ≡ linked
+    → (foreign : Foreign) (config : RuntimeConfig) (it : Linked)
+    → IsLinkedBeside foreign config it
+    → it.code.limits ≡ limits
+    → it.code.main ≡ main
+    → it.shares ≡ shares
+    → it.code.origins ≡ linked
+    → OwnsData (declarations_of crates) it.code.locals it.code.holders
+    → HasFastForm foreign limits config (map code_of crates) main it.code.bytes
+fitted {crates} known keeps is_whole fit covered _ _ it is_link same_limits same_main same_shares
+      same_origins locals =
+    rw (← same_main, ← same_limits)
+      (is_link.for_any crates known keeps is_whole
+        (rw (same_limits, same_main, same_shares, same_origins, ← covered) fit) locals)
+
+-- link_beside and executable_beside succeeded on one file. counted returns its bytes.
+pub fast_of_verdict :
+    {more clone : List Definition} {limits : CompilationConfig} {config : RuntimeConfig}
+    {old : List CrateCode} {main : ℕ} {it : Linked} {bytes counted : List ℕ}
+    → ((foreign : Foreign) → HoldsForeign config.uses_avx512 foreign clone
+        → IsTame foreign → IsLinkedBeside foreign config it)
+    → ((foreign : Foreign) (runtime : RuntimeConfig) → IsLinkedBeside foreign runtime it
+        → HasFastForm foreign limits runtime old main bytes)
+    → clone ≡ more
+    → bytes ≡ it.code.bytes
+    → counted ≡ it.code.bytes
+    → BuildsFast more limits config old main counted
+fast_of_verdict {config = config} link verdict cloned same counted =
+    rw (counted, ← same)
+      (record {
+        each = λ foreign holds tame.
+            verdict foreign config (link foreign (rw cloned holds) tame);
+      })
+
+pub compiled_beside :
+    {more : List Definition} {limits : CompilationConfig} {config : RuntimeConfig}
+    {old : List CrateCode} {main : ℕ} {bytes : List ℕ}
+    → BuildsFast more limits config old main bytes
+    → BuildsBeside more limits config old main bytes
+compiled_beside build = record {
+  each = λ foreign holds tame. compiled_fast (build.each foreign holds tame);
+}

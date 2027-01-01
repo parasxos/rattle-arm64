@@ -4,7 +4,10 @@
 //! Specializing, the quick generator and the link, which run as one stage.
 
 ghost { from Rattle.backend.specs.Internal use BuildsFrom };
+ghost { from Rattle.codegen.specs.Program use code_of };
+ghost { from Rattle.specializing.specs.Internal.Parts use BuildsFast };
 ghost { from RattleLemmas.Results use IfOk };
+ghost { from std.List use [], map };
 
 use crate::{Built, Program};
 use base::ItemId;
@@ -14,6 +17,7 @@ use o3_worker::Worker;
 use pool::Pool;
 use specializer::{Hint, Policy};
 
+/// One Quick attempt on the supplied crates. It never retries with a different generator.
 pub(crate) fn executable<level l>(
     crates: &[Unit],
     policy: Policy,
@@ -25,6 +29,11 @@ where
     l >= 1,
     logic l
     ensures { IfOk result λ it. BuildsFrom crates.now program it.bytes }
+    ensures quick {
+        IfOk result λ it. BuildsFast program.assembly.now program.limits program.runtime
+          (map code_of crates.now) program.main it.bytes
+    }
+    ensures fresh { IfOk result λ it. it.retries ≡ [] }
 {
     let built = specializing::build_with(
         crates,

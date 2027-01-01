@@ -7,10 +7,11 @@ pub mod Counted
 from Prim.Native.Nat use ◌-◌
 from Rattle.codegen.specs.Lemmas.Joining use every_last, every_none
 from Rattle.layout.specs.Lemmas.Lists use each_of_none
+from Rattle.specializing.specs.Lemmas.Joining use compiled_beside, fast_of_verdict
 use Rattle.specializing.crate.needs {𝓁} as goal
 
-pub build_with-returns : goal.build_with-returns-goal
-build_with-returns known =
+pub build_with-returns-clause-quick : goal.build_with-returns-clause-quick-goal
+build_with-returns-clause-quick known =
     let is_library =
       known.new-library.ensures.value known.shelf_of-shelf.ensures.value
         (rw known.new.ensures.value (each_of_none _)) in
@@ -19,11 +20,9 @@ build_with-returns known =
         (every_last _ _ every_none (
           (rw known.in_ok-compile_rest_under.is at known.compile_rest_under.ensures.value)
             is_library))) in
-    rw (known.counted.ensures.value,
-        ← (rw known.in_ok-executable_beside.is at known.executable_beside.ensures).same)
-      (record {
-        each = λ foreign holds is_tame.
-            (rw known.in_ok-executable_beside.is at known.executable_beside.ensures).is_built
-              foreign known.args.config
-              (is_linked foreign (rw known.cloned.ensures.value holds) is_tame);
-      })
+    let verdict = rw known.in_ok-executable_beside.is at known.executable_beside.ensures in
+    fast_of_verdict is_linked verdict.is_built known.cloned.ensures.value verdict.same
+      known.counted.ensures.value
+
+pub build_with-returns : goal.build_with-returns-goal
+build_with-returns known = compiled_beside (build_with-returns-clause-quick known)

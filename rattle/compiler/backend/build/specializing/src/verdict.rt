@@ -7,13 +7,14 @@ mod hints;
 pub(crate) mod items;
 mod owners;
 
-ghost { from Rattle.beside.specs.Beside use IsCompiledBeside };
 ghost { from Rattle.codegen.specs.Internal.Index use Every };
 ghost { from Rattle.codegen.specs.Internal.Pieces use IsAmong };
 ghost { from Rattle.codegen.specs.Program use IsBuiltFrom, code_of };
 ghost { from Rattle.specialized.specs.Internal.Verdict use needed_by, shown_in, versions_of };
 ghost { from Rattle.specializing.specs.Internal.Kinds use HasThunkless };
-ghost { from Rattle.specializing.specs.Internal.Parts use HasLimits, IsLinked, IsLinkedBeside };
+ghost {
+  from Rattle.specializing.specs.Internal.Parts use HasFastForm, HasLimits, IsLinked, IsLinkedBeside
+};
 ghost { from RattleBehavior.Budget use RuntimeConfig };
 ghost { from RattleLemmas.Results use IfOk };
 ghost { from RattleMirOptimizer.Foreign use Foreign };
@@ -68,7 +69,7 @@ where
     ensures is_built {
         IfOk result (λ bytes. (foreign : Foreign) (config : RuntimeConfig)
           → IsLinkedBeside foreign config linked.now
-          → IsCompiledBeside foreign limits config (map code_of crates.now) main bytes.now)
+          → HasFastForm foreign limits config (map code_of crates.now) main bytes.now)
     }
 {
     let code = linked.code();

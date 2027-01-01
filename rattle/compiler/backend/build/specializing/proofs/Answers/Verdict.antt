@@ -9,6 +9,7 @@ pub mod ExecutableBeside
 from Prim.Native.Nat use ◌-◌
 from Rattle.apply.specs.Lemmas.Lists use gather-last
 from Rattle.beside.specs.Lemmas use is_built_alone
+from Rattle.specializing.specs.Lemmas.Joining use compiled_fast
 from Rattle.codegen.specs.Lemmas.Joining use every_last
 from Rattle.codegen.specs.Lemmas.Lists use seen_next
 use Rattle.goal_lemmas.specs.Bridge {𝓁} as bridge
@@ -142,8 +143,8 @@ verdict-check_limits-returns known =
 pub verdict-executable_for-returns-clause-is_built :
     goal.verdict-executable_for-returns-clause-is_built-goal
 verdict-executable_for-returns-clause-is_built known = λ config is_link.
-    is_built_alone
-      ((rw known.in_ok-bytes.is at known.executable_beside-bytes.ensures).is_built _ config is_link)
+    is_built_alone (compiled_fast
+      ((rw known.in_ok-bytes.is at known.executable_beside-bytes.ensures).is_built _ config is_link))
 
 pub verdict-shown_in-loop-share-preserved : goal.verdict-shown_in-loop-share-preserved-goal
 verdict-shown_in-loop-share-preserved known =

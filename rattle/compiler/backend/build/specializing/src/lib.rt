@@ -31,6 +31,7 @@ mod worker;
 
 ghost { from Rattle.beside.specs.Beside use BuildsBeside };
 ghost { from Rattle.codegen.specs.Program use code_of };
+ghost { from Rattle.specializing.specs.Internal.Parts use BuildsFast };
 ghost { from RattleLemmas.Results use IfOk };
 ghost { from std.List use map };
 
@@ -88,6 +89,9 @@ where
     ensures {
         IfOk result λ it. BuildsBeside more.now limits config (map code_of crates.now) main it.bytes
     }
+    ensures quick {
+        IfOk result λ it. BuildsFast more.now limits config (map code_of crates.now) main it.bytes
+    }
 {
     let mut workers = Vec::new();
     build_with(
@@ -120,6 +124,9 @@ where
     logic l
     ensures {
         IfOk result λ it. BuildsBeside more.now limits config (map code_of crates.now) main it.bytes
+    }
+    ensures quick {
+        IfOk result λ it. BuildsFast more.now limits config (map code_of crates.now) main it.bytes
     }
 {
     let offers = if workers.is_empty() {
