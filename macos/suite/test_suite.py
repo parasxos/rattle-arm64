@@ -18,6 +18,7 @@ from unittest import mock
 
 sys.dont_write_bytecode = True
 import suite
+import reconcile
 from suite import corpus
 
 SUITE = suite.Suite()
@@ -184,6 +185,19 @@ class Recorded(unittest.TestCase):
         later = "language/float_equality:float_equality"
         self.assertIn(later, SUITE.tests)
         self.assertNotIn(later, suite.declared_in(BEFORE).tests)
+
+    def test_both_answers_of_the_empty_receive_survive_the_join(self):
+        about = corpus.load(suite.RESULTS / "details.json")
+        row = next(it for it in suite.table(suite.RESULTS / "baseline.tsv") if it["test"] == "library/net:empty")
+        answers = reconcile.observations(row, about, "baseline")
+        digest = corpus.digest(b"")
+        self.assertEqual(answers, {(0, digest), (132, digest)})
+        self.assertEqual(reconcile.verdict(answers, answers), "variable")
+        self.assertEqual(reconcile.verdict(answers, {(0, digest)}), "different")
+        self.assertEqual(reconcile.verdict(answers, {(0, digest), (132, corpus.digest(b"x"))}), "different")
+        self.assertEqual(reconcile.verdict(set(), answers), "excluded")
+        with self.assertRaisesRegex(ValueError, "failure disagrees"):
+            reconcile.observations(row | {"status": "0"}, about, "baseline")
 
     def test_a_missing_test_is_noticed(self):
         self.assertTrue(self.edited("quick", lambda lines: lines.pop(5))[0])

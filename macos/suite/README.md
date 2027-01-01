@@ -89,6 +89,40 @@ Quick most have no note: 849 of the 1,174 different ones. Generic code that
 several callers share comes from the baseline generator without one. Two thirds of
 the notes that there are say that Quick has no code for an operation on vectors.
 
+## Where two Mac reports agree
+
+[reconcile.py](reconcile.py) joins this suite to the [common set](../levels/README.md)
+by upstream test label and generator. It checks the suite first. In a clone with
+both recorded trees, write one row per program and generator with
+
+```sh
+python3 -B macos/suite/reconcile.py > comparison.tsv
+```
+
+| Of 469 programs | Baseline | O3 |
+|---|---:|---:|
+| Same answer, suite passed | 459 | 459 |
+| Same answer, suite failed | 5 | 5 |
+| Same two answers, suite failed | 1 | 1 |
+| Suite excluded | 4 | 4 |
+| Different answers between reports | 0 | 0 |
+
+The five stable failures and the intermittent empty receive have
+[small examples](../mismatches/README.md). The empty receive gave both 0
+and 132 with empty stdout in each report. [The later fix](../repeat/README.md)
+keeps its own regression test. It does not change these measurements.
+The suite skipped `many_readers`, `reclaimed`, `refused` and `unclaimed` in
+the library because macOS refused their limits. The common run omitted
+those limits. There is no common Quick run.
+
+The two Mac reports use the same compiler and library. Their source trees
+differ. The join checks each source and output fixture against the hashes
+frozen at upstream `3237c1496b`. It compares the distinct pairs of shell
+status and stdout digest in the declared runs, three here and five there.
+A different set gives a nonzero exit. Shell status cannot distinguish an
+exit of 132 from SIGILL. The comparison says nothing about stderr, how
+often an answer occurred, identical executables or a newer release.
+
 ## Next to another port
 
 [punnerud/rattle-mpe](https://github.com/punnerud/rattle-mpe/blob/34685c235cdf5c1be1d395e260a3e2988b57c8e2/rattle/tools/arm64-port/upstream-tests/COUNTS.md)
