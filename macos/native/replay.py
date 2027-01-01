@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Replay a trusted 0.4.2 record's file check. Never run its application."""
+"""Repeat a trusted build record's file check with the same kit. Never run the application."""
 import argparse
 import hashlib
 import json
 from pathlib import Path
+import re
 import struct
 import subprocess
 import sys
@@ -17,10 +18,11 @@ sys.path[:0] = [str(HERE), str(SHARE / "arm64-evidence/wc/relax")]
 import holds
 import report
 
-# The replay command from a trusted checkout is the trust anchor. Neither
-# the application record nor an inventory alongside replaced tools sets it.
+# The 0.4.2 preview uses a separate checkout pin. For later kits bundle.py
+# sets KIT_PIN in the staged script, before packaging, never at replay time.
 MANIFEST = SHARE / "community/mac-reproduction/0.4.2-delivery.json"
 PIN = "abafac7343eb6c3fab84e6a581356ed882a4d5a38ea98973269f3756ff8467db"
+KIT_PIN = None
 TOOLS = {"compiler": "bin/rattle-host", "linker": "bin/rattle-native",
          "checker": "share/rattle/host/rattle-mac-check"}
 SETTINGS = {"baseline": ["--baseline"], **report.SETTINGS}
@@ -37,17 +39,31 @@ def digest(path):
 
 
 def release(record):
-    raw = MANIFEST.read_bytes()
-    require(hashlib.sha256(raw).hexdigest() == PIN, "release manifest changed")
-    manifest = json.loads(raw)
-    require(manifest["source"] == record["compiler_revision"] == (KIT / "SOURCE").read_text().strip(),
+    source = (KIT / "SOURCE").read_text().strip()
+    require(re.fullmatch("[0-9a-f]{40}", source) and source == record["compiler_revision"],
             "different compiler revision")
-    pins = manifest["installed"]
+    if KIT_PIN is None:
+        raw = MANIFEST.read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == PIN, "release manifest changed")
+        manifest = json.loads(raw)
+        require(source == manifest["source"], "different compiler revision")
+        pins = manifest["installed"]
+        result = {"version": "0.4.2", "source": source, "manifest_sha256": PIN}
+    else:
+        inventory = KIT / "BUILDINFO.json"
+        require(inventory.resolve() == inventory, "expected the kit's BUILDINFO.json")
+        raw = inventory.read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == KIT_PIN, "kit inventory changed")
+        info = json.loads(raw)
+        require(info["format"] == 2 and info["source"] == source, "different compiler revision")
+        pins = info["command_sha256"]
+        result = {"version": info["version"], "source": source, "manifest_sha256": KIT_PIN,
+                  "pins_from": "BUILDINFO.json pinned by this kit, no independent checkout"}
     for name, tool in TOOLS.items():
         path = KIT / tool
         require(path.resolve() == path and path.is_file() and
                 digest(path) == pins[tool] == record["inputs"][name], f"{name} differs from release")
-    return {"version": "0.4.2", "source": manifest["source"], "manifest_sha256": PIN}
+    return result
 
 
 def branch(pc, word):
@@ -94,7 +110,7 @@ def scope(record):
             record["verified"] == "the program's MIR, under the ARM64 Linux model" and
             record["settings"] == SETTINGS[level] and
             record["compiled_by"] == " ".join(["rattle-host verdict", *SETTINGS[level]]),
-            "expected a checked 0.4.2 native build")
+            "expected a checked native build")
     assumptions = [
         "The original driver, verdict and library proof records are trusted. Replay only hashes the MIR.",
         "The release binaries implement their sources. The file reader binary was built without a proof run.",

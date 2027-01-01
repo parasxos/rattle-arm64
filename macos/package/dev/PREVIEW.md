@@ -108,6 +108,15 @@ could otherwise retain a Quick claim after retrying at baseline.
 The checkout supplies the launcher and replay command. Homebrew 0.4.2
 alone does not include replay.
 
+For a release built with [bundle.py](bundle.py), use the kit that created
+the record. The packer embeds the SHA256 of its own `BUILDINFO.json` in
+the staged replay command. Replay compares the compiler revision and the
+three tool digests with that inventory and the record. Trust starts with
+the installed kit itself. The receipt gives the origin in
+`replay.release.pins_from`. Replacing the whole kit, including its replay
+command, lies outside this check. The [three mode examples](../../native/comparison/README.md)
+stay at 0.4.2 even in a later kit.
+
 To test refusals in a separate disposable preview, run this from the
 checkout root. It tests a changed file, a matching change to the record,
 a changed stub address in the receipt and a substituted file reader with
@@ -116,6 +125,9 @@ matching changes to the record and manifest.
 ```sh
 python3 -IB macos/native/check_replay.py --kit "$(brew --prefix rattle-arm64)/libexec"
 ```
+
+Add `--other-source` to exercise the release inventory in a disposable
+copy with a synthetic revision. This still uses the 0.4.2 binaries.
 
 ### Compare baseline, Quick and O3
 

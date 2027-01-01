@@ -84,7 +84,7 @@ case "${1-}" in
             echo 'Use rattle-mac project --help for jobs, work, store and library selection.'
         fi
         if [ -f "$bin/../share/rattle/macos/native/replay.py" ]; then
-            echo 'Use rattle-mac replay --help to check a 0.4.2 build record and its files.'
+            echo 'Use rattle-mac replay --help to check a build record and its files with the same kit.'
         fi
         if [ -f "$bin/../share/rattle/macos/modes/mode.py" ]; then
             echo 'Use rattle-mac mode --help to choose code generation and print a build record.'

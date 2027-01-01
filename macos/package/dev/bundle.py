@@ -28,6 +28,19 @@ def build(bootstrap, source, root, version="development", host_stage=None):
     subprocess.run(["/bin/sh", REPO / "macos/native/build.sh", root], check=True)
     live_stage.stage(REPO, root)
     identity(root, version, host_stage)
+    if host_stage:
+        pin_replay(root)
+
+
+def pin_replay(root):
+    """Bind the staged replay command to the inventory before archiving the kit."""
+    script = root / "share/rattle/macos/native/replay.py"
+    text = script.read_text()
+    marker = "\nKIT_PIN = None\n"
+    if text.count(marker) != 1:
+        raise ValueError("expected one unset inventory pin in the staged replay command")
+    pin = pack.install.digest(root / "BUILDINFO.json")
+    script.write_text(text.replace(marker, f'\nKIT_PIN = "{pin}"\n'))
 
 
 def identity(root, version, host_stage):
