@@ -11,7 +11,7 @@ On a Mac, [change a running app and keep its state](https://parasxos.github.io/r
 
 [Change 42 to 43 in the browser](https://parasxos.github.io/rattle-arm64/editor.html#proof). The program still runs. Save the file and let your Mac check what the function promised.
 
-**On Apple Silicon**, use macOS 26 or newer, Homebrew and the Xcode Command Line Tools.
+**On Apple Silicon**, use macOS 26 or newer, Homebrew and the Xcode Command Line Tools. Already using Rattle MPE? [Try both without replacing `rattle-mac`](community/mac-comparison/README.md#try-042-without-changing-your-current-rattle-mac) or [compare the results](community/mac-comparison/measured.md).
 
 ```sh
 brew install parasxos/tap/rattle-arm64
