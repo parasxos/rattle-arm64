@@ -1,0 +1,13 @@
+use std::os::linux;
+#[unconfined]
+fn main() -> u8 {
+    let mut payload = [0u8; 2];
+    let mut address = [0u8; 128];
+    let mut length = [128u8, 0, 0, 0];
+    let n = linux::recvfrom(7, &mut payload, 0, &mut address, &mut length);
+    if n == 2 && payload[0] == 65 && payload[1] == 66 && address[0] == 2 && length[0] == 16 {
+        42
+    } else {
+        1
+    }
+}

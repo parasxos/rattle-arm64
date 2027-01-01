@@ -1,0 +1,21 @@
+Rattle verdict app, baseline
+Proof cache reused 7 of 7 crates, 28 steps (core by packing, os by packing, access by packing, global by packing, alloc by packing, heap by packing, std by packing)
+Program MIR checked. No Mac process theorem covers the executable.
+MIR SHA256 53cfdaa4326beaedb57f3889f4062304c1016624cab689ee86c19e51aa2c345c
+image SHA256 55fb065dd2fe41c96aa7f881c67ce72e3e4cd3257d44aee9b0479c9e88ce848e
+Mach-O SHA256 ff3c10f9a32e39be1cc58180c1598650805f35420e32cb32a1a8a4a472225342
+codesign and rattle-mac-check accepted the baseline file
+thread 130509175, entry 0x100023880, patch 0x1000241fc, resume 0x100024200, x8 207
+fd 7, port 56961, payload 0x11caeae26, address 0x11caeada6, length 0x11caeada2
+ABC -> b'AB', source [2, 0, 222, 129, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0], length [128, 0, 0, 0] -> [16, 0, 0, 0], x0 2, exit 42
+Mac trace modules: Address, Calls, Commands, Inputs, Moved, NoBuffer, OpenFile, Outputs, Positional, Receive, SendTo, Sleep
+check_antt: CHECKED RattleBehavior, RattleInstances, RattleFunction, RattleThreads, macrun
+antt-core SHA256 c0f6ce1cc5b3f9bc7f0ae5441d4507d3ed4e3f6d1649f8fc44dc797253da5ec1
+kernel: new
+"modules": 161 modules checked; not checked: 0 files with statements alone, 0 second files with the same items; not read: 0 other files
+checked: 10772 items
+native extensions enabled: nat, char, string; items that took an answer from native code: 2251
+"Receive.trial" : "Rattle-macrun-specs.Trace.Claim" (\nat 65)
+-- it rests on 2494 other items; items that took an answer from native code: 710; axioms: none
+passed
+refused CB in place of AB at Receive.trial (TypeMismatch)

@@ -20,7 +20,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[6]
 
 
-def main():
+def main(argv=None, *, observation=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kit", required=True, type=Path)
     parser.add_argument("--plant", action="store_true")
@@ -29,7 +29,7 @@ def main():
     parser.add_argument("--plant-command", action="store_true")
     parser.add_argument("--plant-openat", action="store_true")
     parser.add_argument("--plant-receive", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     with tempfile.TemporaryDirectory() as work:
         work = Path(work)
         specs = work / "macrun/specs"
@@ -102,6 +102,11 @@ malformed_setter = refl
             if mutant:
                 source += f"\npub wrong_{mutant} : {claim}\nwrong_{mutant} = refl\n"
             (specs / rel).write_text(source)
+        if observation is not None:
+            # The receive driver supplies a fresh capture and replays its root
+            # from the resulting modules in its own temporary directory.
+            shutil.copyfile(observation, specs / "Observed.antt")
+            shutil.copyfile(ROOT / "macos/proofs/receive/Trace.antt", specs / "Trace.antt")
         modules = sorted((specs / "Lemmas").glob("*.antt"))
         (specs / "Lemmas.antt").write_text("".join(f"pub mod {p.stem}\n" for p in modules))
         print("Mac trace modules:", ", ".join(p.stem for p in modules), flush=True)
@@ -111,6 +116,10 @@ malformed_setter = refl
             src = (work / "threads" if name == "Threads"
                    else ROOT / "rattle/compiler/backend/refinement" / name.lower() / "src")
             command += ["--on", f"Rattle{name}={src}", "--rename", f"Rattle{name}=Rattle{name}"]
+        if observation is not None:
+            import os
+            return subprocess.run([*command, "--keep"],
+                                  env={**os.environ, "TMPDIR": str(observation.parent)}).returncode
         return subprocess.run(command).returncode
 
 

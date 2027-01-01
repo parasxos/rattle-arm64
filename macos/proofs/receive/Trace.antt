@@ -1,0 +1,108 @@
+-- SPDX-License-Identifier: Apache-2.0
+-- Observed is a fresh recording from one checked Mach-O file.
+use Rattle.macrun.specs.Observed as O
+from Prim.Native.Nat use ℕ, ◌+◌, ◌/◌, ◌%◌
+from Rattle.macrun.specs.Lemmas.Calls use joined
+from Rattle.macrun.specs.Lemmas.Receive use
+    Outcome, Reply, datagram, exchange, receive, receive_turns, received, result_of
+from Rattle.macrun.specs.Trusted use MacIoStep, MacIoSteps, MacStep
+from RattleDenotation.Platform use replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use pos
+from RattleLanguage.Bytes use Range, range
+from RattleLinux.Proofs use call_table
+from RattleLinux.SystemCalls use linux_calls
+from RattleThreads.Buffers use seen_by
+from RattleThreads.Kernel use Service, Transfer, bytes_in, filled_with, found_in, transfers
+from RattleThreads.Machine use
+    Host, Process, UserStep, advancing, entered, in_kernel, other_step, ready, with_task
+from native.List use take
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, ◌∙◌, ◌≡◌
+
+abbrev pub part : Range
+part = range O.payload O.count
+abbrev pub source : Option (ℕ × ℕ)
+source = some (O.address, O.size)
+abbrev pub call : Transfer
+call = receive O.fd O.flags part source
+abbrev pub packet : Outcome
+packet = datagram [ 65, 66, 67 ]
+    [ O.port / 256, O.port % 256, 127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0 ]
+
+pub allowed : Reply O.fd O.flags part source packet
+unfolding call_table
+allowed = (refl, refl, refl, refl, refl, refl, λ _. refl)
+
+-- Populate precisely the three observed loans. Other bytes are arbitrary.
+abbrev pub prior : (ℕ → ℕ) → ℕ → ℕ
+prior = filled_with call.filled [ O.old_data, O.old_address, O.old_size ]
+
+abbrev pub observed : (first : ℕ) → (ℕ → ℕ) → Type 0
+observed first memory =
+    (bytes_in memory O.payload 2 ≡ first ∷ O.rest)
+    × (bytes_in memory O.address 128 ≡ O.new_address)
+    × (bytes_in memory O.size 4 ≡ O.new_size)
+
+-- These byte and event checks require no processor or host premises.
+abbrev pub buffers : ℕ → List (List ℕ)
+buffers first = [ first ∷ O.rest, take 16 O.new_address, O.new_size ]
+
+abbrev pub Matches : ℕ → Type 0
+Matches first =
+    (O.entry ≡ O.start) × (O.entry_id ≡ O.before_id) × (O.before_id ≡ O.after_id)
+    × (O.number ≡ 207) × (O.pc ≡ O.site) × (O.back ≡ O.pc + 4)
+    × (O.old_size ≡ [ 128, 0, 0, 0 ]) × (result_of part packet ≡ pos O.result)
+    × (received part source packet ≡ buffers first)
+    × ((old : ℕ → ℕ) → observed first (filled_with call.filled (buffers first) (prior old)))
+
+pub matches : Matches O.first
+matches = (refl, refl, refl, refl, refl, refl, refl, refl, refl, λ _. (refl, refl, refl))
+
+-- The model's thread 0 represents the one observed application thread.
+-- As in short_turns, service selection and the return ABI are premises.
+abbrev pub Claim : ℕ → Type 1
+Claim first =
+    Matches first
+    × ((processor : Processor) (host : Host processor) (now : Process processor)
+        (registers resumed : processor.Registers) (service : Service) (old : ℕ → ℕ)
+        → let event = exchange call [ O.old_size ] (buffers first) (pos O.result) in
+          host.system_calls "recvfrom" ≡ linux_calls "recvfrom"
+          → now.tasks 0 ≡ ready registers
+          → seen_by now.memory 0 ≡ prior old
+          → processor.program_counter registers ≡ O.pc
+          → host.kernel.service_at registers ≡ some service
+          → found_in (prior old) service ≡ transfers call
+          → host.kernel.Resumes registers (pos O.result) resumed
+          → processor.program_counter resumed ≡ O.back
+          → now.ended ≡ none
+          → (last : Process processor)
+              × MacIoSteps host now [ advancing 0, other_step, other_step, other_step,
+                  other_step, other_step, other_step, other_step, other_step ] last
+              × (last.trace ≡ now.trace ++ [ requested 0 event.request, replied 0 event ])
+              × (last.tasks 0 ≡ ready resumed)
+              × observed first (seen_by last.memory 0)
+              × (last.ended ≡ none))
+
+pub checked : Claim O.first
+checked = (matches, λ processor host now registers resumed service old row start memory _ found decoded back _ alive.
+    let entry = with_task now 0 (in_kernel registers (transfers call) entered) in
+    let trap : MacIoStep host now 0 (advancing 0) entry =
+      subst (λ op. MacIoStep host now 0 (advancing 0)
+        (with_task now 0 (in_kernel registers op entered)))
+        (ap (λ f. found_in f service) memory ∙ decoded)
+        (MacIoStep.plain (MacStep.runs start (UserStep.enters found))) in
+    let (answered, chain, trace, task, copied, running) =
+      receive_turns host entry entry [] 0 registers O.fd O.flags part source packet
+        MacIoSteps.stays allowed row (ap (λ f. [ bytes_in f O.size 4 ]) memory) refl alive in
+    let last = with_task answered 0 (ready resumed) in
+    let step : MacIoStep host answered 0 other_step last =
+      MacIoStep.plain (MacStep.runs task (UserStep.resumes back)) in
+    let out = copied ∙ ap (filled_with call.filled (buffers O.first)) memory in
+    (last, MacIoSteps.then_steps 0 alive trap
+        (joined host chain (MacIoSteps.then_steps 0 running step MacIoSteps.stays)),
+      trace, refl,
+      (ap (λ f. bytes_in f O.payload 2) out,
+       ap (λ f. bytes_in f O.address 128) out,
+       ap (λ f. bytes_in f O.size 4) out), running))

@@ -362,7 +362,13 @@ row alone allows other writes within the loans.
 two bytes of a three byte packet, the 16 byte IPv4 source, the length change
 from 128 to 16 and the untouched byte after each output. It assumes the
 registers decode the call in the current memory and resume with result 2.
-No prefix from the launch of an accepted image to that trap is constructed.
+
+[One checked baseline build](../../../../../../../macos/proofs/receive/README.md)
+connects its signed file and observed entry, trap and return PCs to the
+same nine turns at the actual buffer addresses. The proof checks the
+recorded result and all 134 bytes of the three buffers. The prefix from
+entry to the trap is observed under LLDB. A chain from `MacLaunch` to that
+trap remains unproved.
 
 The guest row requires an initial length of 128 and excludes MSG_TRUNC.
 Separately, `source_count` models the copy in `rat_net_copy`. With room for
