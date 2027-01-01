@@ -130,6 +130,10 @@ often an answer occurred, identical executables or a newer release.
 
 ## Next to another port
 
+The [43 program sample](../sample/README.md) separates the two names recovered
+from the peer comparison from our own choices. It includes a smaller rerun
+against native C checks and keeps the Darwin variants separate.
+
 [punnerud/rattle-mpe](https://github.com/punnerud/rattle-mpe/blob/34685c235cdf5c1be1d395e260a3e2988b57c8e2/rattle/tools/arm64-port/upstream-tests/COUNTS.md)
 publishes a verdict for each of 953 programs of the same suite, 902 of them
 passes with its baseline compiler. 952 of those are among the 977 here:
