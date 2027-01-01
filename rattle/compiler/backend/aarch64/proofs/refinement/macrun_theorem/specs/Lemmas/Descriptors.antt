@@ -8,14 +8,16 @@
 from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from Rattle.linux.specs.Lemmas.Services use argument_register, services
+from Rattle.macrun.specs.Lemmas.NoBuffer use call
 from Rattle.macrun.specs.Trusted use MacIoStep, is_moved, plain_calls
 from RattleDenotation.Platform use SystemCall, SystemRequest
 from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleLinux.Proofs use call_table
 from RattleLinux.SystemCalls use exit_group, linux_calls
-from RattleThreads.Kernel use Service, found_in, transfers, Transfer, plainly
+from RattleThreads.Kernel use Service, finds_transfer, found_in, transfers, Transfer, plainly
 from X86.State.Regs use Gpr, Gpr-number
 from native.Bool use eqb
+from native.List use get_or as word_at
 from std.Bool use Bool, cond, false, not, true
 from std.List use List, [], map, ◌∷◌
 from std.Option use Option, get_or, none, some
@@ -128,6 +130,38 @@ reads_getgid = refl
 pub reads_getegid : told (read_at 177 3) ≡ some ("getegid", [], true)
 unfolding services Gpr-number
 reads_getegid = refl
+
+-- Distinct register values make a swapped argument observable. These are the
+-- very transfers for which NoBuffer proves both answers.
+abbrev pub read_call : (number : ℕ) (words : List ℕ) → Option Service
+read_call number words =
+    bind (find (λ (row : ℕ × Option Service). eqb row.0 number)
+      (services λ register. word_at words (Gpr-number register) 0)) (λ row. row.1)
+
+pub reads_fchown : read_call 55 [ 3, 501, 20 ]
+    ≡ some (finds_transfer λ _. some (call "fchown" [ 3, 501, 20 ]))
+unfolding services Gpr-number call_table
+reads_fchown = refl
+
+pub reads_socket : read_call 198 [ 2, 1, 6 ]
+    ≡ some (finds_transfer λ _. some (call "socket" [ 2, 1, 6 ]))
+unfolding services Gpr-number call_table
+reads_socket = refl
+
+pub reads_listen : read_call 201 [ 4, 16 ]
+    ≡ some (finds_transfer λ _. some (call "listen" [ 4, 16 ]))
+unfolding services Gpr-number call_table
+reads_listen = refl
+
+pub reads_shutdown : read_call 210 [ 4, 2 ]
+    ≡ some (finds_transfer λ _. some (call "shutdown" [ 4, 2 ]))
+unfolding services Gpr-number call_table
+reads_shutdown = refl
+
+pub reads_epoll_create1 : read_call 20 [ 0 ]
+    ≡ some (finds_transfer λ _. some (call "epoll_create1" [ 0 ]))
+unfolding services Gpr-number call_table
+reads_epoll_create1 = refl
 
 -- `F_GETLK` writes the lock that it finds: the gate reads it, and it isn't a turn of a Mac chain.
 pub lock_query_is_not_listed :

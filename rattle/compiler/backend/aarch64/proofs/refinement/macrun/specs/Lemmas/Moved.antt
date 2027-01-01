@@ -43,3 +43,13 @@ pub getpid_moved :
     is_listed plain_calls "getpid" 0 ≡ true
     × command_of "getpid" ≡ none
 getpid_moved = (refl, refl)
+
+pub socket_moved :
+    is_listed plain_calls "socket" 3 ≡ true
+    × command_of "socket" ≡ none
+socket_moved = (refl, refl)
+
+pub listen_moved :
+    is_listed plain_calls "listen" 2 ≡ true
+    × command_of "listen" ≡ none
+listen_moved = (refl, refl)

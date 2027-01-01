@@ -163,7 +163,7 @@ mod _ {processor : Processor} (host : Host processor) where
 -- That a Mac run is a chain of `MacIoStep` assumes: what macOS does and answers for these two calls,
 -- translated by the shim, is a reply that the model's row for the call allows. The row is Linux's.
 -- macOS reads and writes no other byte of the program. `SIGPIPE` stays ignored, so a closed pipe
--- answers `EPIPE`. No `signalfd` and no epoll set exists: the calls that make one are off the list.
+-- answers `EPIPE`. No `signalfd` exists. A read of an epoll set must fail without writing a buffer.
 -- A call that never returns is no turn of the chain: its thread stays in `asking`. Nothing here says
 -- that a call returns.
 
@@ -210,12 +210,14 @@ is_report it =
 -- lock command writes memory.
 
 -- Each by the name under which it shows in the trace, with the number of its arguments. `dup2` of two
--- descriptors is `dup3` to the gate.
+-- descriptors is `dup3` to the gate. The shim uses `kqueue()` for `epoll_create1(flags)`.
+-- Only the latter is a call of the guest. The watch list stays private to the shim.
 abbrev pub plain_calls : List (String × ℕ)
 plain_calls = [
   ("close", 1), ("dup", 1), ("dup2", 2), ("dup3", 3), ("fcntl_dupfd", 3), ("fcntl_dupfd_cloexec", 3),
   ("fcntl_getfd", 2), ("fcntl_setfd", 3), ("flock", 2), ("ftruncate", 2), ("lseek", 3),
   ("fchdir", 1), ("fchmod", 2), ("fsync", 1), ("fdatasync", 1), ("umask", 1),
+  ("fchown", 3), ("socket", 3), ("listen", 2), ("shutdown", 2), ("epoll_create1", 1),
   ("getpid", 0), ("getppid", 0), ("getuid", 0), ("geteuid", 0), ("getgid", 0), ("getegid", 0),
 ]
 

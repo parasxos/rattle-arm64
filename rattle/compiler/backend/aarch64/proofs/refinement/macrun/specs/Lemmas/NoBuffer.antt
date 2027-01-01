@@ -1,0 +1,140 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Guest calls with no buffer. Both replies below start at the same entered call.
+-- Each branch is a chain of MacIoSteps, conditional on the host using the guest row.
+
+from Prim.Native.Nat use ℕ
+from Prim.Native.String use String
+from Rattle.macrun.specs.Lemmas.Calls use MacAnswers, answer_of, answered_call
+from Rattle.macrun.specs.Trusted use MacIoSteps, is_moved, is_plain
+from RattleDenotation.Platform use Event, SystemRequest, replied, requested
+from RattleFunction.Processor use Processor
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLanguage.Syntax use i64
+from RattleLanguage.Value use fits
+from RattleLinux.Proofs use call_table
+from RattleLinux.SystemCalls use exit_group, linux_calls, same_name
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Kernel use Transfer, plainly, request_for, transfers
+from RattleThreads.Machine use Host, Process, answered, entered, in_kernel, other_step
+from native.Bool use eqb
+from std.Bool use cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, get_or, none, some
+from std.Path use refl, ◌∙◌, ◌≡◌
+
+abbrev pub call : String → List ℕ → Transfer
+call name args = record {
+  name = name; arguments = args; sent = []; unshown = 0; filled = []; lent = none; shown = plainly;
+}
+
+abbrev pub events : ThreadId → String → List ℕ → ℤ → List Event
+events id name args result =
+    let request : SystemRequest = record { name = name; arguments = args; sent = [] } in
+    [ requested id request, replied id (record { request = request; received = []; result = result }) ]
+
+abbrev pub CanReply : String → List ℕ → ℤ → Type 0
+CanReply name args result =
+    let it = call name args in
+    let row = get_or (linux_calls name) exit_group in
+    (is_plain it ≡ true)
+    × (linux_calls name ≡ some row)
+    × (fits i64 result ≡ true)
+    × ((before : List Event) (id : ThreadId)
+        → row.allows (before ++ [ requested id (request_for it []) ]) (answer_of it result) ≡ true)
+
+pub trace_of_reply : {processor : Processor} (host : Host processor) (now : Process processor)
+    (id : ThreadId) (registers : processor.Registers) (name : String) (args : List ℕ) (result : ℤ)
+    → CanReply name args result
+    → host.system_calls name ≡ linux_calls name
+    → now.tasks id ≡ in_kernel registers (transfers (call name args)) entered
+    → now.ended ≡ none
+    → (last : Process processor)
+        × MacIoSteps host now [ other_step, other_step, other_step, other_step ] last
+        × (last.trace ≡ now.trace ++ events id name args result)
+        × (last.tasks id ≡ in_kernel registers (transfers (call name args)) (answered result))
+        × (last.memory ≡ now.memory)
+trace_of_reply host now id registers name args result (plain, row, fits_result, allows) at here running =
+    let given : MacAnswers host now id (call name args) result now.memory = record {
+      row = get_or (linux_calls name) exit_group;
+      is_row = at ∙ row;
+      allowed = allows now.trace id;
+      fits_result = fits_result;
+      no_other_effect = refl;
+    } in
+    let (last, steps, trace, task, memory, _, _) =
+      answered_call host here running plain given in
+    (last, steps, trace, task, memory)
+
+-- The failure is a negative guest errno. A descriptor can be nonzero.
+pub fchown : CanReply "fchown" [ 3, 501, 20 ] (pos 0) × CanReply "fchown" [ 3, 501, 20 ] (negsuc 0)
+unfolding call_table
+fchown = ((refl, refl, refl, λ _ _. refl), (refl, refl, refl, λ _ _. refl))
+
+pub socket : CanReply "socket" [ 2, 1, 6 ] (pos 4) × CanReply "socket" [ 2, 1, 6 ] (negsuc 23)
+unfolding call_table
+socket = ((refl, refl, refl, λ _ _. refl), (refl, refl, refl, λ _ _. refl))
+
+pub listen : CanReply "listen" [ 4, 16 ] (pos 0) × CanReply "listen" [ 4, 16 ] (negsuc 8)
+unfolding call_table
+listen = ((refl, refl, refl, λ _ _. refl), (refl, refl, refl, λ _ _. refl))
+
+pub shutdown : CanReply "shutdown" [ 4, 2 ] (pos 0) × CanReply "shutdown" [ 4, 2 ] (negsuc 106)
+unfolding call_table
+shutdown = ((refl, refl, refl, λ _ _. refl), (refl, refl, refl, λ _ _. refl))
+
+pub wrong_name : is_moved (call "socketpair" [ 2, 1, 6 ]) ≡ false
+wrong_name = refl
+
+pub wrong_count : is_moved (call "socket" [ 2, 1 ]) ≡ false
+wrong_count = refl
+
+-- One guest argument, no Darwin argument. Keep the two traces separate: the guest
+-- can see ENOMEM after kqueue has already returned a descriptor (epoll.h).
+pub data QueueAnswer : Type 0 where
+  opened : (descriptor : ℕ) → QueueAnswer
+  refused : (guest_errno_minus_one : ℕ) → QueueAnswer
+  setup_failed : (descriptor : ℕ) → QueueAnswer
+
+abbrev pub guest_result : QueueAnswer → ℤ
+guest_result (opened fd) = pos fd
+guest_result (refused error) = negsuc error
+guest_result (setup_failed _) = negsuc 11
+
+abbrev pub darwin_result : QueueAnswer → ℤ
+darwin_result (opened fd) = pos fd
+darwin_result (refused _) = negsuc 0
+darwin_result (setup_failed fd) = pos fd
+
+-- Project just kqueue, for calls that reach it. Unknown flags fail before it.
+abbrev pub kqueue : ThreadId → Transfer → QueueAnswer → Option (List Event)
+kqueue id it answer =
+    cond (is_plain it && same_name it.name "epoll_create1"
+      && elim it.arguments [ flags ∷ [] ↦ eqb flags 0 || eqb flags 0x80000 | _ ↦ false ])
+      (some (events id "kqueue" [] (darwin_result answer))) none
+
+pub kqueue_replies : (id : ThreadId) (answer : QueueAnswer)
+    → kqueue id (call "epoll_create1" [ 0 ]) answer
+      ≡ some (events id "kqueue" [] (darwin_result answer))
+kqueue_replies _ _ = refl
+
+pub epoll_create1 :
+    CanReply "epoll_create1" [ 0 ] (guest_result (opened 5))
+    × CanReply "epoll_create1" [ 0 ] (guest_result (refused 23))
+    × (kqueue 0 (call "epoll_create1" [ 0 ]) (opened 5) ≡ some (events 0 "kqueue" [] (pos 5)))
+    × (kqueue 0 (call "epoll_create1" [ 0 ]) (refused 23) ≡ some (events 0 "kqueue" [] (negsuc 0)))
+unfolding call_table
+epoll_create1 = ((refl, refl, refl, λ _ _. refl), (refl, refl, refl, λ _ _. refl), refl, refl)
+
+pub kqueue_setup_failure :
+    CanReply "epoll_create1" [ 0x80000 ] (guest_result (setup_failed 5))
+    × (kqueue 0 (call "epoll_create1" [ 0x80000 ]) (setup_failed 5)
+        ≡ some (events 0 "kqueue" [] (pos 5)))
+unfolding call_table
+kqueue_setup_failure = ((refl, refl, refl, λ _ _. refl), refl)
+
+pub no_kqueue : (answer : QueueAnswer)
+    → (kqueue 0 (call "epoll_create1" []) answer ≡ none)
+      × (kqueue 0 (call "epoll_create1" [ 1 ]) answer ≡ none)
+      × (kqueue 0 (call "close" [ 0 ]) answer ≡ none)
+no_kqueue _ = (refl, refl, refl)

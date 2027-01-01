@@ -181,6 +181,9 @@ program (`is_plain` in `specs/Trusted.antt`), so the Mac theorem covers a run pa
 
 | Number | Call | Name in the trace | Answered by |
 | --- | --- | --- | --- |
+| 20 | `kqueue()` via `epoll_create1(flags)` | `epoll_create1` | `epoll.h` |
+| 55 | `fchown` | `fchown` | `fs.h` |
+| 198, 201, 210 | `socket`, `listen`, `shutdown` | the same | `net.h` |
 | 57 | `close` | `close` | `shim.c` |
 | 23, 24 | `dup`, `dup3`, `dup2` | `dup`, `dup3`, `dup2` | `shim.c`; `dup2` is `dup3` to it |
 | 25 | `fcntl`: `F_DUPFD`, `F_DUPFD_CLOEXEC`, `F_GETFD`, `F_SETFD` | `fcntl_dupfd`, `fcntl_dupfd_cloexec`, `fcntl_getfd`, `fcntl_setfd` | `shim.c` |
@@ -199,6 +202,16 @@ arguments, and states that each name has a row for its replies. `fcntl` with a l
 The premise is `MacAnswers`: what macOS answers, translated by the gate and the shim, is a reply that
 the model's row allows, and nothing else happens to the program's memory (`no_other_effect`). It is
 assumed, not proved.
+
+`specs/Lemmas/NoBuffer.antt` proves that an entered call with an allowed reply adds exactly a
+request with its arguments and a reply with its signed result, preserving memory. It checks a
+success and a failure for each of `fchown`, `socket`, `listen`, `shutdown` and `epoll_create1`.
+`Descriptors.antt` decodes the same transfers from the guest call numbers and register values.
+
+The guest sees one flags argument for `epoll_create1`. The separate `kqueue` projection models
+the Darwin request with no arguments, returning a descriptor or −1. Invalid flags skip that call.
+Setup can still fail after `kqueue` succeeds, giving the guest −12. The projection assumes the
+shim's outcome. It covers neither the watch list nor later `epoll_ctl` or `epoll_wait` calls.
 
 `macrun_theorem/specs/Lemmas/Closing.antt` follows one `close` on closed terms, through both
 answers: the trap, the four turns, the way back and the `neg x1, x0` that reads the error. With 0,
