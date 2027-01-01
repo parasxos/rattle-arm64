@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+const MASK: u8 = 12;
+
+fn apply_mask(x: u8) -> u8 { x ^ MASK }
+
+fn adjust(x: u8) -> u8 { x ^ 1 }
+
+fn main() -> u8 { adjust(apply_mask(33)) }
