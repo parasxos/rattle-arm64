@@ -1,0 +1,174 @@
+# Tests outside rattle/tests on Apple Silicon
+
+On 1 January 2027 the Mac matched **130 program outputs and exits** and
+**70 compiler diagnostics** outside the [program suite](../README.md).
+The bootstrap image allocator crashed before the harness printed its test list.
+[Cases](cases.tsv) gives every diagnostic and program result.
+[Run excerpts](run.txt) cover the other checks.
+
+The source was [0.4.2](https://github.com/parasxos/rattle-arm64/tree/5682cfff3f6e0c4182c35f7bc048be98712c1c17)
+on macOS 27.3 (26C62), arm64, Python 3.11.2. All eight kit binaries and 21 library
+files matched the [delivery hashes](../../../community/mac-reproduction/0.4.2-delivery.json).
+Rust and Cargo were Homebrew 1.100.1. AnTT pins nightly-2026-08-15.
+
+## What ran
+
+| Area | Primary Bazel labels | Fresh Mac checks |
+| --- | ---: | --- |
+| Compiler | 857 | 45 baseline programs, 69 diagnostics, three statement comparisons. The runtime checks including sockets passed, as did six manifest, four fingerprint and 15 reuse tests. |
+| Library | 85 | 81 baseline programs including the local DNS server and signal test, one diagnostic. Includes all seven arena, one bump and four heap programs. |
+| Examples | 10 | All four direct program cases, chunks, ray tracer flaws, rounding and vote. |
+| Tools | 19 | The original float constants shell check found all 1,863 entries in core from a baseline build. Its Bazel build requests O3. |
+| Bootstrap image | 2 | Rust memory passed copies, moves, fills and comparisons. The allocator process died with SIGSEGV. |
+| Mac bootstrap | separate | Eight orchestration, seven cache and three stage 1 tests. The real serial and parallel builds each printed 41, produced identical 421,020 byte files and rejected a bad dependency. |
+| AnTT | separate | 2,293 core texts, 16 appendvec and 92 terms library tests. |
+
+[portable.py](portable.py) lists the 973 direct declarations, expanding the
+BUILD comprehensions and printing each primary test label. It counts manual
+and platform restricted tests. It counts one program per declaration, omitting
+extra generator and interpreter targets of the macro, suite aliases and
+proof actions on ordinary builds. Three local compiler case runners have
+their own kind. The separate Cargo inventory lists 299 test targets from
+26 packages, comprising 271 integration targets, 24 libraries and four binaries.
+These are different units. No overall pass percentage follows from the table.
+
+The baseline driver used the installed bootstrap compiler and library.
+The checks used declared stdout bytes, input, shell status, limits and a
+scratch directory argument. A signal has shell status 128 plus its number.
+The hosted compiler ran the diagnostic rule's `object --baseline` command.
+It had to exit 1 and match every byte of stderr. No Bazel proof ran.
+The statement scripts compare text. The orchestration and cache unit
+tests use substitutes. The stage 1 tests do no compiler rebuild.
+
+Five program declarations remain out. Two explicitly require O3. One
+requires x86-64 address space. Two require custom table space and limits
+on virtual memory that the Mac shell refuses. The library's distinct
+`std/tests/large_swap` and `threads/deep_join` cases did run. A matching exit
+does not establish that the Mac guest respects the shell's stack limit.
+
+## Evidence reused
+
+The fresh `antt-core --kernel new` run matched the first three columns of the
+[Linux fixture record](../../../arm64-evidence/dr/fixtures/results.tsv) byte for
+byte, including the header. Its SHA256 was
+`e658304028f0dae016151c0a264fa4a9b9eaa0b290c0df772ac56687f09b4d94`.
+1,012 positives were accepted directly and 102 after allowing the named
+axioms. Two positives, `OwnConstructorNamedPrimTwin` and
+`UsersNameUnderPrimTwin`, were refused as inputs under the reserved name
+`Prim`. All 1,177 negatives matched, 104 in the reader and 1,073 in the
+kernel. Both controls and 18 repaired negatives behaved as expected.
+This checks the header verdicts. Normal forms and surface fixtures still
+need Cargo's fixture gate. Only Linux ran the proved kernel.
+
+The 14 [earlier compatibility checks](../../proofs/compatibility/README.md)
+used the same Mac checker. Every input hash still matches this revision.
+Those checks include different flags on the same files, so they are kept
+separate. [Quick](../../modes/quick/record.json) and
+[O3](../../modes/optimised/record.json) also record the release compiler,
+as does the [smaller program comparison](../../sample/run.txt). They
+remain evidence for those cases only. The large [program run](../results/details.json)
+used sources at `7ae0392ad679` and a different compiler. Its totals stay
+with that run. None of those programs were rerun here.
+
+## List or check without compiling
+
+From this checkout, extract a fresh copy. The script expects this trusted
+archive and checks the label inventory. It does not authenticate edits to
+the extracted sources. The `--cargo` option lists commands
+for use in `antt/`.
+
+```sh
+REV=5682cfff3f6e0c4182c35f7bc048be98712c1c17
+HERE="$PWD/macos/suite/coverage"
+WORK=$(mktemp -d)
+mkdir "$WORK/src" "$WORK/out"
+git archive "$REV" antt arm64-evidence/dr/fixtures macos/bootstrap macos/cross.py \
+    macos/from-antt macos/host macos/observe/calls.tsv macos/hello.rt \
+    rattle/bootstrap/image rattle/compiler rattle/examples rattle/library \
+    rattle/tools rattle/third_party | tar -xf - -C "$WORK/src"
+python3 -B "$HERE/portable.py" "$WORK/src" > "$WORK/labels.tsv"
+python3 -B "$HERE/portable.py" "$WORK/src" --check
+python3 -B "$HERE/portable.py" "$WORK/src" --cargo > "$WORK/antt-commands"
+python3 -B "$HERE/test_portable.py"
+```
+
+`--check` checks the saved rows against declarations and fixtures, including
+exclusions, missing rows and duplicate labels. It checks the AnTT digest
+and the 14 prior inputs. With `--kit` it checks the installed hashes too.
+
+## Replay the portable groups
+
+These commands run unproved code, including local sockets. Use a disposable
+environment with Python 3.11 or later, the Apple command line tools, Cargo,
+rustc and the matching kit. [groups.sh](groups.sh) collects the commands
+used separately for the auxiliary checks. The AnTT Rust builds may fetch
+locked dependencies. No full compiler build is needed.
+
+```sh
+export KIT="$(brew --prefix rattle-arm64)/libexec" OUT="$WORK/out"
+python3 -B "$HERE/portable.py" "$WORK/src" --kit "$KIT" --run errors_test > "$WORK/errors"
+python3 -B "$HERE/portable.py" "$WORK/src" --kit "$KIT" --run program_test --jobs 2 > "$WORK/programs"
+LC_ALL=C sort "$WORK/errors" "$WORK/programs" > "$WORK/measured"
+tail -n +2 "$HERE/cases.tsv" | cmp - "$WORK/measured"
+(cd "$WORK/src" && bash "$HERE/groups.sh")
+```
+
+### Allocator failure
+
+To reproduce the failure separately, run the following in the extracted
+tree. The global allocator's `refill` and Rust's pthread mutex
+`OnceBox::initialize` alternate in the crashing stack. A scratch build
+changing only Linux's anonymous private mapping flags from `0x22` to Darwin's
+`0x1002` crashed the same way.
+
+```sh
+cd "$WORK/src"
+rustc --edition 2024 --test -O -Cllvm-args=-opt-disable=ipsccp,argpromotion \
+    -Cllvm-args=-opt-bisect-verbose=false rattle/bootstrap/image/allocator.rs -o "$OUT/allocator"
+(ulimit -c 0 && "$OUT/allocator")
+```
+
+A separate diagnostic kept the system allocator for the harness. The size
+classes and cross thread churn then passed. The span test allocates through
+`Vec`, so running it this way would test the system allocator. This gives
+no pass for the release allocator.
+
+```sh
+mkdir -p "$OUT/direct/allocator"
+sed 's/PRIVATE_ANONYMOUS: i32 = 0x22;/PRIVATE_ANONYMOUS: i32 = 0x1002;/' \
+    rattle/bootstrap/image/allocator.rs > "$OUT/direct/allocator.rs"
+sed '/^#\[global_allocator\]/d' rattle/bootstrap/image/allocator/tests.rs > "$OUT/direct/allocator/tests.rs"
+rustc --edition 2024 --test -O -Cllvm-args=-opt-disable=ipsccp,argpromotion \
+    -Cllvm-args=-opt-bisect-verbose=false "$OUT/direct/allocator.rs" -o "$OUT/direct-test"
+"$OUT/direct-test" --exact tests::each_size_gets_the_smallest_class_that_fits \
+    tests::blocks_keep_their_bytes_as_threads_come_and_go
+```
+
+## Remaining work by component
+
+Owners below are the responsible source components. These are replay
+commands, with no new Linux result claimed. Use a full checkout at the
+revision above. For Bazel run from `rattle/` with the matching Linux
+`build/rattle`. Name manual labels explicitly. See the [AArch64
+prerequisites](../../../rattle/compiler/backend/aarch64/BUILDING.md).
+
+| Owner | Dependency or gap | Command |
+| --- | --- | --- |
+| Compiler and Bazel harness | Linux build graph, including 208 printing cases, 73 crate harnesses, 13 Rust facade tests and the local case runners | `bazel test --define checked=off //compiler/...` |
+| Compiler proofs | Theorem and verdict suites, including manual labels | `bazel test //compiler:proved //compiler:verdicts` |
+| AArch64 backend | Linux proof view and explicit replay of both kernels | `bazel test --define=a64_logic=on --disk_cache= //compiler/backend/aarch64:proved //compiler/backend/aarch64:twins_test` then the ten explicit labels below |
+| Compiler optimization | O3 cases outside this baseline run | `bazel test //compiler/backend/abi/tables/tests/wide_fields:wide_fields_optimized_test //compiler/backend/tests/exposed:exposed.o3_test` |
+| Library | Linux virtual memory limits, plus the Intel address space case on x86-64 Linux | `bazel test //library/std/tests/threads/left_stacks:left_stacks_test //library/std/tests/threads/released:released_test //library/std/tests/remapping:remapping_test` |
+| Examples | exprc executes its emitted x86 Linux image. The ray tracer demo compares several renderers using GNU utilities. Verdicts and migration need the build graph. | `bazel test --define checked=off //examples/... //examples/migration:migration_test` |
+| Tools | ELF instrumentation, MIR and object files for stack depth, format and frame harnesses. The unwinder needs AArch64 Linux with GDB. | `bazel test --define checked=off //tools/...` then `bazel test //tools/gdb/tests:unwind_test` |
+| Bootstrap image | Linux allocator flags and mutex behavior | `bazel test //bootstrap/image:allocator_test //bootstrap/image:memory_test` |
+| AnTT | Linux proved kernel. The remaining Cargo targets are unmeasured here and may be portable. From `antt/` | `cargo test --locked -p antt --test fixture_gate` and `cargo test --locked --workspace` |
+| Bootstrap | Linux self rebuild compares stages 4 and 5. The two host handoff needs ARM64 Linux with 4 KiB pages and LSE. | `./bootstrap.sh` then from the repository root `JOBS=2 bash macos/bootstrap/linux.sh "$HOME/rattle-handoff"`. Transfer and verify the [handoff](../../bootstrap/README.md), then run `python3 -B macos/bootstrap/mac.py "$HOME/rattle-handoff" "$HOME/rattle-native"` on the Mac. |
+
+For the ten manual replay labels, use the inventory from the first block
+and an absolute path for `WORK`. From `rattle/` on ARM64 Linux run
+
+```sh
+awk -F '\t' '$2 == "kernel_replay_test" {print $1}' "$WORK/labels.tsv" |
+    xargs bazel test --define=a64_logic=on --test_env=RATTLE_REVISION="$(git rev-parse HEAD)"
+```

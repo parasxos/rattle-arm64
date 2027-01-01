@@ -1,0 +1,231 @@
+[manifest_test.py]
+test_a_proof_step_that_no_test_needs_covers_nothing (__main__.Manifest.test_a_proof_step_that_no_test_needs_covers_nothing) ... ok
+test_records_sources_exclusions_and_configuration (__main__.Manifest.test_records_sources_exclusions_and_configuration) ... ok
+test_refuses_a_build_without_replacements (__main__.Manifest.test_refuses_a_build_without_replacements) ... ok
+test_refuses_a_changed_replacement (__main__.Manifest.test_refuses_a_changed_replacement) ... ok
+test_refuses_a_crate_that_its_proof_read_differently (__main__.Manifest.test_refuses_a_crate_that_its_proof_read_differently) ... ok
+test_refuses_a_missing_replacement (__main__.Manifest.test_refuses_a_missing_replacement) ... ok
+Ran 6 tests in 0.015s
+OK
+
+[test_fingerprint.py]
+test_a_changed_definition_is_refused_by_name_until_reviewed (__main__.Fingerprints.test_a_changed_definition_is_refused_by_name_until_reviewed) ... ok
+test_a_changed_statement_is_refused (__main__.Fingerprints.test_a_changed_statement_is_refused) ... ok
+test_a_difference_that_the_short_hashes_miss_is_refused (__main__.Fingerprints.test_a_difference_that_the_short_hashes_miss_is_refused) ... ok
+test_an_edit_of_the_proof_changes_nothing (__main__.Fingerprints.test_an_edit_of_the_proof_changes_nothing) ... ok
+Ran 4 tests in 0.639s
+OK
+
+[test_reuse.py]
+test_a_changed_expected_refusal_makes_its_row_stale (__main__.Reuse.test_a_changed_expected_refusal_makes_its_row_stale) ... ok
+test_a_changed_judge_makes_every_row_stale (__main__.Reuse.test_a_changed_judge_makes_every_row_stale) ... ok
+test_a_changed_mutation_makes_its_row_stale (__main__.Reuse.test_a_changed_mutation_makes_its_row_stale) ... ok
+test_a_disagreeing_replay_fails_and_bars_the_record (__main__.Reuse.test_a_disagreeing_replay_fails_and_bars_the_record) ... ok
+test_a_failed_run_is_never_reused (__main__.Reuse.test_a_failed_run_is_never_reused) ... ok
+test_a_missing_record_runs (__main__.Reuse.test_a_missing_record_runs) ... ok
+test_a_reachable_file_makes_the_rows_that_reach_it_stale (__main__.Reuse.test_a_reachable_file_makes_the_rows_that_reach_it_stale) ... ok
+test_an_expired_or_future_record_runs (__main__.Reuse.test_an_expired_or_future_record_runs) ... ok
+test_an_ineffective_mutation_is_never_reused (__main__.Reuse.test_an_ineffective_mutation_is_never_reused) ... ok
+test_changed_copy_logic_makes_every_row_stale (__main__.Reuse.test_changed_copy_logic_makes_every_row_stale) ... ok
+test_the_run_sees_the_reachable_files_alone (__main__.Reuse.test_the_run_sees_the_reachable_files_alone) ... ok
+test_the_sample_is_repeatable (__main__.Reuse.test_the_sample_is_repeatable) ... ok
+test_timing_data_and_job_split_keep_the_rows (__main__.Reuse.test_timing_data_and_job_split_keep_the_rows) ... ok
+test_tool_environment_and_image_make_every_row_stale (__main__.Reuse.test_tool_environment_and_image_make_every_row_stale) ... ok
+test_unchanged_is_reused_and_sampled (__main__.Reuse.test_unchanged_is_reused_and_sampled) ... ok
+Ran 15 tests in 0.429s
+OK
+
+[test_bootstrap.py]
+test_bad_program_output (__main__.Bootstrap.test_bad_program_output) ... ok
+test_changed_object_or_checksum (__main__.Bootstrap.test_changed_object_or_checksum) ... ok
+test_differing_assembly_has_no_installation (__main__.Bootstrap.test_differing_assembly_has_no_installation) ... ok
+test_graph (__main__.Bootstrap.test_graph) ... ok
+test_payload_and_install (__main__.Bootstrap.test_payload_and_install) ... ok
+test_rehashed_bad_flags (__main__.Bootstrap.test_rehashed_bad_flags) ... ok
+test_reject_link_instead_of_data (__main__.Bootstrap.test_reject_link_instead_of_data) ... ok
+test_syntax (__main__.Bootstrap.test_syntax) ... ok
+Ran 8 tests in 0.150s
+OK
+
+[test_cache.py]
+test_change_during_build_withholds_output (__main__.CacheTests.test_change_during_build_withholds_output) ... ok
+test_concurrent_publication (__main__.CacheTests.test_concurrent_publication) ... ok
+test_flags_compiler_library_and_corruption (__main__.CacheTests.test_flags_compiler_library_and_corruption) ... ok
+test_graph_incremental_matches_clean (__main__.CacheTests.test_graph_incremental_matches_clean) ... ok
+test_interruption_and_recovery (__main__.CacheTests.test_interruption_and_recovery) ... ok
+test_publish_from_another_volume (__main__.CacheTests.test_publish_from_another_volume) ... ok
+test_symlinks_and_nested_cache (__main__.CacheTests.test_symlinks_and_nested_cache) ... ok
+Ran 7 tests in 16.750s
+OK
+
+[test_stage1.py]
+test_a_missing_vendor_folder_is_named (__main__.Stage1Test.test_a_missing_vendor_folder_is_named) ... ok
+test_an_output_that_differs_is_refused (__main__.Stage1Test.test_an_output_that_differs_is_refused) ... ok
+test_each_segment_starts_on_the_page (__main__.Stage1Test.test_each_segment_starts_on_the_page) ... ok
+Ran 3 tests in 0.023s
+OK
+
+[test_jobs]
+PASS serial: left and right ran one after the other, base first, app last, printed 41
+PASS parallel: left and right overlapped for 1.5 s, base first, app last, printed 41
+PASS both programs are the same 421020 bytes
+PASS wrong type in left: status 1, no program, app never started
+
+[runtime]
+PASS filesystem, Linux AArch64 status buffers, directory reads, dup/dup3/fcntl aliases and errno
+Darwin descriptor, vector I/O and polling tests passed
+PASS signal subscription, delivery and invalid requests
+PASS posix_spawn, literal argv, environment, signal defaults, waitpid and errno
+128 MiB sparse discard, peak RSS increase 0 bytes
+128 MiB sparse discard, peak RSS increase 0 bytes
+128 MiB sparse discard, peak RSS increase 0 bytes
+PASS guest page ownership, discard, release, protection and sparse allocation
+128 MiB sparse discard, peak RSS increase 0 bytes
+PASS guest page ownership, discard, release, protection and sparse allocation
+PASS invalid family, missing pointer, bad fd, unsupported options, flags and addresses
+PASS IPv4, IPv6 and Unix sockaddr conversion, truncation and unaligned length
+PASS sendmsg and recvmsg refusals, and the header bytes that recvmsg writes
+PASS Unix datagram DNS wire fixture
+PASS Unix stream and datagram pairs, vectored I/O and SIGPIPE suppression
+PASS Unix pathname bind, connect, accept and peer address
+PASS TCP options
+PASS TCP loopback, accept4 flags, nonblocking read, options, EOF
+PASS UDP IPv4 socket options and timeout
+PASS local UDP DNS query and answer
+PASS UDP IPv4 loopback, timeouts, peek, bounded names, vectored I/O, truncation and empty receives
+PASS UDP IPv6 socket options and timeout
+PASS local UDP DNS query and answer
+PASS UDP IPv6 loopback, timeouts, peek, bounded names, vectored I/O, truncation and empty receives
+PASS N09 N14 filesystem, metadata and errors
+PASS N12 pipes and signal delivery
+PASS guest page discard and compatibility fallback
+PASS N11 local socket suite
+PASS N10 spawn and wait through the Darwin gate
+PASS N08 direct libSystem identity calls and preserved guest registers
+PASS D10 Mach-O minimum OS selection
+PASS N13 thread creation, release/acquire and futex synchronization
+
+[antt]
+accept, kernel new: 1116 files: 1012 accepted, 102 policy, 0 rejected, 2 input, 0 none
+reject, kernel new: 1177 files: 0 accepted, 0 policy, 1177 rejected, 0 input, 0 none
+rejected, kernel new: 1073 by the kernel, 104 by the reader before a kernel is asked
+control, kernel new: accept/signatures/Nat changed: accepted then rejected
+control, kernel new: reject/core/ALetThatStandsAsATypeBindsWhatIsOfAnotherType changed: rejected then accepted
+repaired negatives that kernel new accepts: 18 of 18
+not as the fixture says (after allowing named axioms): 2
+   accept/core/OwnConstructorNamedPrimTwin new ('input', '', '')
+   accept/core/UsersNameUnderPrimTwin new ('input', '', '')
+
+[cargo]
+running 16 tests
+test sha_ni::tests::no_block_changes_nothing ... ok
+test tests::push_publish_get_truncate ... ok
+test tests::a_reservation_above_isize_max_bytes_is_refused ... ok
+test tests::a_slot_written_before_its_entry_is_published_is_invisible_until_it_is ... ok
+test sha_ni::tests::nist_vectors ... ok
+test tests::capacity_is_a_refusal_not_growth ... ok
+test tests::reading_past_the_published_length_panics - should panic ... ok
+test tests::the_index_finds_what_was_inserted_and_confirms_candidates ... ok
+test tests::a_large_reservation_costs_nothing_until_written ... ok
+test tests::a_live_reader_reads_what_has_been_published_since ... ok
+test tests::an_index_probed_while_written_never_yields_an_unpublished_id ... ok
+test tests::readers_chasing_a_publishing_writer_see_only_written_values ... ok
+test tests::the_writer_moves_between_threads_and_stays_the_only_one ... ok
+test tests::truncating_below_the_published_length_panics - should panic ... ok
+test tests::a_reader_that_takes_the_node_length_first_can_read_whatever_a_visible_node_names ... ok
+test tests::writing_across_a_chunk_boundary_commits_the_next_chunk ... ok
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.03s
+running 92 tests
+test inline_buf::tests::spills_in_order_and_reads_as_a_slice ... ok
+test hash::tests::padding_boundaries_and_incremental_agreement ... ok
+test level::tests::a_level_is_five_words ... ok
+test level::tests::arithmetic_is_bounded_not_wrapping ... ok
+test level::tests::normal_form_is_insensitive_to_association_order_and_distribution_of_succ ... ok
+test level::tests::scoping ... ok
+test level::tests::saturation_identifies_redundant_constants ... ok
+test level::tests::display_is_minimal ... ok
+test level::tests::storage_is_invisible ... ok
+test level::tests::succ_moves_every_summand ... ok
+test level::tests::summands_round_trip_and_normalize ... ok
+test native::tests::a_requirement_must_be_named_explicitly ... ok
+test native::tests::a_badly_spelled_name_panics_at_construction - should panic ... ok
+test native::tests::a_dangling_requirement_panics_at_construction - should panic ... ok
+test native::tests::a_duplicate_name_panics_at_construction - should panic ... ok
+test native::tests::a_self_requirement_panics_at_construction - should panic ... ok
+test native::tests::empty_and_repeated_names_are_refused ... ok
+test native::tests::an_unknown_name_is_refused_and_the_known_ones_listed ... ok
+test native::tests::select_names_in_any_order_yields_the_set_in_registration_order ... ok
+test native::tests::literals_that_agree_in_their_low_bytes_hash_apart ... ok
+test globals::tests::a_read_is_looked_for_through_everything_that_the_item_mentions ... ok
+test native::tests::one_module_in_two_extensions_panics_at_construction - should panic ... ok
+test hash::tests::the_portable_code_meets_the_vectors ... ok
+test native::tests::the_default_set_is_empty_and_equal_to_an_empty_selection ... ok
+test hash::tests::nist_vectors ... ok
+test print::live_names_random::names_undo_discipline_random ... ok
+test print::live_names_random::a_fresh_name_is_free_beside_the_greatest_suffixes ... ok
+test print::live_names_random::a_label_underscore_is_told_from_the_placeholder ... ok
+test native::tests::a_session_carries_the_set_it_was_opened_with_and_refuses_a_late_change ... ok
+test syntax::scratch::tests::a_run_has_consecutive_ids ... ok
+test globals::tests::an_item_refused_by_its_doors_walk_leaves_its_block_closed ... ok
+test syntax::scratch::tests::an_id_is_issued_once ... ok
+test syntax::scratch::tests::tables_that_interleave_have_disjoint_extents ... ok
+test syntax::scratch::tests::a_table_that_draws_alone_wastes_no_id ... ok
+test stack::tests::the_probe_fires_inside_the_stack_and_only_when_limited ... ok
+test syntax::scratch::tests::the_ids_run_out_in_words_not_by_wrapping ... ok
+test syntax::tests::a_capacity_fits_a_quarter_of_the_limit_and_wastes_little ... ok
+test syntax::tests::a_full_run_table_is_named_with_its_own_capacity ... ok
+test syntax::tests::a_hand_counts_only_what_it_wrote ... ok
+test globals::tests::debug_text_does_not_tell_two_sessions_apart ... ok
+test syntax::tests::a_hand_counts_its_scratch_ids_by_itself ... ok
+test syntax::scratch::tests::an_extent_is_lengthened_by_a_bounded_stretch ... ok
+test syntax::tests::a_repeated_level_gets_the_same_id_from_the_arenas_own_map ... ok
+test syntax::tests::a_name_that_an_unwinding_left_in_the_index_keeps_one_id ... ok
+test syntax::tests::a_node_that_a_published_run_names_and_the_task_arena_does_not_hold_is_not_read - should panic ... ok
+test syntax::tests::a_name_or_level_one_past_the_end_is_refused ... ok
+test syntax::tests::a_shared_subterm_is_shifted_once_per_use ... ok
+test syntax::tests::after_a_reset_a_level_is_minted_again_under_a_new_id ... ok
+test syntax::tests::children_before_parents_is_accepted ... ok
+test syntax::tests::a_walk_refuses_a_node_that_names_a_later_term - should panic ... ok
+test syntax::tests::forward_references_are_refused - should panic ... ok
+test syntax::tests::more_nodes_bring_no_less_room_for_literals ... ok
+test syntax::tests::names_are_interned ... ok
+test syntax::tests::each_full_table_is_the_one_named ... ok
+test syntax::tests::reset_forgets_the_levels_a_task_arena_remembered ... ok
+test syntax::tests::in_a_tree_of_constructors_the_nodes_fill_before_the_arguments ... ok
+test syntax::scratch::tests::threads_never_share_an_id ... ok
+test syntax::tests::settle_publishes_closed_blocks_not_the_open_segment ... ok
+test syntax::tests::settle_then_build_on_keeps_every_id ... ok
+test syntax::tests::tm_is_small_and_copy ... ok
+test syntax::tests::two_refusals_name_no_table ... ok
+test syntax::tests::unsettled_interned_entries_are_invisible_to_tasks ... ok
+test syntax::tests::scratch_over_the_shared_arena ... ok
+test globals::tests::a_poisoned_session_admits_nothing ... ok
+test syntax::tests::what_shifting_keeps_is_the_same_node ... ok
+test tests::a_draft_names_older_things::it_belongs_to_one_arena_and_to_no_task_or_open_region ... ok
+test tests::a_draft_names_older_things::a_full_arena_takes_none_of_it ... ok
+test tests::a_draft_names_older_things::it_is_what_add_would_have_made ... ok
+test syntax::tests::the_default_arena_follows_the_process_address_space ... ok
+test tests::a_draft_names_older_things::its_handles_are_not_a_regions ... ok
+test tests::a_draft_names_older_things::where_another_draft_was_written_gives_older_things_or_nothing ... ok
+test tests::a_draft_names_older_things::its_handles_name_nothing_outside_it ... ok
+test tests::derivation::a_nest_beside_a_mentioned_field_is_derived_in_linear_space ... ok
+test tests::derivation::an_overrun_noticed_at_the_next_constructor_is_reported_against_the_one_before ... ok
+test tests::derivation::the_derivation_stops_at_the_limit_among_many_sorts ... ok
+test globals::tests::what_is_made_for_a_session_holds_a_share_of_its_token_for_life ... ok
+test tests::ids_end::definitions ... ok
+test syntax::scratch::tests::a_table_loses_ids_by_what_it_issued ... ok
+test tests::ids_end::the_real_end_is_below_the_u32_space ... ok
+test tests::ids_end::reserved_ids ... ok
+test tests::walks::a_read_holds_its_item_and_its_kind_whole ... ok
+test tests::walks::a_root_below_the_segment_that_names_a_later_term_is_refused - should panic ... ok
+test tests::walks::the_walk_of_what_is_reachable_does_not_turn_on_where_the_block_is_said_to_begin ... ok
+test tests::derivation::the_derivation_stops_at_the_limit_whatever_the_signature_shares ... ok
+test tests::derivation::deep_boundary_faces_are_derived_in_linear_space ... ok
+test syntax::scratch::tests::tables_that_interleave_keep_what_they_drew ... ok
+test hash::tests::the_cpus_instructions_and_the_portable_code_agree ... ok
+test tests::derivation::a_million_argument_spine_is_rescoped_on_a_small_stack ... ok
+test syntax::tests::fold_cof_makes_a_recursions_calls_in_its_order ... ok
+test syntax::tests::a_term_nested_a_million_deep_is_shifted_on_a_small_stack ... ok
+test tests::derivation::each_reader_of_a_deep_face_stops_at_the_end_of_the_stack ... ok
+test syntax::tests::shifting_a_tree_gives_the_tree_with_its_free_variables_raised ... ok
+test result: ok. 92 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
