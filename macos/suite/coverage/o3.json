@@ -1,0 +1,57 @@
+{
+  "//compiler/backend/abi/tables/tests/wide_fields:wide_fields_optimized_test": {
+    "build": {
+      "flags": [
+        "--unproved",
+        "-O3",
+        "--whole-program",
+        "--no-fallback",
+        "--notes"
+      ],
+      "inputs": {
+        "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+        "image": "774f42fe6cd24cfd418e77c9dec324995025859ba43690b980f38ef22ddd1f66",
+        "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+        "output": "d00351d79d7d4fb795eabb1ba08f96c328082c4ab2f6e9098605f8c6f8a6aa72",
+        "source/wide_fields_optimized": "e674b2e2b9210a44ebfa3712cc2b345a92cc192988418dc1df3379d5702fef12"
+      },
+      "stderr": "note: this build checks no proof, so no theorem covers it"
+    },
+    "exit": 0,
+    "stderr_bytes": 0,
+    "stdout_bytes": 0
+  },
+  "//compiler/backend/tests/exposed:exposed.o3_test": {
+    "build": {
+      "attempt": 1,
+      "compiled_by": "rattle-host verdict -O3 --whole-program",
+      "compiler_revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+      "coverage": "mac_fair_built_beside applies under premises that report.py names.",
+      "fallbacks": [],
+      "file_check": true,
+      "inputs": {
+        "checker": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+        "compiler": "6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8",
+        "image": "37ea14e4649644e0bf0a1b0e2b88e7cbb0cb4787f556ae7a8ef7c53df1240614",
+        "linker": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+        "output": "a889956c025ca4a498d4c8037a1883c3a66315b4f477d181f5bd954a9d565242",
+        "source/exposed": "74d25b55508a2eeebdbc3416e71479ebcb4fe019eb2559c4b2727d0c8106175c",
+        "transformed.mir": "7b16905edd7552e8843d0e8a2c671f0baabd2353c54d046eb1dcacef2a8acfb2",
+        "verdict.mir": "570fa2d317d949e029f9e5c0881fc0b8df7b4b5dae46019c33589e20896a19a2"
+      },
+      "level": "o3",
+      "retries": [],
+      "settings": [
+        "-O3",
+        "--whole-program"
+      ],
+      "thread_starts": [],
+      "verified": "the program's MIR, under the ARM64 Linux model",
+      "writer": "rattle-native"
+    },
+    "exit": 2,
+    "stderr_bytes": 0,
+    "stdout_bytes": 0
+  },
+  "revision": "5682cfff3f6e0c4182c35f7bc048be98712c1c17"
+}

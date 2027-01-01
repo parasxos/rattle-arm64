@@ -1,10 +1,11 @@
 # Tests outside rattle/tests on Apple Silicon
 
-On 1 January 2027 the Mac matched **130 program outputs and exits** and
+On 1 January 2027 the Mac matched **130 baseline program outputs and exits** and
 **70 compiler diagnostics** outside the [program suite](../README.md).
+Both [whole program O3 cases](o3.json) passed separately on the same kit.
 The Darwin test build ran all three upstream tests with the bootstrap
 allocator installed globally. The unadapted Linux build still crashes on Mac.
-[Cases](cases.tsv) gives every diagnostic and program result.
+[Cases](cases.tsv) retains the baseline results and exclusions.
 [Run excerpts](run.txt) cover the other checks.
 
 The source was [0.4.2](https://github.com/parasxos/rattle-arm64/tree/5682cfff3f6e0c4182c35f7bc048be98712c1c17)
@@ -16,7 +17,7 @@ Rust and Cargo were Homebrew 1.100.1. AnTT pins nightly-2026-08-15.
 
 | Area | Primary Bazel labels | Fresh Mac checks |
 | --- | ---: | --- |
-| Compiler | 857 | 45 baseline programs, 69 diagnostics, three statement comparisons. The runtime checks including sockets passed, as did six manifest, four fingerprint and 15 reuse tests. |
+| Compiler | 857 | 45 baseline programs, two separate O3 programs, 69 diagnostics, three statement comparisons. The runtime checks including sockets passed, as did six manifest, four fingerprint and 15 reuse tests. |
 | Library | 85 | 81 baseline programs including the local DNS server and signal test, one diagnostic. Includes all seven arena, one bump and four heap programs. |
 | Examples | 10 | All four direct program cases, chunks, ray tracer flaws, rounding and vote. |
 | Tools | 19 | The original float constants shell check found all 1,863 entries in core from a baseline build. Its Bazel build requests O3. |
@@ -41,7 +42,7 @@ It had to exit 1 and match every byte of stderr. No Bazel proof ran.
 The statement scripts compare text. The orchestration and cache unit
 tests use substitutes. The stage 1 tests do no compiler rebuild.
 
-Five program declarations remain out. Two explicitly require O3. One
+Of five baseline exclusions, the two O3 cases ran separately. One
 requires x86-64 address space. Two require custom table space and limits
 on virtual memory that the Mac shell refuses. The library's distinct
 `std/tests/large_swap` and `threads/deep_join` cases did run. A matching exit
@@ -114,6 +115,35 @@ tail -n +2 "$HERE/cases.tsv" | cmp - "$WORK/measured"
 (cd "$WORK/src" && bash "$HERE/groups.sh")
 ```
 
+### Whole program O3
+
+The [O3 replay](o3.py) reads just the two declarations and their program
+sources from the pinned Git revision. Use the 0.4.2 kit with its matching
+proof records. From this checkout run
+
+```sh
+python3 -B macos/suite/coverage/o3.py "$(brew --prefix rattle-arm64)/libexec"
+```
+
+A separate check matched all 39 files in the delivery record. Both
+programs ran as arm64 Mac executables with empty stdout and stderr.
+The [O3 record](o3.json) keeps these results separate from the baseline.
+
+* `exposed.o3_test` returned 2. `rattle-mac --o3 --no-fallback` reused the
+  packed core proof and recorded a successful first attempt with
+  `-O3 --whole-program`, no retries and no fallbacks. Two builds produced
+  identical verdict records and executable hashes. The verdict checks
+  the program's MIR under the ARM64 Linux model. This run leaves the
+  [Mac launch and compiler assumptions](../../native/report.py) unchecked.
+* `wide_fields_optimized_test` returned 0. Its rule sets `proved = False`.
+  The launcher refused `--unproved --o3` with exit 2. The same kit's
+  `rattle-host build --unproved -O3 --whole-program --no-fallback --notes`
+  accepted the full library graph. Its only note said the build checks no
+  proof. `rattle-native --image` wrote the Mac executable from the ELF.
+  Early runs with different absolute source paths had different hashes.
+  Both files include the source filename, so the replay passes `src/main.rt`
+  relative to the project.
+
 ### Global allocator on Darwin
 
 From a checkout with the pinned allocator files, run the focused test with
@@ -181,7 +211,7 @@ prerequisites](../../../rattle/compiler/backend/aarch64/BUILDING.md).
 | Compiler and Bazel harness | Linux build graph, including 208 printing cases, 73 crate harnesses, 13 Rust facade tests and the local case runners | `bazel test --define checked=off //compiler/...` |
 | Compiler proofs | Theorem and verdict suites, including manual labels | `bazel test //compiler:proved //compiler:verdicts` |
 | AArch64 backend | Linux proof view and explicit replay of both kernels | `bazel test --define=a64_logic=on --disk_cache= //compiler/backend/aarch64:proved //compiler/backend/aarch64:twins_test` then the ten explicit labels below |
-| Compiler optimization | O3 cases outside this baseline run | `bazel test //compiler/backend/abi/tables/tests/wide_fields:wide_fields_optimized_test //compiler/backend/tests/exposed:exposed.o3_test` |
+| Compiler optimization | Linux Bazel replay of the two Mac O3 results | `bazel test //compiler/backend/abi/tables/tests/wide_fields:wide_fields_optimized_test //compiler/backend/tests/exposed:exposed.o3_test` |
 | Library | Linux virtual memory limits, plus the Intel address space case on x86-64 Linux | `bazel test //library/std/tests/threads/left_stacks:left_stacks_test //library/std/tests/threads/released:released_test //library/std/tests/remapping:remapping_test` |
 | Examples | exprc executes its emitted x86 Linux image. The ray tracer demo compares several renderers using GNU utilities. Verdicts and migration need the build graph. | `bazel test --define checked=off //examples/... //examples/migration:migration_test` |
 | Tools | ELF instrumentation, MIR and object files for stack depth, format and frame harnesses. The unwinder needs AArch64 Linux with GDB. | `bazel test --define checked=off //tools/...` then `bazel test //tools/gdb/tests:unwind_test` |
