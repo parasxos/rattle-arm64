@@ -115,8 +115,10 @@ The live counter is a separate manual exercise.
 The [machine record and 25 command results](measured-20270101.json)
 include both source revisions, input hashes, arguments, build times,
 run times, exit codes, stdout hashes, CPU and peak RSS. The host was an
-M2 Max with 64 GiB, macOS 27.3 (26C62), SDK 27.3 (26C57) and Xcode 27.3
-(27C47). The starting one minute load average was 45.95. No speed ranking
+M2 Max with 64 GiB, macOS 27.3 (26C62), Xcode 27.3 (27C47) and default SDK 27.3 (26C57).
+This is the SDK reported by `xcrun`. A linker can select a
+[different SDK](../mac-reproduction/README.md#compare-the-installed-files-to-the-release-staging-directory).
+We did not capture the effective SDK of each command. The starting one minute load average was 45.95. No speed ranking
 can be inferred from this sample.
 
 Both kits used their baseline generators. The first kit alternated
