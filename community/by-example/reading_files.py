@@ -8,7 +8,7 @@ import re
 import subprocess
 import tempfile
 
-from check import lessons
+from check import REV, lessons
 
 SHA256 = "5f19bc6da2134dd429ca66fca932c84c7ea967ff4dd5b1bd5d760ecf89dceaed"
 
@@ -26,8 +26,11 @@ def run(root, name, status, stdout=b"", stderr=b""):
     print(f"{name or '(no argument)'}: exit {status}, {message}")
 
 
-def check(repo):
-    row, = (item for item in lessons(repo) if item["slug"] == "reading-files")
+def check(repo, revision=REV, driver="rattle-mac"):
+    if not re.fullmatch(r"[a-f0-9]{40}", revision):
+        raise ValueError("use a full Git commit ID")
+    print(f"Reading files at {revision}", flush=True)
+    row, = (item for item in lessons(repo, revision) if item["slug"] == "reading-files")
     file, = row["files"]
     source = (file["code"] + "\n").encode("utf-8")
     if file["path"] != "src/main.rt" or hashlib.sha256(source).hexdigest() != SHA256:
@@ -36,7 +39,7 @@ def check(repo):
     with tempfile.TemporaryDirectory() as work:
         root = Path(work)
         (root / "main.rt").write_bytes(source)
-        subprocess.run(["rattle-mac", "main.rt", "--unproved", "-o", "reading_files"],
+        subprocess.run([driver, "main.rt", "--unproved", "-o", "reading_files"],
                        cwd=root, stdin=subprocess.DEVNULL, check=True, timeout=15)
         (root / "note.txt").write_bytes(b"hello\n")
         (root / "unicode.txt").write_bytes("éπ🌍".encode("utf-8"))  # Three characters, eight bytes.
@@ -53,7 +56,17 @@ def check(repo):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repo", type=Path, help="local drpaneas/rattlebyexample repository")
+    parser.add_argument("--head", action="store_true", help="read the current guide commit, still require reviewed lesson bytes")
+    parser.add_argument("--driver", type=Path, help="absolute path to the Mac compiler")
+    args = parser.parse_args()
+    if args.driver and not args.driver.is_absolute():
+        parser.error("--driver must be an absolute path")
     try:
-        check(parser.parse_args().repo)
+        rev = REV
+        if args.head:
+            rev = subprocess.check_output(
+                ["git", "--no-replace-objects", "-C", args.repo, "rev-parse", "--verify", "HEAD^{commit}"],
+                text=True, timeout=15).strip()
+        check(args.repo, rev, args.driver or "rattle-mac")
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         raise SystemExit(str(error))

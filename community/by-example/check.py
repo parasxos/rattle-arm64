@@ -13,14 +13,14 @@ REV = "9134a74ce0c38f2eff424023d7138f126b6b898f"
 LIBS = "core,os,access,heap,global,alloc,std"
 
 
-def lessons(repo):
+def lessons(repo, revision=REV):
     def git(*args):
         return subprocess.check_output(["git", "--no-replace-objects", "-C", repo, *args], timeout=15)
 
     # Read the pinned blobs directly. No checkout, JS, npm or Bazel needed.
-    for name in git("ls-tree", "--name-only", REV, "content/").decode().splitlines():
+    for name in git("ls-tree", "--name-only", revision, "content/").decode().splitlines():
         if name.endswith(".json"):
-            yield from json.loads(git("show", f"{REV}:{name}"))
+            yield from json.loads(git("show", f"{revision}:{name}"))
 
 
 def compile_one(kit, lesson, root):
