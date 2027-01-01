@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline parser controls. These synthetic rows are never build evidence."""
+from copy import deepcopy
 from pathlib import Path
 import sys
 import tempfile
@@ -43,6 +44,42 @@ class Controls(unittest.TestCase):
         self.assertEqual(self.verdict("ERROR: /compiler/backend/build/specializing/BUILD.bazel:34"), "failed")
         self.rows["link"].update(xml="failed", source="other")
         self.assertEqual(self.verdict(), "failed")
+
+    def test_evicted_cache(self):
+        old = deepcopy(self.rows)
+        row = self.rows["backend"]
+        row.update(checked={}, kernels=[], missing=["crate-needs"])
+
+        def result():
+            return bazel.judge(self.rows, self.sources, self.log, {"snapshot": old})
+
+        self.assertEqual(self.verdict(), "incomplete")
+        self.assertEqual(result()["quick_gates"], "passed")
+        restored = result()["gates"]["backend"]
+        self.assertEqual(restored["restored_from"], "snapshot")
+        self.assertEqual(restored["evicted"], ["crate-needs"])
+        self.assertEqual(row["checked"], {})
+        for key, value in (("xml", "missing"), ("missing", ["crate-needs", "typing"]),
+                           ("kernels", ["different"]), ("invalid", ["bad seal"])):
+            saved = row[key]
+            row[key] = value
+            self.assertEqual(result()["quick_gates"], "incomplete")
+            row[key] = saved
+        old["backend"]["source"] = "other"
+        self.assertEqual(result()["quick_gates"], "incomplete")
+        old["backend"]["xml"] = "failed"
+        self.assertEqual(result()["quick_gates"], "failed")
+
+    def test_no_splicing_or_ignored_failures(self):
+        left, right = deepcopy(self.rows), deepcopy(self.rows)
+        for group, key in ((left, "specs.Memory"), (right, "crate-needs")):
+            group["link"]["missing"] = [key]
+            del group["link"]["checked"][key]
+        records = {"first": left, "second": right}
+        result = bazel.judge(left, self.sources, self.log, records)
+        self.assertEqual(result["quick_gates"], "incomplete")
+        right["link"]["log"] = "failed"
+        self.assertEqual(bazel.judge(self.rows, self.sources, self.log, records)["quick_gates"], "failed")
 
     def test_xml(self):
         with tempfile.TemporaryDirectory() as tmp:

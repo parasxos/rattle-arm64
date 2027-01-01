@@ -207,12 +207,62 @@ def collect(root):
     return rows
 
 
-def judge(rows, reference, log):
+def observations(folder):
+    """Use only the captured fields. A previous judge may have compared another checkout."""
+    records = {}
+    for path in sorted(folder.glob("*.json")):
+        data = path.read_bytes()
+        parsed = json.loads(data)
+        rows = parsed.get("gates", parsed)
+        if rows.keys() != PACKAGES.keys():
+            raise ValueError(f"{path.name}: expected all six gates")
+        records[sha256(data).hexdigest()] = rows
+    if not records:
+        raise ValueError("no Quick observations")
+    return records
+
+
+def recovered(current, name, target, records):
+    # A prior row may replace lost cache checks only. Keep the live XML and stage files mandatory.
+    row = dict(current)
+    expected = {key: items.split() for key, items in required(name).items()}
+    kernels = set(row["kernels"])
+    lost = set(expected) - row["checked"].keys()
+    previous = None
+    conflicts = set()
+    for digest, gates in records.items():
+        old = gates[name]
+        if old["xml"] == "failed" or old.get("log") == "failed" or old.get("state") == "failed":
+            row["observed_failure"] = digest
+        if old["source"] != row["source"] or old.get("target", target) != target:
+            conflicts.add("different source or target")
+        if old["invalid"] or old["xml"] not in ("passed", "missing") or "restored_from" in old:
+            conflicts.add("invalid or derived observation")
+        if any(expected.get(k) != v for k, v in old["checked"].items()):
+            conflicts.add("different module checks")
+        kernels.update(old["kernels"])
+        if (previous is None and old["xml"] == "passed" and not old["missing"]
+                and len(old["kernels"]) == 1 and old["checked"] == expected):
+            previous = digest, old
+    if len(kernels) > 1:
+        conflicts.add("different kernels")
+    if conflicts:
+        row["invalid"] = row["invalid"] + sorted(conflicts)
+    if (previous and lost and lost == set(row["missing"]) and row["xml"] == "passed"
+            and not row["invalid"] and not row.get("observed_failure")
+            and all(expected.get(k) == v for k, v in row["checked"].items())):
+        digest, old = previous
+        row.update(checked=old["checked"], kernels=old["kernels"], missing=[],
+                   evicted=sorted(lost), restored_from=digest)
+    return row
+
+
+def judge(rows, reference, log, observed=None):
     states = {}
     for name, packages in PACKAGES.items():
-        row = rows[name]
         package = BASE + packages[0]
         label = f"//{package}:{name}"
+        row = recovered(rows[name], name, label + "_test", observed or {})
         test = re.escape(label) + "_test"
         failure = re.search(rf"^(?:ERROR:.*(?:{re.escape(label)}(?:_test)?\b|/{re.escape(package)}/BUILD\.bazel:)"
                             rf"|FAIL:\s+{test}\b|{test}[ \t]+.*(?:FAIL|TIMEOUT|FLAKY))", log, re.M)
@@ -220,7 +270,7 @@ def judge(rows, reference, log):
         digest, clauses, _ = reference[name]
         matched = digest == row["source"]
         complete = row["checked"] == {k: v.split() for k, v in required(name).items()}
-        if failure or row["xml"] == "failed":
+        if failure or row["xml"] == "failed" or row.get("observed_failure"):
             state = "failed"
         elif not matched or clauses or row["invalid"] or row["xml"] == "invalid" or len(row["kernels"]) > 1:
             state = "mismatch"
@@ -248,13 +298,17 @@ def main():
     source.add_argument("--snapshot", type=Path, help="JSON written by --collect")
     parser.add_argument("--reference", type=Path, help="trusted source checkout's rattle directory")
     parser.add_argument("--log", type=Path, help="Bazel log from the same run")
+    parser.add_argument("--observed", type=Path, help="directory of trusted earlier JSON captures of this run")
     args = parser.parse_args()
     if args.collect:
+        if args.observed:
+            parser.error("--observed requires --snapshot")
         print(json.dumps(collect(args.collect), indent=2))
         return 0
     if not args.reference or not args.log:
         parser.error("--snapshot requires --reference and --log")
-    result = judge(json.loads(args.snapshot.read_bytes()), sources(args.reference), args.log.read_text(errors="replace"))
+    result = judge(json.loads(args.snapshot.read_bytes()), sources(args.reference),
+                   args.log.read_text(errors="replace"), observations(args.observed) if args.observed else None)
     print(json.dumps(result, indent=2))
     return {"passed": 0, "failed": 1, "incomplete": 2}[result["quick_gates"]]
 
