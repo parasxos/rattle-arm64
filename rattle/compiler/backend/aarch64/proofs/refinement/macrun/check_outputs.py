@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check the Mac output, positional I/O and sendto turns with the Mac kit. No launch or decoder.
+"""Check Mac trace lemmas with the Mac kit. No launcher or instruction decoder.
 
 The optional --plant asks for a write one byte past the entropy output and must fail.
 --plant-position advances the pwrite cursor and must fail at effects.
@@ -40,7 +40,18 @@ def main():
         imports = "\n".join(line for line in imports.splitlines()
                             if not line.startswith(("from Rattle.", "from RattleLemmas.", "from X86")))
         (specs / "Trusted.antt").write_text(imports + "\n-- ## The turns" + turns)
-        (specs / "Lemmas.antt").write_text("pub mod Outputs\npub mod Positional\npub mod SendTo\n")
+        # The proof of a whole call needs the buffer lemmas and turns. The
+        # separate exclusion lemma uses the full launch module via Events.
+        calls = (HERE / "specs/Lemmas/Calls.antt").read_text()
+        start = calls.index("  -- A call that")
+        end = calls.index("  -- ## A whole call", start)
+        lines = (calls[:start] + calls[end:]).splitlines()
+        calls = "\n".join(line for line in lines if not line.startswith(
+            "from Rattle.macrun.specs.Lemmas.Events ")) + "\n"
+        (specs / "Lemmas/Calls.antt").write_text(calls)
+        for name in ("NoBuffer", "Moved", "Sleep"):
+            rel = f"Lemmas/{name}.antt"
+            shutil.copyfile(HERE / "specs" / rel, specs / rel)
         outputs = (HERE / "specs/Lemmas/Outputs.antt").read_text()
         if args.plant:
             outputs += """
@@ -64,6 +75,9 @@ past_output = refl
             }[args.plant_sendto]
             sendto += f"\npub wrong_sendto : {claim}\nwrong_sendto = refl\n"
         (specs / "Lemmas/SendTo.antt").write_text(sendto)
+        modules = sorted((specs / "Lemmas").glob("*.antt"))
+        (specs / "Lemmas.antt").write_text("".join(f"pub mod {p.stem}\n" for p in modules))
+        print("Mac trace modules:", ", ".join(p.stem for p in modules), flush=True)
         command = [sys.executable, "-B", ROOT / "arm64-evidence/wc/macho/check_antt.py",
                    "--kit", args.kit, f"macrun={specs.parent}"]
         for name in ("Behavior", "Instances", "Function", "Threads"):

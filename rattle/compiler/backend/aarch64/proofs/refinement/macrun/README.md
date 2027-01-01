@@ -269,6 +269,13 @@ must fail at `wrong_sendto`.
     python3 -B check_outputs.py --kit "$KIT" --plant-sendto result
     python3 -B check_outputs.py --kit "$KIT" --plant-sendto retry
 
+The same `check_outputs.py` command checks the sleep chains, the generated
+list of plain transfers and the whole-call proof used by `NoBuffer`. It
+keeps the turns from `Trusted`, omits launch and drops the separate
+exclusion lemma in `Calls` that imports the full event model. These are
+source projections. This command does not check the instruction decoder,
+linker or a complete process.
+
 ## Calls with no buffer
 
 Beside `write`, `read` and a report, `MacIoStep` takes the calls that read and write no byte of the
