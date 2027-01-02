@@ -1,18 +1,15 @@
 # OW28 Quick scalar emission
 
 On AArch64 Linux with Bash, GNU coreutils, sed and diff, use a staged
-AArch64 Rattle compiler and the matching prebuilt crates from
-`rattle/compiler/backend/aarch64/runtime/tests/native/run.sh`.
-Supply the harness's `$WORK/crates` directory. Only the standard libraries,
-the harness stand-ins for base, limits and object, and the AArch64
-assembler are reused. The runner copies their interfaces and objects into
-a fresh temporary directory. It compiles the checkout's virtual assembler,
-Quick encoder and probe with the baseline backend and links with
-`--unproved`.
+AArch64 Rattle compiler. The runner takes the crates that the Quick encoder
+needs from their BUILD files, through the functions of
+`rattle/bootstrap/steps.sh`, and compiles them and the probe with the
+baseline backend into a temporary directory. It links with `--unproved`.
+The table listings under `rattle/build/` come from a bootstrap; if they
+are missing, the runner writes them, which needs `antt` on the `PATH`.
 
 ```sh
-RATTLE=/path/to/rattle OW_CRATES=/path/to/work/crates \
-  bash arm64-evidence/ow/ordering/emission/run.sh
+RATTLE=/path/to/rattle bash arm64-evidence/ow/ordering/emission/run.sh
 ```
 
 Each case starts a fresh Quick encoder. It requests an unsigned load
