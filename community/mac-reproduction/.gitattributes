@@ -1,0 +1,3 @@
+# The release pins these five files byte for byte, including a space on line 46.
+generated-770aa00d2/** -text
+generated-770aa00d2/build/compiler/backend/aarch64/tables/listings/src/lib.rt whitespace=-blank-at-eol

@@ -1,0 +1,4 @@
+9652ea1af8418641e5e0bbee48cdb38fd4cc6525b630ec54d569bf8ec970d5b4  SOURCE
+36cf2b7d48c0a3436447ec0e38ba15cae8b1899b7778102224f68985930d33c6  build/compiler/backend/aarch64/tables/listings/src/lib.rt
+31814c0a25cc1b7c162401d42f621f8a3756d160b3017f43704bf9a5cadd438b  build/compiler/cli/source-hash/src/lib.rt
+4351c423d95c057245ff9d7e1e914e589f328dcbb998f8460f1c8a241b73fa3e  build/compiler/proving/logic-hashes/src/lib.rt
