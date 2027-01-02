@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check a trusted project with the pinned 0.4.2 driver, without proof reuse."""
+"""Check a trusted project with a pinned Mac driver, without proof reuse."""
 import argparse
 import hashlib
 import json
@@ -14,17 +14,30 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import report
 
-# The sparse reporter checkout omits community/mac-reproduction/0.4.2-delivery.json.
-# Keep the release pins here, independent of files supplied by the kit. The runner
-# is macos/package/dev/host/test_runner.py at v0.4.2.
-SOURCE = '5682cfff3f6e0c4182c35f7bc048be98712c1c17'
+# The sparse reporter checkout omits community/mac-reproduction. Keep these
+# pins independent of the installed kit and its own checksum inventories.
+DEFAULT_VERSION = '0.4.2'
+TOOLS = {
+    'bin/rattle-mac': 'driver_sha256',
+    'bin/rattle-host': 'compiler_sha256',
+    'share/rattle/host/build.py': 'build_sha256',
+    'share/rattle/host/tests/test_runner.py': 'test_runner_sha256',
+}
 PINS = {
-    'bin/rattle-mac': ('driver_sha256', '47472a91352c4a73074be58121f341e780f65976d654ba3e1b7848f6930c81f0'),
-    'bin/rattle-host': ('compiler_sha256', '6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8'),
-    'share/rattle/host/build.py': (
-        'build_sha256', '10fa292b021513e7a2f55d73b189b9e18ef40434aab2ec532309c8364b649fbc'),
-    'share/rattle/host/tests/test_runner.py': (
-        'test_runner_sha256', '4b55cfe18775fc4c2fc1f338ac9d8d0257478b975b7a54e3ba85f3dc2c2f4072'),
+    '0.4.2': {
+        'source': '5682cfff3f6e0c4182c35f7bc048be98712c1c17',
+        'driver_sha256': '47472a91352c4a73074be58121f341e780f65976d654ba3e1b7848f6930c81f0',
+        'compiler_sha256': '6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8',
+        'build_sha256': '10fa292b021513e7a2f55d73b189b9e18ef40434aab2ec532309c8364b649fbc',
+        'test_runner_sha256': '4b55cfe18775fc4c2fc1f338ac9d8d0257478b975b7a54e3ba85f3dc2c2f4072',
+    },
+    '0.4.3': {
+        'source': '0a3e4cdcfb40fb52dc8281f6078f86300806147a',
+        'driver_sha256': 'c757d40252ebfe61ffe632f73a32d90c812a58865750fd2beb51dae57b098ca7',
+        'compiler_sha256': '669dccaaeaa7df05dd8eb9c972bf0fc20a8bcd1e3d30ec8b3dd17d2cb71db182',
+        'build_sha256': '864a4b80ff0b8e9f4be7d41d8352ff7f50cd11708165f2715dabedcadcc7d913',
+        'test_runner_sha256': 'b95b6eecefb30e783585aae52c90c67a6a72766904e9b016f1a407ebf4cca47f',
+    },
 }
 
 
@@ -33,18 +46,19 @@ def digest(path):
         return hashlib.file_digest(stream, 'sha256').hexdigest()
 
 
-def identity(kit):
+def identity(kit, version=DEFAULT_VERSION):
+    if version not in PINS:
+        raise ValueError(f'No release pins for Rattle {version}')
+    pins = PINS[version]
     kit = kit.resolve()
     source = kit / 'SOURCE'
-    if source.is_symlink() or not source.is_file() or source.read_text().strip() != SOURCE:
-        raise ValueError('Expected the Rattle 0.4.2 SOURCE revision')
-    result = {'kit': '0.4.2', 'source': SOURCE}
-    for path, (key, expected) in PINS.items():
+    if source.is_symlink() or not source.is_file() or source.read_text().strip() != pins['source']:
+        raise ValueError(f'Expected the Rattle {version} SOURCE revision')
+    for path, key in TOOLS.items():
         tool = kit / path
-        if tool.resolve() != tool or not tool.is_file() or digest(tool) != expected:
-            raise ValueError(f'Expected the Rattle 0.4.2 {path}')
-        result[key] = expected
-    return result
+        if tool.resolve() != tool or not tool.is_file() or digest(tool) != pins[key]:
+            raise ValueError(f'Expected the Rattle {version} {path}')
+    return {'kit': version, **pins}
 
 
 def control(kit):
@@ -57,11 +71,11 @@ def control(kit):
                 and not (Path(work) / 'checked').exists())
 
 
-def check(kit, project, dest):
+def check(kit, project, dest, version=DEFAULT_VERSION):
     if os.environ.get('RATTLE_PROOF_CACHE') != 'off':
         raise ValueError('Set RATTLE_PROOF_CACHE=off for the release check')
     kit = kit.resolve()
-    verified = identity(kit)
+    verified = identity(kit, version)
     # Run the checked launcher directly with the same PATH as the Homebrew wrapper.
     driver = ('/usr/bin/env', f'PATH={kit / "tools"}:{os.environ.get("PATH", os.defpath)}',
               kit / 'bin/rattle-mac')
@@ -110,6 +124,8 @@ def check(kit, project, dest):
 if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--kit', type=Path, required=True)
+    cli.add_argument('--version', choices=PINS, default=DEFAULT_VERSION,
+                     help='Require this exact kit version (default: %(default)s)')
     cli.add_argument('--dest', type=Path, required=True)
     cli.add_argument('project', type=Path)
     args = cli.parse_args()
@@ -117,6 +133,6 @@ if __name__ == '__main__':
     if not project or project.suffix not in ('.rt', '.crates'):
         cli.error('Choose a local .rt or .crates project')
     try:
-        raise SystemExit(check(args.kit, project, args.dest))
+        raise SystemExit(check(args.kit, project, args.dest, args.version))
     except (OSError, ValueError) as error:
         cli.error(str(error))
