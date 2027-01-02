@@ -3562,12 +3562,25 @@ fn vector_logic(asm: &mut Inner, op: Logic, to: Xmm, first: Xmm, second: Xmm)
     }
 }
 
+/// `sp` plus a multiple of the width, which is aligned to it.
+fn sp_slot(width: Width, a: Address) -> bool
+    ensures value { result ≡ L.sp_slot width a }
+{
+    let bytes: u32 = match width {
+        Width::Bits8 => 1,
+        Width::Bits16 => 2,
+        Width::Bits32 => 4,
+        Width::Bits64 => 8,
+    };
+    is_sp(real(a.base)) && a.offset.unsigned_abs() % bytes == 0
+}
+
 // Quick does not carry frame ownership certificates. Order every scalar
 // transfer, including those based on SP. X16 tests alignment without
 // changing NZCV. X17 holds a computed address. The slow path orders an
 // unaligned access without promising that it is atomic.
-fn ordered_scalar(asm: &mut Inner, width: Width, base: Phys, data: Phys, store: bool)
-    ensures writes { Writes asm.old asm.new (L.guarded width base «data» store) }
+fn ordered_scalar(asm: &mut Inner, width: Width, slot: bool, base: Phys, data: Phys, store: bool)
+    ensures writes { Writes asm.old asm.new (L.guarded width slot base «data» store) }
     ensures kept { asm.new.code.relocations ≡ asm.old.code.relocations }
     ensures grows { length asm.old.code.bytes ≤ length asm.new.code.bytes }
 {
@@ -3577,9 +3590,8 @@ fn ordered_scalar(asm: &mut Inner, width: Width, base: Phys, data: Phys, store: 
     } else {
         A::LoadAcquire(width, data, at)
     };
-    // A bare SP is aligned by the ABI. A nonzero offset from it has
-    // already been materialized in X17 and goes through the normal guard.
-    if is_sp(base) || matches!(width, Width::Bits8) {
+    // SP is aligned by the ABI, and so is a slot: SP plus a multiple of the width.
+    if slot || is_sp(base) || matches!(width, Width::Bits8) {
         asm.emit(strong);
         return;
     }
@@ -3602,8 +3614,8 @@ fn ordered_scalar(asm: &mut Inner, width: Width, base: Phys, data: Phys, store: 
     asm.emit(A::Barrier);
 }
 
-fn ordered_register(asm: &mut Inner, width: Width, base: Phys, reg: Register, store: bool)
-    ensures writes { Writes asm.old asm.new (L.ordered_register width base (L.real reg) store) }
+fn ordered_register(asm: &mut Inner, width: Width, slot: bool, base: Phys, reg: Register, store: bool)
+    ensures writes { Writes asm.old asm.new (L.ordered_register width slot base (L.real reg) store) }
     ensures kept { asm.new.code.relocations ≡ asm.old.code.relocations }
     ensures grows { length asm.old.code.bytes ≤ length asm.new.code.bytes }
 {
@@ -3613,25 +3625,25 @@ fn ordered_register(asm: &mut Inner, width: Width, base: Phys, reg: Register, st
         if store {
             asm.emit(A::Mov(LEFT, data));
         }
-        ordered_scalar(asm, width, base, LEFT, store);
+        ordered_scalar(asm, width, slot, base, LEFT, store);
         if !store {
             asm.emit(A::Mov(data, LEFT));
         }
     } else {
-        ordered_scalar(asm, width, base, data, store);
+        ordered_scalar(asm, width, slot, base, data, store);
     }
 }
 
-fn ordered_constant(asm: &mut Inner, width: Width, base: Phys, n: i32)
-    ensures writes { Writes asm.old asm.new (L.ordered_constant width base n) }
+fn ordered_constant(asm: &mut Inner, width: Width, slot: bool, base: Phys, n: i32)
+    ensures writes { Writes asm.old asm.new (L.ordered_constant width slot base n) }
     ensures kept { asm.new.code.relocations ≡ asm.old.code.relocations }
     ensures grows { length asm.old.code.bytes ≤ length asm.new.code.bytes }
 {
     if n == 0 {
-        ordered_scalar(asm, width, base, Phys::Zr, true);
+        ordered_scalar(asm, width, slot, base, Phys::Zr, true);
     } else {
         load_word(asm, LEFT, (n as i64).cast_unsigned());
-        ordered_scalar(asm, width, base, LEFT, true);
+        ordered_scalar(asm, width, slot, base, LEFT, true);
     }
 }
 
@@ -3641,12 +3653,12 @@ fn ordered_read(asm: &mut Inner, width: Width, to: Register, input: Source, sign
     ensures grows { length asm.old.code.bytes ≤ length asm.new.code.bytes }
     ensures writes { Writes asm.old asm.new (L.ordered_read width to input signed) }
 {
-    let base = match input {
-        Source::Mem(a) => base_only(asm, a),
-        Source::Indexed(ix) => sum_of(asm, ix).base,
+    let (slot, base) = match input {
+        Source::Mem(a) => (sp_slot(width, a), base_only(asm, a)),
+        Source::Indexed(ix) => (false, sum_of(asm, ix).base),
         Source::Reg(_) | Source::Imm(_) => return,
     };
-    ordered_register(asm, width, base, to, false);
+    ordered_register(asm, width, slot, base, to, false);
     if signed {
         asm.emit(A::SignExtend(real(to), real(to), width));
     }
@@ -3661,27 +3673,27 @@ pub fn lower_ordered_checked(asm: &mut Inner, instruction: Instruction)
     match instruction {
         Instruction::Load(to, w, a) => {
             let base = base_only(asm, a);
-            ordered_register(asm, w, base, to, false);
+            ordered_register(asm, w, sp_slot(w, a), base, to, false);
         }
         Instruction::Store(w, a, from) => {
             let base = base_only(asm, a);
-            ordered_register(asm, w, base, from, true);
+            ordered_register(asm, w, sp_slot(w, a), base, from, true);
         }
         Instruction::LoadIndexed(to, w, ix) => {
             let at = sum_of(asm, ix);
-            ordered_register(asm, w, at.base, to, false);
+            ordered_register(asm, w, false, at.base, to, false);
         }
         Instruction::StoreIndexed(w, ix, from) => {
             let at = sum_of(asm, ix);
-            ordered_register(asm, w, at.base, from, true);
+            ordered_register(asm, w, false, at.base, from, true);
         }
         Instruction::StoreImm(w, a, n) => {
             let base = base_only(asm, a);
-            ordered_constant(asm, w, base, n);
+            ordered_constant(asm, w, sp_slot(w, a), base, n);
         }
         Instruction::StoreImmIndexed(w, ix, n) => {
             let at = sum_of(asm, ix);
-            ordered_constant(asm, w, at.base, n);
+            ordered_constant(asm, w, false, at.base, n);
         }
         Instruction::Mov(to, input) => match input {
             Source::Mem(_) | Source::Indexed(_) => {

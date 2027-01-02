@@ -2248,10 +2248,21 @@ abbrev pub weak_access : A.Width → (base value : A.Register) → (store : Bool
 weak_access w base value store =
     cond store (A.Store w (at_base base) value) (A.Load w value (at_base base))
 
--- An acquiring or releasing access, or a plain one between two barriers if the base is not aligned.
-abbrev pub guarded : A.Width → (base value : A.Register) → (store : Bool) → List A.Instruction
-guarded w base value store =
-    cond (is_sp base || is_byte w) [ strong_access w base value store ]
+abbrev pub width_bytes : A.Width → ℕ
+width_bytes A.Bits8 = 1
+width_bytes A.Bits16 = 2
+width_bytes A.Bits32 = 4
+width_bytes A.Bits64 = 8
+
+-- `sp` plus a multiple of the width. `sp` is a multiple of 16, so the sum is aligned to the width.
+abbrev pub sp_slot : A.Width → Address → Bool
+sp_slot w a = is_sp (real a.base) && eqb (magnitude a.offset % width_bytes w) 0
+
+-- An acquiring or releasing access, or a plain one between two barriers if the base is not aligned. `slot`
+-- says that the base is known to be aligned.
+abbrev pub guarded : A.Width → (slot : Bool) → (base value : A.Register) → (store : Bool) → List A.Instruction
+guarded w slot base value store =
+    cond (slot || is_sp base || is_byte w) [ strong_access w base value store ]
       [ A.ShiftImm A.Left SCRATCH base (tested_by w),
         A.Relative (A.BranchIfNonzero SCRATCH) 12,
         strong_access w base value store,
@@ -2261,21 +2272,22 @@ guarded w base value store =
         A.Barrier ]
 
 -- Register 31 as data reads as zero, so the stack pointer goes through `x15`.
-abbrev pub ordered_register : A.Width → (base value : A.Register) → (store : Bool) → List A.Instruction
-ordered_register w base value store =
+abbrev pub ordered_register : A.Width → (slot : Bool) → (base value : A.Register) → (store : Bool)
+    → List A.Instruction
+ordered_register w slot base value store =
     cond (is_sp value)
-      (cond store [ A.Mov A.X15 value ] [] ++ guarded w base A.X15 store
+      (cond store [ A.Mov A.X15 value ] [] ++ guarded w slot base A.X15 store
         ++ cond store [] [ A.Mov value A.X15 ])
-      (guarded w base value store)
+      (guarded w slot base value store)
 
-abbrev pub ordered_constant : A.Width → (base : A.Register) → ℤ → List A.Instruction
-ordered_constant w base n =
-    cond (eqb (word_of n) 0) (guarded w base A.Zr true)
-      (load_word A.X15 (word_of n) ++ guarded w base A.X15 true)
+abbrev pub ordered_constant : A.Width → (slot : Bool) → (base : A.Register) → ℤ → List A.Instruction
+ordered_constant w slot base n =
+    cond (eqb (word_of n) 0) (guarded w slot base A.Zr true)
+      (load_word A.X15 (word_of n) ++ guarded w slot base A.X15 true)
 
 abbrev pub ordered_load : A.Width → Register → Source → List A.Instruction
-ordered_load w to (Mem a) = base_code a ++ ordered_register w (base_only a) (real to) false
-ordered_load w to (Indexed ix) = sum_code ix ++ ordered_register w ADDRESS (real to) false
+ordered_load w to (Mem a) = base_code a ++ ordered_register w (sp_slot w a) (base_only a) (real to) false
+ordered_load w to (Indexed ix) = sum_code ix ++ ordered_register w false ADDRESS (real to) false
 ordered_load w to (Reg _) = []
 ordered_load w to (Imm _) = []
 
@@ -2483,11 +2495,11 @@ ordered_read w to from signed =
 -- What the dev generator writes: `lower_spec`, with its scalar loads and stores ordered.
 unfoldable pub ordered_spec : Instruction → List A.Instruction
 ordered_spec (Load to w a) = ordered_load (width_of w) to (Mem a)
-ordered_spec (Store w a from) = base_code a ++ ordered_register (width_of w) (base_only a) (real from) true
+ordered_spec (Store w a from) = base_code a ++ ordered_register (width_of w) (sp_slot (width_of w) a) (base_only a) (real from) true
 ordered_spec (LoadIndexed to w ix) = ordered_load (width_of w) to (Indexed ix)
-ordered_spec (StoreIndexed w ix from) = sum_code ix ++ ordered_register (width_of w) ADDRESS (real from) true
-ordered_spec (StoreImm w a n) = base_code a ++ ordered_constant (width_of w) (base_only a) n
-ordered_spec (StoreImmIndexed w ix n) = sum_code ix ++ ordered_constant (width_of w) ADDRESS n
+ordered_spec (StoreIndexed w ix from) = sum_code ix ++ ordered_register (width_of w) false ADDRESS (real from) true
+ordered_spec (StoreImm w a n) = base_code a ++ ordered_constant (width_of w) (sp_slot (width_of w) a) (base_only a) n
+ordered_spec (StoreImmIndexed w ix n) = sum_code ix ++ ordered_constant (width_of w) false ADDRESS n
 ordered_spec (Mov to from) =
     cond (is_read from) (ordered_read A.Bits64 to from false) (lower_spec (Mov to from))
 ordered_spec (Mov32 to from) =

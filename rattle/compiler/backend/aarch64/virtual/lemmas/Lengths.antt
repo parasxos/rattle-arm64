@@ -36,7 +36,7 @@ from native.List use length, length-append
 from std.List use List, [], ◌++◌, ◌∷◌
 from std.Option use Option, none, some
 from RattleIntegers.Integer use negsuc, pos, ℤ
-from Rattle.assembler.specs.Lowering use guarded, is_flagless, is_read, ordered_constant, ordered_load, ordered_read,
+from Rattle.assembler.specs.Lowering use sp_slot, guarded, is_flagless, is_read, ordered_constant, ordered_load, ordered_read,
     ordered_register, ordered_spec
 from native.Bool use eqb, ltb
 from std.Bool use false≢true, Bool, cond, false, not, true, ◌&&◌, ◌||◌
@@ -2084,34 +2084,34 @@ flagless_plain (Mov32 _ _) h = absurd (false≢true h)
 flagless_plain (Extend _ _ _ _) h = absurd (false≢true h)
 flagless_plain i h = refl
 
-length-guarded : (w : A.Width) (base value : A.Register) (store : Bool)
-    → length (guarded w base value store) ≤ 7
-length-guarded w base value store = grind_qf
+length-guarded : (w : A.Width) (slot : Bool) (base value : A.Register) (store : Bool)
+    → length (guarded w slot base value store) ≤ 7
+length-guarded w slot base value store = grind_qf
 
-length-ordered_register : (w : A.Width) (base value : A.Register) (store : Bool)
-    → length (ordered_register w base value store) ≤ 9
-length-ordered_register w base value store =
-    grind_qf only (length-guarded w base value store, length-guarded w base A.X15 store,
+length-ordered_register : (w : A.Width) (slot : Bool) (base value : A.Register) (store : Bool)
+    → length (ordered_register w slot base value store) ≤ 9
+length-ordered_register w slot base value store =
+    grind_qf only (length-guarded w slot base value store, length-guarded w slot base A.X15 store,
       length-append (cond store [ A.Mov A.X15 value ] [])
-        (guarded w base A.X15 store ++ cond store [] [ A.Mov value A.X15 ]),
-      length-append (guarded w base A.X15 store) (cond store [] [ A.Mov value A.X15 ]))
+        (guarded w slot base A.X15 store ++ cond store [] [ A.Mov value A.X15 ]),
+      length-append (guarded w slot base A.X15 store) (cond store [] [ A.Mov value A.X15 ]))
 
-length-ordered_constant : (w : A.Width) (base : A.Register) (n : ℤ)
-    → length (ordered_constant w base n) ≤ 12
-length-ordered_constant w base n =
-    grind_qf only (length-guarded w base A.Zr true, length-guarded w base A.X15 true,
+length-ordered_constant : (w : A.Width) (slot : Bool) (base : A.Register) (n : ℤ)
+    → length (ordered_constant w slot base n) ≤ 12
+length-ordered_constant w slot base n =
+    grind_qf only (length-guarded w slot base A.Zr true, length-guarded w slot base A.X15 true,
       length-load_word A.X15 (word_of n),
-      length-append (load_word A.X15 (word_of n)) (guarded w base A.X15 true))
+      length-append (load_word A.X15 (word_of n)) (guarded w slot base A.X15 true))
 
 length-ordered_load : (w : A.Width) (to : Register) (from : Source) → length (ordered_load w to from) ≤ 19
 length-ordered_load w to (Reg _) = omega
 length-ordered_load w to (Imm _) = omega
 length-ordered_load w to (Mem a) =
-    omega only (length-base_code a, length-ordered_register w (base_only a) (real to) false,
-      length-append (base_code a) (ordered_register w (base_only a) (real to) false))
+    omega only (length-base_code a, length-ordered_register w (sp_slot w a) (base_only a) (real to) false,
+      length-append (base_code a) (ordered_register w (sp_slot w a) (base_only a) (real to) false))
 length-ordered_load w to (Indexed ix) =
-    omega only (length-sum_code ix, length-ordered_register w ADDRESS (real to) false,
-      length-append (sum_code ix) (ordered_register w ADDRESS (real to) false))
+    omega only (length-sum_code ix, length-ordered_register w false ADDRESS (real to) false,
+      length-append (sum_code ix) (ordered_register w false ADDRESS (real to) false))
 
 length-ordered_read : (w : A.Width) (to : Register) (from : Source) (signed : Bool)
     → length (ordered_read w to from signed) ≤ 20
@@ -2124,18 +2124,18 @@ pub length-ordered_spec : (i : Instruction) → is_lowered i ≡ true
 unfolding ordered_spec is_special
 length-ordered_spec (Load to w a) _ = omega only (length-ordered_load (width_of w) to (Mem a))
 length-ordered_spec (Store w a from) _ =
-    omega only (length-base_code a, length-ordered_register (width_of w) (base_only a) (real from) true,
-      length-append (base_code a) (ordered_register (width_of w) (base_only a) (real from) true))
+    omega only (length-base_code a, length-ordered_register (width_of w) (sp_slot (width_of w) a) (base_only a) (real from) true,
+      length-append (base_code a) (ordered_register (width_of w) (sp_slot (width_of w) a) (base_only a) (real from) true))
 length-ordered_spec (LoadIndexed to w ix) _ = omega only (length-ordered_load (width_of w) to (Indexed ix))
 length-ordered_spec (StoreIndexed w ix from) _ =
-    omega only (length-sum_code ix, length-ordered_register (width_of w) ADDRESS (real from) true,
-      length-append (sum_code ix) (ordered_register (width_of w) ADDRESS (real from) true))
+    omega only (length-sum_code ix, length-ordered_register (width_of w) false ADDRESS (real from) true,
+      length-append (sum_code ix) (ordered_register (width_of w) false ADDRESS (real from) true))
 length-ordered_spec (StoreImm w a n) _ =
-    omega only (length-base_code a, length-ordered_constant (width_of w) (base_only a) n,
-      length-append (base_code a) (ordered_constant (width_of w) (base_only a) n))
+    omega only (length-base_code a, length-ordered_constant (width_of w) (sp_slot (width_of w) a) (base_only a) n,
+      length-append (base_code a) (ordered_constant (width_of w) (sp_slot (width_of w) a) (base_only a) n))
 length-ordered_spec (StoreImmIndexed w ix n) _ =
-    omega only (length-sum_code ix, length-ordered_constant (width_of w) ADDRESS n,
-      length-append (sum_code ix) (ordered_constant (width_of w) ADDRESS n))
+    omega only (length-sum_code ix, length-ordered_constant (width_of w) false ADDRESS n,
+      length-append (sum_code ix) (ordered_constant (width_of w) false ADDRESS n))
 length-ordered_spec (Mov to from) lowered =
     grind_qf only (length-ordered_read A.Bits64 to from false, length-lower_spec (Mov to from) lowered)
 length-ordered_spec (Mov32 to from) lowered =
@@ -2151,22 +2151,23 @@ pub length-encode_ordered : (i : Instruction) → InRangeOrdered i
 unfolding encode_ordered
 length-encode_ordered i in_range = length-encode_all (ordered_spec i) in_range.2
 
-some-guarded : (w : A.Width) (base value : A.Register) (store : Bool)
-    → 0 < length (guarded w base value store)
-some-guarded w base value store = grind_qf
+some-guarded : (w : A.Width) (slot : Bool) (base value : A.Register) (store : Bool)
+    → 0 < length (guarded w slot base value store)
+some-guarded w slot base value store = grind_qf
 
-some-ordered_register : (w : A.Width) (base value : A.Register) (store : Bool)
-    → 0 < length (ordered_register w base value store)
-some-ordered_register w base value store =
-    grind_qf only (some-guarded w base value store, some-guarded w base A.X15 store,
+some-ordered_register : (w : A.Width) (slot : Bool) (base value : A.Register) (store : Bool)
+    → 0 < length (ordered_register w slot base value store)
+some-ordered_register w slot base value store =
+    grind_qf only (some-guarded w slot base value store, some-guarded w slot base A.X15 store,
       length-append (cond store [ A.Mov A.X15 value ] [])
-        (guarded w base A.X15 store ++ cond store [] [ A.Mov value A.X15 ]),
-      length-append (guarded w base A.X15 store) (cond store [] [ A.Mov value A.X15 ]))
+        (guarded w slot base A.X15 store ++ cond store [] [ A.Mov value A.X15 ]),
+      length-append (guarded w slot base A.X15 store) (cond store [] [ A.Mov value A.X15 ]))
 
-some-ordered_constant : (w : A.Width) (base : A.Register) (n : ℤ) → 0 < length (ordered_constant w base n)
-some-ordered_constant w base n =
-    grind_qf only (some-guarded w base A.Zr true, some-guarded w base A.X15 true,
-      length-append (load_word A.X15 (word_of n)) (guarded w base A.X15 true))
+some-ordered_constant : (w : A.Width) (slot : Bool) (base : A.Register) (n : ℤ)
+    → 0 < length (ordered_constant w slot base n)
+some-ordered_constant w slot base n =
+    grind_qf only (some-guarded w slot base A.Zr true, some-guarded w slot base A.X15 true,
+      length-append (load_word A.X15 (word_of n)) (guarded w slot base A.X15 true))
 
 some-ordered_load : (w : A.Width) (to : Register) (from : Source) → is_read from ≡ true
     → 0 < length (ordered_load w to from)
@@ -2174,11 +2175,11 @@ unfolding is_read
 some-ordered_load w to (Reg _) h = absurd (false≢true h)
 some-ordered_load w to (Imm _) h = absurd (false≢true h)
 some-ordered_load w to (Mem a) _ =
-    omega only (some-ordered_register w (base_only a) (real to) false,
-      length-append (base_code a) (ordered_register w (base_only a) (real to) false))
+    omega only (some-ordered_register w (sp_slot w a) (base_only a) (real to) false,
+      length-append (base_code a) (ordered_register w (sp_slot w a) (base_only a) (real to) false))
 some-ordered_load w to (Indexed ix) _ =
-    omega only (some-ordered_register w ADDRESS (real to) false,
-      length-append (sum_code ix) (ordered_register w ADDRESS (real to) false))
+    omega only (some-ordered_register w false ADDRESS (real to) false,
+      length-append (sum_code ix) (ordered_register w false ADDRESS (real to) false))
 
 some-ordered_read : (w : A.Width) (to : Register) (from : Source) (signed : Bool) → is_read from ≡ true
     → 0 < length (ordered_read w to from signed)
@@ -2193,18 +2194,18 @@ written_ordered : (i : Instruction) → is_lowered i ≡ true → 0 < length (or
 unfolding ordered_spec is_special is_read
 written_ordered (Load to w a) _ = some-ordered_load (width_of w) to (Mem a) refl
 written_ordered (Store w a from) _ =
-    omega only (some-ordered_register (width_of w) (base_only a) (real from) true,
-      length-append (base_code a) (ordered_register (width_of w) (base_only a) (real from) true))
+    omega only (some-ordered_register (width_of w) (sp_slot (width_of w) a) (base_only a) (real from) true,
+      length-append (base_code a) (ordered_register (width_of w) (sp_slot (width_of w) a) (base_only a) (real from) true))
 written_ordered (LoadIndexed to w ix) _ = some-ordered_load (width_of w) to (Indexed ix) refl
 written_ordered (StoreIndexed w ix from) _ =
-    omega only (some-ordered_register (width_of w) ADDRESS (real from) true,
-      length-append (sum_code ix) (ordered_register (width_of w) ADDRESS (real from) true))
+    omega only (some-ordered_register (width_of w) false ADDRESS (real from) true,
+      length-append (sum_code ix) (ordered_register (width_of w) false ADDRESS (real from) true))
 written_ordered (StoreImm w a n) _ =
-    omega only (some-ordered_constant (width_of w) (base_only a) n,
-      length-append (base_code a) (ordered_constant (width_of w) (base_only a) n))
+    omega only (some-ordered_constant (width_of w) (sp_slot (width_of w) a) (base_only a) n,
+      length-append (base_code a) (ordered_constant (width_of w) (sp_slot (width_of w) a) (base_only a) n))
 written_ordered (StoreImmIndexed w ix n) _ =
-    omega only (some-ordered_constant (width_of w) ADDRESS n,
-      length-append (sum_code ix) (ordered_constant (width_of w) ADDRESS n))
+    omega only (some-ordered_constant (width_of w) false ADDRESS n,
+      length-append (sum_code ix) (ordered_constant (width_of w) false ADDRESS n))
 written_ordered (Mov to (Mem a)) _ = some-ordered_read A.Bits64 to (Mem a) false refl
 written_ordered (Mov to (Indexed ix)) _ = some-ordered_read A.Bits64 to (Indexed ix) false refl
 written_ordered (Mov32 to (Mem a)) _ = some-ordered_read A.Bits32 to (Mem a) false refl

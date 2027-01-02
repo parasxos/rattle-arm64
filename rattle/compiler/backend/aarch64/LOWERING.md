@@ -46,12 +46,14 @@ A call that passes `u128` values copies them a word at a time. `ldp`/`stp` in th
 Quick's writer uses `Assembler::try_emit_ordered` for individual virtual
 instructions. Direct integer loads and stores, including memory moves,
 extensions, constant stores and indexed variants, use acquire or release
-when aligned and a DMB ISH on each side when misaligned. X16 tests the
+when aligned and a DMB ISH on each side when misaligned. An access at SP
+or at SP plus a multiple of its width is aligned, and needs no test: SP is a
+multiple of 16. Otherwise X16 tests the
 address without altering flags, X17 holds computed addresses and X15
 can hold immediate data or a copy of SP. The branch targets are local to
-the emitted sequence. A bare SP relies on ABI alignment. The fence path
+the emitted sequence. The fence path
 does not promise atomicity. The ordered accesses make the code larger:
-`flat_corpus` went from 2,415,180 to 5,430,916 bytes from MIR and from 2,107,516
-to 4,841,792 from code, and the usual build of `specialized_floor` from 47,636 to
-134,320 bytes (measured on the commit that introduced them and on its parent), so
-these tests have their own expected output for this generator. See [the scope and checks](../../../../arm64-evidence/ow/ordering/ordered.md).
+`flat_corpus` is 3,112,328 bytes from MIR and 2,745,896 from code, against
+2,415,180 and 2,107,516 without ordered accesses, and the usual build of
+`specialized_floor` is 94,408 bytes against 47,636, so that test has its own
+expected output for this generator. See [the scope and checks](../../../../arm64-evidence/ow/ordering/ordered.md).

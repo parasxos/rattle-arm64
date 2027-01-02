@@ -115,10 +115,10 @@ pub read_runs : (at : N.Placement) (readable writable : (address : ℕ) → Bool
     → F.Runs at (plain readable writable) Then false from n
 read_runs at readable writable w to a from end s n placed user starts offset allows rest =
     from_base at readable writable w a
-      (L.ordered_register (L.width_of w) (L.base_only a) (L.real to) false) from end s n placed starts
+      (L.ordered_register (L.width_of w) (L.sp_slot (L.width_of w) a) (L.base_only a) (L.real to) false) from end s n placed starts
       (small_of_i32 a.offset offset)
       (λ mid m code based rep.
-        load_register at readable writable w (L.base_only a) to (V.effective a s) mid end s m code user
+        load_register at readable writable w (L.sp_slot (L.width_of w) a) (L.base_only a) to (V.effective a s) mid end s m code user
           based rep allows rest)
 
 pub indexed_runs : (at : N.Placement) (readable writable : (address : ℕ) → Bool)
@@ -134,10 +134,10 @@ pub indexed_runs : (at : N.Placement) (readable writable : (address : ℕ) → B
     → F.Runs at (plain readable writable) Then false from n
 indexed_runs at readable writable w to ix from end s n placed user starts offset index allows rest =
     from_sum at readable writable w ix
-      (L.ordered_register (L.width_of w) A.X17 (L.real to) false) from end s n placed starts
+      (L.ordered_register (L.width_of w) false A.X17 (L.real to) false) from end s n placed starts
       (small_of_i32 ix.offset offset) (index_not_sp ix.index index)
       (λ mid m code based rep.
-        load_register at readable writable w A.X17 to (V.indexed_effective ix s) mid end s m code user
+        load_register at readable writable w false A.X17 to (V.indexed_effective ix s) mid end s m code user
           based rep allows rest)
 
 tail_length : (at : N.Placement) (w : Width) (to : Register) (signed : Bool) (mid end : ℕ)
@@ -317,10 +317,10 @@ store_ordered_runs : (w : Width) (a : Address) (value : Register) (at : N.Placem
 unfolding ordered_spec
 store_ordered_runs w a value at from end readable writable s n in_range placed user starts can allows =
     from_base at readable writable w a
-      (L.ordered_register (L.width_of w) (L.base_only a) (L.real value) true) from end s n placed starts
+      (L.ordered_register (L.width_of w) (L.sp_slot (L.width_of w) a) (L.base_only a) (L.real value) true) from end s n placed starts
       (small_of_i32 a.offset in_range.1)
       (λ mid m code based rep.
-        store_register at readable writable w (L.base_only a) value (V.effective a s) mid end s m code user
+        store_register at readable writable w (L.sp_slot (L.width_of w) a) (L.base_only a) value (V.effective a s) mid end s m code user
           based rep allows (λ m' done. F.arrived (0, tt, refl, done)))
 
 pub store_ordered : (w : Width) (a : Address) (value : Register) → F.LowersOrdered (Store w a value)
@@ -336,10 +336,10 @@ store_indexed_runs : (w : Width) (ix : IndexedAddress) (value : Register) (at : 
 unfolding ordered_spec
 store_indexed_runs w ix value at from end readable writable s n in_range placed user starts can allows =
     from_sum at readable writable w ix
-      (L.ordered_register (L.width_of w) A.X17 (L.real value) true) from end s n placed starts
+      (L.ordered_register (L.width_of w) false A.X17 (L.real value) true) from end s n placed starts
       (small_of_i32 ix.offset in_range.1.0) (index_not_sp ix.index (grind_qf (in_range.0)))
       (λ mid m code based rep.
-        store_register at readable writable w A.X17 value (V.indexed_effective ix s) mid end s m code user
+        store_register at readable writable w false A.X17 value (V.indexed_effective ix s) mid end s m code user
           based rep allows (λ m' done. F.arrived (0, tt, refl, done)))
 
 pub store_indexed_ordered : (w : Width) (ix : IndexedAddress) (value : Register)
@@ -354,10 +354,10 @@ store_imm_ordered_runs : (w : Width) (a : Address) (d : ℤ) (at : N.Placement) 
     → F.Runs at (plain readable writable) (F.After (StoreImm w a d) end s) false from n
 unfolding ordered_spec
 store_imm_ordered_runs w a d at from end readable writable s n in_range placed user starts can allows =
-    from_base at readable writable w a (L.ordered_constant (L.width_of w) (L.base_only a) d) from end s n
+    from_base at readable writable w a (L.ordered_constant (L.width_of w) (L.sp_slot (L.width_of w) a) (L.base_only a) d) from end s n
       placed starts (small_of_i32 a.offset in_range.1.0)
       (λ mid m code based rep.
-        store_constant at readable writable w (L.base_only a) d (V.effective a s) mid end s m code user
+        store_constant at readable writable w (L.sp_slot (L.width_of w) a) (L.base_only a) d (V.effective a s) mid end s m code user
           based rep (small_of_i32 d in_range.1.1) allows (λ m' done. F.arrived (0, tt, refl, done)))
 
 pub store_imm_ordered : (w : Width) (a : Address) (d : ℤ) → F.LowersOrdered (StoreImm w a d)
@@ -372,10 +372,10 @@ store_imm_indexed_runs : (w : Width) (ix : IndexedAddress) (d : ℤ) (at : N.Pla
     → F.Runs at (plain readable writable) (F.After (StoreImmIndexed w ix d) end s) false from n
 unfolding ordered_spec
 store_imm_indexed_runs w ix d at from end readable writable s n in_range placed user starts can allows =
-    from_sum at readable writable w ix (L.ordered_constant (L.width_of w) A.X17 d) from end s n placed starts
+    from_sum at readable writable w ix (L.ordered_constant (L.width_of w) false A.X17 d) from end s n placed starts
       (small_of_i32 ix.offset in_range.1.0.0) (index_not_sp ix.index (grind_qf (in_range.0)))
       (λ mid m code based rep.
-        store_constant at readable writable w A.X17 d (V.indexed_effective ix s) mid end s m code user
+        store_constant at readable writable w false A.X17 d (V.indexed_effective ix s) mid end s m code user
           based rep (small_of_i32 d in_range.1.1) allows (λ m' done. F.arrived (0, tt, refl, done)))
 
 pub store_imm_indexed_ordered : (w : Width) (ix : IndexedAddress) (d : ℤ)

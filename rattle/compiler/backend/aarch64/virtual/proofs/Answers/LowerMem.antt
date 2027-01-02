@@ -1800,7 +1800,9 @@ lower-ordered_scalar-returns-clause-writes known =
                 ]
             ]
       ] in
-    let long : (L.is_sp base || L.is_byte w) ≡ false = ap₂ (λ (a b : Bool). a || b) test wide in
+    let slot : known.args.slot ≡ false = known.if-slot.is in
+    let long : (known.args.slot || L.is_sp base || L.is_byte w) ≡ false =
+      grind (usual, slot, test, wide) in
     let shifted : known.match-width.shift ≡ L.tested_by w =
       elim known.match-width.branch [
         | inl way ↦ way.shift-is ∙ ap L.tested_by (sym way.in-Bits16.is)
@@ -1823,7 +1825,7 @@ lower-ordered_scalar-returns-clause-writes known =
               (as_said (ap (λ (b : Bool). [ L.weak_access w base value b ]) (sym way.if-store-2.is))
                 way.emit-else-store.ensures.writes)
       ] in
-    guard_when (L.is_sp base || L.is_byte w) long
+    guard_when (known.args.slot || L.is_sp base || L.is_byte w) long
       (writes_append
         (as_said (λ i. [ A.ShiftImm A.Left L.SCRATCH base (shifted i) ]) known.emit-2.ensures.writes)
         (writes_append known.emit-3.ensures.writes
@@ -1836,6 +1838,7 @@ pub lower-ordered_register-returns-clause-writes : goal.lower-ordered_register-r
 lower-ordered_register-returns-clause-writes known =
     let w = known.args.width in
     let base = known.args.base in
+    let slot = known.args.slot in
     let store = known.args.store in
     let value = L.real known.args.reg in
     let same : known.real-data.result ≡ value = known.real-data.ensures.value in
@@ -1876,20 +1879,20 @@ lower-ordered_register-returns-clause-writes known =
           subst⁻¹
             (λ (b : Bool). Writes known.args.asm.old known.args.asm.new
                 (cond b
-                  (cond store [ A.Mov A.X15 value ] [] ++ L.guarded w base A.X15 store
+                  (cond store [ A.Mov A.X15 value ] [] ++ L.guarded w slot base A.X15 store
                     ++ cond store [] [ A.Mov value A.X15 ])
-                  (L.guarded w base value store)))
+                  (L.guarded w slot base value store)))
             (test ∙ way.if-is_sp.is)
             (writes_append (writes_append before way.ordered_scalar.ensures.writes) after)
       | inr way ↦
           subst⁻¹
             (λ (b : Bool). Writes known.args.asm.old known.args.asm.new
                 (cond b
-                  (cond store [ A.Mov A.X15 value ] [] ++ L.guarded w base A.X15 store
+                  (cond store [ A.Mov A.X15 value ] [] ++ L.guarded w slot base A.X15 store
                     ++ cond store [] [ A.Mov value A.X15 ])
-                  (L.guarded w base value store)))
+                  (L.guarded w slot base value store)))
             (test ∙ way.if-is_sp.is)
-            (as_said (λ i. L.guarded w base (same i) store) way.ordered_scalar-else-is_sp.ensures.writes)
+            (as_said (λ i. L.guarded w slot base (same i) store) way.ordered_scalar-else-is_sp.ensures.writes)
     ]
 
 pub lower-ordered_constant-returns-clause-writes : goal.lower-ordered_constant-returns-clause-writes-goal
@@ -1945,22 +1948,24 @@ lower-ordered_read-returns-clause-writes known =
         | inl m ↦
             let prefix : Writes start known.match-input.asm (L.base_code m.in-Mem.field-0) =
               subst⁻¹ (λ (d : Draft). Writes start d (L.base_code m.in-Mem.field-0)) m.asm-is
-                m.base_only-base.ensures.writes in
+                m.base_only.ensures.writes in
             subst⁻¹ (λ (x : Source). Writes start known.borrow-ordered_register.new (L.ordered_load w to x))
               m.in-Mem.is
               (to_spec (writes_append prefix known.ordered_register.ensures.writes)
                 (λ i. L.base_code m.in-Mem.field-0
-                  ++ L.ordered_register w ((m.base-is ∙ m.base_only-base.ensures.value) i) (L.real to) false))
+                  ++ L.ordered_register w ((m.value-field-0-is ∙ m.sp_slot.ensures.value) i)
+                       ((m.value-field-1-is ∙ m.base_only.ensures.value) i) (L.real to) false))
         | inr m ↦
             let prefix : Writes start known.match-input.asm (L.sum_code m.in-Indexed.field-0) =
               subst⁻¹ (λ (d : Draft). Writes start d (L.sum_code m.in-Indexed.field-0)) m.asm-is
-                m.sum_of-base.ensures.writes in
-            let base : known.match-input.base ≡ L.ADDRESS =
-              m.base-is ∙ ap (λ (at : A.Address). at.base) m.sum_of-base.ensures.value in
+                m.sum_of.ensures.writes in
+            let base : known.match-input.value-field-1 ≡ L.ADDRESS =
+              m.value-field-1-is ∙ ap (λ (at : A.Address). at.base) m.sum_of.ensures.value in
             subst⁻¹ (λ (x : Source). Writes start known.borrow-ordered_register.new (L.ordered_load w to x))
               m.in-Indexed.is
               (to_spec (writes_append prefix known.ordered_register.ensures.writes)
-                (λ i. L.sum_code m.in-Indexed.field-0 ++ L.ordered_register w (base i) (L.real to) false))
+                (λ i. L.sum_code m.in-Indexed.field-0
+                  ++ L.ordered_register w (m.value-field-0-is i) (base i) (L.real to) false))
       ] in
     let extension = cond known.args.signed [ A.SignExtend (L.real to) (L.real to) w ] [] in
     let tail : Writes known.borrow-ordered_register.new end extension =
@@ -1995,7 +2000,7 @@ lower-lower_ordered_checked-returns-clause-writes known =
         at (VI.Load w.in-Load.field-0 w.in-Load.field-1 w.in-Load.field-2) w.in-Load.is
           (to_spec (writes_append w.base_only-base.ensures.writes w.ordered_register.ensures.writes)
             (λ i. L.base_code w.in-Load.field-2
-              ++ L.ordered_register (wide i) (w.base_only-base.ensures.value i) (L.real w.in-Load.field-0) false))
+              ++ L.ordered_register (wide i) ((w.sp_slot.ensures.value ∙ ap (λ (x : A.Width). L.sp_slot x w.in-Load.field-2) wide) i) (w.base_only-base.ensures.value i) (L.real w.in-Load.field-0) false))
     | inr rest ↦
     elim rest [
     | inl w ↦
@@ -2003,7 +2008,7 @@ lower-lower_ordered_checked-returns-clause-writes known =
         at (VI.Store w.in-Store.field-0 w.in-Store.field-1 w.in-Store.field-2) w.in-Store.is
           (to_spec (writes_append w.base_only-base-in-Store.ensures.writes w.ordered_register-in-Store.ensures.writes)
             (λ i. L.base_code w.in-Store.field-1
-              ++ L.ordered_register (wide i) (w.base_only-base-in-Store.ensures.value i) (L.real w.in-Store.field-2) true))
+              ++ L.ordered_register (wide i) ((w.sp_slot-in-Store.ensures.value ∙ ap (λ (x : A.Width). L.sp_slot x w.in-Store.field-1) wide) i) (w.base_only-base-in-Store.ensures.value i) (L.real w.in-Store.field-2) true))
     | inr rest ↦
     elim rest [
     | inl w ↦
@@ -2011,7 +2016,7 @@ lower-lower_ordered_checked-returns-clause-writes known =
         at (VI.LoadIndexed w.in-LoadIndexed.field-0 w.in-LoadIndexed.field-1 w.in-LoadIndexed.field-2) w.in-LoadIndexed.is
           (to_spec (writes_append w.sum_of-at.ensures.writes w.ordered_register-in-LoadIndexed.ensures.writes)
             (λ i. L.sum_code w.in-LoadIndexed.field-2
-              ++ L.ordered_register (wide i) (w.sum_of-at.ensures.value i).base (L.real w.in-LoadIndexed.field-0) false))
+              ++ L.ordered_register (wide i) false (w.sum_of-at.ensures.value i).base (L.real w.in-LoadIndexed.field-0) false))
     | inr rest ↦
     elim rest [
     | inl w ↦
@@ -2019,7 +2024,7 @@ lower-lower_ordered_checked-returns-clause-writes known =
         at (VI.StoreIndexed w.in-StoreIndexed.field-0 w.in-StoreIndexed.field-1 w.in-StoreIndexed.field-2) w.in-StoreIndexed.is
           (to_spec (writes_append w.sum_of-at-in-StoreIndexed.ensures.writes w.ordered_register-in-StoreIndexed.ensures.writes)
             (λ i. L.sum_code w.in-StoreIndexed.field-1
-              ++ L.ordered_register (wide i) (w.sum_of-at-in-StoreIndexed.ensures.value i).base (L.real w.in-StoreIndexed.field-2) true))
+              ++ L.ordered_register (wide i) false (w.sum_of-at-in-StoreIndexed.ensures.value i).base (L.real w.in-StoreIndexed.field-2) true))
     | inr rest ↦
     elim rest [
     | inl w ↦
@@ -2027,7 +2032,7 @@ lower-lower_ordered_checked-returns-clause-writes known =
         at (VI.StoreImm w.in-StoreImm.field-0 w.in-StoreImm.field-1 w.in-StoreImm.field-2) w.in-StoreImm.is
           (to_spec (writes_append w.base_only-base-in-StoreImm.ensures.writes w.ordered_constant.ensures.writes)
             (λ i. L.base_code w.in-StoreImm.field-1
-              ++ L.ordered_constant (wide i) (w.base_only-base-in-StoreImm.ensures.value i) w.in-StoreImm.field-2))
+              ++ L.ordered_constant (wide i) ((w.sp_slot-in-StoreImm.ensures.value ∙ ap (λ (x : A.Width). L.sp_slot x w.in-StoreImm.field-1) wide) i) (w.base_only-base-in-StoreImm.ensures.value i) w.in-StoreImm.field-2))
     | inr rest ↦
     elim rest [
     | inl w ↦
@@ -2035,7 +2040,7 @@ lower-lower_ordered_checked-returns-clause-writes known =
         at (VI.StoreImmIndexed w.in-StoreImmIndexed.field-0 w.in-StoreImmIndexed.field-1 w.in-StoreImmIndexed.field-2) w.in-StoreImmIndexed.is
           (to_spec (writes_append w.sum_of-at-in-StoreImmIndexed.ensures.writes w.ordered_constant-in-StoreImmIndexed.ensures.writes)
             (λ i. L.sum_code w.in-StoreImmIndexed.field-1
-              ++ L.ordered_constant (wide i) (w.sum_of-at-in-StoreImmIndexed.ensures.value i).base w.in-StoreImmIndexed.field-2))
+              ++ L.ordered_constant (wide i) false (w.sum_of-at-in-StoreImmIndexed.ensures.value i).base w.in-StoreImmIndexed.field-2))
     | inr rest ↦
     elim rest [
     | inl w ↦

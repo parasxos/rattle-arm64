@@ -28,9 +28,10 @@ from VirtualTheory.Skeleton use Straight
 from VirtualTheory.Straight use straight_barrier, straight_load_acquire
 use Rattle.assembler.specs.Machine as V
 from A64.Base use load as base_load, stored as base_stored
-from Rattle.assembler.specs.Instructions use Address, Register, Width
+from Rattle.assembler.specs.Instructions use
+    Address, Register, Width, R10, R11, R12, R13, R14, R15, R8, R9, Rax, Rbp, Rbx, Rcx, Rdi, Rdx, Rsi, Rsp
 from RattleFunction.Processor use reads, writes
-from RattleIntegers.Integer use ℤ, magnitude
+from RattleIntegers.Integer use negsuc, pos, ℤ, magnitude
 from RattleLanguage.Bytes use range
 from VirtualTheory.Addressing use
     AllPlain, Leaves, all_straight_of_plain, base_code_plain, base_code_runs, base_only_far, base_only_near,
@@ -146,22 +147,22 @@ tested_access w base value false n n1 same = rw same refl
 
 -- The test and both ways. `rest` goes on from the access as from the plain one.
 pub guarded_runs : (at : N.Placement) (readable writable : (address : ℕ) → Bool)
-    {Then : (pc : ℕ) → Core64 → Type 0} (w : A.Width) (base value : A.Register) (store : Bool)
+    {Then : (pc : ℕ) → Core64 → Type 0} (w : A.Width) (slot : Bool) (base value : A.Register) (store : Bool)
     (from end : ℕ) (n : Core64)
-    → F.Placed at (L.guarded w base value store) from end
+    → F.Placed at (L.guarded w slot base value store) from end
     → IsUserAddress end
     → StackOk base n
     → eqb (number base) 16 ≡ false
     → (L.is_sp base ≡ false → eqb (reg_field base) 31 ≡ false)
-    → (L.is_sp base || L.is_byte w ≡ true → effective (L.at_base base) n % C.byte_count w ≡ 0)
+    → (slot || L.is_sp base || L.is_byte w ≡ true → effective (L.at_base base) n % C.byte_count w ≡ 0)
     → Allows (plain readable writable) (access_of64 (L.weak_access w base value store) n)
     → ((n1 : Core64) → Keeps only16 n n1
         → F.Runs at (plain readable writable) Then false end
             (execute64 (L.weak_access w base value store) 0 0 n1))
     → F.Runs at (plain readable writable) Then false from n
 unfolding F.Placed
-guarded_runs at readable writable w base value store from end n placed user ok free field fixed allows rest =
-    elim (on_bool (L.is_sp base || L.is_byte w)) [
+guarded_runs at readable writable w slot base value store from end n placed user ok free field fixed allows rest =
+    elim (on_bool (slot || L.is_sp base || L.is_byte w)) [
       | inl e ↦
           let code : F.Placed at (L.strong_access w base value store ∷ []) from end = rw e at placed in
           straight_step at readable writable _ from (from + 4) n code.0 (straight_strong w base value store)
@@ -271,26 +272,70 @@ sixteenth A.Bits32 x h = omega
 sixteenth A.Bits64 x h = omega
 
 -- `sp` is a multiple of 16 where an access starts from it, so it is aligned to every width; a byte is
--- aligned anywhere.
-pub strictly_aligned : (w : A.Width) (base : A.Register) (n : Core64) → StackOk base n
-    → L.is_sp base || L.is_byte w ≡ true → effective (L.at_base base) n % C.byte_count w ≡ 0
-strictly_aligned w base n ok h =
-    elim (on_bool (L.is_byte w)) [
-      | inl b ↦ byte_aligned w (effective (L.at_base base) n) b
-      | inr b ↦
-          let sp : L.is_sp base ≡ true = grind_qf in
-          let is : base ≡ A.Sp = sp_is_31 base (grind_qf) in
-          let sixteen : n.register A.Sp % 16 ≡ 0 = rw (is) at ok in
-          rw (is) (sixteenth w (n.register A.Sp) sixteen)
+-- aligned anywhere; a slot's address is a multiple of the width, as `known` says.
+pub strictly_aligned : (w : A.Width) (slot : Bool) (base : A.Register) (address : ℕ) (n : Core64)
+    → StackOk base n → effective (L.at_base base) n ≡ address
+    → (slot ≡ true → address % C.byte_count w ≡ 0)
+    → slot || L.is_sp base || L.is_byte w ≡ true → effective (L.at_base base) n % C.byte_count w ≡ 0
+strictly_aligned w slot base address n ok there known h =
+    elim (on_bool slot) [
+      | inl k ↦ rw (there) (known k)
+      | inr k ↦
+          elim (on_bool (L.is_byte w)) [
+            | inl b ↦ byte_aligned w (effective (L.at_base base) n) b
+            | inr b ↦
+                let sp : L.is_sp base ≡ true = grind_qf in
+                let is : base ≡ A.Sp = sp_is_31 base (grind_qf) in
+                let sixteen : n.register A.Sp % 16 ≡ 0 = rw (is) at ok in
+                rw (is) (sixteenth w (n.register A.Sp) sixteen)
+          ]
     ]
 
+sp_sixteen : (r : Register) (s : V.Core) → L.is_sp (L.real r) ≡ true → s.register Rsp % 16 ≡ 0
+    → s.register r % 16 ≡ 0
+sp_sixteen Rsp s h ok = ok
+sp_sixteen Rax s h ok = absurd (false≢true h)
+sp_sixteen Rcx s h ok = absurd (false≢true h)
+sp_sixteen Rdx s h ok = absurd (false≢true h)
+sp_sixteen Rbx s h ok = absurd (false≢true h)
+sp_sixteen Rbp s h ok = absurd (false≢true h)
+sp_sixteen Rsi s h ok = absurd (false≢true h)
+sp_sixteen Rdi s h ok = absurd (false≢true h)
+sp_sixteen R8 s h ok = absurd (false≢true h)
+sp_sixteen R9 s h ok = absurd (false≢true h)
+sp_sixteen R10 s h ok = absurd (false≢true h)
+sp_sixteen R11 s h ok = absurd (false≢true h)
+sp_sixteen R12 s h ok = absurd (false≢true h)
+sp_sixteen R13 s h ok = absurd (false≢true h)
+sp_sixteen R14 s h ok = absurd (false≢true h)
+sp_sixteen R15 s h ok = absurd (false≢true h)
+
+sum_aligned : (w : A.Width) (x : ℕ) (d : ℤ) → x % 16 ≡ 0 → L.magnitude d % L.width_bytes w ≡ 0
+    → ((x + V.immediate_word d) % 2 ^ 64) % C.byte_count w ≡ 0
+sum_aligned A.Bits8 x d h k = omega
+sum_aligned A.Bits16 x (pos n) h k = omega
+sum_aligned A.Bits32 x (pos n) h k = omega
+sum_aligned A.Bits64 x (pos n) h k = omega
+sum_aligned A.Bits16 x (negsuc n) h k = omega
+sum_aligned A.Bits32 x (negsuc n) h k = omega
+sum_aligned A.Bits64 x (negsuc n) h k = omega
+
+-- `sp` plus a multiple of the width is a multiple of the width.
+pub sp_slot_aligned : (w : A.Width) (a : Address) (s : V.Core) → L.sp_slot w a ≡ true
+    → s.register Rsp % 16 ≡ 0 → V.effective a s % C.byte_count w ≡ 0
+sp_slot_aligned w a s h ok =
+    let sp : L.is_sp (L.real a.base) ≡ true = grind_qf in
+    let multiple : L.magnitude a.offset % L.width_bytes w ≡ 0 = grind_qf in
+    sum_aligned w (s.register a.base) a.offset (sp_sixteen a.base s sp ok) multiple
+
 -- What is asked of the register that holds the address.
-pub record Based (base : A.Register) (address : ℕ) (w : A.Width) (n : Core64) : Type 0 where
+pub record Based (slot : Bool) (base : A.Register) (address : ℕ) (w : A.Width) (n : Core64) : Type 0 where
   pub not15 : eqb (number base) 15 ≡ false
   pub not16 : eqb (number base) 16 ≡ false
   pub field : L.is_sp base ≡ false → eqb (reg_field base) 31 ≡ false
   pub there : effective (L.at_base base) n ≡ address
   pub stack : StackOk base n
+  pub known : slot ≡ true → address % C.byte_count w ≡ 0
 
 pub set_scratch : (d : A.Register) (v : ℕ) (n : Core64) → scratches (number d) ≡ true
     → Keeps scratches n (set_register d v n)
@@ -306,18 +351,19 @@ same_read base n n1 other k =
 
 -- `guarded`, with the value in `t`.
 pub load_guarded : (at : N.Placement) (readable writable : (address : ℕ) → Bool)
-    {Then : (pc : ℕ) → Core64 → Type 0} (w : A.Width) (base t : A.Register) (address : ℕ) (from end : ℕ)
-    (n : Core64)
-    → F.Placed at (L.guarded w base t false) from end → IsUserAddress end → Based base address w n
+    {Then : (pc : ℕ) → Core64 → Type 0} (w : A.Width) (slot : Bool) (base t : A.Register) (address : ℕ)
+    (from end : ℕ) (n : Core64)
+    → F.Placed at (L.guarded w slot base t false) from end → IsUserAddress end → Based slot base address w n
     → eqb (number t) 16 ≡ false → eqb (reg_field t) 31 ≡ false
     → Allows (plain readable writable) (some (reads (range address (C.byte_count w))))
     → ((n1 : Core64) → Keeps scratches n n1
         → F.Runs at (plain readable writable) Then false end
             (set_register t (base_load (C.byte_count w) address n1.bytes) n1))
     → F.Runs at (plain readable writable) Then false from n
-load_guarded at readable writable w base t address from end n placed user based t16 free allows rest =
-    guarded_runs at readable writable w base t false from end n placed user based.stack based.not16
-      based.field (strictly_aligned w base n based.stack) (rw (based.there) allows)
+load_guarded at readable writable w slot base t address from end n placed user based t16 free allows rest =
+    guarded_runs at readable writable w slot base t false from end n placed user based.stack based.not16
+      based.field (strictly_aligned w slot base address n based.stack based.there based.known)
+      (rw (based.there) allows)
       (λ n1 kept.
         let same : C.read_sp base n1 ≡ C.read_sp base n = same_read base n n1 based.not16 kept in
         let here : effective (L.at_base base) n1 ≡ address = rw (same) based.there in
@@ -325,18 +371,19 @@ load_guarded at readable writable w base t address from end n placed user based 
           (rest n1 (keeps_widen (λ m h. grind_qf) kept)))
 
 pub store_guarded : (at : N.Placement) (readable writable : (address : ℕ) → Bool)
-    {Then : (pc : ℕ) → Core64 → Type 0} (w : A.Width) (base t : A.Register) (address word : ℕ) (from end : ℕ)
-    (n : Core64)
-    → F.Placed at (L.guarded w base t true) from end → IsUserAddress end → Based base address w n
+    {Then : (pc : ℕ) → Core64 → Type 0} (w : A.Width) (slot : Bool) (base t : A.Register) (address word : ℕ)
+    (from end : ℕ) (n : Core64)
+    → F.Placed at (L.guarded w slot base t true) from end → IsUserAddress end → Based slot base address w n
     → eqb (number t) 16 ≡ false → C.read_zr t n ≡ word
     → Allows (plain readable writable) (some (writes (range address (C.byte_count w))))
     → ((n1 : Core64) → Keeps scratches n n1
         → F.Runs at (plain readable writable) Then false end
             (record n1 { bytes = base_stored (C.byte_count w) address word n1.bytes }))
     → F.Runs at (plain readable writable) Then false from n
-store_guarded at readable writable w base t address word from end n placed user based t16 value allows rest =
-    guarded_runs at readable writable w base t true from end n placed user based.stack based.not16
-      based.field (strictly_aligned w base n based.stack) (rw (based.there) allows)
+store_guarded at readable writable w slot base t address word from end n placed user based t16 value allows rest =
+    guarded_runs at readable writable w slot base t true from end n placed user based.stack based.not16
+      based.field (strictly_aligned w slot base address n based.stack based.there based.known)
+      (rw (based.there) allows)
       (λ n1 kept.
         let same : C.read_sp base n1 ≡ C.read_sp base n = same_read base n n1 based.not16 kept in
         let here : effective (L.at_base base) n1 ≡ address = rw (same) based.there in
@@ -355,14 +402,15 @@ read_base base n n' not15 not16 k =
       | inr e ↦ rw (e, k.registers base (grind_qf (not15, not16))) refl
     ]
 
-pub based_kept : {base : A.Register} {address : ℕ} {w : A.Width} {n n' : Core64}
-    → Based base address w n → Keeps scratches n n' → Based base address w n'
-based_kept {base} {address} {w} {n} {n'} b k = record {
+pub based_kept : {slot : Bool} {base : A.Register} {address : ℕ} {w : A.Width} {n n' : Core64}
+    → Based slot base address w n → Keeps scratches n n' → Based slot base address w n'
+based_kept {slot} {base} {address} {w} {n} {n'} b k = record {
   not15 = b.not15;
   not16 = b.not16;
   field = b.field;
   there = rw (read_base base n n' b.not15 b.not16 k) b.there;
   stack = stack_kept base n n' (k.registers A.Sp refl) b.stack;
+  known = b.known;
 }
 
 pub leaves_set : (d : A.Register) (v : ℕ) (t : ℕ → Bool) (n : Core64) → t (number d) ≡ true
@@ -376,24 +424,24 @@ placed_one at j from end placed = (rw (placed.1) placed.0, placed.1)
 
 -- What `ordered_register` leaves of a load, the address being in `base`.
 pub load_register : (at : N.Placement) (readable writable : (address : ℕ) → Bool)
-    {Then : (pc : ℕ) → Core64 → Type 0} (w : Width) (base : A.Register) (to : Register) (address : ℕ)
+    {Then : (pc : ℕ) → Core64 → Type 0} (w : Width) (slot : Bool) (base : A.Register) (to : Register) (address : ℕ)
     (from end : ℕ) (s : V.Core) (n : Core64)
-    → F.Placed at (L.ordered_register (L.width_of w) base (L.real to) false) from end
-    → IsUserAddress end → Based base address (L.width_of w) n → F.Represents s n
+    → F.Placed at (L.ordered_register (L.width_of w) slot base (L.real to) false) from end
+    → IsUserAddress end → Based slot base address (L.width_of w) n → F.Represents s n
     → Allows (plain readable writable) (some (reads (range address (V.byte_count w))))
     → ((m : Core64)
         → F.Represents (V.set_register to (V.load (V.byte_count w) address s.bytes) s) m
         → F.Runs at (plain readable writable) Then false end m)
     → F.Runs at (plain readable writable) Then false from n
-load_register at readable writable w base to address from end s n placed user based rep allows rest =
+load_register at readable writable w slot base to address from end s n placed user based rep allows rest =
     let wd = L.width_of w in
     let count : C.byte_count wd ≡ V.byte_count w = byte_count_agrees w in
     let allowed : Allows (plain readable writable) (some (reads (range address (C.byte_count wd)))) =
         rw (count) allows in
     elim (on_bool (L.is_sp (L.real to))) [
       | inr e ↦
-          let code : F.Placed at (L.guarded wd base (L.real to) false) from end = rw e at placed in
-          load_guarded at readable writable wd base (L.real to) address from end n code user based
+          let code : F.Placed at (L.guarded wd slot base (L.real to) false) from end = rw e at placed in
+          load_guarded at readable writable wd slot base (L.real to) address from end n code user based
             (real_is_not_scratch to) (grind_qf (real_field to, e)) allowed
             (λ n1 kept.
               let rep1 = represents_scratch rep kept in
@@ -407,11 +455,11 @@ load_register at readable writable w base to address from end s n placed user ba
                 (represents_after rep1 low (touch_keeps_link to) refl refl refl))
       | inl e ↦
           let code : F.Placed at
-                (L.guarded wd base A.X15 false ++ (A.Mov (L.real to) A.X15 ∷ [])) from end = rw e at placed in
-          let split = placed_split at (L.guarded wd base A.X15 false) from end code in
+                (L.guarded wd slot base A.X15 false ++ (A.Mov (L.real to) A.X15 ∷ [])) from end = rw e at placed in
+          let split = placed_split at (L.guarded wd slot base A.X15 false) from end code in
           let mid = split.0 in
           let ends = placed_one at (A.Mov (L.real to) A.X15) mid end split.2 in
-          load_guarded at readable writable wd base A.X15 address from mid n split.1
+          load_guarded at readable writable wd slot base A.X15 address from mid n split.1
             (omega (user, ends.1)) based refl refl allowed
             (λ n1 kept.
               let read = base_load (C.byte_count wd) address n1.bytes in
@@ -453,16 +501,16 @@ drop_nil at xs from end placed =
     rw (nil_ends at split.0 end split.2) split.1
 
 pub store_register : (at : N.Placement) (readable writable : (address : ℕ) → Bool)
-    {Then : (pc : ℕ) → Core64 → Type 0} (w : Width) (base : A.Register) (value : Register) (address : ℕ)
+    {Then : (pc : ℕ) → Core64 → Type 0} (w : Width) (slot : Bool) (base : A.Register) (value : Register) (address : ℕ)
     (from end : ℕ) (s : V.Core) (n : Core64)
-    → F.Placed at (L.ordered_register (L.width_of w) base (L.real value) true) from end
-    → IsUserAddress end → Based base address (L.width_of w) n → F.Represents s n
+    → F.Placed at (L.ordered_register (L.width_of w) slot base (L.real value) true) from end
+    → IsUserAddress end → Based slot base address (L.width_of w) n → F.Represents s n
     → Allows (plain readable writable) (some (writes (range address (V.byte_count w))))
     → ((m : Core64)
         → F.Represents (V.set_bytes (V.byte_count w) address (s.register value) s) m
         → F.Runs at (plain readable writable) Then false end m)
     → F.Runs at (plain readable writable) Then false from n
-store_register at readable writable w base value address from end s n placed user based rep allows rest =
+store_register at readable writable w slot base value address from end s n placed user based rep allows rest =
     let wd = L.width_of w in
     let count : C.byte_count wd ≡ V.byte_count w = byte_count_agrees w in
     let word = s.register value in
@@ -470,15 +518,15 @@ store_register at readable writable w base value address from end s n placed use
         rw (count) allows in
     elim (on_bool (L.is_sp (L.real value))) [
       | inr e ↦
-          let code : F.Placed at (L.guarded wd base (L.real value) true) from end = rw e at placed in
+          let code : F.Placed at (L.guarded wd slot base (L.real value) true) from end = rw e at placed in
           let held : C.read_zr (L.real value) n ≡ word =
               read_zr_of_real value n e ∙ rep.registers value in
-          store_guarded at readable writable wd base (L.real value) address word from end n code user based
+          store_guarded at readable writable wd slot base (L.real value) address word from end n code user based
             (real_is_not_scratch value) held allowed
             (λ n1 kept. rest _ (stored w address word (represents_scratch rep kept)))
       | inl e ↦
           let code : F.Placed at
-                ((A.Mov A.X15 (L.real value) ∷ []) ++ (L.guarded wd base A.X15 true ++ [])) from end =
+                ((A.Mov A.X15 (L.real value) ∷ []) ++ (L.guarded wd slot base A.X15 true ++ [])) from end =
               rw e at placed in
           let split = placed_split at (A.Mov A.X15 (L.real value) ∷ []) from end code in
           let mid = split.0 in
@@ -489,8 +537,8 @@ store_register at readable writable w base value address from end s n placed use
               moved.has_value ∙ read_sp_is (L.real value) (real_is_ordinary value) n ∙ rep.registers value in
           straight_step at readable writable (A.Mov A.X15 (L.real value)) from mid n ends.0
             (straight_mov _ _) tt tt tt
-            (store_guarded at readable writable wd base A.X15 address word mid end m1
-              (drop_nil at (L.guarded wd base A.X15 true) mid end split.2) user
+            (store_guarded at readable writable wd slot base A.X15 address word mid end m1
+              (drop_nil at (L.guarded wd slot base A.X15 true) mid end split.2) user
               (based_kept based moved.keeps) refl held allowed
               (λ n1 kept. rest _ (stored w address word
                 (represents_scratch rep (keeps_trans moved.keeps kept)))))
@@ -506,28 +554,28 @@ before_plain at readable writable xs plain_code from mid n placed rest =
       (ready_of_plain _ _ plain_code from n) rest
 
 pub store_constant : (at : N.Placement) (readable writable : (address : ℕ) → Bool)
-    {Then : (pc : ℕ) → Core64 → Type 0} (w : Width) (base : A.Register) (d : ℤ) (address : ℕ)
+    {Then : (pc : ℕ) → Core64 → Type 0} (w : Width) (slot : Bool) (base : A.Register) (d : ℤ) (address : ℕ)
     (from end : ℕ) (s : V.Core) (n : Core64)
-    → F.Placed at (L.ordered_constant (L.width_of w) base d) from end
-    → IsUserAddress end → Based base address (L.width_of w) n → F.Represents s n → Small d
+    → F.Placed at (L.ordered_constant (L.width_of w) slot base d) from end
+    → IsUserAddress end → Based slot base address (L.width_of w) n → F.Represents s n → Small d
     → Allows (plain readable writable) (some (writes (range address (V.byte_count w))))
     → ((m : Core64)
         → F.Represents (V.set_bytes (V.byte_count w) address (V.immediate_word d) s) m
         → F.Runs at (plain readable writable) Then false end m)
     → F.Runs at (plain readable writable) Then false from n
-store_constant at readable writable w base d address from end s n placed user based rep small allows rest =
+store_constant at readable writable w slot base d address from end s n placed user based rep small allows rest =
     let wd = L.width_of w in
     let word = V.immediate_word d in
     let allowed : Allows (plain readable writable) (some (writes (range address (C.byte_count wd)))) =
         rw (byte_count_agrees w) allows in
     elim (on_bool (eqb (L.word_of d) 0)) [
       | inl e ↦
-          let code : F.Placed at (L.guarded wd base A.Zr true) from end = rw e at placed in
+          let code : F.Placed at (L.guarded wd slot base A.Zr true) from end = rw e at placed in
           let zero : 0 ≡ word = grind_qf (word_of_agrees d, e) in
-          store_guarded at readable writable wd base A.Zr address word from end n code user based refl zero
+          store_guarded at readable writable wd slot base A.Zr address word from end n code user based refl zero
             allowed (λ n1 kept. rest _ (stored w address word (represents_scratch rep kept)))
       | inr e ↦
-          let code : F.Placed at (load_word A.X15 (L.word_of d) ++ L.guarded wd base A.X15 true) from end =
+          let code : F.Placed at (load_word A.X15 (L.word_of d) ++ L.guarded wd slot base A.X15 true) from end =
               rw e at placed in
           let split = placed_split at (load_word A.X15 (L.word_of d)) from end code in
           let mid = split.0 in
@@ -538,7 +586,7 @@ store_constant at readable writable w base d address from end s n placed user ba
               loaded.has_value ∙ grind_qf (word_of_agrees d, immediate_small d small) in
           before_plain at readable writable (load_word A.X15 (L.word_of d)) (load_word_plain _ _) from mid n
             split.1
-            (store_guarded at readable writable wd base A.X15 address word mid end m1
+            (store_guarded at readable writable wd slot base A.X15 address word mid end m1
               split.2 user
               (based_kept based kept0) refl held allowed
               (λ n1 kept. rest _ (stored w address word
@@ -558,7 +606,8 @@ based_only a P whole scratch =
     ]
 
 pub Address_based : (w : Width) (a : Address) (s : V.Core) (n : Core64) → F.Starts s n → Small a.offset
-    → Based (L.base_only a) (V.effective a s) (L.width_of w) (run_code (L.base_code a) n)
+    → Based (L.sp_slot (L.width_of w) a) (L.base_only a) (V.effective a s) (L.width_of w)
+        (run_code (L.base_code a) n)
         × Keeps (touch A.X17) n (run_code (L.base_code a) n)
 Address_based w a s n starts small =
     let rep = starts.represents in
@@ -573,6 +622,7 @@ Address_based w a s n starts small =
                  (λ h. grind_qf (real_field a.base, h)) (λ _. refl);
        there = there;
        stack = base_only_stack a n n1 (base_ok a rep starts.stack) (bc.keeps.registers A.Sp grind_qf);
+       known = λ h. sp_slot_aligned (L.width_of w) a s h starts.stack;
      },
      bc.keeps)
 
@@ -592,7 +642,8 @@ pub from_base : (at : N.Placement) (readable writable : (address : ℕ) → Bool
     (from end : ℕ) (s : V.Core) (n : Core64)
     → F.Placed at (L.base_code a ++ rest) from end → F.Starts s n → Small a.offset
     → ((mid : ℕ) (m : Core64) → F.Placed at rest mid end
-        → Based (L.base_only a) (V.effective a s) (L.width_of w) m → F.Represents s m
+        → Based (L.sp_slot (L.width_of w) a) (L.base_only a) (V.effective a s) (L.width_of w) m
+        → F.Represents s m
         → F.Runs at (plain readable writable) Then false mid m)
     → F.Runs at (plain readable writable) Then false from n
 from_base at readable writable w a rest from end s n placed starts small go =
@@ -607,7 +658,7 @@ pub from_sum : (at : N.Placement) (readable writable : (address : ℕ) → Bool)
     → F.Placed at (L.sum_code ix ++ rest) from end → F.Starts s n → Small ix.offset
     → L.is_sp (L.real ix.index) ≡ false
     → ((mid : ℕ) (m : Core64) → F.Placed at rest mid end
-        → Based A.X17 (V.indexed_effective ix s) (L.width_of w) m → F.Represents s m
+        → Based false A.X17 (V.indexed_effective ix s) (L.width_of w) m → F.Represents s m
         → F.Runs at (plain readable writable) Then false mid m)
     → F.Runs at (plain readable writable) Then false from n
 from_sum at readable writable w ix rest from end s n placed starts small not_sp go =
@@ -615,12 +666,13 @@ from_sum at readable writable w ix rest from end s n placed starts small not_sp 
     let split = placed_split at (L.sum_code ix) from end placed in
     let sum = sum_runs ix s n (matches_of rep) (words_of starts) small not_sp in
     let n1 = run_code (L.sum_code ix) n in
-    let based : Based A.X17 (V.indexed_effective ix s) (L.width_of w) n1 = record {
+    let based : Based false A.X17 (V.indexed_effective ix s) (L.width_of w) n1 = record {
           not15 = refl;
           not16 = refl;
           field = λ _. refl;
           there = at_sum n1 (V.indexed_effective ix s) sum.has_value (mod_lt_word _);
           stack = tt;
+          known = λ h. absurd (false≢true h);
         } in
     before_plain at readable writable (L.sum_code ix) (sum_plain ix) from split.0 n split.1
       (go split.0 _ split.2 based (represents_address rep sum.keeps))

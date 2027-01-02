@@ -1,4 +1,4 @@
-quick: 0 notes, stlr@0 stlr@1 stlr@0 ldar@0 swpal@0 ldar@1 ldaddal@1 casal@0; 1 plain, 2 dmb
+quick: 0 notes, stlr@0 stlr@1 stlr@0 ldar@0 swpal@0 ldar@1 ldaddal@1 casal@0; 0 plain, 0 dmb
 quick: start 1 dmb; spawn swpal swpal swpal swpal casal casal; tables 14 ldar 12 casal
 quick: reader: ldar ldr ldar ldar ldr
 quick: altered, told apart: true
