@@ -347,6 +347,9 @@ if __name__ == "__main__":
     cli.add_argument("--functions", action="store_true", help="include generator attribution and fallback reasons")
     cli.add_argument("--strict", action="store_true", help="require no fallback in checked Quick or O3 and list functions")
     cli.add_argument("--unproved", action="store_true", help="skip the MIR verdict. Required for LLVM and mixed")
+    sys.path.insert(0, str(MAC))
+    import cross
+    cross.end_children_with_me()
     try:
         print(json.dumps(run(cli.parse_args()), sort_keys=True))
     except (OSError, ValueError, KeyError) as error:

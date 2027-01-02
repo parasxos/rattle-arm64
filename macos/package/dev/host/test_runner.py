@@ -205,6 +205,8 @@ def run(args, work):
 
 
 def main():
+    import cross
+    cross.end_children_with_me()
     parser = argparse.ArgumentParser(prog="rattle-mac test", description=__doc__, allow_abbrev=False)
     parser.add_argument("source", type=Path, nargs="?", default=Path("."), metavar="INPUT",
                         help=".rt, .crates or Maraca workspace or binary starter (default: current directory)")

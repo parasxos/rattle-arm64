@@ -264,6 +264,7 @@ def build(prefix, source, output, emit_asm=False, cache_dir=None, apple_link=Fal
 
 
 def main():
+    cross.end_children_with_me()
     # The installed command sets PROG: its user types no prefix and never names this file.
     prog = globals().get("PROG")
     usage = prog and (f"{prog} SOURCE -o OUTPUT [--run | --emit-asm] [--cache DIR] "

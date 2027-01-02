@@ -336,6 +336,7 @@ def link(kit, project, output, level="baseline", cargo_cache=None, emit_shims=No
 
 
 def main():
+    cross.end_children_with_me()
     installed = MAC.parent.name == "rattle" and MAC.parent.parent.name == "share"
     parser = argparse.ArgumentParser(prog="rattle-mac manifest" if installed else None,
                                      description=__doc__.splitlines()[0])

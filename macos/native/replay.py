@@ -159,6 +159,9 @@ def replay(record, executable, image, mir):
 
 
 def main():
+    sys.path.insert(0, str(SHARE))
+    import cross
+    cross.end_children_with_me()
     if sys.argv[1:2] == ["--modes"]:
         import compare_modes
         return compare_modes.main(sys.argv[2:])

@@ -53,7 +53,11 @@ def main():
         parser.error("select an existing .rt or .crates file")
     if args.workspace and source.suffix != ".crates":
         parser.error("--workspace requires a .crates file")
-    mac = Path(__file__).resolve().parents[4] / "bin/rattle-mac"
+    share = Path(__file__).resolve().parents[2]
+    sys.path.insert(0, str(share / "macos"))
+    import cross
+    cross.end_children_with_me()
+    mac = share.parents[1] / "bin/rattle-mac"
     with tempfile.TemporaryDirectory() as work:
         proof = phase("proof", [mac, source, *["--prove"] * args.prove, "-o", Path(work) / "program"])
     tests = phase("tests", [mac, "test", source] + (["--workspace"] if args.workspace else []))

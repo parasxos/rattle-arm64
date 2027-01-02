@@ -4,12 +4,14 @@
 
 The compilers are stand-ins: it builds and proves nothing. The proof cache is the real one."""
 import json
+import os
 from pathlib import Path
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -50,6 +52,8 @@ class Default(unittest.TestCase):
     def test_a_report_proves_no_library_unasked(self):
         (self.kit / "share/rattle/host/tests").mkdir()
         shutil.copy(HERE / "host/check_and_test.py", self.kit / "share/rattle/host/tests/report.py")
+        (self.kit / "share/rattle/macos").mkdir()
+        shutil.copy(HERE.parents[1] / "cross.py", self.kit / "share/rattle/macos/cross.py")
         # The build that finds no records: it stops with 2, unless somebody typed --prove.
         (self.kit / "share/rattle/host/build.py").write_text(
             "import sys\nif '--default' in sys.argv: sys.exit(2)\nprint('Program MIR checked. So it says.')\n")
@@ -59,6 +63,46 @@ class Default(unittest.TestCase):
             done = self.run_it("report", source, "--json", *words)
             self.assertEqual(json.loads(done.stdout)["proof"]["status"], expected, done.stderr)
             self.assertEqual(done.returncode, 1)
+
+    def test_a_killed_report_leaves_no_process(self):
+        share = self.kit / "share/rattle"
+        (share / "host/tests").mkdir()
+        (share / "macos").mkdir()
+        shutil.copy(HERE / "host/check_and_test.py", share / "host/tests/report.py")
+        shutil.copy(HERE.parents[1] / "cross.py", share / "macos/cross.py")
+        # A build that starts a compiler, as the real one does, and waits for it.
+        (share / "host/build.py").write_text(
+            "import os, pathlib, subprocess, sys\n"
+            f"sys.path.insert(0, {str(share / 'macos')!r})\n"
+            "import cross\n"
+            "cross.end_children_with_me()\n"
+            "subprocess.run(['/bin/sh', '-c', 'echo \"$1 $$\" >pids.new; mv pids.new pids; exec sleep 60',\n"
+            "                'sh', str(os.getpid())])\n")
+        source = self.kit / "main.rt"
+        source.write_text("fn main() {}\n")
+
+        def alive(pid):
+            state = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+            return state.stdout.strip()[:1] not in ("", "Z")
+
+        report = subprocess.Popen([self.kit / "bin/rattle-mac", "report", source], cwd=self.kit,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        pids, left = self.kit / "pids", []
+        try:
+            end = time.monotonic() + 30
+            while not pids.exists() and time.monotonic() < end:
+                time.sleep(0.02)
+            left = [int(pid) for pid in pids.read_text().split()]
+            self.assertTrue(all(map(alive, left)))
+            report.kill()
+            report.wait()
+            while any(map(alive, left)) and time.monotonic() < end:
+                time.sleep(0.02)
+            self.assertEqual([pid for pid in left if alive(pid)], [], "the build and its compiler go on")
+        finally:
+            report.kill()
+            for pid in filter(alive, left):
+                os.kill(pid, signal.SIGKILL)
 
     def test_a_plain_build_checks_proofs(self):
         self.started(["a.rt", "-o", "a"], "build.py --prove --default a.rt -o a", False)

@@ -23,6 +23,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import compare
+import cross
 
 SAME, DIFFERENT, RUSTC_REFUSED, RATTLE_REFUSED, FAILED = range(5)
 
@@ -92,6 +93,7 @@ def differential(opts, work):
 
 
 def main():
+    cross.end_children_with_me()
     installed = sys.argv[1:2] == ["--installed"]
     parser = argparse.ArgumentParser(prog="rattle-mac compare-rust" if installed else None,
                                      description=__doc__,

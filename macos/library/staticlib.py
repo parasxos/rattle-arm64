@@ -49,6 +49,7 @@ def check_contracts(manifest, directory):
 
 
 def main():
+    cross.end_children_with_me()
     parser = argparse.ArgumentParser(prog="rattle-mac staticlib", description=__doc__, allow_abbrev=False)
     parser.add_argument("manifest", type=Path, help="a .crates file of library crates")
     parser.add_argument("-o", "--output", type=Path, required=True, help="a directory to create")

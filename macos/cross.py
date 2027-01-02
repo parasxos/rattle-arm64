@@ -45,6 +45,47 @@ LIBRARY = {
 }
 RESERVED = {"_", "crate", "self", "Self", "super", "extern"}
 
+# Reads "+ PID" for each child that starts and "- PID" for each that has ended. Its input ends when
+# its owner does, however that happens, and then it kills the children that are left.
+GUARD = 'live=" "; while read -r what pid; do case $what in +) live="$live$pid ";; ' \
+    '-) live=${live/ $pid / };; esac; done; for pid in $live; do kill -KILL $pid 2>/dev/null; done'
+
+
+def end_children_with_me():
+    """Kill the children that this process starts from now on, if it dies before them."""
+    if getattr(subprocess.Popen, "guarded", False):
+        return
+    # Its own session, so that what is sent to the caller's process group leaves it to do its work.
+    guard = subprocess.Popen(["/bin/bash", "-c", GUARD], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+
+    def tell(what, pid):
+        try:
+            os.write(guard.stdin.fileno(), f"{what} {pid}\n".encode())
+        except BrokenPipeError:
+            pass
+
+    class Guarded(subprocess.Popen):
+        guarded, told = True, False
+
+        def __init__(self, *args, **kwargs):
+            super().__init__(*args, **kwargs)
+            tell("+", self.pid)
+
+        def _ended(self, status):
+            if status is not None and not self.told:
+                self.told = True
+                tell("-", self.pid)
+            return status
+
+        def poll(self):
+            return self._ended(super().poll())
+
+        def wait(self, timeout=None):
+            return self._ended(super().wait(timeout))
+
+    subprocess.Popen = Guarded
+
 
 def project(source):
     if source.suffix in (".rt", ".rs"):

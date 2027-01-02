@@ -15,6 +15,7 @@ import build  # noqa: E402
 
 
 def main():
+    build.cross.end_children_with_me()
     parser = argparse.ArgumentParser(prog="rattle-mac project", description=__doc__, allow_abbrev=False)
     parser.add_argument("project", type=Path, help=".rt, dialect .rs, .crates or mixed .toml")
     parser.add_argument("-o", "--output", required=True, type=Path, help="new executable")

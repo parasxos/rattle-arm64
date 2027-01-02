@@ -238,6 +238,7 @@ def unproved_libraries(prefix):
 
 
 def main(argv):
+    cross.end_children_with_me()
     parser = argparse.ArgumentParser(prog="rattle-mac", description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("-o", "--output", type=Path)
