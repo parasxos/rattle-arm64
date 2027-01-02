@@ -12,6 +12,8 @@ keeping their own implementations, release schedules and maintainers.
 
 ## Use Rattle in another project
 
+[Run Todo, the rtly starter, RattleView or Sidefang on a Mac](mac-projects.md) · [Check a transfer in Proof Gap Lab](proof-gap/) · [Follow the bounded queue proof](bounded-queue/)
+
 [Try Mimesis on a Mac](mimesis/README.md) · [Reuse a Linux compiler](reuse/README.md) · [Run Maraca’s overflow test on a Mac](maraca/README.md) · [Call Rattle from Python](fibonacci/README.md)
 
 [Try a checked Rattle by Example lesson](by-example/README.md) · [Check Mac page sizes](page-size/README.md) · [Generate Open Rattle inputs](open-inputs/README.md)

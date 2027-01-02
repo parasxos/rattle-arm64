@@ -34,8 +34,10 @@ python3 ../../compare.py --benchmark x86_64-linux.json aarch64-linux.json
 ```
 
 The [workflow](https://github.com/parasxos/rattle-arm64/actions/workflows/foundation-server.yml)
-now uses the second check. Both targets use the same compiler bootstrapped
-from the Foundation's x86 0.1.0 package at its [ARM64 commit](https://github.com/rattle-foundation/rattle/tree/c65ee4e79bbffa41661898e4fb940f5ed2bbbc75).
+now uses the second check. A [fresh run on both architectures](https://github.com/parasxos/rattle-arm64/actions/runs/53341805691)
+passed with the same counts. Both targets use the same compiler built
+from the Foundation's [ARM64 commit](https://github.com/rattle-foundation/rattle/tree/c65ee4e79bbffa41661898e4fb940f5ed2bbbc75)
+with the Foundation's x86 0.1.0 package as the bootstrap compiler.
 The server sources match [0.1.0](https://github.com/rattle-foundation/rattle/tree/df87be9e853fe0140a8286f93207a58004025fd7/stack/server/src).
 No December adapters or thread patches were applied. We kept the original
 157 names and IDs from the 260 declarations now present. Of those 157
