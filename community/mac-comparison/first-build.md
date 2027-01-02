@@ -4,8 +4,8 @@ The function promises 42 and returns 42. A test expects 43. Which mistake
 will the compiler catch?
 
 Try it on Apple Silicon with macOS 26 or newer and the Xcode Command Line
-Tools. The example uses the [0.4.2 Homebrew kit](https://github.com/parasxos/rattle-arm64/releases/tag/v0.4.2).
-If you already use another Rattle port, [try a private installation](README.md#try-042-without-changing-your-current-rattle-mac)
+Tools. If you already use another Rattle port, skip the Homebrew command.
+You can [install 0.4.2 in a private folder](README.md#try-042-without-changing-your-current-rattle-mac)
 and use its full driver path below.
 
 ```sh
@@ -37,17 +37,27 @@ fn check_answer() {
     assert_eq!(answer(), 43);
 }
 RATTLE
-rattle-mac app.crates -o answer
 ```
 
-Look for `Program MIR checked`. The compiler checked the promise about
-`answer()`. The test has its own expectation. Run it.
+With [0.4.3](https://github.com/parasxos/rattle-arm64/releases/tag/v0.4.3),
+ask for both results at once.
 
 ```sh
+rattle-mac report --json app.crates
+```
+
+Look for `"passed"` under `proof` and `"failed"` under `tests`. The command
+exits with status 1. The proof checked the promise about `answer()`. The
+test asked for a different number.
+
+On 0.4.2 run the two steps separately. The first prints `Program MIR checked`.
+
+```sh
+rattle-mac app.crates -o answer
 rattle-mac test app.crates
 ```
 
-You should see `FAILED  app::check_answer: panicked`. Keep the contract
+Both routes show `FAILED  app::check_answer: panicked`. Keep the contract
 and implementation unchanged. Fix only the test.
 
 ```sh
@@ -77,4 +87,4 @@ dependency.
 | Checked build | The verdict covers program MIR. It gives no theorem about the running Mac process. |
 | Runtime tests | The test runner builds a separate unproved program. Use trusted code. |
 | Moving a project | The checked importer handles local Rattle crates. It identifies unsupported foreign rows by line. |
-| One combined report | [The report command](../../macos/package/dev/report-example/README.md) is in source. Use the two commands above with 0.4.2. |
+| One combined report | [Try the reverse case](../../macos/package/dev/report-example/README.md) on 0.4.3. Keep the test at 42 and change the promise to 43. |

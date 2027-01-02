@@ -58,7 +58,7 @@ reverse standard input, overflow a byte, reuse a moved string or
 [check a promise](https://parasxos.github.io/rattle-arm64/editor.html#proof).
 In the last example, change only the return value to 43. The browser
 prints 43. Save the source and build it in a fresh directory with
-`rattle-mac app.rt --prove -o answer`. On Apple Silicon with version 0.4.2
+`rattle-mac app.rt --prove -o answer`. On Apple Silicon with version 0.4.2 or newer
 the original passes and the edit fails. The check covers the program's
 intermediate representation. The download contains only the source.
 

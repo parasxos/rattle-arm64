@@ -61,7 +61,7 @@ fn main() {
   <p class="scope">This browser build uses WebAssembly. It checks syntax and types and skips proofs.</p>
   <details>
     <summary>Check the same file on your Mac</summary>
-    <p>Choose “Check a promise” and save <code>app.rt</code>. In its folder, with Rattle 0.4.2 on Apple Silicon and macOS 26 or newer, run</p>
+    <p>Choose “Check a promise” and save <code>app.rt</code>. On Apple Silicon with macOS 26 or newer, <a href="https://github.com/parasxos/rattle-arm64#run-your-first-program">install Rattle ARM64</a>. In the folder where you saved the file, run</p>
     <pre class="command">rattle-mac app.rt --prove -o answer
 ./answer</pre>
     <p>Expect 42. Change the return value to 43 and keep the promise at 42. The browser prints 43. The Mac proof check rejects the edit. Use a new output name for the second build. The promise applies to <code>answer</code>. The <code>main</code> function may print freely. The verdict covers program MIR and excludes the running Mac executable.</p>
