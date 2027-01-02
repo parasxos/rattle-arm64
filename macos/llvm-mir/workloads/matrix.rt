@@ -1,0 +1,17 @@
+//! A product of square matrices.
+const SIZE: usize = 320;
+
+fn main() {
+    let a: Vec<f64> = (0..SIZE * SIZE).map(|i| (i % 7) as f64).collect();
+    let b: Vec<f64> = (0..SIZE * SIZE).map(|i| (i % 11) as f64).collect();
+    let mut c = vec![0.0f64; SIZE * SIZE];
+    for i in 0..SIZE {
+        for k in 0..SIZE {
+            let left = a[i.wrapping_mul(SIZE).wrapping_add(k)];
+            for j in 0..SIZE {
+                c[i.wrapping_mul(SIZE).wrapping_add(j)] += left * b[k.wrapping_mul(SIZE).wrapping_add(j)];
+            }
+        }
+    }
+    println!("{}", c.iter().sum::<f64>());
+}

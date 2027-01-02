@@ -1,0 +1,12 @@
+//! Integer arithmetic in a loop.
+fn main() {
+    let mut state = std::hint::black_box(0x9e37_79b9_7f4a_7c15u64);
+    let mut sum = 0u64;
+    for _ in 0..200_000_000u32 {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        sum = sum.wrapping_add(state.wrapping_mul(2_685_821_657_736_338_717));
+    }
+    println!("{sum}");
+}

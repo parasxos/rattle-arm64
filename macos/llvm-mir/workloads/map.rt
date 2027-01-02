@@ -1,0 +1,21 @@
+//! A hash map that is filled, read and partly emptied.
+use std::collections::HashMap;
+
+fn main() {
+    let mut map: HashMap<u64, u64> = HashMap::new();
+    let mut sum = 0u64;
+    for round in 0..20u64 {
+        for i in 0..100_000u64 {
+            map.insert(i.wrapping_mul(0x9e37_79b9_7f4a_7c15), i.wrapping_add(round));
+        }
+        for i in 0..200_000u64 {
+            if let Some(&value) = map.get(&i.wrapping_mul(0x9e37_79b9_7f4a_7c15)) {
+                sum = sum.wrapping_add(value);
+            }
+        }
+        for i in 0..50_000u64 {
+            map.remove(&i.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+        }
+    }
+    println!("{sum} {}", map.len());
+}

@@ -57,20 +57,21 @@ translated functions have only been compiled. Values are passed by pointer, not 
 these modules can't be linked with the compiler's objects. Threads and most system calls are
 written and not tested.
 
-## The compiler's frontend in that host
+## The whole compiler through that host
 
 [hosts.py](hosts.py) builds the compiler's command with the steps that compile, `compiler/cli/bootstrap`,
-twice from one set of sources: once through LLVM as above, and once with the installed kit. AnTT
-prints the table's listings that both need. The script below takes the folder that it makes.
+three times from one set of sources: through LLVM as above (clang -O1), and with the installed kit
+at baseline and at -O3. AnTT prints the table's listings that all need. The scripts below take the
+folder that it makes.
 
 ```sh
 python3 -B macos/llvm-mir/hosts.py "$KIT" "$ANTT" /tmp/hosts
 ```
 
-[frontend.py](frontend.py) runs the frontend of both on the standard library and on the two crates in
+[frontend.py](frontend.py) runs the frontend of each on the standard library and on the two crates in
 [names](names), with re-exports, globs, renamed imports, a trait and a macro. Interfaces, codegen
 interfaces and MIR have to be the same byte for byte. Controls: a name that resolves elsewhere
-changes the program's MIR, and both refuse a missing name in the same words. This comparison found a
+changes the program's MIR, and all refuse a missing name in the same words. This comparison found a
 fault of the translator (a widening multiply that lost what it adds), which is fixed, and
 `support.py`'s smoke test now has a line for it.
 
@@ -102,6 +103,28 @@ crate's files. What the two builds trust together is listed at the top of the sc
 
 ```sh
 python3 -B macos/llvm-mir/rebuild.py /tmp/hosts /tmp/complete /tmp/rebuild --bundle "$BUNDLE"
+```
+
+[timing.py](timing.py) times the three compilers on three programs in [workloads](workloads), and with
+`--graph` on the compiler's own crates (the whole command's with `--bundle`), and checks that they
+write the same files. `times.json` says how each compiler was built and has every time of one run:
+Apple M2 Max, macOS 27.3, load 2.2 to 5.3, three rounds. Seconds, median (lowest to
+highest). A workload is compiled and linked on one thread. The compiler is every compile step of
+every crate, without the link, two crates at once.
+
+| work | LLVM host | kit, baseline | kit, -O3 |
+|---|---|---|---|
+| arithmetic | 0.73 (0.68 to 0.76) | 2.02 (1.97 to 2.07) | 0.51 (0.50 to 0.54) |
+| map | 0.72 (0.69 to 0.76) | 2.02 (2.02 to 2.11) | 0.49 (0.49 to 0.50) |
+| matrix | 0.74 (0.70 to 0.77) | 2.06 (2.02 to 2.08) | 0.54 (0.50 to 0.55) |
+| the compiler, 223 crates | 73.2 (72.1 to 74.7) | 427.4 (418.5 to 427.6) | 15.7 (15.3 to 16.1) |
+
+Every range is under 12% of its median, far below the gaps between the hosts. This is one machine and
+one run. The LLVM host is built with clang -O1 only, from MIR that kit 0.4.2 wrote, so it says
+nothing about what LLVM could reach.
+
+```sh
+python3 -B macos/llvm-mir/timing.py /tmp/hosts /tmp/times --graph --bundle "$BUNDLE"
 ```
 
 Limits: nothing here is proved about these compilers. The proved program is proved by the command's

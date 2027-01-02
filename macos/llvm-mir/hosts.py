@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Build two compilers from the same sources: one through LLVM and one with native Rattle.
+"""Build the same compiler three times: through LLVM, and with the kit's Rattle twice.
 
 usage: hosts.py KIT ANTT DIR
 
 KIT is an installed kit's libexec folder or its prefix, ANTT builds the table's listings, and DIR is a
 new folder. The compiler is compiler/cli/bootstrap, which has the steps that compile and no prover.
-DIR/llvm/program is the one that LLVM built, and DIR/native/rattle the one that the kit built.
+DIR/llvm/program is the one that LLVM built from the MIR, with clang -O1. DIR/native/rattle is the
+kit's build with baseline objects, and DIR/o3/rattle the kit's build with -O3.
 """
 import hashlib
 import json
@@ -61,21 +62,45 @@ def native_host(kit, units, gen, work):
     return work / "rattle"
 
 
+def o3_host(kit, units, project, work):
+    """The same crates with the kit's -O3, from the copy of the sources that the baseline build used."""
+    work.mkdir()
+    rattle = kit.parent / "bin/rattle"
+    tree = lower.ROOT / "rattle"
+    words = [f"{n}=" + ",".join([str(tree / "library" / n / "src/lib.rt"), *deps])
+             for n, deps in lower.cross.LIBRARY.items()]
+    words += [f"{u['name']}=" + ",".join([u["source"], *u["deps"]])
+              for u in units if u["name"] not in lower.cross.LIBRARY]
+    subprocess.run([rattle, "build", "-O3", "--unproved", "--threads", "2",
+                    "--library-crates", ",".join(lower.cross.LIBRARY), "--crate-name", "bootstrap",
+                    *words, "--output", work / "rattle.elf"], cwd=project, check=True)
+    subprocess.run([kit / "bin/rattle-native", "--image", work / "rattle.elf", "-o", work / "rattle"],
+                   check=True)
+    log("built the -O3 host")
+    return work / "rattle"
+
+
+# How each compiler was built. What it writes for a program is the same whatever this says.
+MODES = {"llvm": "clang -O1 on LLVM IR lowered from the compiler's MIR",
+         "native": "the kit, baseline objects", "o3": "the kit, -O3"}
+
+
 def build(kit, antt, work):
     work.mkdir(parents=True)
     gen = work / "gen"
     gen.mkdir()
     lower.generate(antt, gen)
     units = lower.units_of("compiler/cli/bootstrap", generated=gen)
-    hosts = {"llvm": llvm_host(kit, units, work), "native": native_host(kit, units, gen, work / "native")}
-    record = {"crates": len(units), "hosts": {k: digest(v) for k, v in hosts.items()}}
+    hosts = {"llvm": llvm_host(kit, units, work), "native": native_host(kit, units, gen, work / "native"),
+             "o3": o3_host(kit, units, work / "native/project", work / "o3")}
+    record = {"crates": len(units), "hosts": {k: digest(v) for k, v in hosts.items()}, "modes": MODES}
     (work / "hosts.json").write_text(json.dumps(record, indent=2) + "\n")
     return hosts
 
 
 def find(work):
-    """The two compilers that `build` left in `work`."""
-    return {"llvm": work / "llvm/program", "native": work / "native/rattle"}
+    """The three compilers that `build` left in `work`."""
+    return {"llvm": work / "llvm/program", "native": work / "native/rattle", "o3": work / "o3/rattle"}
 
 
 if __name__ == "__main__":
@@ -85,4 +110,4 @@ if __name__ == "__main__":
     if (kit / "libexec").is_dir():
         kit = kit / "libexec"
     build(kit, antt, work)
-    print("PASS: two compilers from the same sources. Nothing here is proved.")
+    print("PASS: three compilers from the same sources. Nothing here is proved.")
