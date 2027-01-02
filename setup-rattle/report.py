@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check a trusted Mac project with 0.4.2, annotate failures and write JUnit."""
+"""Check a trusted Mac project with the selected kit, annotate failures and write JUnit."""
 import argparse
 from pathlib import Path
 import re

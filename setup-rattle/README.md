@@ -15,8 +15,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: parasxos/rattle-arm64/setup-rattle@3a4376408e886a56e1c2a1c802042c3772c49455
+      - uses: parasxos/rattle-arm64/setup-rattle@b56284c0a51c893e66b3f4ee1e3eabd06c792d87
         id: rattle
+        with:
+          version: '0.4.3'
       - name: Compile the example project
         env:
           PREFIX: ${{ steps.rattle.outputs.prefix }}
@@ -27,7 +29,7 @@ jobs:
 The `prefix` output contains `bin/rattle` and `bin/rattle-mac`. The `kit`
 output points to `libexec`. The `version` output is the package version.
 
-The action installs [0.4.2](https://github.com/parasxos/homebrew-tap/blob/0e910d7d09197437dfda7b296394e79f55ab779c/Formula/rattle-arm64.rb)
+The example installs [0.4.3](https://github.com/parasxos/homebrew-tap/blob/baad3874d3328e970dba17a0eb750dc01abae6ab/Formula/rattle-arm64.rb)
 with `brew install --skip-link` and leaves `PATH` alone. Homebrew supplies
 Bash and Python. A matching installation is reused. If a different version
 or an incompatible tap is present, use a fresh runner. The action leaves
@@ -52,10 +54,10 @@ own repository. The example pins the action that accepts project inputs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: parasxos/rattle-arm64/setup-rattle@ffe866d71c112b15ebd5bbf70b2f7ab086423ec4
+      - uses: parasxos/rattle-arm64/setup-rattle@b56284c0a51c893e66b3f4ee1e3eabd06c792d87
         id: rattle
         with:
-          version: '0.4.2'
+          version: '0.4.3'
           project: app.crates
           proof: checked
           run-tests: 'true'
@@ -68,7 +70,7 @@ own repository. The example pins the action that accepts project inputs.
 
 | Input | Default | Other choices |
 | --- | --- | --- |
-| `version` | `0.4.2` | [0.4.1](https://github.com/parasxos/homebrew-tap/blob/4e67040971a326c1611e0be476a2607f33e5ef61/Formula/rattle-arm64.rb) for builds only. Each version has a pinned tap revision and formula digest. |
+| `version` | [0.4.2](https://github.com/parasxos/homebrew-tap/blob/0e910d7d09197437dfda7b296394e79f55ab779c/Formula/rattle-arm64.rb) | `0.4.3` for builds and tests, or [0.4.1](https://github.com/parasxos/homebrew-tap/blob/4e67040971a326c1611e0be476a2607f33e5ef61/Formula/rattle-arm64.rb) for builds only. Each version has a pinned tap revision and formula digest. |
 | `project` | Bundle's hello | A trusted `.rt` or `.crates` file relative to the workspace or an absolute path. The action builds your program and leaves running it to you. |
 | `proof` | `checked` | `unproved` skips proof checking. A checked build fails if it lacks the MIR verdict. |
 | `run-tests` | `false` | `true` runs `rattle-mac test` on your project after the build. Tests execute code without checking proofs, even following a checked build. |
@@ -89,8 +91,16 @@ an existing Mac installation. A clean hosted install is a separate check.
 A [second trial](records/project-0.4.2.txt) installed the kit in a private
 Homebrew prefix and repeated the checked build and test.
 
-For repeated builds see [the optional proof cache](CACHE.md). It requires
-a newer action pin than the example above. Sharing is off by default.
+For repeated builds see [the optional proof cache](CACHE.md). Sharing
+is off by default and requires `version: '0.4.2'`.
+
+## Checking 0.4.3
+
+On 2 January 2027 the action’s shell step reused Homebrew 0.4.3 on an
+M2 Max with macOS 27.3. It checked the MIR of [the sample](smoke/app.crates),
+ran `app::check_answer` separately and returned the program path. Running
+that program gave exit code 42. This was a local run. To try the same
+project on both versions, [choose a kit for each run](workflow.md#try-an-upgrade-on-one-revision).
 
 ## Checking 0.4.2
 

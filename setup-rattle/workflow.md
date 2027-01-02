@@ -10,17 +10,26 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      version:
+        description: Mac kit
+        type: choice
+        default: '0.4.3'
+        options: ['0.4.3', '0.4.2']
 permissions:
   contents: read
 jobs:
   mac:
-    uses: parasxos/rattle-arm64/.github/workflows/rattle-mac-project.yml@63261ef5b7ec1efa8a3e2bfb1d4ab4fdc1aa9c90
+    uses: parasxos/rattle-arm64/.github/workflows/rattle-mac-project.yml@89f59d013561b1a609d220e1f93e669927bb80f6
     with:
       project: app.crates
+      version: ${{ inputs.version || '0.4.3' }}
 ```
 
 The [workflow](../.github/workflows/rattle-mac-project.yml) pins the setup
-action, Homebrew 0.4.2 and the [reporter](report.py). It checks the bundled
+action, both Homebrew formulas and the [reporter](report.py). A push in
+this example selects 0.4.3. Omitting the version input when calling the
+workflow keeps 0.4.2. The job checks the bundled
 hello program before running two independent commands on your project.
 
 ```sh
@@ -39,6 +48,25 @@ the annotation points to the project file.
 Download `rattle-mac-junit` from the run summary for the checked build and
 individual tests. GitHub keeps it for seven days. A job that never gets a
 runner or stops during installation produces no project test results.
+
+## Try an upgrade on one revision
+
+For a manual run, choose the kit in the Actions tab. On an unchanged
+branch, start with 0.4.2, then select 0.4.3 and finally 0.4.2 again.
+Wait for each run to finish. Use a fresh runner for each version.
+Check the commit on all three runs before comparing the JUnit reports.
+The following commands dispatch the same workflow from your checkout.
+Run one line at a time.
+
+```sh
+gh workflow run mac.yml --ref main -f version=0.4.2
+gh workflow run mac.yml --ref main -f version=0.4.3
+gh workflow run mac.yml --ref main -f version=0.4.2
+```
+
+Compare the listed test names and failures on the same sources.
+Both versions test the last crate by default. In 0.4.3, `--workspace`
+requests tests from every member. The workflow leaves it off.
 
 ## Use a dedicated Mac when hosted jobs cannot start
 
