@@ -24,7 +24,7 @@ def paths(arm64, mpe):
 
 def check(arm64, mpe):
     """Check trusted installations locally, without running a driver or starting the trial."""
-    paths(arm64, mpe)
+    drivers = paths(arm64, mpe)
     pins = verify(HERE)
     delivery = json.loads((HERE.parent / "mac-reproduction/0.4.2-delivery.json").read_bytes())
     lib = arm64.resolve().parent.parent / "libexec"
@@ -35,15 +35,21 @@ def check(arm64, mpe):
     for item in ("bin/rattle-host", "bin/rattle-mac"):
         if not (lib / item).is_file() or digest(lib / item) != delivery["installed"][item]:
             raise ValueError("the ARM64 compiler or internal launcher differs from 0.4.2")
+    # A copied Homebrew wrapper can still point at an earlier installation
+    # after brew upgrade removes its keg. The private kit uses relative paths.
+    launcher = arm64.resolve().read_bytes()
+    if launcher.startswith(b'#!/bin/bash\nPATH="') and (
+            b'PATH="' + os.fsencode(lib / "tools") + b':$PATH"' not in launcher or
+            b'exec "' + os.fsencode(lib / "bin/rattle-mac") + b'"' not in launcher):
+        raise ValueError("the Homebrew launcher points outside this kit. Use the private 0.4.2 installer")
     other = mpe.resolve().with_name("rattle")
     if not other.is_file() or digest(other) != MPE_COMPILER:
         raise ValueError("the MPE compiler beside the launcher differs from 2026.12.30")
-    print("Both compiler files match the trial. No build was run.")
+    return drivers, pins
 
 
 def run(first, arm64, mpe):
-    drivers = paths(arm64, mpe)
-    pins = verify(HERE)
+    drivers, pins = check(arm64, mpe)
     order = [first, "mpe" if first == "arm64" else "arm64"]
     for kit in order:
         port = "ours" if kit == "arm64" else kit
@@ -75,6 +81,7 @@ if __name__ == "__main__":
     try:
         if args.check:
             check(args.arm64, args.mpe)
+            print("Both compiler files match the trial. No build was run.")
         else:
             run(args.first, args.arm64, args.mpe)
     except (OSError, ValueError) as exc:
