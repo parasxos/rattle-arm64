@@ -31,7 +31,17 @@ has every instruction of the portable programs assembled again with `-march=armv
 any later one. Its controls: the `lse` build dies on the Cortex-A53, one atomic left in place is
 found, plain stores instead of exclusive ones lose updates, a constant that looks like an atomic and
 a wrong choice are refused. `record.json` has the CPU configuration and the instruction counts of the
-last run. Takes some minutes.
+last run. Takes some minutes, or half an hour on a busy Mac.
+
+A stop between `ldxr` and `stxr` takes the reservation away. No handler can run in a Rattle program, so
+the check stops and continues a contended `llsc` program from outside, at least 300 times, natively
+and on the Cortex-A53, and then reads its counters.
+
+The routines are also run beside the instructions they replace, by [operands.py](operands.py): `swp`,
+`ldadd` and `cas`, each width and order, with no overlap, `rs` = `rt`, `rn` = `rt`, `rn` = `rs`, `rn` =
+`sp`, `rt` = 31, `rs` = 31, and x8 to x15 as operands. Every register, the flags, `sp` and memory have
+to be the same. The built programs themselves have only some of these overlaps; `record.json` counts
+them. A `cas` that forgets to zero-extend a byte is caught there.
 
 ## The measurement
 

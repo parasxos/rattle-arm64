@@ -1,0 +1,44 @@
+//! Eight threads add for some seconds to counters of 8 and 64 bits, by each of the three atomics,
+//! while the check stops and continues the process.
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+use std::thread;
+
+const ROUNDS: u64 = 6_000_000;
+
+fn main() {
+    let cells = Arc::new((AtomicU64::new(0), AtomicU64::new(0), AtomicU8::new(0), AtomicU64::new(0)));
+    let workers: Vec<_> = (0..8u64)
+        .map(|_| {
+            let cells = cells.clone();
+            thread::spawn(move || {
+                let mut balance = 0u64;
+                for i in 0..ROUNDS {
+                    cells.0.fetch_add(1, Ordering::SeqCst);
+                    let mut seen = cells.1.load(Ordering::Relaxed);
+                    loop {
+                        match cells.1.compare_exchange(seen, seen.wrapping_add(1), Ordering::SeqCst, Ordering::Relaxed) {
+                            Ok(_) => break,
+                            Err(now) => seen = now,
+                        }
+                    }
+                    cells.2.fetch_add(1, Ordering::SeqCst);
+                    balance = balance.wrapping_add(i).wrapping_sub(cells.3.swap(i, Ordering::SeqCst));
+                }
+                balance
+            })
+        })
+        .collect();
+    let mut balance = 0u64;
+    for worker in workers {
+        balance = balance.wrapping_add(worker.join());
+    }
+    println!(
+        "add {} cas {} byte {} swap {}",
+        cells.0.load(Ordering::SeqCst),
+        cells.1.load(Ordering::SeqCst),
+        cells.2.load(Ordering::SeqCst),
+        balance == cells.3.load(Ordering::SeqCst),
+    );
+}

@@ -185,5 +185,13 @@
     "dmb": 4768
    }
   }
+ },
+ "stops": {
+  "llsc": 3544,
+  "llsc on cortex-a53": 5227
+ },
+ "operand overlaps in the built programs": {
+  "rs = rt": 784,
+  "x8 to x15 as operands": 864
  }
 }

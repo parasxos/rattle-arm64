@@ -10,7 +10,7 @@ import argparse, collections, json, platform, re, struct, subprocess, sys, tempf
 from pathlib import Path
 
 sys.dont_write_bytecode = True
-import build, llsc
+import build, llsc, operands
 
 HERE = Path(__file__).resolve().parent
 PROGRAMS = ("hello", "files", "widths", "tls", "tcp")
@@ -67,6 +67,56 @@ def counts(words, folder):
             "load_exclusive": group(r"lda?x[rp][bh]?"),
             "store_exclusive": group(r"stl?x[rp][bh]?"),
             "dmb": group("dmb")}
+
+
+# Starts the program, then stops and continues it until it ends. Only a stop that the kernel shows
+# (state T) is counted.
+STOPPING = """
+nice -n 19 "$@" > output & p=$!
+sleep 0.01
+n=0
+while kill -STOP $p 2>/dev/null; do
+    i=0
+    while s=; { read -r _ _ s _ < /proc/$p/stat; } 2>/dev/null; [ "$s" != T ] && [ "$s" != Z ] && [ -n "$s" ] && [ $i -lt 10000 ]; do
+        i=$((i+1))
+    done
+    [ "$s" = T ] && n=$((n+1))
+    kill -CONT $p
+    [ "$s" = Z ] && break
+    # A moment to run in, with no process to start.
+    i=0
+    while [ $i -lt 1000 ]; do i=$((i+1)); done
+done
+wait $p
+echo "$? $n"
+cat output
+"""
+STOPPED = 300
+
+
+def stopped(linux, path, *prefix):
+    """(exit code, stops, output) of the program, stopped over and over while it runs."""
+    there = f"{linux.folder}/{path.name}"
+    done = linux.run("sh", "-c", f"cat > {there} && chmod +x {there}", data=path.read_bytes())
+    must(done.returncode == 0, "the program didn't reach the container")
+    where = linux.run("mktemp", "-d", "-p", linux.folder).stdout.decode().strip()
+    done = linux.run("sh", "-c", 'cd "$0" && exec taskset -c 0,1 timeout 500 sh -c "$@"', where,
+                     STOPPING, "sh", *prefix, there)
+    head, _, output = done.stdout.decode(errors="replace").partition("\n")
+    code, count = map(int, head.split())
+    return code, count, output
+
+
+def run_operands(linux, work, routine=None):
+    assembly, c, cases = operands.sources(routine)
+    for name, text in (("cases.s", assembly), ("cases.c", c)):
+        done = linux.run("sh", "-c", f"cat > {linux.folder}/{name}", data=text.encode())
+        must(done.returncode == 0, f"{name} didn't reach the container")
+    done = linux.run("sh", "-c", 'cd "$0" && nice -n 19 gcc -O1 -static cases.c cases.s -o cases && nice -n 19 ./cases',
+                     linux.folder)
+    must(done.returncode == 0, f"the operand cases: {done.stderr.decode()[-1000:]}")
+    runs, different = operands.differing(done.stdout.decode())
+    return cases, runs, different
 
 
 def main():
@@ -126,6 +176,40 @@ def main():
     got = linux.program(other, *qemu)
     must(got == (0, EXPECTED["widths"]), f"routines after the read-only data: {got}")
     print(f"ok routines after the read-only data run on {CPU}")
+
+    # A stop between the two exclusives takes the reservation away, and the loop has to repeat.
+    stop_lse, _ = made("stop-lse", "stop")
+    stop_llsc, _ = made("stop-llsc", "stop", atomics="llsc")
+    total = 8 * 6_000_000
+    expected = f"add {total} cas {total} byte {total % 256} swap true\n"
+    record["stops"] = {}
+    for what, path, prefix in (("llsc", stop_llsc, ()), ("llsc on " + CPU, stop_llsc, qemu)):
+        code, count, output = stopped(linux, path, *prefix)
+        must((code, output) == (0, expected), f"stopped {what}: exit {code}, {output}")
+        must(count >= STOPPED, f"stopped {what}: only {count} stops, {STOPPED} wanted")
+        record["stops"][what] = count
+        print(f"ok {what}: the counters are right after {count} stops while it ran")
+
+    # The operands that the compiler writes, and every overlap on the routines themselves.
+    emitted = collections.Counter()
+    for path, _ in built.values():
+        for word in llsc.function_words(path.read_bytes()):
+            if llsc.decode(word):
+                emitted.update(operands.overlaps(llsc.decode(word)))
+    record["operand overlaps in the built programs"] = dict(sorted(emitted.items()))
+    print(f"ok overlaps that the built programs have: {', '.join(sorted(emitted)) or 'none'}")
+    cases, runs, different = run_operands(linux, work)
+    must(not different, f"routine and instruction differ in cases {sorted(different)[:10]}")
+    print(f"ok {cases} instructions and their routines leave the same registers, flags, sp and memory in {runs} runs")
+
+    def wide(found):
+        lines = llsc_routine(found)
+        return [re.sub(r"^uxt[bh] (w\d+), (w\w+)$", r"mov \1, \2", line) for line in lines]
+
+    llsc_routine = llsc.routine
+    _, _, different = run_operands(linux, work, wide)
+    must(different, "a cas that compares a byte with a whole register wasn't seen")
+    print(f"refused: a sub-word cas with no zero extension differs in {len(different)} cases")
 
     # Controls.
     code, _ = linux.program(built["widths", "dev"][0], *qemu)
