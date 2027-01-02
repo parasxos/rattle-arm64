@@ -14,11 +14,16 @@ from import_project import snapshot
 
 def paths(arm64, mpe):
     drivers = {"arm64": arm64, "mpe": mpe}
-    if not all(p.is_absolute() and p.is_file() and os.access(p, os.X_OK)
-               for p in drivers.values()):
-        raise ValueError("use absolute paths to both installed drivers")
+    for kit, driver in drivers.items():
+        if not driver.is_absolute():
+            raise ValueError(f"--{kit} needs the absolute path to the kit's bin/rattle-mac")
+        if not driver.is_file():
+            raise ValueError(f"--{kit} does not point to a file. Check the path to bin/rattle-mac")
+        if not os.access(driver, os.X_OK):
+            raise ValueError(f"--{kit} is not executable. Check the kit's installation")
     if arm64.samefile(mpe):
-        raise ValueError("choose two different drivers")
+        raise ValueError("--arm64 and --mpe select the same launcher. "
+                         "Use each kit's own bin/rattle-mac path")
     return drivers
 
 
@@ -43,7 +48,10 @@ def check(arm64, mpe):
             b'exec "' + os.fsencode(lib / "bin/rattle-mac") + b'"' not in launcher):
         raise ValueError("the Homebrew launcher points outside this kit. Use the private 0.4.2 installer")
     other = mpe.resolve().with_name("rattle")
-    if not other.is_file() or digest(other) != MPE_COMPILER:
+    if not other.is_file():
+        raise ValueError("--mpe needs the MPE launcher with rattle beside it. "
+                         "Check which kit command -v rattle-mac selected")
+    if digest(other) != MPE_COMPILER:
         raise ValueError("the MPE compiler beside the launcher differs from 2026.12.30")
     return drivers, pins
 

@@ -42,6 +42,27 @@ class Choice(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def test_identify_the_bad_launcher_before_either_build(self):
+        alias = self.mpe.with_name("alias")
+        alias.symlink_to(self.ours)
+        missing = self.ours.with_name("missing")
+        cases = [
+            (missing, self.mpe, "--arm64 does not point to a file"),
+            (self.ours, Path(""), "--mpe needs the absolute path"),
+            (self.ours, alias, "same launcher"),
+            (self.ours, self.mpe, "--mpe needs the MPE launcher"),
+        ]
+        self.mpe.with_name("rattle").unlink()
+        with patch.object(choice, "trial") as build:
+            for ours, mpe, reason in cases:
+                with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason) as err:
+                    choice.run("mpe", ours, mpe)
+                self.assertNotIn(str(self.ours.parents[2]), str(err.exception))
+            self.mpe.chmod(0o644)
+            with self.assertRaisesRegex(ValueError, "--mpe is not executable"):
+                choice.run("arm64", self.ours, self.mpe)
+            build.assert_not_called()
+
     def test_wrong_version_stops_before_either_build(self):
         self.source.write_text("newer")
         with patch.object(choice, "trial") as build:
