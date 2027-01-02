@@ -164,6 +164,18 @@ rattle-mac "$sample" -o "$(mktemp -d)/hello" --run</code></pre>
         <p>Look for <code>Program MIR checked</code> and <code>Hello from ARM64</code>. The default proof checks the program’s intermediate representation. It does not cover the running Mac process.</p>
         <p><a href="https://github.com/parasxos/rattle-arm64/tree/main/community/by-example#one-guest-and-no-chairs">One guest and no chairs</a> · Change one comparison and see which inputs Rattle finds to reject the edit.</p>
       </details>
+      <details id="counter" open>
+        <summary>Run a live counter in your browser</summary>
+        <p>Use a trusted folder. Saving an edit can run code without checking proofs.</p>
+        <div class="command">
+          <pre><code>rattle-live new --web count-page &amp;&amp;
+  cd count-page &amp;&amp;
+  rattle-live web --confine</code></pre>
+          <button type="button" aria-label="Copy live counter commands" hidden>Copy</button>
+          <span class="sr" role="status"></span>
+        </div>
+        <p>Open the address printed in Terminal and keep it private. Click <strong>Add 10</strong>. In <code>main.rt</code>, change <code>STEP</code> from 10 to 7 and save. The count stays at 10. Click <strong>Add 7</strong> to reach 17. Press Control+C in Terminal to stop.</p>
+      </details>
       <details>
         <summary>Fix a broken promise in VS Code</summary>
         <p><a download href="rattle-arm64-0.1.0.vsix">Download the extension</a> · <a href="rattle-arm64-0.1.0.vsix.sha256">SHA256</a> · <a href="https://github.com/parasxos/rattle-arm64/tree/main/macos/editor">Source and instructions</a></p>
@@ -171,7 +183,7 @@ rattle-mac "$sample" -o "$(mktemp -d)/hello" --run</code></pre>
       </details>
       <div class="links">
         <a href="https://github.com/parasxos/rattle-arm64/blob/main/macos/package/dev/README.md">Mac guide</a>
-        <a href="https://github.com/parasxos/rattle-arm64/releases/tag/v0.4.2">What’s in 0.4.2</a>
+        <a href="https://github.com/parasxos/rattle-arm64/releases/tag/v0.4.3">What’s in 0.4.3</a>
         <a href="https://github.com/parasxos/rattle-arm64/tree/main/community/maraca">Test a Maraca starter</a>
         <a href="https://github.com/parasxos/rattle-arm64/tree/main/setup-rattle">Run in GitHub Actions</a>
         <a href="scorekeeper.html">Try the scorekeeper</a>
