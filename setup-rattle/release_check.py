@@ -14,10 +14,37 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import report
 
+# The sparse reporter checkout omits community/mac-reproduction/0.4.2-delivery.json.
+# Keep the release pins here, independent of files supplied by the kit. The runner
+# is macos/package/dev/host/test_runner.py at v0.4.2.
+SOURCE = '5682cfff3f6e0c4182c35f7bc048be98712c1c17'
+PINS = {
+    'bin/rattle-mac': ('driver_sha256', '47472a91352c4a73074be58121f341e780f65976d654ba3e1b7848f6930c81f0'),
+    'bin/rattle-host': ('compiler_sha256', '6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8'),
+    'share/rattle/host/build.py': (
+        'build_sha256', '10fa292b021513e7a2f55d73b189b9e18ef40434aab2ec532309c8364b649fbc'),
+    'share/rattle/host/tests/test_runner.py': (
+        'test_runner_sha256', '4b55cfe18775fc4c2fc1f338ac9d8d0257478b975b7a54e3ba85f3dc2c2f4072'),
+}
+
 
 def digest(path):
     with path.open('rb') as stream:
         return hashlib.file_digest(stream, 'sha256').hexdigest()
+
+
+def identity(kit):
+    kit = kit.resolve()
+    source = kit / 'SOURCE'
+    if source.is_symlink() or not source.is_file() or source.read_text().strip() != SOURCE:
+        raise ValueError('Expected the Rattle 0.4.2 SOURCE revision')
+    result = {'kit': '0.4.2', 'source': SOURCE}
+    for path, (key, expected) in PINS.items():
+        tool = kit / path
+        if tool.resolve() != tool or not tool.is_file() or digest(tool) != expected:
+            raise ValueError(f'Expected the Rattle 0.4.2 {path}')
+        result[key] = expected
+    return result
 
 
 def control(kit):
@@ -33,14 +60,17 @@ def control(kit):
 def check(kit, project, dest):
     if os.environ.get('RATTLE_PROOF_CACHE') != 'off':
         raise ValueError('Set RATTLE_PROOF_CACHE=off for the release check')
-    driver = kit.parent / 'bin/rattle-mac'
+    kit = kit.resolve()
+    verified = identity(kit)
+    # Run the checked launcher directly with the same PATH as the Homebrew wrapper.
+    driver = ('/usr/bin/env', f'PATH={kit / "tools"}:{os.environ.get("PATH", os.defpath)}',
+              kit / 'bin/rattle-mac')
     xml = dest / 'rattle-junit.xml'
     receipt = {
         'commit': os.environ['GITHUB_SHA'],
         'project': str(project),
         'entry_sha256': digest(project),
-        'kit': '0.4.2',
-        'compiler_sha256': digest(kit / 'bin/rattle-host'),
+        **verified,
         'proof_cache': 'off',
         'limits': {
             'executable': 'The program verdict covers MIR only.',
@@ -53,12 +83,12 @@ def check(kit, project, dest):
     source = str(project.resolve())
     with tempfile.TemporaryDirectory() as work:
         output = Path(work) / 'app'
-        status, log = report.run(driver, source, '--prove', '-o', output)
+        status, log = report.run(*driver, source, '--prove', '-o', output)
         if not status and (not output.is_file() or 'Proof cache hit ' in log):
             status, log = 1, 'error: missing output or unexpected cache reuse'
         if not status and report.VERDICT in log.splitlines():
             receipt['output_sha256'] = digest(output)
-    tests = report.run(driver, 'test', source)
+    tests = report.run(*driver, 'test', source)
     report.report(project, (status, log), tests, xml)
     suite = ET.parse(xml).getroot()
     case = ET.SubElement(suite, 'testcase', classname='control', name='Reject false postcondition')
@@ -86,4 +116,7 @@ if __name__ == '__main__':
     project = report.local(args.project)
     if not project or project.suffix not in ('.rt', '.crates'):
         cli.error('Choose a local .rt or .crates project')
-    raise SystemExit(check(args.kit.resolve(), project, args.dest))
+    try:
+        raise SystemExit(check(args.kit, project, args.dest))
+    except (OSError, ValueError) as error:
+        cli.error(str(error))

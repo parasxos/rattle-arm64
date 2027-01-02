@@ -104,8 +104,11 @@ checked inputs. The control uses a minimal prelude to isolate the expected
 proof failure. These files came from the local run. A hosted run uploads
 its own files through the workflow above.
 
-Run the same step from the checkout with the installed kit and compare
-the JUnit digest with the new receipt.
+Run the same step from the checkout with the installed 0.4.2 kit and
+compare the JUnit digest with the new receipt. Before running any checks,
+the local script verifies the source revision and the SHA256 digests of
+the launcher, hosted build driver, compiler and test runner. It records
+those values in the receipt. A different kit stops before the first build.
 
 ```sh
 kit="$(brew --prefix rattle-arm64)/libexec"
