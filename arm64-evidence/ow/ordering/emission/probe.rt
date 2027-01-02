@@ -2,18 +2,33 @@
 #![targets("aarch64-linux")]
 #![dialect(Rust)]
 
-use a64_encode::{Encoder, RDI, RSI, memory, words};
+use a64_encode::{Encoder, RDI, RSI, RSP, memory, words};
 
-fn record(encoder: &mut Encoder, access: &str, bytes: u8) {
+fn record(encoder: &mut Encoder, access: &str) {
     let code = encoder.finish().expect("Quick refused a scalar access");
     assert!(code.relocations().is_empty());
     assert!(code.bytes().len() % 4 == 0);
-    let mut line = format!("{access}{bytes}");
+    let mut line = String::from(access);
     for c in code.bytes().chunks_exact(4) {
         let word = u32::from_le_bytes([c[0], c[1], c[2], c[3]]);
         line.push_str(&format!(" {word:08x}"));
     }
     println!("{line}");
+}
+
+fn pair(bytes: u8, base: &str, offset: u32) {
+    let at = if base == "sp" { RSP } else { RDI };
+    let mut load = Encoder::new();
+    if bytes < 4 {
+        words::extend(&mut load, RSI, memory(at, offset), bytes, false);
+    } else {
+        words::mov(&mut load, bytes, RSI, memory(at, offset));
+    }
+    record(&mut load, &format!("load{bytes} {base}+{offset}"));
+
+    let mut store = Encoder::new();
+    words::store(&mut store, bytes, memory(at, offset), RSI);
+    record(&mut store, &format!("store{bytes} {base}+{offset}"));
 }
 
 // Deliberately request ordinary memory operations. Each fresh encoder emits
@@ -27,10 +42,13 @@ fn main() {
         } else {
             words::mov(&mut load, bytes, RSI, memory(RDI, 0));
         }
-        record(&mut load, "load", bytes);
+        record(&mut load, &format!("load{bytes}"));
 
         let mut store = Encoder::new();
         words::store(&mut store, bytes, memory(RDI, 0), RSI);
-        record(&mut store, "store", bytes);
+        record(&mut store, &format!("store{bytes}"));
     }
+    // A multiple of the width from sp needs no test; another offset keeps it.
+    pair(8, "sp", 8);
+    pair(8, "sp", 4);
 }
