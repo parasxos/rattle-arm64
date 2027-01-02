@@ -1,0 +1,2935 @@
+test	level	outcome	axioms	seconds
+arrays/cloned:cloned	quick	excluded: upstream declares it unproved	-	-
+arrays/far:far	quick	excluded: upstream declares it unproved	-	-
+arrays/filled:filled	quick	excluded: upstream declares it unproved	-	-
+arrays/large:large	quick	success	-	6.7
+arrays/lengths:lengths	quick	success	-	6.9
+arrays/lent:lent	quick	excluded: upstream declares it unproved	-	-
+arrays/owned:owned	quick	success	-	6.5
+arrays/parameters:parameters	quick	success	-	6.5
+arrays/passed_back:passed_back	quick	success	-	7.9
+arrays/patterns:patterns	quick	excluded: upstream declares it unproved	-	-
+arrays/placed:results	quick	excluded: upstream declares it unproved	-	-
+arrays/placed:values	quick	excluded: upstream declares it unproved	-	-
+arrays/repeated:repeated	quick	success	-	6.8
+arrays/rows:rows	quick	success	-	8.5
+arrays/temporaries:temporaries	quick	excluded: upstream declares it unproved	-	-
+arrays/tiled:tiled	quick	excluded: upstream declares it unproved	-	-
+buffer_lists:buffer_lists	quick	success	-	6.8
+buffer_lists/messages:messages	quick	success	-	6.5
+buffer_lists/offsets:offsets	quick	success	-	7.0
+claims/copying:copying	quick	success	-	6.0
+claims/mapping:mapping	quick	success	-	6.8
+claims/parsing:parsing	quick	success	-	5.9
+claims/searching:searching	quick	success	-	5.6
+claims/sorting:sorting	quick	success	-	5.2
+config:in_main_overflows	quick	excluded: upstream declares it unproved	-	-
+config:in_main_finishes	quick	excluded: upstream declares it unproved	-	-
+config:in_main_is_given_part_of_a_page	quick	excluded: upstream declares it unproved	-	-
+config:in_main_has_no_limit	quick	excluded: upstream declares it unproved	-	-
+config:in_main_has_a_huge_limit	quick	excluded: upstream declares it unproved	-	-
+config:in_main_overflows_the_default	quick	excluded: upstream declares it unproved	-	-
+config:in_thread_overflows_the_default	quick	excluded: upstream declares it unproved	-	-
+config:in_thread_ignores_a_limit_above_memory	quick	excluded: upstream declares it unproved	-	-
+config:in_thread_fits_the_default	quick	excluded: upstream declares it unproved	-	-
+config:in_main_retries_with_the_default	quick	excluded: upstream declares it unproved	-	-
+config:in_main_retries_with_less	quick	excluded: upstream declares it unproved	-	-
+config:in_thread_overflows	quick	excluded: upstream declares it unproved	-	-
+config:in_thread_finishes	quick	excluded: upstream declares it unproved	-	-
+config:large_locals_come_on_top	quick	excluded: upstream declares it unproved	-	-
+config:deeper_overflows	quick	excluded: upstream declares it unproved	-	-
+config:deeper_finishes	quick	excluded: upstream declares it unproved	-	-
+config:deeper_fits_the_default	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_overflows	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_finishes	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_is_given_part_of_a_page	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_no_limit	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_a_huge_limit	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_overflows_the_default	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_overflows_the_default	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_fits_the_default	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_retries_with_the_default	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_retries_with_less	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_overflows	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_finishes	quick	excluded: upstream declares it unproved	-	-
+config:hosted_large_locals_come_on_top	quick	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_overflows	quick	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_finishes	quick	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_fits_the_default	quick	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_no_room_to_start	quick	excluded: upstream declares it unproved	-	-
+config:tables_overflow	quick	excluded: upstream declares it unproved	-	-
+config:tables_fit	quick	excluded: upstream declares it unproved	-	-
+config:large_locals	quick	excluded: upstream declares it unproved	-	-
+config:own_sizes	quick	excluded: upstream declares it unproved	-	-
+config:whole_stack	quick	excluded: upstream declares it unproved	-	-
+config:small_thread	quick	excluded: upstream declares it unproved	-	-
+config:huge_thread	quick	excluded: upstream declares it unproved	-	-
+config:huge_scoped_thread	quick	excluded: upstream declares it unproved	-	-
+config:refused_builder	quick	excluded: upstream declares it unproved	-	-
+config:hosted_own_sizes	quick	excluded: upstream declares it unproved	-	-
+config:hosted_whole_stack	quick	excluded: upstream declares it unproved	-	-
+config:hosted_small_thread	quick	excluded: upstream declares it unproved	-	-
+config:hosted_huge_thread	quick	excluded: upstream declares it unproved	-	-
+config:hosted_huge_scoped_thread	quick	excluded: upstream declares it unproved	-	-
+config:hosted_refused_builder	quick	excluded: upstream declares it unproved	-	-
+config:large_code	quick	excluded: over 2 GiB of code or constants: more memory and disk than this run is given (--large runs them)	-	-
+config:large_data	quick	excluded: over 2 GiB of code or constants: more memory and disk than this run is given (--large runs them)	-	-
+dialect/accepted/associated_lengths:associated_lengths	quick	success	-	7.0
+dialect/accepted/borrowed_calls:borrowed_calls	quick	success	-	6.9
+dialect/accepted/compared_arrays:compared_arrays	quick	success	-	7.1
+dialect/accepted/idle_parts:idle_parts	quick	success	-	7.4
+dialect/accepted/initializer_projections:initializer_projections	quick	success	-	6.6
+dialect/accepted/invariant_recursion:invariant_recursion	quick	success	-	7.1
+dialect/accepted/older_patterns:older_patterns	quick	success	-	6.9
+dialect/accepted/shared_recursion:shared_recursion	quick	success	-	7.3
+dialect/accepted/slice_callbacks:slice_callbacks	quick	success	-	7.0
+dialect/accepted/static_supertraits:static_supertraits	quick	success	-	7.2
+dialect/accepted/tuple_keys:tuple_keys	quick	success	-	9.5
+dialect/accepted/unused_contents:unused_contents	quick	success	-	7.8
+dialect/async_blocks:async_blocks	quick	success	-	8.0
+dialect/awaited:awaited	quick	success	-	7.4
+dialect/borrowed_cow:borrowed_cow	quick	success	-	5.1
+dialect/bounded_defaults:bounded_defaults	quick	excluded: upstream declares it unproved	-	-
+dialect/bounds:bounds	quick	excluded: upstream declares it unproved	-	-
+dialect/bounds/of_methods:of_methods	quick	success	-	8.9
+dialect/boxed_lookup:boxed_lookup	quick	success	-	6.7
+dialect/boxed_number:boxed_number	quick	success	-	8.5
+dialect/boxes:boxes	quick	success	-	8.1
+dialect/boxes/indexed:indexed	quick	success	-	7.4
+dialect/by_less:by_less	quick	success	-	8.0
+dialect/chained_arguments:chained_arguments	quick	success	-	8.2
+dialect/cloned_closures:cloned_closures	quick	success	-	7.0
+dialect/clones:clones	quick	success	-	4.6
+dialect/closure_bounds:closure_bounds	quick	success	-	3.9
+dialect/compared_pointers:compared_pointers	quick	excluded: upstream declares it unproved	-	-
+dialect/compound_assignments:compound_assignments	quick	success	-	7.3
+dialect/conditions:conditions	quick	success	-	11.9
+dialect/conditions/assertions:assertions	quick	success	-	10.7
+dialect/conditions/modules:modules	quick	success	-	6.8
+dialect/constants:constants	quick	success	-	7.5
+dialect/constants/text:text	quick	success	-	8.2
+dialect/corners:corners	quick	excluded: upstream declares it unproved	-	-
+dialect/default_methods:default_methods	quick	success	-	4.0
+dialect/downcasts:downcasts	quick	success	-	8.4
+dialect/dyn_aliases:dyn_aliases	quick	success	-	7.3
+dialect/dyn_bindings:dyn_bindings	quick	excluded: upstream declares it unproved	-	-
+dialect/dyn_ids:dyn_ids	quick	excluded: upstream declares it unproved	-	-
+dialect/dyn_impls:dyn_impls	quick	success	-	11.6
+dialect/earliest:earliest	quick	success	-	7.4
+dialect/early_return:early_return	quick	success	-	6.4
+dialect/elements:elements	quick	success	-	7.4
+dialect/empty_slices:empty_slices	quick	success	-	7.3
+dialect/erased_attributes:erased_attributes	quick	success	-	8.3
+dialect/executor:executor	quick	success	-	7.7
+dialect/expected_closures:expected_closures	quick	success	-	7.8
+dialect/exports:exports	quick	success	-	10.6
+dialect/field_order:field_order	quick	success	-	9.9
+dialect/function_addresses:function_addresses	quick	success	-	9.3
+dialect/function_names:function_names	quick	success	-	2.8
+dialect/function_pointers:function_pointers	quick	success	-	8.0
+dialect/gen_name:gen_name	quick	success	-	8.2
+dialect/generic_threads:generic_threads	quick	success	-	7.1
+dialect/handlers:handlers	quick	success	-	3.5
+dialect/implicit_bounds:implicit_bounds	quick	success	-	7.4
+dialect/inferred_homes:inferred_homes	quick	success	-	11.8
+dialect/inferred_operands:inferred_operands	quick	success	-	8.2
+dialect/inherent_impls:inherent_impls	quick	success	-	7.8
+dialect/inner_bounds:inner_bounds	quick	success	-	3.5
+dialect/inner_drops:inner_drops	quick	success	-	7.9
+dialect/iterators:iterators	quick	success	-	5.4
+dialect/joins:joins	quick	success	-	7.2
+dialect/kept_across_loops:kept_across_loops	quick	success	-	8.5
+dialect/kept_handles:kept_handles	quick	success	-	9.3
+dialect/kept_temporaries:kept_temporaries	quick	success	-	3.3
+dialect/key_ranges:key_ranges	quick	success	-	10.1
+dialect/labeled_tails:labeled_tails	quick	success	-	6.8
+dialect/last_semicolon:last_semicolon	quick	success	-	7.2
+dialect/lasting_cells:lasting_cells	quick	excluded: upstream declares it unproved	-	-
+dialect/late_casts:late_casts	quick	success	-	7.6
+dialect/late_temporaries:late_temporaries	quick	success	-	9.6
+dialect/lent_results:lent_results	quick	success	-	8.1
+dialect/lent_text:lent_text	quick	success	-	8.2
+dialect/local_structs:local_structs	quick	success	-	7.6
+dialect/locals:locals	quick	success	-	7.4
+dialect/locations:locations	quick	excluded: upstream declares it unproved	-	-
+dialect/long_arrays:long_arrays	quick	success	-	7.1
+dialect/loose:loose	quick	success	-	10.5
+dialect/loose_library:loose_library	quick	success	-	9.4
+dialect/macro_signs:macro_signs	quick	success	-	8.0
+dialect/macros:macros	quick	excluded: upstream declares it unproved	-	-
+dialect/mixed:mixed	quick	excluded: upstream declares it unproved	-	-
+dialect/module_paths:module_paths	quick	success	-	6.9
+dialect/moves:moves	quick	success	-	7.9
+dialect/nested_readers:nested_readers	quick	success	-	8.4
+dialect/numbers:numbers	quick	success	-	4.4
+dialect/objects:objects	quick	success	-	11.1
+dialect/objects/calls:calls	quick	success	-	8.5
+dialect/objects/writers:writers	quick	success	-	9.0
+dialect/once:once	quick	success	-	7.8
+dialect/open_number:open_number	quick	success	-	6.6
+dialect/opened_boxes:opened_boxes	quick	success	-	8.4
+dialect/own_bounds:own_bounds	quick	success	-	7.5
+dialect/own_index:own_index	quick	success	-	3.2
+dialect/own_queries:own_queries	quick	success	-	8.4
+dialect/own_supertraits:own_supertraits	quick	excluded: upstream declares it unproved	-	-
+dialect/panics:add	quick	success	-	2.9
+dialect/panics:divide	quick	success	-	2.6
+dialect/panics:divide_by_literal	quick	success	-	3.1
+dialect/panics:from_macro	quick	success	-	3.1
+dialect/panics:generic	quick	success	-	3.3
+dialect/panics:index	quick	success	-	3.2
+dialect/panics:index_by_path	quick	success	-	3.2
+dialect/panics:index_mut_by_path	quick	success	-	3.2
+dialect/panics:late_poll	quick	success	-	3.3
+dialect/panics:multiply	quick	success	-	3.1
+dialect/panics:range	quick	success	-	3.1
+dialect/panics:remainder	quick	success	-	3.0
+dialect/panics:shift	quick	success	-	2.7
+dialect/panics:signed_add	quick	success	-	2.7
+dialect/panics:signed_subtract	quick	success	-	3.0
+dialect/panics:subtract	quick	success	-	3.0
+dialect/panics:wide_shift	quick	success	-	3.2
+dialect/panics:wide_shift_back	quick	success	-	3.1
+dialect/panics:word_shift	quick	success	-	3.4
+dialect/patterns:patterns	quick	success	-	8.6
+dialect/patterns/taken_apart:taken_apart	quick	success	-	8.6
+dialect/pinned_captures:pinned_captures	quick	success	-	7.0
+dialect/pointers:pointers	quick	success	-	2.7
+dialect/polls:polls	quick	success	-	6.6
+dialect/printing_closures:printing_closures	quick	success	-	7.9
+dialect/projected_members:projected_members	quick	success	-	3.4
+dialect/promised_items:promised_items	quick	success	-	7.1
+dialect/queries:queries	quick	success	-	12.1
+dialect/raw_reads:raw_reads	quick	excluded: upstream declares it unproved	-	-
+dialect/raw_writes:raw_writes	quick	excluded: upstream declares it unproved	-	-
+dialect/real_types/users:users	quick	excluded: upstream declares it unproved	-	-
+dialect/renaming:renaming	quick	success	-	6.6
+dialect/repeated_parts:repeated_parts	quick	excluded: upstream declares it unproved	-	-
+dialect/resetting_patterns:resetting_patterns	quick	success	-	3.2
+dialect/returned:returned	quick	excluded: upstream declares it unproved	-	-
+dialect/rs_files:rs_files	quick	success	-	6.8
+dialect/rules:rules	quick	success	-	4.7
+dialect/same_room:same_room	quick	excluded: upstream declares it unproved	-	-
+dialect/scopes:scopes	quick	success	-	11.8
+dialect/shadowed_impls:shadowed_impls	quick	success	-	3.7
+dialect/shared_statics:shared_statics	quick	success	-	7.5
+dialect/shared_witness:shared_witness	quick	success	-	6.4
+dialect/shown_pins:shown_pins	quick	success	-	8.0
+dialect/sizes:sizes	quick	success	-	10.1
+dialect/skipped:skipped	quick	success	-	3.3
+dialect/sorted_by_table:sorted_by_table	quick	success	-	9.5
+dialect/statement_calls:statement_calls	quick	success	-	7.3
+dialect/threads:threads	quick	success	-	6.6
+dialect/trait_results:trait_results	quick	success	-	8.6
+dialect/tree_model:tree_model	quick	excluded: upstream declares it unproved	-	-
+dialect/two_step_projection:two_step_projection	quick	success	-	3.2
+dialect/type_names:type_names	quick	success	-	8.3
+dialect/type_names/constants:constants	quick	excluded: upstream declares it unproved	-	-
+dialect/unsized_paths:unsized_paths	quick	success	-	10.5
+dialect/unwrapping:unwrapping	quick	success	-	6.3
+dialect/upcasts:upcasts	quick	success	-	11.4
+dialect/upcasts/in_numbers:in_numbers	quick	success	-	8.0
+dialect/upcasts/lengths:lengths	quick	success	-	7.3
+dialect/upcasts/narrowed:narrowed	quick	success	-	8.1
+dialect/varint:varint	quick	success	-	3.2
+dialect/views:views	quick	success	-	8.8
+dialect/visible_in:visible_in	quick	success	-	7.0
+dialect/written_futures:written_futures	quick	success	-	11.2
+expansion:crowded_name	quick	excluded: upstream declares it unproved	-	-
+expansion:format_order	quick	excluded: upstream declares it unproved	-	-
+expansion:late_imports	quick	excluded: upstream declares it unproved	-	-
+expansion:macro_writers	quick	excluded: upstream declares it unproved	-	-
+ffi/arguments:arguments	quick	excluded: upstream declares it unproved	-	-
+ffi/callbacks:callbacks	quick	excluded: upstream declares it unproved	-	-
+ffi/called:called	quick	excluded: upstream declares it unproved	-	-
+ffi/chosen_reserve:chosen_reserve	quick	excluded: upstream declares it unproved	-	-
+ffi/closed_peer:closed_peer	quick	excluded: upstream declares it unproved	-	-
+ffi/early:early	quick	excluded: upstream declares it unproved	-	-
+ffi/endless:endless	quick	excluded: upstream declares it unproved	-	-
+ffi/environment:cleared	quick	excluded: upstream declares it unproved	-	-
+ffi/environment:replaced	quick	excluded: upstream declares it unproved	-	-
+ffi/exit:exit	quick	excluded: upstream declares it unproved	-	-
+ffi/forged:forged	quick	success with assumptions	forged	2.9
+ffi/images:fixed	quick	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/images:static	quick	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/images:static_movable	quick	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/large:large	quick	excluded: its executable takes over 5 GB	-	-
+ffi/large_values:large_values	quick	excluded: takes about 22 GB of memory	-	-
+ffi/late_return:late_return	quick	excluded: upstream declares it unproved	-	-
+ffi/libc:libc	quick	excluded: upstream declares it unproved	-	-
+ffi/library:c_main	quick	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/main_ends:main_ends	quick	excluded: upstream declares it unproved	-	-
+ffi/overflow:overflow	quick	excluded: upstream declares it unproved	-	-
+ffi/reserve:reserve	quick	excluded: upstream declares it unproved	-	-
+ffi/rust:rust	quick	excluded: upstream declares it unproved	-	-
+ffi/rust/handles:handles	quick	success with assumptions	handles	2.8
+ffi/rust/host:host	quick	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/signals:signals	quick	excluded: upstream declares it unproved	-	-
+ffi/threads:threads	quick	excluded: upstream declares it unproved	-	-
+ffi/transparent:transparent	quick	excluded: upstream declares it unproved	-	-
+ffi/two_words:two_words	quick	excluded: upstream declares it unproved	-	-
+ffi/values:values	quick	excluded: upstream declares it unproved	-	-
+ffi/verdict:verdict	quick	success with assumptions	verdict	5.3
+ffi/wide_results:wide_results	quick	excluded: upstream declares it unproved	-	-
+files:files	quick	success	-	10.3
+files/offsets:offsets	quick	success	-	7.0
+files/status:status	quick	success	-	6.6
+files/transfers:transfers	quick	success	-	5.6
+first_programs/bank:bank	quick	success	-	8.1
+first_programs/bowling_night:bowling_night	quick	success	-	9.6
+first_programs/dungeon_crawl:dungeon_crawl	quick	success	-	8.2
+first_programs/fraction_arithmetic:fraction_arithmetic	quick	success	-	8.6
+first_programs/game_of_life:game_of_life	quick	success	-	8.5
+first_programs/generic_search_tree:generic_search_tree	quick	success	-	8.5
+first_programs/grades:grades	quick	success	-	10.5
+first_programs/grocery_receipt:grocery_receipt	quick	success	-	10.2
+first_programs/library_loans:library_loans	quick	success	-	10.1
+first_programs/life:life	quick	success	-	8.6
+first_programs/lunar_lander:lunar_lander	quick	success	-	10.0
+first_programs/matrix_product:matrix_product	quick	success	-	9.2
+first_programs/maze:maze	quick	success	-	8.7
+first_programs/maze_solver:maze_solver	quick	success	-	8.3
+first_programs/meter_ring_buffer:meter_ring_buffer	quick	success	-	9.4
+first_programs/prime_explorer:prime_explorer	quick	success	-	9.1
+first_programs/rpn:rpn	quick	success	-	9.0
+first_programs/search_tree:search_tree	quick	success	-	9.1
+first_programs/sequences:sequences	quick	success	-	8.9
+first_programs/settings_parser:settings_parser	quick	success	-	8.9
+first_programs/shape_report:shape_report	quick	success	-	8.9
+first_programs/shapes:shapes	quick	success	-	8.7
+first_programs/tic_tac_toe:tic_tac_toe	quick	success	-	8.6
+first_programs/todo:todo	quick	success	-	9.3
+first_programs/weekly_timesheet:weekly_timesheet	quick	success	-	9.2
+first_programs/word_frequency:word_frequency	quick	success	-	10.1
+language/aligned:addresses	quick	success	-	10.2
+language/binders:binders	quick	excluded: upstream declares it unproved	-	-
+language/comparisons:comparisons	quick	success	-	7.2
+language/constants:constants	quick	excluded: upstream declares it unproved	-	-
+language/constants/across_crates:across_crates	quick	excluded: upstream declares it unproved	-	-
+language/constants/apart:apart	quick	success	-	4.3
+language/constants/apart:apart_linked	quick	excluded: upstream declares it unproved	-	-
+language/constants/array_rests:array_rests	quick	excluded: upstream declares it unproved	-	-
+language/constants/borrowed_fields:borrowed_fields	quick	excluded: upstream declares it unproved	-	-
+language/constants/borrowed_values:borrowed_values	quick	success	-	6.6
+language/constants/borrowed_values/dropped:dropped	quick	excluded: upstream declares it unproved	-	-
+language/constants/closure_types:closure_types	quick	success	-	7.2
+language/constants/closures:closures	quick	excluded: upstream declares it unproved	-	-
+language/constants/forwarded_slices:forwarded_slices	quick	success	-	6.8
+language/constants/generic_statics:generic_statics	quick	excluded: upstream declares it unproved	-	-
+language/constants/kept_pointers:kept_pointers	quick	excluded: upstream declares it unproved	-	-
+language/constants/kept_pointers_proved:kept_pointers_proved	quick	success	-	6.2
+language/constants/late_scalars:late_scalars	quick	excluded: upstream declares it unproved	-	-
+language/constants/maybe_nan:maybe_nan	quick	success	-	5.3
+language/constants/nan:nan	quick	excluded: upstream declares it unproved	-	-
+language/constants/needed_late:needed_late	quick	success	-	7.6
+language/constants/pointers:pointers	quick	excluded: upstream declares it unproved	-	-
+language/constants/promoted_forms:promoted_forms	quick	excluded: upstream declares it unproved	-	-
+language/constants/promoted_numbers:promoted_numbers	quick	success	-	7.4
+language/cyclic_impls:cyclic_impls	quick	success	-	2.6
+language/derefs:derefs	quick	success	-	3.5
+language/derefs/temporary_arrays:temporary_arrays	quick	success	-	7.3
+language/derives:derives	quick	success	-	7.6
+language/derives/both_orders:both_orders	quick	success	-	7.6
+language/derives/conditions:conditions	quick	excluded: upstream declares it unproved	-	-
+language/derives/proved:bounded_derive	quick	success	-	6.9
+language/derives/total_order:total_order	quick	success	-	5.6
+language/erased_runs:erased_runs	quick	success	-	2.6
+language/families/app:app	quick	excluded: upstream declares it unproved	-	-
+language/float_equality:float_equality	quick	success	-	5.8
+language/formatted_dyn:formatted_dyn	quick	success	-	6.7
+language/forms:forms	quick	excluded: upstream declares it unproved	-	-
+language/forms/detours:detours	quick	success	-	6.4
+language/forms/plain:plain	quick	success	-	7.1
+language/forms/rare:rare	quick	success	-	7.3
+language/futures/aborts:holds_itself	quick	excluded: upstream declares it unproved	-	-
+language/futures/aborts:long_chain	quick	excluded: upstream declares it unproved	-	-
+language/futures/app:app	quick	excluded: upstream declares it unproved	-	-
+language/futures/borrowed:borrowed	quick	success	-	9.0
+language/futures/closures:closures	quick	success	-	8.5
+language/futures/lent:lent	quick	success	-	7.0
+language/futures/many_awaits:many_awaits	quick	success	-	14.2
+language/futures/matches:matches	quick	excluded: upstream declares it unproved	-	-
+language/futures/pinned_objects:pinned_objects	quick	success	-	7.5
+language/futures/pinned_temporaries:pinned_temporaries	quick	success	-	8.0
+language/futures/resumes:resumes	quick	excluded: upstream declares it unproved	-	-
+language/futures/returned:returned	quick	excluded: upstream declares it unproved	-	-
+language/futures/sent:sent	quick	excluded: upstream declares it unproved	-	-
+language/futures/sizes:sizes	quick	excluded: upstream declares it unproved	-	-
+language/futures/stack:dyn_call	quick	excluded: upstream declares it unproved	-	-
+language/futures/stack:large_buffer	quick	excluded: upstream declares it unproved	-	-
+language/futures/stack:recursion	quick	excluded: upstream declares it unproved	-	-
+language/futures/stack:wide_integer	quick	excluded: upstream declares it unproved	-	-
+language/futures/suspends:suspends	quick	success	-	7.7
+language/futures/unmoved:unmoved	quick	success	-	7.8
+language/global_paths:global_paths	quick	excluded: upstream declares it unproved	-	-
+language/held_impls:held_impls	quick	success	-	3.5
+language/held_impls/handed:handed	quick	excluded: upstream declares it unproved	-	-
+language/hidden/app:app	quick	excluded: upstream declares it unproved	-	-
+language/hidden/copied:copied	quick	success	-	3.6
+language/hidden/copy_brings_drop:copy_brings_drop	quick	excluded: upstream declares it unproved	-	-
+language/hidden/families:families	quick	excluded: upstream declares it unproved	-	-
+language/hidden/held:held	quick	excluded: upstream declares it unproved	-	-
+language/hidden/stores:stores	quick	success	-	10.0
+language/inference:inference	quick	success	-	8.8
+language/inference/long_body:long_body	quick	success	-	6.7
+language/items:items	quick	excluded: upstream declares it unproved	-	-
+language/keys_for_all:keys_for_all	quick	excluded: upstream declares it unproved	-	-
+language/lent_statics:lent_statics	quick	excluded: upstream declares it unproved	-	-
+language/lexical:lexical	quick	excluded: upstream declares it unproved	-	-
+language/lexical/preamble:preamble	quick	success	-	6.7
+language/lexical/raw_files:raw_files	quick	success	-	2.8
+language/lexical/raw_names:raw_names	quick	success	-	7.4
+language/linked/app:app	quick	success	-	8.2
+language/linked/hidden:hidden	quick	success	-	5.4
+language/linked/mains:mains	quick	excluded: upstream declares it unproved	-	-
+language/linked/unused:unused	quick	excluded: upstream declares it unproved	-	-
+language/local_items:local_items	quick	success	-	2.9
+language/long_division:long_division	quick	success	-	5.5
+language/long_tuples:long_tuples	quick	excluded: upstream declares it unproved	-	-
+language/long_tuples/proved:proved	quick	success	-	6.0
+language/macros/asked_modules:asked_modules	quick	success	-	6.6
+language/macros/binder_docs:binder_docs	quick	success	-	7.3
+language/macros/braced_header:braced_header	quick	success	-	7.0
+language/macros/c:c	quick	excluded: upstream declares it unproved	-	-
+language/macros/corners:corners	quick	success	-	7.3
+language/macros/derived_docs:derived_docs	quick	success	-	6.9
+language/macros/docs:docs	quick	success	-	7.0
+language/macros/fragments:fragments	quick	excluded: upstream declares it unproved	-	-
+language/macros/helpers:helpers	quick	success	-	7.0
+language/macros/helpers:helpers_linked	quick	excluded: upstream declares it unproved	-	-
+language/macros/keyword_variables:keyword_variables	quick	success	-	7.3
+language/macros/lines:lines	quick	success	-	7.0
+language/macros/modules:modules	quick	success	-	6.5
+language/macros/offsets:offsets	quick	excluded: upstream declares it unproved	-	-
+language/macros/places:places	quick	excluded: upstream declares it unproved	-	-
+language/macros/rules:rules	quick	excluded: upstream declares it unproved	-	-
+language/macros/spelling:spelling	quick	success	-	6.7
+language/macros/statement_fragments:statement_fragments	quick	success	-	7.1
+language/macros/statements:statements	quick	success	-	7.3
+language/macros/variables:variables	quick	success	-	7.4
+language/maybe_nan:maybe_nan	quick	success	-	3.2
+language/named_impls:named_impls	quick	excluded: upstream declares it unproved	-	-
+language/nested_linear:nested_linear	quick	success	-	3.0
+language/operators:operators	quick	success	-	3.8
+language/padded/app:app	quick	excluded: upstream declares it unproved	-	-
+language/patterns:patterns	quick	excluded: upstream declares it unproved	-	-
+language/patterns/complete_constants:complete_constants	quick	success	-	9.5
+language/patterns/guarded_mutable:guarded_mutable	quick	success	-	7.4
+language/patterns/guarded_rests:guarded_rests	quick	success	-	7.7
+language/patterns/keys:keys	quick	success	-	7.5
+language/patterns/linear_alternatives:linear_alternatives	quick	success	-	3.0
+language/patterns/linear_elements:linear_elements	quick	success	-	3.1
+language/patterns/linear_fields:linear_fields	quick	success	-	5.5
+language/patterns/moved_elements:moved_elements	quick	success	-	7.5
+language/patterns/numbered_fields:numbered_fields	quick	success	-	7.4
+language/patterns/tags:gaps	quick	success	-	8.6
+language/patterns/tags:tags	quick	success	-	9.9
+language/patterns/wide_tags:wide_tags	quick	success	-	7.7
+language/pins/function_values:function_values	quick	excluded: upstream declares it unproved	-	-
+language/pins/inferred:inferred	quick	success	-	5.0
+language/pins/methods:methods	quick	success	-	7.4
+language/pins/pinned_slices:pinned_slices	quick	success	-	6.1
+language/pins/set:set	quick	success	-	7.5
+language/pins/shared_pins:shared_pins	quick	success	-	5.6
+language/pins/upcasts:upcasts	quick	success	-	6.8
+language/plain_drops:counted	quick	success	-	8.1
+language/plain_drops:parts	quick	success	-	8.1
+language/plain_drops:projected	quick	success	-	6.1
+language/plain_drops:shown	quick	success	-	8.3
+language/plain_drops:bounds	quick	success	-	6.7
+language/plain_drops:cleared	quick	success	-	8.0
+language/proved:proved	quick	success	-	5.7
+language/returned/app:app	quick	excluded: upstream declares it unproved	-	-
+language/ring/b:b	quick	excluded: upstream declares it unproved	-	-
+language/rival_impls/app:app	quick	success	-	10.8
+language/rival_impls/app:app_linked	quick	excluded: upstream declares it unproved	-	-
+language/rival_impls/large:large	quick	excluded: upstream declares it unproved	-	-
+language/rival_impls/promised:promised	quick	success	-	7.6
+language/rival_impls/promised_any:promised_any	quick	excluded: upstream declares it unproved	-	-
+language/rival_impls/remembered:remembered	quick	excluded: upstream declares it unproved	-	-
+language/rival_impls/unseen/app:app	quick	success	-	16.1
+language/supertrait_routes:supertrait_routes	quick	excluded: upstream declares it unproved	-	-
+language/tags:tags	quick	excluded: upstream declares it unproved	-	-
+language/tags/discriminants:discriminants	quick	success	-	8.7
+language/tags/discriminants/proved:proved	quick	success	-	3.1
+language/tags/gaps:gaps	quick	success	-	7.7
+language/tags/many:many	quick	success	-	6.3
+language/tags/many_loose:many_loose	quick	success	-	8.9
+language/tails:tails	quick	success	-	7.3
+language/trivial_drops:trivial_drops	quick	excluded: upstream declares it unproved	-	-
+language/type_ids:type_ids	quick	excluded: upstream declares it unproved	-	-
+language/unsafe_bounds:unsafe_bounds	quick	success	-	3.1
+language/wide:wide	quick	success	-	3.2
+library/bits:bits	quick	success	-	2.9
+library/bits:single_ones	quick	success	-	8.8
+library/collections:comparing	quick	success	-	11.9
+library/collections:editing	quick	success	-	12.6
+library/collections:ends	quick	success	-	8.4
+library/collections:extracting	quick	success	-	10.8
+library/collections:heap_batches	quick	success	-	8.9
+library/collections:impls	quick	success	-	12.5
+library/collections:lopsided	quick	success	-	8.4
+library/collections:methods	quick	success	-	15.3
+library/collections:reserving	quick	success	-	9.5
+library/collections:table_drops	quick	success	-	8.1
+library/collections:tables	quick	success	-	10.1
+library/collections:uneven_sets	quick	success	-	8.6
+library/collections:builders	quick	success	-	10.3
+library/collections:trees	quick	success	-	10.3
+library/collections:borrowed	quick	success	-	12.9
+library/collections:refused	quick	excluded: upstream declares it unproved	-	-
+library/collections:table_promises	quick	excluded: upstream declares it unproved	-	-
+library/collections:weak_hashers	quick	success	-	9.0
+library/collections:tree_hashes	quick	success	-	7.5
+library/collections:named_ranges	quick	excluded: upstream declares it unproved	-	-
+library/deferred:deferred	quick	success	-	7.1
+library/edges:edges	quick	success	-	10.1
+library/errors:downcasts	quick	excluded: upstream declares it unproved	-	-
+library/errors:sources	quick	success	-	8.8
+library/errors:backtraces	quick	success	-	7.6
+library/floats:casts	quick	success	-	9.0
+library/floats:constants	quick	success	-	6.6
+library/floats:exp	quick	success	-	8.0
+library/floats:narrow	quick	success	-	9.0
+library/floats:orders	quick	success	-	8.1
+library/floats:parts	quick	success	-	8.8
+library/floats:fused	quick	success	-	7.7
+library/floats:whole	quick	success	-	8.3
+library/floats:remainders	quick	success	-	8.1
+library/floats:trig	quick	success	-	8.4
+library/floats:spilled	quick	success	-	8.0
+library/formatting:expect	quick	success	-	6.9
+library/formatting:exponents	quick	success	-	7.7
+library/formatting:holes	quick	success	-	8.4
+library/formatting:impls	quick	success	-	8.4
+library/formatting:lazy	quick	success	-	8.7
+library/formatting:options	quick	success	-	9.2
+library/formatting:panics	quick	success	-	7.5
+library/formatting:printing	quick	success	-	9.7
+library/formatting:streams	quick	success	-	8.1
+library/formatting:unwrap	quick	success	-	7.2
+library/formatting:opaque	quick	excluded: upstream declares it unproved	-	-
+library/formatting:frames	quick	success	-	6.9
+library/formatting:wide_prefix	quick	success	-	7.2
+library/formatting:failed_impl	quick	success	-	6.4
+library/formatting:failed_print	quick	success	-	8.0
+library/formatting/arguments:forwarding	quick	success	-	7.2
+library/formatting/arguments:functions	quick	success	-	8.1
+library/formatting/arguments:pointers	quick	success	-	8.8
+library/formatting/arguments:constants	quick	success	-	8.0
+library/formatting/arguments:atomic_pointers	quick	success	-	6.8
+library/formatting/numbers:digits	quick	success	-	7.4
+library/formatting/numbers:long_digits	quick	success	-	8.1
+library/formatting/numbers:places	quick	success	-	7.4
+library/formatting/numbers:shortest	quick	success	-	9.2
+library/formatting/numbers:float_pieces	quick	success	-	7.8
+library/formatting/numbers:integer_exponents	quick	success	-	6.9
+library/formatting/numbers:float_exponents	quick	success	-	6.7
+library/forms:targets	quick	success	-	9.9
+library/forms:conversions	quick	success	-	9.0
+library/forms:mixed_lists	quick	success	-	10.0
+library/forms:shared_boxes	quick	excluded: upstream declares it unproved	-	-
+library/forms:two_views	quick	excluded: upstream declares it unproved	-	-
+library/hashers:hashers	quick	success	-	9.4
+library/hints:sets	quick	success	-	10.4
+library/integers:methods	quick	success	-	10.2
+library/integers:wrappers	quick	success	-	10.5
+library/integers:euclid	quick	success	-	7.3
+library/integers:roots	quick	success	-	10.1
+library/integers:unchecked	quick	excluded: upstream declares it unproved	-	-
+library/integers:constant_divisors	quick	success	-	7.3
+library/integers:niches	quick	excluded: upstream declares it unproved	-	-
+library/integers:byte_orders	quick	success	-	8.6
+library/integers:signed_divisors	quick	success	-	6.9
+library/integers:nonzero_casts	quick	excluded: upstream declares it unproved	-	-
+library/integers:dense_matches	quick	success	-	7.4
+library/integers:shared_arms	quick	success	-	7.5
+library/integers:wrapper_methods	quick	success	-	10.9
+library/integers:nonzero_methods	quick	success	-	11.2
+library/integers:short_loops	quick	success	-	7.1
+library/integers:wrapper_drops	quick	success	-	6.4
+library/integers:zero_bounds_u32	quick	success	-	7.2
+library/integers:zero_bounds_u64	quick	success	-	7.1
+library/integers/mixed_signs:fitting	quick	success	-	8.2
+library/integers/mixed_signs:add_signed_above	quick	success	-	3.3
+library/integers/mixed_signs:add_signed_below	quick	success	-	2.8
+library/integers/mixed_signs:add_unsigned_above	quick	success	-	2.7
+library/integers/mixed_signs:sub_signed_above	quick	success	-	3.1
+library/integers/mixed_signs:sub_signed_below	quick	success	-	3.1
+library/integers/mixed_signs:sub_unsigned_below	quick	success	-	3.4
+library/io:streams	quick	success	-	12.0
+library/io:shared	quick	success	-	9.7
+library/io:many_readers	quick	success	-	7.2
+library/io:copying	quick	success	-	9.0
+library/io:descriptors	quick	success	-	8.8
+library/io:standard	quick	success	-	9.1
+library/io:failed_writes	quick	success	-	9.6
+library/io:pipes	quick	success	-	10.1
+library/io:extensions	quick	success	-	9.5
+library/io:threads	quick	success	-	11.2
+library/io:unknown_codes	quick	success	-	8.9
+library/io:vectored	quick	success	-	11.9
+library/iterators:chunk_jumps	quick	success	-	7.8
+library/iterators:comparing	quick	success	-	12.6
+library/iterators:counting	quick	success	-	8.7
+library/iterators:hints	quick	success	-	12.5
+library/iterators:impls	quick	success	-	13.0
+library/iterators:inclusive	quick	success	-	10.5
+library/iterators:last_char	quick	success	-	7.7
+library/iterators:last_repeat	quick	success	-	8.3
+library/iterators:methods	quick	success	-	13.3
+library/iterators:shown	quick	success	-	17.9
+library/iterators:jumping	quick	success	-	11.3
+library/iterators:overriding	quick	excluded: upstream declares it unproved	-	-
+library/iterators:passing	quick	success	-	8.5
+library/iterators:lent_chunk_jumps	quick	success	-	8.5
+library/iterators:nth_char	quick	success	-	9.2
+library/iterators:nth_char_index	quick	success	-	9.0
+library/listening:listening	quick	success	-	6.8
+library/locals:locals	quick	excluded: upstream declares it unproved	-	-
+library/locals:plain	quick	excluded: upstream declares it unproved	-	-
+library/locals:computed	quick	success	-	10.0
+library/locals:first_set	quick	excluded: upstream declares it unproved	-	-
+library/locals:late_use	quick	excluded: upstream declares it unproved	-	-
+library/locals:reused	quick	success	-	10.6
+library/locals:hidden_names	quick	success	-	7.8
+library/locks:shared_guards	quick	success	-	9.1
+library/locks:shown_locks	quick	success	-	8.4
+library/net:addresses	quick	success	-	8.1
+library/net:parsing	quick	success	-	9.0
+library/net:sockets	quick	success	-	11.9
+library/net:empty	quick	success	-	10.1
+library/net:options	quick	success	-	10.3
+library/net:threads	quick	success	-	11.8
+library/net:unix_names	quick	success	-	7.8
+library/net:patterns	quick	success	-	10.1
+library/operators:borrowed_bits	quick	success	-	7.9
+library/operators:impls	quick	success	-	9.7
+library/operators:methods	quick	success	-	10.2
+library/operators:mixed_order	quick	success	-	7.1
+library/operators:orders	quick	excluded: upstream declares it unproved	-	-
+library/operators:overflow_edges	quick	excluded: upstream declares it unproved	-	-
+library/operators:tags	quick	excluded: upstream declares it unproved	-	-
+library/operators:two_types	quick	success	-	9.2
+library/parsing:float_rounding	quick	success	-	11.4
+library/parsing:integers	quick	success	-	8.4
+library/parsing:radix	quick	success	-	9.4
+library/parsing:utf8	quick	success	-	9.5
+library/paths:flags	quick	success	-	8.8
+library/paths:long	quick	success	-	9.3
+library/paths:attributes	quick	success	-	9.5
+library/paths:paths	quick	success	-	11.1
+library/paths:owners	quick	excluded: upstream declares it unproved	-	-
+library/paths:empty	quick	success	-	9.0
+library/paths:shared	quick	success	-	11.2
+library/paths:tree	quick	success	-	10.9
+library/paths:listing	quick	success	-	9.2
+library/paths:to_end	quick	success	-	9.1
+library/paths:copies	quick	success	-	9.2
+library/paths:every_short_path	quick	success	-	9.0
+library/paths:by_name	quick	success	-	9.0
+library/paths:own_path	quick	excluded: upstream declares it unproved	-	-
+library/paths:hashes	quick	success	-	7.4
+library/paths/c_text:c_strings	quick	success	-	9.5
+library/paths/c_text:c_pointers	quick	excluded: upstream declares it unproved	-	-
+library/paths/c_text:c_raw	quick	excluded: upstream declares it unproved	-	-
+library/paths/c_text:c_literals	quick	success	-	7.8
+library/paths/c_text:terminated_vectors	quick	success	-	8.5
+library/paths/c_text:borrowed_or_owned	quick	success	-	8.0
+library/pointers:borrowed_objects	quick	success	-	8.7
+library/pointers:boxed_slices	quick	success	-	10.5
+library/pointers:empty_weak	quick	success	-	7.5
+library/pointers:forms	quick	success	-	11.3
+library/pointers:locked_objects	quick	success	-	11.0
+library/pointers:no_size	quick	success	-	7.5
+library/pointers:objects	quick	success	-	8.2
+library/pointers:rc	quick	success	-	8.7
+library/pointers:split_borrow	quick	success	-	7.3
+library/pointers:weak_forms	quick	success	-	9.8
+library/pointers:raw_owners	quick	excluded: upstream declares it unproved	-	-
+library/pointers/copy_on_write:copy_on_write	quick	success	-	7.5
+library/pointers/heap:adoption	quick	success	-	8.8
+library/pointers/heap:rebuild	quick	success	-	10.4
+library/pointers/heap:reclaimed	quick	success	-	8.0
+library/pointers/heap:refused	quick	success	-	7.5
+library/pointers/heap:reuse	quick	success	-	8.7
+library/pointers/heap:unclaimed	quick	success	-	8.4
+library/process:exit	quick	success	-	7.5
+library/process:hooks	quick	success	-	8.8
+library/process:variables	quick	success	-	8.3
+library/promised:promised	quick	success	-	6.7
+library/queues:wrapped	quick	success	-	8.6
+library/queues:first_capacities	quick	success	-	8.4
+library/queues:exact_room	quick	success	-	7.8
+library/raw_memory:raw_memory	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:more	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:boxed_room	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:in_constants	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:addresses	quick	success	-	9.6
+library/raw_memory:unchecked	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:rooms	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:kept	quick	success	-	7.2
+library/raw_memory:every_size	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:large_unaligned	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:boxed_arrays	quick	excluded: upstream declares it unproved	-	-
+library/raw_memory:constants	quick	excluded: upstream declares it unproved	-	-
+library/readers:readers	quick	success	-	5.6
+library/searching:borrowed_keys	quick	success	-	7.7
+library/searching:borrowed_ends	quick	success	-	9.9
+library/searching:text_ends	quick	success	-	9.2
+library/sequences:disjoint	quick	success	-	8.4
+library/sequences:exact_chunks	quick	success	-	8.4
+library/sequences:impls	quick	success	-	12.2
+library/sequences:methods	quick	success	-	12.5
+library/sequences:parts	quick	success	-	12.5
+library/sequences:repeats	quick	success	-	11.6
+library/sequences:shrinking	quick	success	-	9.7
+library/sequences:searches	quick	excluded: upstream declares it unproved	-	-
+library/sequences:literals	quick	success	-	9.0
+library/sequences:remainders	quick	success	-	7.9
+library/sequences:swaps	quick	success	-	8.0
+library/sequences:rotations	quick	success	-	8.7
+library/sequences:large_rotations	quick	success	-	7.5
+library/sequences:large_fills	quick	success	-	6.9
+library/sequences:counts	quick	success	-	10.6
+library/sequences:part_counts	quick	success	-	8.5
+library/sequences:ended_matches	quick	success	-	8.0
+library/sequences:against_arrays	quick	success	-	8.0
+library/simd:integers	quick	success	-	21.9
+library/simd:floats	quick	success	-	15.2
+library/simd:faithful	quick	success	-	12.2
+library/simd:casts	quick	success	-	7.9
+library/simd:shuffled	quick	success	-	25.4
+library/simd:moves	quick	success	-	11.3
+library/simd:shuffles	quick	success	-	6.8
+library/simd:past_the_end	quick	success	-	5.4
+library/simd:views	quick	success	-	6.0
+library/simd:across_copies	quick	excluded: upstream declares it unproved	-	-
+library/simd:blocks	quick	success	-	9.6
+library/simd:sum_overflows	quick	success	-	5.7
+library/simd:difference_overflows	quick	success	-	5.8
+library/simd:division	quick	success	-	7.4
+library/simd:zero_divisor	quick	success	-	6.3
+library/simd:single_lanes	quick	success	-	12.6
+library/slice_blocks:loose	quick	success	-	10.4
+library/slice_blocks:order	quick	success	-	9.4
+library/slice_blocks:lawful	quick	excluded: upstream declares it unproved	-	-
+library/slice_blocks:lawful_order	quick	excluded: upstream declares it unproved	-	-
+library/slice_blocks:ascii_runs	quick	success	-	8.9
+library/slice_blocks:mixed	quick	success	-	8.3
+library/slice_blocks:short_text	quick	success	-	9.4
+library/slice_blocks:case_copies	quick	success	-	8.8
+library/slice_blocks:case_runs	quick	success	-	10.2
+library/slice_blocks:sorted	quick	success	-	8.6
+library/slice_blocks:chunks_back	quick	success	-	8.6
+library/slots:arrays	quick	success	-	7.9
+library/slots:moves	quick	excluded: upstream declares it unproved	-	-
+library/slots:large_elements	quick	success	-	7.5
+library/sorting:moves	quick	success	-	10.0
+library/sorting:small_items	quick	success	-	9.4
+library/sorting:sorts	quick	success	-	9.9
+library/sync:sync	quick	excluded: upstream declares it unproved	-	-
+library/text:text	quick	success	-	10.1
+library/text:ascii	quick	success	-	7.5
+library/text:floats	quick	success	-	9.5
+library/text:byte_search	quick	success	-	10.1
+library/text:char_search	quick	success	-	9.4
+library/text:cow	quick	success	-	12.3
+library/text:encodings	quick	success	-	11.3
+library/text:parts	quick	success	-	10.4
+library/text:positions	quick	success	-	8.3
+library/text:searches	quick	success	-	8.6
+library/text:escapes	quick	success	-	8.5
+library/text:unicode	quick	success	-	8.6
+library/text:whitespace	quick	success	-	8.6
+library/text:columns	quick	success	-	7.3
+library/text:in_place	quick	success	-	10.6
+library/threads:atomics	quick	success	-	12.1
+library/threads:detaching	quick	excluded: upstream declares it unproved	-	-
+library/threads:handles	quick	success	-	10.6
+library/threads:locks	quick	success	-	9.2
+library/threads:parking	quick	success	-	8.1
+library/threads:pointers	quick	excluded: upstream declares it unproved	-	-
+library/threads:lazy	quick	success	-	7.8
+library/threads:notices	quick	success	-	8.2
+library/threads:orphans	quick	success	-	6.4
+library/threads:deferred	quick	success	-	5.6
+library/threads:timeouts	quick	success	-	6.5
+library/threads:turns	quick	excluded: upstream declares it unproved	-	-
+library/threads:widths	quick	success	-	9.5
+library/threads/dialect:channels	quick	success	-	11.6
+library/threads/dialect:downgrading	quick	success	-	8.7
+library/threads/dialect:locking	quick	success	-	9.7
+library/threads/dialect:nesting	quick	success	-	9.8
+library/threads/dialect:pointing	quick	success	-	8.3
+library/threads/dialect:refused	quick	success	-	9.0
+library/threads/dialect:spawning	quick	success	-	9.1
+library/threads/dialect:trying	quick	success	-	8.4
+library/threads/dialect:waiting	quick	success	-	7.6
+library/threads/dialect:ending	quick	excluded: upstream declares it unproved	-	-
+library/threads/dialect:once_local	quick	success	-	8.0
+library/threads/lasting_room:lasting_room	quick	excluded: upstream declares it unproved	-	-
+library/time:spans	quick	success	-	8.4
+library/time:clocks	quick	success	-	7.2
+library/time:seconds	quick	success	-	8.8
+library/traits:boxed	quick	success	-	7.7
+library/traits:written	quick	success	-	13.3
+library/traits:hasher_defaults	quick	success	-	8.0
+library/traits:hashed_once	quick	success	-	8.2
+library/traits:hashed_type_id	quick	success	-	8.7
+library/traits:constants	quick	success	-	5.9
+library/traits:counted_objects	quick	excluded: upstream declares it unproved	-	-
+library/traits:lent_objects	quick	success	-	9.3
+library/traits:usual	quick	success	-	14.6
+library/traits:comparison_bounds	quick	success	-	9.6
+library/traits:extend_impls	quick	success	-	10.5
+library/traits:extend_bounds	quick	success	-	8.3
+library/trees:long_array	quick	success	-	7.9
+library/trees:long_lawful_array	quick	success	-	7.0
+library/values:impls	quick	success	-	12.5
+library/values:edges	quick	success	-	8.8
+library/values:methods	quick	success	-	8.8
+library/values:sources	quick	success	-	8.5
+library/values:wrappers	quick	success	-	9.7
+library/values:waker	quick	success	-	8.3
+library/values:raw_waker	quick	success	-	8.0
+library/values:swapping	quick	success	-	8.2
+library/values:temporaries	quick	success	-	8.7
+library/values:repeats	quick	success	-	8.2
+library/values:black_box	quick	success	-	7.8
+library/values:filtered_borrows	quick	success	-	7.2
+library/values:transmutes	quick	excluded: upstream declares it unproved	-	-
+library/values:copies	quick	excluded: upstream declares it unproved	-	-
+library/values:const_calls	quick	excluded: upstream declares it unproved	-	-
+library/vec:in_place	quick	success	-	9.7
+library/vec:in_static	quick	success	-	7.9
+library/vec:no_room	quick	excluded: upstream declares it unproved	-	-
+library/vec:shifting	quick	success	-	8.8
+library/vec:to_array	quick	success	-	9.5
+library/vec:dangling	quick	success	-	6.6
+library/vec:same_block	quick	excluded: upstream declares it unproved	-	-
+library/vec:joined	quick	success	-	8.2
+library/vec:jumps	quick	success	-	8.3
+library/vec:retaining	quick	success	-	10.4
+library/vec:zeros	quick	excluded: upstream declares it unproved	-	-
+library/wide:arithmetic	quick	success	-	7.2
+library/wide:bits	quick	success	-	7.1
+library/wide:overflowing	quick	success	-	7.4
+library/wide:hashing	quick	success	-	6.1
+library/wide:division	quick	success	-	7.3
+main:unit	quick	success	-	2.9
+main:never	quick	success	-	2.9
+main:alias	quick	success	-	2.9
+main:success	quick	success	-	6.7
+main:failure	quick	success	-	6.6
+panic:panic	quick	success	-	3.0
+programs/allocator/app:app	quick	success	-	11.9
+programs/allocator/dyn_app:dyn_app	quick	success	-	6.0
+programs/allowing:allowing	quick	success	-	7.2
+programs/allowing/fallible:fallible	quick	success	-	8.0
+programs/allowing/frugal:frugal	quick	success	-	5.9
+programs/allowing/growing:growing	quick	success	-	7.1
+programs/allowing/jumping:jumping	quick	success	-	6.3
+programs/allowing/library:library	quick	success	-	8.5
+programs/allowing/listed:listed	quick	success	-	6.7
+programs/allowing/logs:logs	quick	success	-	5.0
+programs/allowing/machine_code:machine_code	quick	success	-	7.1
+programs/allowing/marked:marked	quick	success	-	5.5
+programs/allowing/reading:reading	quick	success	-	6.3
+programs/allowing/system:system	quick	success	-	8.2
+programs/asm_identity:asm_identity	quick	success	-	7.0
+programs/assembly:assembly	quick	success	-	7.7
+programs/assembly/avx512:avx512	quick	excluded: needs an x86-64 processor	-	-
+programs/assembly/avx512:avx512.v3	quick	success	-	9.0
+programs/assembly/avx512_copies:avx512_copies	quick	excluded: needs an x86-64 processor	-	-
+programs/assembly/avx512_copies:avx512_copies.v3	quick	success	-	10.1
+programs/assembly/avx512_instructions:avx512_instructions	quick	excluded: needs an x86-64 processor	-	-
+programs/assembly/floats:floats	quick	excluded: needs an x86-64 processor	-	-
+programs/assembly/floats:floats.v3	quick	success	-	5.0
+programs/assembly/fma:fma	quick	success	-	4.2
+programs/assembly/instructions:instructions	quick	success	-	6.1
+programs/assembly/structs:structs	quick	success	-	5.3
+programs/assuming:assuming	quick	success with assumptions	assuming::swap_bytes, assuming::text::*, numbers	5.3
+programs/bare:bare	quick	success	-	4.5
+programs/blocks:blocks	quick	success	-	3.3
+programs/boxes:boxes	quick	success	-	7.7
+programs/by_hand/scan:scan_test	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+programs/cancel:cancel	quick	success	-	4.1
+programs/cat:cat	quick	success	-	6.1
+programs/cat/vectored:vectored	quick	success	-	6.5
+programs/cells:cells	quick	success	-	7.0
+programs/chosen:chosen	quick	success	-	5.9
+programs/counter:counter	quick	success	-	7.1
+programs/cp:cp	quick	success	-	7.0
+programs/cp/named:named	quick	success	-	7.6
+programs/dekker:dekker	quick	success	-	7.1
+programs/destructors/branch:branch	quick	success	-	6.1
+programs/destructors/cache:cache	quick	success	-	6.3
+programs/destructors/chain:chain	quick	excluded: upstream declares it unproved	-	-
+programs/destructors/counted:counted	quick	success	-	5.5
+programs/destructors/detached:detached	quick	success	-	6.4
+programs/destructors/diamond/top:top	quick	success	-	14.9
+programs/destructors/initial:initial	quick	success	-	7.0
+programs/destructors/late:late	quick	excluded: upstream declares it unproved	-	-
+programs/destructors/layers/app:app	quick	success	-	11.9
+programs/destructors/layouts:layouts	quick	success	-	6.6
+programs/destructors/merging:merging	quick	success	-	6.7
+programs/destructors/nested:nested	quick	success	-	6.5
+programs/destructors/uses/buffer:buffer	quick	success	-	9.8
+programs/ended:ended	quick	success	-	5.9
+programs/endless:endless	quick	success	-	5.6
+programs/families/app:app	quick	success	-	9.3
+programs/feeding/app:app	quick	success	-	5.8
+programs/forks:forks	quick	success	-	7.0
+programs/head:head	quick	success	-	7.2
+programs/hello:hello	quick	success	-	7.4
+programs/impl_trait/game:game	quick	success	-	5.4
+programs/impl_trait/plumber:plumber	quick	success	-	12.7
+programs/importing:importing	quick	success	-	2.8
+programs/inputs/echo:echo	quick	success	-	7.2
+programs/inputs/variable:variable	quick	success	-	5.7
+programs/keyed/app:app	quick	success	-	7.2
+programs/keyed/bank:bank	quick	success	-	6.2
+programs/keyed/counting:counting	quick	success	-	10.6
+programs/keyed/in_order:in_order	quick	success	-	7.2
+programs/keyed/oneshot:oneshot	quick	success	-	6.0
+programs/later/app:app	quick	success	-	5.6
+programs/lending/reader:reader	quick	success	-	9.2
+programs/levels/app:app	quick	success	-	5.3
+programs/levels/assembly:assembly	quick	success	-	4.0
+programs/levels/claim:claim	quick	success	-	2.8
+programs/levels/instances:instances	quick	success	-	9.1
+programs/levels/linked:linked	quick	success	-	6.3
+programs/levels/printing:printing	quick	success	-	6.0
+programs/levels/specs:specs	quick	success	-	3.0
+programs/linear:linear	quick	success	-	5.9
+programs/linear/emptied:emptied	quick	success	-	6.9
+programs/linux/exists:exists	quick	success	-	6.2
+programs/linux/options:options	quick	success	-	11.0
+programs/linux/others:others	quick	success	-	6.0
+programs/linux/signals:signals	quick	success	-	6.2
+programs/linux/sockets:sockets	quick	success	-	6.1
+programs/linux/tcp:tcp	quick	success	-	12.1
+programs/linux/unclaimed:unclaimed	quick	success	-	5.9
+programs/local:local	quick	success	-	6.4
+programs/macros:macros	quick	success	-	2.4
+programs/migrating:migrating	quick	success	-	6.3
+programs/mutex:mutex	quick	success	-	7.7
+programs/noting:noting	quick	success	-	6.5
+programs/operations:operations	quick	success	-	2.3
+programs/orders/app:app	quick	success	-	10.7
+programs/orders/rivals:rivals	quick	success	-	2.8
+programs/orders/scalars:scalars	quick	excluded: upstream declares it unproved	-	-
+programs/owner/app:app	quick	success	-	9.6
+programs/quadratic:quadratic	quick	success	-	5.6
+programs/quadratic/solve:solve	quick	success	-	6.4
+programs/queue/app:app	quick	success	-	16.4
+programs/reports/never:never	quick	success	-	2.9
+programs/separate/c:c	quick	success	-	11.3
+programs/set/app:app	quick	success	-	9.2
+programs/shapes/app:app	quick	success	-	10.4
+programs/showing:showing	quick	success	-	8.8
+programs/steps:steps	quick	success	-	5.9
+programs/steps/gauges:gauges	quick	success	-	5.9
+programs/steps/natives:natives	quick	success	-	6.2
+programs/steps/payloads:payloads	quick	success	-	6.3
+programs/steps/twins:twins	quick	success	-	6.2
+programs/text:text	quick	success	-	7.7
+programs/tied:tied	quick	success	-	5.8
+programs/triples:triples	quick	success	-	2.9
+programs/triples/closure_specs:closure_specs	quick	success	-	2.9
+programs/triples/marks:marks	quick	success	-	3.4
+programs/triples/marks/conditions:conditions	quick	success	-	3.2
+programs/triples/reports:reports	quick	success	-	6.6
+programs/vec/app:app	quick	success	-	9.9
+programs/writers:writers	quick	success	-	7.8
+prover/axioms/classical:classical	quick	success with assumptions	Postulates.digit, Prim.Axiom.ac, Prim.Axiom.lem	2.6
+prover/axioms/digits:digits_test	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+prover/claims/inputs:inputs	quick	success	-	2.8
+prover/claims/never_panics:never_panics	quick	success	-	2.2
+prover/claims/partial_spec:partial_spec	quick	success	-	2.4
+prover/claims/rows:rows	quick	success	-	3.0
+prover/claims/total:total	quick	success	-	3.1
+prover/claims/total_spec:total_spec	quick	success	-	3.0
+prover/claims/unconfined:unconfined	quick	success	-	2.9
+prover/claims/with_io:with_io	quick	success	-	5.5
+prover/derives/forest:forest	quick	success	-	17.8
+prover/derives/marked:marked	quick	success	-	5.9
+prover/diamond/top:top	quick	success	-	12.2
+prover/given/app:app	quick	success	-	5.9
+prover/given/shortened:shortened	quick	success	-	3.2
+prover/libraries/order:order	quick	success	-	4.7
+prover/linked/app:app	quick	success	-	9.2
+prover/linked/clauses/app:app	quick	success	-	5.5
+prover/linked/heap/app:app	quick	success	-	11.6
+prover/scalars/in_traits:in_traits	quick	success	-	5.2
+prover/scalars/width:width	quick	success	-	3.0
+prover/vectors:vectors	quick	success	-	3.2
+random/sample:app	quick	excluded: upstream declares it unproved	-	-
+rules:proved_tests	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+rules:unproved_tests	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/checked:checked_test	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/exit_level:exit_level_test	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/halves:halves_test	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/headers:headers_test	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/members:members_test	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/stack:stack_test	quick	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+unproved/few_zeros:few_zeros	quick	excluded: upstream declares it unproved	-	-
+arrays/cloned:cloned	baseline	excluded: upstream declares it unproved	-	-
+arrays/far:far	baseline	excluded: upstream declares it unproved	-	-
+arrays/filled:filled	baseline	excluded: upstream declares it unproved	-	-
+arrays/large:large	baseline	success	-	6.0
+arrays/lengths:lengths	baseline	success	-	6.2
+arrays/lent:lent	baseline	excluded: upstream declares it unproved	-	-
+arrays/owned:owned	baseline	success	-	6.1
+arrays/parameters:parameters	baseline	success	-	6.2
+arrays/passed_back:passed_back	baseline	success	-	7.1
+arrays/patterns:patterns	baseline	excluded: upstream declares it unproved	-	-
+arrays/placed:results	baseline	excluded: upstream declares it unproved	-	-
+arrays/placed:values	baseline	excluded: upstream declares it unproved	-	-
+arrays/repeated:repeated	baseline	success	-	6.3
+arrays/rows:rows	baseline	success	-	7.8
+arrays/temporaries:temporaries	baseline	excluded: upstream declares it unproved	-	-
+arrays/tiled:tiled	baseline	excluded: upstream declares it unproved	-	-
+buffer_lists:buffer_lists	baseline	success	-	6.4
+buffer_lists/messages:messages	baseline	success	-	6.4
+buffer_lists/offsets:offsets	baseline	success	-	6.5
+claims/copying:copying	baseline	success	-	6.0
+claims/mapping:mapping	baseline	success	-	6.5
+claims/parsing:parsing	baseline	success	-	5.2
+claims/searching:searching	baseline	success	-	6.2
+claims/sorting:sorting	baseline	success	-	6.0
+config:in_main_overflows	baseline	excluded: upstream declares it unproved	-	-
+config:in_main_finishes	baseline	excluded: upstream declares it unproved	-	-
+config:in_main_is_given_part_of_a_page	baseline	excluded: upstream declares it unproved	-	-
+config:in_main_has_no_limit	baseline	excluded: upstream declares it unproved	-	-
+config:in_main_has_a_huge_limit	baseline	excluded: upstream declares it unproved	-	-
+config:in_main_overflows_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:in_thread_overflows_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:in_thread_ignores_a_limit_above_memory	baseline	excluded: upstream declares it unproved	-	-
+config:in_thread_fits_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:in_main_retries_with_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:in_main_retries_with_less	baseline	excluded: upstream declares it unproved	-	-
+config:in_thread_overflows	baseline	excluded: upstream declares it unproved	-	-
+config:in_thread_finishes	baseline	excluded: upstream declares it unproved	-	-
+config:large_locals_come_on_top	baseline	excluded: upstream declares it unproved	-	-
+config:deeper_overflows	baseline	excluded: upstream declares it unproved	-	-
+config:deeper_finishes	baseline	excluded: upstream declares it unproved	-	-
+config:deeper_fits_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_overflows	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_finishes	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_is_given_part_of_a_page	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_no_limit	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_a_huge_limit	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_overflows_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_overflows_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_fits_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_retries_with_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_retries_with_less	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_overflows	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_finishes	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_large_locals_come_on_top	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_overflows	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_finishes	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_fits_the_default	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_no_room_to_start	baseline	excluded: upstream declares it unproved	-	-
+config:tables_overflow	baseline	excluded: upstream declares it unproved	-	-
+config:tables_fit	baseline	excluded: upstream declares it unproved	-	-
+config:large_locals	baseline	excluded: upstream declares it unproved	-	-
+config:own_sizes	baseline	excluded: upstream declares it unproved	-	-
+config:whole_stack	baseline	excluded: upstream declares it unproved	-	-
+config:small_thread	baseline	excluded: upstream declares it unproved	-	-
+config:huge_thread	baseline	excluded: upstream declares it unproved	-	-
+config:huge_scoped_thread	baseline	excluded: upstream declares it unproved	-	-
+config:refused_builder	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_own_sizes	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_whole_stack	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_small_thread	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_huge_thread	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_huge_scoped_thread	baseline	excluded: upstream declares it unproved	-	-
+config:hosted_refused_builder	baseline	excluded: upstream declares it unproved	-	-
+config:large_code	baseline	excluded: over 2 GiB of code or constants: more memory and disk than this run is given (--large runs them)	-	-
+config:large_data	baseline	excluded: over 2 GiB of code or constants: more memory and disk than this run is given (--large runs them)	-	-
+dialect/accepted/associated_lengths:associated_lengths	baseline	success	-	7.3
+dialect/accepted/borrowed_calls:borrowed_calls	baseline	success	-	6.8
+dialect/accepted/compared_arrays:compared_arrays	baseline	success	-	6.9
+dialect/accepted/idle_parts:idle_parts	baseline	success	-	7.1
+dialect/accepted/initializer_projections:initializer_projections	baseline	success	-	6.5
+dialect/accepted/invariant_recursion:invariant_recursion	baseline	success	-	7.1
+dialect/accepted/older_patterns:older_patterns	baseline	success	-	6.8
+dialect/accepted/shared_recursion:shared_recursion	baseline	success	-	7.3
+dialect/accepted/slice_callbacks:slice_callbacks	baseline	success	-	6.9
+dialect/accepted/static_supertraits:static_supertraits	baseline	success	-	6.8
+dialect/accepted/tuple_keys:tuple_keys	baseline	success	-	9.3
+dialect/accepted/unused_contents:unused_contents	baseline	success	-	7.2
+dialect/async_blocks:async_blocks	baseline	success	-	7.4
+dialect/awaited:awaited	baseline	success	-	6.6
+dialect/borrowed_cow:borrowed_cow	baseline	success	-	5.8
+dialect/bounded_defaults:bounded_defaults	baseline	excluded: upstream declares it unproved	-	-
+dialect/bounds:bounds	baseline	excluded: upstream declares it unproved	-	-
+dialect/bounds/of_methods:of_methods	baseline	success	-	8.1
+dialect/boxed_lookup:boxed_lookup	baseline	success	-	5.8
+dialect/boxed_number:boxed_number	baseline	success	-	7.9
+dialect/boxes:boxes	baseline	success	-	8.0
+dialect/boxes/indexed:indexed	baseline	success	-	7.5
+dialect/by_less:by_less	baseline	success	-	7.7
+dialect/chained_arguments:chained_arguments	baseline	success	-	7.8
+dialect/cloned_closures:cloned_closures	baseline	success	-	7.1
+dialect/clones:clones	baseline	success	-	4.1
+dialect/closure_bounds:closure_bounds	baseline	success	-	3.5
+dialect/compared_pointers:compared_pointers	baseline	excluded: upstream declares it unproved	-	-
+dialect/compound_assignments:compound_assignments	baseline	success	-	7.3
+dialect/conditions:conditions	baseline	success	-	8.1
+dialect/conditions/assertions:assertions	baseline	success	-	7.4
+dialect/conditions/modules:modules	baseline	success	-	6.4
+dialect/constants:constants	baseline	success	-	7.7
+dialect/constants/text:text	baseline	success	-	8.2
+dialect/corners:corners	baseline	excluded: upstream declares it unproved	-	-
+dialect/default_methods:default_methods	baseline	success	-	3.5
+dialect/downcasts:downcasts	baseline	success	-	7.7
+dialect/dyn_aliases:dyn_aliases	baseline	success	-	6.7
+dialect/dyn_bindings:dyn_bindings	baseline	excluded: upstream declares it unproved	-	-
+dialect/dyn_ids:dyn_ids	baseline	excluded: upstream declares it unproved	-	-
+dialect/dyn_impls:dyn_impls	baseline	success	-	8.6
+dialect/earliest:earliest	baseline	success	-	6.6
+dialect/early_return:early_return	baseline	success	-	5.9
+dialect/elements:elements	baseline	success	-	6.8
+dialect/empty_slices:empty_slices	baseline	success	-	6.8
+dialect/erased_attributes:erased_attributes	baseline	success	-	7.5
+dialect/executor:executor	baseline	success	-	7.6
+dialect/expected_closures:expected_closures	baseline	success	-	7.1
+dialect/exports:exports	baseline	success	-	7.0
+dialect/field_order:field_order	baseline	success	-	7.1
+dialect/function_addresses:function_addresses	baseline	success	-	9.6
+dialect/function_names:function_names	baseline	success	-	3.5
+dialect/function_pointers:function_pointers	baseline	success	-	8.4
+dialect/gen_name:gen_name	baseline	success	-	7.4
+dialect/generic_threads:generic_threads	baseline	success	-	6.9
+dialect/handlers:handlers	baseline	success	-	3.4
+dialect/implicit_bounds:implicit_bounds	baseline	success	-	7.4
+dialect/inferred_homes:inferred_homes	baseline	success	-	6.9
+dialect/inferred_operands:inferred_operands	baseline	success	-	7.7
+dialect/inherent_impls:inherent_impls	baseline	success	-	7.3
+dialect/inner_bounds:inner_bounds	baseline	success	-	3.6
+dialect/inner_drops:inner_drops	baseline	success	-	7.9
+dialect/iterators:iterators	baseline	success	-	6.0
+dialect/joins:joins	baseline	success	-	7.3
+dialect/kept_across_loops:kept_across_loops	baseline	success	-	7.5
+dialect/kept_handles:kept_handles	baseline	success	-	7.5
+dialect/kept_temporaries:kept_temporaries	baseline	success	-	3.0
+dialect/key_ranges:key_ranges	baseline	success	-	9.1
+dialect/labeled_tails:labeled_tails	baseline	success	-	6.5
+dialect/last_semicolon:last_semicolon	baseline	success	-	6.7
+dialect/lasting_cells:lasting_cells	baseline	excluded: upstream declares it unproved	-	-
+dialect/late_casts:late_casts	baseline	success	-	7.1
+dialect/late_temporaries:late_temporaries	baseline	success	-	7.9
+dialect/lent_results:lent_results	baseline	success	-	6.8
+dialect/lent_text:lent_text	baseline	success	-	8.1
+dialect/local_structs:local_structs	baseline	success	-	7.4
+dialect/locals:locals	baseline	success	-	7.2
+dialect/locations:locations	baseline	excluded: upstream declares it unproved	-	-
+dialect/long_arrays:long_arrays	baseline	success	-	6.8
+dialect/loose:loose	baseline	success	-	10.4
+dialect/loose_library:loose_library	baseline	success	-	9.6
+dialect/macro_signs:macro_signs	baseline	success	-	7.9
+dialect/macros:macros	baseline	excluded: upstream declares it unproved	-	-
+dialect/mixed:mixed	baseline	excluded: upstream declares it unproved	-	-
+dialect/module_paths:module_paths	baseline	success	-	6.9
+dialect/moves:moves	baseline	success	-	6.4
+dialect/nested_readers:nested_readers	baseline	success	-	6.8
+dialect/numbers:numbers	baseline	success	-	4.6
+dialect/objects:objects	baseline	success	-	10.3
+dialect/objects/calls:calls	baseline	success	-	8.4
+dialect/objects/writers:writers	baseline	success	-	8.6
+dialect/once:once	baseline	success	-	6.6
+dialect/open_number:open_number	baseline	success	-	6.2
+dialect/opened_boxes:opened_boxes	baseline	success	-	7.8
+dialect/own_bounds:own_bounds	baseline	success	-	7.4
+dialect/own_index:own_index	baseline	success	-	3.0
+dialect/own_queries:own_queries	baseline	success	-	7.8
+dialect/own_supertraits:own_supertraits	baseline	excluded: upstream declares it unproved	-	-
+dialect/panics:add	baseline	success	-	2.6
+dialect/panics:divide	baseline	success	-	2.4
+dialect/panics:divide_by_literal	baseline	success	-	3.1
+dialect/panics:from_macro	baseline	success	-	3.0
+dialect/panics:generic	baseline	success	-	3.3
+dialect/panics:index	baseline	success	-	3.2
+dialect/panics:index_by_path	baseline	success	-	3.1
+dialect/panics:index_mut_by_path	baseline	success	-	3.3
+dialect/panics:late_poll	baseline	success	-	3.3
+dialect/panics:multiply	baseline	success	-	3.2
+dialect/panics:range	baseline	success	-	3.3
+dialect/panics:remainder	baseline	success	-	3.4
+dialect/panics:shift	baseline	success	-	2.5
+dialect/panics:signed_add	baseline	success	-	2.8
+dialect/panics:signed_subtract	baseline	success	-	3.2
+dialect/panics:subtract	baseline	success	-	3.2
+dialect/panics:wide_shift	baseline	success	-	3.3
+dialect/panics:wide_shift_back	baseline	success	-	3.2
+dialect/panics:word_shift	baseline	success	-	3.2
+dialect/patterns:patterns	baseline	success	-	9.2
+dialect/patterns/taken_apart:taken_apart	baseline	success	-	8.5
+dialect/pinned_captures:pinned_captures	baseline	success	-	7.8
+dialect/pointers:pointers	baseline	success	-	3.4
+dialect/polls:polls	baseline	success	-	7.5
+dialect/printing_closures:printing_closures	baseline	success	-	8.0
+dialect/projected_members:projected_members	baseline	success	-	3.3
+dialect/promised_items:promised_items	baseline	success	-	7.3
+dialect/queries:queries	baseline	success	-	11.9
+dialect/raw_reads:raw_reads	baseline	excluded: upstream declares it unproved	-	-
+dialect/raw_writes:raw_writes	baseline	excluded: upstream declares it unproved	-	-
+dialect/real_types/users:users	baseline	excluded: upstream declares it unproved	-	-
+dialect/renaming:renaming	baseline	success	-	5.9
+dialect/repeated_parts:repeated_parts	baseline	excluded: upstream declares it unproved	-	-
+dialect/resetting_patterns:resetting_patterns	baseline	success	-	3.2
+dialect/returned:returned	baseline	excluded: upstream declares it unproved	-	-
+dialect/rs_files:rs_files	baseline	success	-	7.1
+dialect/rules:rules	baseline	success	-	4.8
+dialect/same_room:same_room	baseline	excluded: upstream declares it unproved	-	-
+dialect/scopes:scopes	baseline	success	-	9.1
+dialect/shadowed_impls:shadowed_impls	baseline	success	-	3.9
+dialect/shared_statics:shared_statics	baseline	success	-	7.0
+dialect/shared_witness:shared_witness	baseline	success	-	6.0
+dialect/shown_pins:shown_pins	baseline	success	-	7.5
+dialect/sizes:sizes	baseline	success	-	8.6
+dialect/skipped:skipped	baseline	success	-	3.0
+dialect/sorted_by_table:sorted_by_table	baseline	success	-	7.8
+dialect/statement_calls:statement_calls	baseline	success	-	6.5
+dialect/threads:threads	baseline	success	-	6.3
+dialect/trait_results:trait_results	baseline	success	-	8.1
+dialect/tree_model:tree_model	baseline	excluded: upstream declares it unproved	-	-
+dialect/two_step_projection:two_step_projection	baseline	success	-	2.8
+dialect/type_names:type_names	baseline	success	-	8.1
+dialect/type_names/constants:constants	baseline	excluded: upstream declares it unproved	-	-
+dialect/unsized_paths:unsized_paths	baseline	success	-	10.0
+dialect/unwrapping:unwrapping	baseline	success	-	6.7
+dialect/upcasts:upcasts	baseline	success	-	10.8
+dialect/upcasts/in_numbers:in_numbers	baseline	success	-	6.7
+dialect/upcasts/lengths:lengths	baseline	success	-	7.5
+dialect/upcasts/narrowed:narrowed	baseline	success	-	7.8
+dialect/varint:varint	baseline	success	-	3.0
+dialect/views:views	baseline	success	-	8.1
+dialect/visible_in:visible_in	baseline	success	-	6.7
+dialect/written_futures:written_futures	baseline	success	-	8.4
+expansion:crowded_name	baseline	excluded: upstream declares it unproved	-	-
+expansion:format_order	baseline	excluded: upstream declares it unproved	-	-
+expansion:late_imports	baseline	excluded: upstream declares it unproved	-	-
+expansion:macro_writers	baseline	excluded: upstream declares it unproved	-	-
+ffi/arguments:arguments	baseline	excluded: upstream declares it unproved	-	-
+ffi/callbacks:callbacks	baseline	excluded: upstream declares it unproved	-	-
+ffi/called:called	baseline	excluded: upstream declares it unproved	-	-
+ffi/chosen_reserve:chosen_reserve	baseline	excluded: upstream declares it unproved	-	-
+ffi/closed_peer:closed_peer	baseline	excluded: upstream declares it unproved	-	-
+ffi/early:early	baseline	excluded: upstream declares it unproved	-	-
+ffi/endless:endless	baseline	excluded: upstream declares it unproved	-	-
+ffi/environment:cleared	baseline	excluded: upstream declares it unproved	-	-
+ffi/environment:replaced	baseline	excluded: upstream declares it unproved	-	-
+ffi/exit:exit	baseline	excluded: upstream declares it unproved	-	-
+ffi/forged:forged	baseline	success with assumptions	forged	3.0
+ffi/images:fixed	baseline	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/images:static	baseline	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/images:static_movable	baseline	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/large:large	baseline	excluded: its executable takes over 5 GB	-	-
+ffi/large_values:large_values	baseline	excluded: takes about 22 GB of memory	-	-
+ffi/late_return:late_return	baseline	excluded: upstream declares it unproved	-	-
+ffi/libc:libc	baseline	excluded: upstream declares it unproved	-	-
+ffi/library:c_main	baseline	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/library:baseline	baseline	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/main_ends:main_ends	baseline	excluded: upstream declares it unproved	-	-
+ffi/overflow:overflow	baseline	excluded: upstream declares it unproved	-	-
+ffi/reserve:reserve	baseline	excluded: upstream declares it unproved	-	-
+ffi/rust:rust	baseline	excluded: upstream declares it unproved	-	-
+ffi/rust/handles:handles	baseline	success with assumptions	handles	2.9
+ffi/rust/host:host	baseline	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/signals:signals	baseline	excluded: upstream declares it unproved	-	-
+ffi/threads:threads	baseline	excluded: upstream declares it unproved	-	-
+ffi/transparent:transparent	baseline	excluded: upstream declares it unproved	-	-
+ffi/two_words:two_words	baseline	excluded: upstream declares it unproved	-	-
+ffi/values:values	baseline	excluded: upstream declares it unproved	-	-
+ffi/verdict:verdict	baseline	success with assumptions	verdict	5.7
+ffi/wide_results:wide_results	baseline	excluded: upstream declares it unproved	-	-
+files:files	baseline	success	-	9.1
+files/offsets:offsets	baseline	success	-	6.6
+files/status:status	baseline	success	-	6.2
+files/transfers:transfers	baseline	success	-	5.8
+first_programs/bank:bank	baseline	success	-	7.9
+first_programs/bowling_night:bowling_night	baseline	success	-	8.6
+first_programs/dungeon_crawl:dungeon_crawl	baseline	success	-	6.9
+first_programs/fraction_arithmetic:fraction_arithmetic	baseline	success	-	8.0
+first_programs/game_of_life:game_of_life	baseline	success	-	8.2
+first_programs/generic_search_tree:generic_search_tree	baseline	success	-	8.3
+first_programs/grades:grades	baseline	success	-	11.6
+first_programs/grocery_receipt:grocery_receipt	baseline	success	-	10.4
+first_programs/library_loans:library_loans	baseline	success	-	9.4
+first_programs/life:life	baseline	success	-	7.9
+first_programs/lunar_lander:lunar_lander	baseline	success	-	8.3
+first_programs/matrix_product:matrix_product	baseline	success	-	7.4
+first_programs/maze:maze	baseline	success	-	8.6
+first_programs/maze_solver:maze_solver	baseline	success	-	8.3
+first_programs/meter_ring_buffer:meter_ring_buffer	baseline	success	-	9.2
+first_programs/prime_explorer:prime_explorer	baseline	success	-	8.9
+first_programs/rpn:rpn	baseline	success	-	8.8
+first_programs/search_tree:search_tree	baseline	success	-	8.9
+first_programs/sequences:sequences	baseline	success	-	8.9
+first_programs/settings_parser:settings_parser	baseline	success	-	9.0
+first_programs/shape_report:shape_report	baseline	success	-	8.7
+first_programs/shapes:shapes	baseline	success	-	8.2
+first_programs/tic_tac_toe:tic_tac_toe	baseline	success	-	8.4
+first_programs/todo:todo	baseline	success	-	9.1
+first_programs/weekly_timesheet:weekly_timesheet	baseline	success	-	8.1
+first_programs/word_frequency:word_frequency	baseline	success	-	8.9
+language/aligned:addresses	baseline	success	-	11.5
+language/binders:binders	baseline	excluded: upstream declares it unproved	-	-
+language/comparisons:comparisons	baseline	success	-	7.8
+language/constants:constants	baseline	excluded: upstream declares it unproved	-	-
+language/constants/across_crates:across_crates	baseline	excluded: upstream declares it unproved	-	-
+language/constants/apart:apart	baseline	success	-	2.9
+language/constants/apart:apart_linked	baseline	excluded: upstream declares it unproved	-	-
+language/constants/array_rests:array_rests	baseline	excluded: upstream declares it unproved	-	-
+language/constants/borrowed_fields:borrowed_fields	baseline	excluded: upstream declares it unproved	-	-
+language/constants/borrowed_values:borrowed_values	baseline	success	-	3.5
+language/constants/borrowed_values/dropped:dropped	baseline	excluded: upstream declares it unproved	-	-
+language/constants/closure_types:closure_types	baseline	success	-	6.9
+language/constants/closures:closures	baseline	excluded: upstream declares it unproved	-	-
+language/constants/forwarded_slices:forwarded_slices	baseline	success	-	7.4
+language/constants/generic_statics:generic_statics	baseline	excluded: upstream declares it unproved	-	-
+language/constants/kept_pointers:kept_pointers	baseline	excluded: upstream declares it unproved	-	-
+language/constants/kept_pointers_proved:kept_pointers_proved	baseline	success	-	6.8
+language/constants/late_scalars:late_scalars	baseline	excluded: upstream declares it unproved	-	-
+language/constants/maybe_nan:maybe_nan	baseline	success	-	5.6
+language/constants/nan:nan	baseline	excluded: upstream declares it unproved	-	-
+language/constants/needed_late:needed_late	baseline	success	-	7.6
+language/constants/pointers:pointers	baseline	excluded: upstream declares it unproved	-	-
+language/constants/promoted_forms:promoted_forms	baseline	excluded: upstream declares it unproved	-	-
+language/constants/promoted_numbers:promoted_numbers	baseline	success	-	7.8
+language/cyclic_impls:cyclic_impls	baseline	success	-	2.7
+language/derefs:derefs	baseline	success	-	3.9
+language/derefs/temporary_arrays:temporary_arrays	baseline	success	-	7.8
+language/derives:derives	baseline	success	-	8.0
+language/derives/both_orders:both_orders	baseline	success	-	9.1
+language/derives/conditions:conditions	baseline	excluded: upstream declares it unproved	-	-
+language/derives/proved:bounded_derive	baseline	success	-	8.2
+language/derives/total_order:total_order	baseline	success	-	5.5
+language/erased_runs:erased_runs	baseline	success	-	2.9
+language/families/app:app	baseline	excluded: upstream declares it unproved	-	-
+language/float_equality:float_equality	baseline	success	-	6.2
+language/formatted_dyn:formatted_dyn	baseline	success	-	7.0
+language/forms:forms	baseline	excluded: upstream declares it unproved	-	-
+language/forms/detours:detours	baseline	success	-	7.3
+language/forms/plain:plain	baseline	success	-	7.2
+language/forms/rare:rare	baseline	success	-	6.7
+language/futures/aborts:holds_itself	baseline	excluded: upstream declares it unproved	-	-
+language/futures/aborts:long_chain	baseline	excluded: upstream declares it unproved	-	-
+language/futures/app:app	baseline	excluded: upstream declares it unproved	-	-
+language/futures/borrowed:borrowed	baseline	success	-	7.5
+language/futures/closures:closures	baseline	success	-	9.6
+language/futures/lent:lent	baseline	success	-	7.9
+language/futures/many_awaits:many_awaits	baseline	success	-	14.6
+language/futures/matches:matches	baseline	excluded: upstream declares it unproved	-	-
+language/futures/pinned_objects:pinned_objects	baseline	success	-	7.6
+language/futures/pinned_temporaries:pinned_temporaries	baseline	success	-	8.7
+language/futures/resumes:resumes	baseline	excluded: upstream declares it unproved	-	-
+language/futures/returned:returned	baseline	excluded: upstream declares it unproved	-	-
+language/futures/sent:sent	baseline	excluded: upstream declares it unproved	-	-
+language/futures/sizes:sizes	baseline	excluded: upstream declares it unproved	-	-
+language/futures/stack:dyn_call	baseline	excluded: upstream declares it unproved	-	-
+language/futures/stack:large_buffer	baseline	excluded: upstream declares it unproved	-	-
+language/futures/stack:recursion	baseline	excluded: upstream declares it unproved	-	-
+language/futures/stack:wide_integer	baseline	excluded: upstream declares it unproved	-	-
+language/futures/suspends:suspends	baseline	success	-	8.5
+language/futures/unmoved:unmoved	baseline	success	-	7.9
+language/global_paths:global_paths	baseline	excluded: upstream declares it unproved	-	-
+language/held_impls:held_impls	baseline	success	-	3.8
+language/held_impls/handed:handed	baseline	excluded: upstream declares it unproved	-	-
+language/hidden/app:app	baseline	excluded: upstream declares it unproved	-	-
+language/hidden/copied:copied	baseline	success	-	2.8
+language/hidden/copy_brings_drop:copy_brings_drop	baseline	excluded: upstream declares it unproved	-	-
+language/hidden/families:families	baseline	excluded: upstream declares it unproved	-	-
+language/hidden/held:held	baseline	excluded: upstream declares it unproved	-	-
+language/hidden/stores:stores	baseline	success	-	9.7
+language/inference:inference	baseline	success	-	9.9
+language/inference/long_body:long_body	baseline	success	-	7.5
+language/items:items	baseline	excluded: upstream declares it unproved	-	-
+language/keys_for_all:keys_for_all	baseline	excluded: upstream declares it unproved	-	-
+language/lent_statics:lent_statics	baseline	excluded: upstream declares it unproved	-	-
+language/lexical:lexical	baseline	excluded: upstream declares it unproved	-	-
+language/lexical/preamble:preamble	baseline	success	-	7.2
+language/lexical/raw_files:raw_files	baseline	success	-	2.8
+language/lexical/raw_names:raw_names	baseline	success	-	7.0
+language/linked/app:app	baseline	success	-	3.0
+language/linked/hidden:hidden	baseline	success	-	5.7
+language/linked/mains:mains	baseline	excluded: upstream declares it unproved	-	-
+language/linked/unused:unused	baseline	excluded: upstream declares it unproved	-	-
+language/local_items:local_items	baseline	success	-	3.0
+language/long_division:long_division	baseline	success	-	6.3
+language/long_tuples:long_tuples	baseline	excluded: upstream declares it unproved	-	-
+language/long_tuples/proved:proved	baseline	success	-	6.4
+language/macros/asked_modules:asked_modules	baseline	success	-	6.9
+language/macros/binder_docs:binder_docs	baseline	success	-	7.1
+language/macros/braced_header:braced_header	baseline	success	-	6.8
+language/macros/c:c	baseline	excluded: upstream declares it unproved	-	-
+language/macros/corners:corners	baseline	success	-	7.9
+language/macros/derived_docs:derived_docs	baseline	success	-	7.3
+language/macros/docs:docs	baseline	success	-	6.8
+language/macros/fragments:fragments	baseline	excluded: upstream declares it unproved	-	-
+language/macros/helpers:helpers	baseline	success	-	5.7
+language/macros/helpers:helpers_linked	baseline	excluded: upstream declares it unproved	-	-
+language/macros/keyword_variables:keyword_variables	baseline	success	-	6.7
+language/macros/lines:lines	baseline	success	-	7.3
+language/macros/modules:modules	baseline	success	-	7.1
+language/macros/offsets:offsets	baseline	excluded: upstream declares it unproved	-	-
+language/macros/places:places	baseline	excluded: upstream declares it unproved	-	-
+language/macros/rules:rules	baseline	excluded: upstream declares it unproved	-	-
+language/macros/spelling:spelling	baseline	success	-	7.5
+language/macros/statement_fragments:statement_fragments	baseline	success	-	7.2
+language/macros/statements:statements	baseline	success	-	6.7
+language/macros/variables:variables	baseline	success	-	6.1
+language/maybe_nan:maybe_nan	baseline	success	-	3.5
+language/named_impls:named_impls	baseline	excluded: upstream declares it unproved	-	-
+language/nested_linear:nested_linear	baseline	success	-	2.8
+language/operators:operators	baseline	success	-	4.2
+language/padded/app:app	baseline	excluded: upstream declares it unproved	-	-
+language/patterns:patterns	baseline	excluded: upstream declares it unproved	-	-
+language/patterns/complete_constants:complete_constants	baseline	success	-	7.0
+language/patterns/guarded_mutable:guarded_mutable	baseline	success	-	6.9
+language/patterns/guarded_rests:guarded_rests	baseline	success	-	7.6
+language/patterns/keys:keys	baseline	success	-	7.2
+language/patterns/linear_alternatives:linear_alternatives	baseline	success	-	3.1
+language/patterns/linear_elements:linear_elements	baseline	success	-	3.6
+language/patterns/linear_fields:linear_fields	baseline	success	-	5.9
+language/patterns/moved_elements:moved_elements	baseline	success	-	7.7
+language/patterns/numbered_fields:numbered_fields	baseline	success	-	6.9
+language/patterns/tags:gaps	baseline	success	-	8.2
+language/patterns/tags:tags	baseline	success	-	7.9
+language/patterns/wide_tags:wide_tags	baseline	success	-	8.0
+language/pins/function_values:function_values	baseline	excluded: upstream declares it unproved	-	-
+language/pins/inferred:inferred	baseline	success	-	5.3
+language/pins/methods:methods	baseline	success	-	7.0
+language/pins/pinned_slices:pinned_slices	baseline	success	-	5.7
+language/pins/set:set	baseline	success	-	6.7
+language/pins/shared_pins:shared_pins	baseline	success	-	5.2
+language/pins/upcasts:upcasts	baseline	success	-	7.3
+language/plain_drops:counted	baseline	success	-	8.8
+language/plain_drops:parts	baseline	success	-	7.9
+language/plain_drops:projected	baseline	success	-	6.0
+language/plain_drops:shown	baseline	success	-	7.4
+language/plain_drops:bounds	baseline	success	-	5.4
+language/plain_drops:cleared	baseline	success	-	8.4
+language/proved:proved	baseline	success	-	5.8
+language/returned/app:app	baseline	excluded: upstream declares it unproved	-	-
+language/ring/b:b	baseline	excluded: upstream declares it unproved	-	-
+language/rival_impls/app:app	baseline	success	-	7.9
+language/rival_impls/app:app_linked	baseline	excluded: upstream declares it unproved	-	-
+language/rival_impls/large:large	baseline	excluded: upstream declares it unproved	-	-
+language/rival_impls/promised:promised	baseline	success	-	7.5
+language/rival_impls/promised_any:promised_any	baseline	excluded: upstream declares it unproved	-	-
+language/rival_impls/remembered:remembered	baseline	excluded: upstream declares it unproved	-	-
+language/rival_impls/unseen/app:app	baseline	success	-	9.6
+language/supertrait_routes:supertrait_routes	baseline	excluded: upstream declares it unproved	-	-
+language/tags:tags	baseline	excluded: upstream declares it unproved	-	-
+language/tags/discriminants:discriminants	baseline	success	-	9.2
+language/tags/discriminants/proved:proved	baseline	success	-	3.8
+language/tags/gaps:gaps	baseline	success	-	7.9
+language/tags/many:many	baseline	success	-	6.5
+language/tags/many_loose:many_loose	baseline	success	-	8.6
+language/tails:tails	baseline	success	-	6.9
+language/trivial_drops:trivial_drops	baseline	excluded: upstream declares it unproved	-	-
+language/type_ids:type_ids	baseline	excluded: upstream declares it unproved	-	-
+language/unsafe_bounds:unsafe_bounds	baseline	success	-	3.3
+language/wide:wide	baseline	success	-	3.2
+library/bits:bits	baseline	success	-	3.2
+library/bits:single_ones	baseline	success	-	9.1
+library/collections:comparing	baseline	success	-	11.7
+library/collections:editing	baseline	success	-	12.2
+library/collections:ends	baseline	success	-	8.7
+library/collections:extracting	baseline	success	-	10.8
+library/collections:heap_batches	baseline	success	-	8.6
+library/collections:impls	baseline	success	-	13.1
+library/collections:lopsided	baseline	success	-	8.8
+library/collections:methods	baseline	success	-	15.3
+library/collections:reserving	baseline	success	-	8.7
+library/collections:table_drops	baseline	success	-	8.1
+library/collections:tables	baseline	success	-	10.5
+library/collections:uneven_sets	baseline	success	-	8.6
+library/collections:builders	baseline	success	-	9.8
+library/collections:trees	baseline	success	-	11.0
+library/collections:borrowed	baseline	success	-	12.6
+library/collections:refused	baseline	excluded: upstream declares it unproved	-	-
+library/collections:table_promises	baseline	excluded: upstream declares it unproved	-	-
+library/collections:weak_hashers	baseline	success	-	9.0
+library/collections:tree_hashes	baseline	success	-	7.3
+library/collections:named_ranges	baseline	excluded: upstream declares it unproved	-	-
+library/deferred:deferred	baseline	success	-	7.7
+library/edges:edges	baseline	success	-	9.8
+library/errors:downcasts	baseline	excluded: upstream declares it unproved	-	-
+library/errors:sources	baseline	success	-	8.0
+library/errors:backtraces	baseline	success	-	7.4
+library/floats:casts	baseline	success	-	9.0
+library/floats:constants	baseline	success	-	7.4
+library/floats:exp	baseline	success	-	8.4
+library/floats:narrow	baseline	success	-	8.9
+library/floats:orders	baseline	success	-	7.6
+library/floats:parts	baseline	success	-	8.2
+library/floats:fused	baseline	success	-	8.1
+library/floats:whole	baseline	success	-	8.1
+library/floats:remainders	baseline	success	-	8.0
+library/floats:trig	baseline	success	-	8.3
+library/floats:spilled	baseline	success	-	7.9
+library/formatting:expect	baseline	success	-	7.6
+library/formatting:exponents	baseline	success	-	7.3
+library/formatting:holes	baseline	success	-	8.4
+library/formatting:impls	baseline	success	-	8.4
+library/formatting:lazy	baseline	success	-	9.1
+library/formatting:options	baseline	success	-	8.9
+library/formatting:panics	baseline	success	-	7.4
+library/formatting:printing	baseline	success	-	9.4
+library/formatting:streams	baseline	success	-	7.8
+library/formatting:unwrap	baseline	success	-	7.8
+library/formatting:opaque	baseline	excluded: upstream declares it unproved	-	-
+library/formatting:frames	baseline	success	-	6.9
+library/formatting:wide_prefix	baseline	success	-	7.2
+library/formatting:failed_impl	baseline	success	-	6.6
+library/formatting:failed_print	baseline	success	-	7.7
+library/formatting/arguments:forwarding	baseline	success	-	7.3
+library/formatting/arguments:functions	baseline	success	-	8.5
+library/formatting/arguments:pointers	baseline	success	-	9.0
+library/formatting/arguments:constants	baseline	success	-	7.9
+library/formatting/arguments:atomic_pointers	baseline	success	-	6.6
+library/formatting/numbers:digits	baseline	success	-	7.1
+library/formatting/numbers:long_digits	baseline	success	-	9.3
+library/formatting/numbers:places	baseline	success	-	7.4
+library/formatting/numbers:shortest	baseline	success	-	8.8
+library/formatting/numbers:float_pieces	baseline	success	-	7.4
+library/formatting/numbers:integer_exponents	baseline	success	-	7.2
+library/formatting/numbers:float_exponents	baseline	success	-	7.2
+library/forms:targets	baseline	success	-	9.7
+library/forms:conversions	baseline	success	-	8.9
+library/forms:mixed_lists	baseline	success	-	9.3
+library/forms:shared_boxes	baseline	excluded: upstream declares it unproved	-	-
+library/forms:two_views	baseline	excluded: upstream declares it unproved	-	-
+library/hashers:hashers	baseline	success	-	8.9
+library/hints:sets	baseline	success	-	10.0
+library/integers:methods	baseline	success	-	9.2
+library/integers:wrappers	baseline	success	-	9.8
+library/integers:euclid	baseline	success	-	7.4
+library/integers:roots	baseline	success	-	9.0
+library/integers:unchecked	baseline	excluded: upstream declares it unproved	-	-
+library/integers:constant_divisors	baseline	success	-	6.7
+library/integers:niches	baseline	excluded: upstream declares it unproved	-	-
+library/integers:byte_orders	baseline	success	-	8.2
+library/integers:signed_divisors	baseline	success	-	7.0
+library/integers:nonzero_casts	baseline	excluded: upstream declares it unproved	-	-
+library/integers:dense_matches	baseline	success	-	6.4
+library/integers:shared_arms	baseline	success	-	6.5
+library/integers:wrapper_methods	baseline	success	-	10.3
+library/integers:nonzero_methods	baseline	success	-	11.2
+library/integers:short_loops	baseline	success	-	7.3
+library/integers:wrapper_drops	baseline	success	-	6.7
+library/integers:zero_bounds_u32	baseline	success	-	6.8
+library/integers:zero_bounds_u64	baseline	success	-	6.9
+library/integers/mixed_signs:fitting	baseline	success	-	7.9
+library/integers/mixed_signs:add_signed_above	baseline	success	-	2.8
+library/integers/mixed_signs:add_signed_below	baseline	success	-	2.8
+library/integers/mixed_signs:add_unsigned_above	baseline	success	-	3.0
+library/integers/mixed_signs:sub_signed_above	baseline	success	-	3.0
+library/integers/mixed_signs:sub_signed_below	baseline	success	-	2.9
+library/integers/mixed_signs:sub_unsigned_below	baseline	success	-	3.1
+library/io:streams	baseline	success	-	12.0
+library/io:shared	baseline	success	-	9.5
+library/io:many_readers	baseline	success	-	7.1
+library/io:copying	baseline	success	-	8.4
+library/io:descriptors	baseline	success	-	7.3
+library/io:standard	baseline	success	-	8.6
+library/io:failed_writes	baseline	success	-	9.0
+library/io:pipes	baseline	success	-	9.4
+library/io:extensions	baseline	success	-	8.9
+library/io:threads	baseline	success	-	9.4
+library/io:unknown_codes	baseline	success	-	8.0
+library/io:vectored	baseline	success	-	10.7
+library/iterators:chunk_jumps	baseline	success	-	7.1
+library/iterators:comparing	baseline	success	-	10.7
+library/iterators:counting	baseline	success	-	7.8
+library/iterators:hints	baseline	success	-	11.2
+library/iterators:impls	baseline	success	-	11.1
+library/iterators:inclusive	baseline	success	-	8.3
+library/iterators:last_char	baseline	success	-	6.9
+library/iterators:last_repeat	baseline	success	-	7.3
+library/iterators:methods	baseline	success	-	10.9
+library/iterators:shown	baseline	success	-	13.2
+library/iterators:jumping	baseline	success	-	9.5
+library/iterators:overriding	baseline	excluded: upstream declares it unproved	-	-
+library/iterators:passing	baseline	success	-	7.6
+library/iterators:lent_chunk_jumps	baseline	success	-	7.5
+library/iterators:nth_char	baseline	success	-	8.0
+library/iterators:nth_char_index	baseline	success	-	7.7
+library/listening:listening	baseline	success	-	6.1
+library/locals:locals	baseline	excluded: upstream declares it unproved	-	-
+library/locals:plain	baseline	excluded: upstream declares it unproved	-	-
+library/locals:computed	baseline	success	-	8.9
+library/locals:first_set	baseline	excluded: upstream declares it unproved	-	-
+library/locals:late_use	baseline	excluded: upstream declares it unproved	-	-
+library/locals:reused	baseline	success	-	9.2
+library/locals:hidden_names	baseline	success	-	6.9
+library/locks:shared_guards	baseline	success	-	8.5
+library/locks:shown_locks	baseline	success	-	8.4
+library/net:addresses	baseline	success	-	7.8
+library/net:parsing	baseline	success	-	9.0
+library/net:sockets	baseline	success	-	11.8
+library/net:empty	baseline	success	-	10.5
+library/net:options	baseline	success	-	9.9
+library/net:threads	baseline	success	-	11.1
+library/net:unix_names	baseline	success	-	7.9
+library/net:patterns	baseline	success	-	10.0
+library/operators:borrowed_bits	baseline	success	-	7.2
+library/operators:impls	baseline	success	-	8.7
+library/operators:methods	baseline	success	-	9.3
+library/operators:mixed_order	baseline	success	-	7.2
+library/operators:orders	baseline	excluded: upstream declares it unproved	-	-
+library/operators:overflow_edges	baseline	excluded: upstream declares it unproved	-	-
+library/operators:tags	baseline	excluded: upstream declares it unproved	-	-
+library/operators:two_types	baseline	success	-	8.4
+library/parsing:float_rounding	baseline	success	-	10.6
+library/parsing:integers	baseline	success	-	8.0
+library/parsing:radix	baseline	success	-	9.5
+library/parsing:utf8	baseline	success	-	8.7
+library/paths:flags	baseline	success	-	8.6
+library/paths:long	baseline	success	-	9.4
+library/paths:attributes	baseline	success	-	9.1
+library/paths:paths	baseline	success	-	10.7
+library/paths:owners	baseline	excluded: upstream declares it unproved	-	-
+library/paths:empty	baseline	success	-	8.2
+library/paths:shared	baseline	success	-	11.0
+library/paths:tree	baseline	success	-	10.6
+library/paths:listing	baseline	success	-	8.9
+library/paths:to_end	baseline	success	-	8.8
+library/paths:copies	baseline	success	-	9.1
+library/paths:every_short_path	baseline	success	-	8.6
+library/paths:by_name	baseline	success	-	8.7
+library/paths:own_path	baseline	excluded: upstream declares it unproved	-	-
+library/paths:hashes	baseline	success	-	7.0
+library/paths/c_text:c_strings	baseline	success	-	9.1
+library/paths/c_text:c_pointers	baseline	excluded: upstream declares it unproved	-	-
+library/paths/c_text:c_raw	baseline	excluded: upstream declares it unproved	-	-
+library/paths/c_text:c_literals	baseline	success	-	7.8
+library/paths/c_text:terminated_vectors	baseline	success	-	8.0
+library/paths/c_text:borrowed_or_owned	baseline	success	-	7.7
+library/pointers:borrowed_objects	baseline	success	-	8.4
+library/pointers:boxed_slices	baseline	success	-	9.9
+library/pointers:empty_weak	baseline	success	-	7.3
+library/pointers:forms	baseline	success	-	9.5
+library/pointers:locked_objects	baseline	success	-	10.7
+library/pointers:no_size	baseline	success	-	7.3
+library/pointers:objects	baseline	success	-	8.5
+library/pointers:rc	baseline	success	-	9.1
+library/pointers:split_borrow	baseline	success	-	6.9
+library/pointers:weak_forms	baseline	success	-	9.9
+library/pointers:raw_owners	baseline	excluded: upstream declares it unproved	-	-
+library/pointers/copy_on_write:copy_on_write	baseline	success	-	8.6
+library/pointers/heap:adoption	baseline	success	-	9.1
+library/pointers/heap:rebuild	baseline	success	-	9.2
+library/pointers/heap:reclaimed	baseline	success	-	8.1
+library/pointers/heap:refused	baseline	success	-	7.6
+library/pointers/heap:reuse	baseline	success	-	9.1
+library/pointers/heap:unclaimed	baseline	success	-	8.1
+library/process:exit	baseline	success	-	7.3
+library/process:hooks	baseline	success	-	9.4
+library/process:variables	baseline	success	-	7.7
+library/promised:promised	baseline	success	-	6.6
+library/queues:wrapped	baseline	success	-	8.0
+library/queues:first_capacities	baseline	success	-	8.2
+library/queues:exact_room	baseline	success	-	7.4
+library/raw_memory:raw_memory	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:more	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:boxed_room	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:in_constants	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:addresses	baseline	success	-	9.4
+library/raw_memory:unchecked	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:rooms	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:kept	baseline	success	-	6.9
+library/raw_memory:every_size	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:large_unaligned	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:boxed_arrays	baseline	excluded: upstream declares it unproved	-	-
+library/raw_memory:constants	baseline	excluded: upstream declares it unproved	-	-
+library/readers:readers	baseline	success	-	5.5
+library/searching:borrowed_keys	baseline	success	-	7.9
+library/searching:borrowed_ends	baseline	success	-	9.8
+library/searching:text_ends	baseline	success	-	9.0
+library/sequences:disjoint	baseline	success	-	8.3
+library/sequences:exact_chunks	baseline	success	-	8.5
+library/sequences:impls	baseline	success	-	12.5
+library/sequences:methods	baseline	success	-	12.2
+library/sequences:parts	baseline	success	-	12.2
+library/sequences:repeats	baseline	success	-	9.6
+library/sequences:shrinking	baseline	success	-	9.7
+library/sequences:searches	baseline	excluded: upstream declares it unproved	-	-
+library/sequences:literals	baseline	success	-	8.8
+library/sequences:remainders	baseline	success	-	7.0
+library/sequences:swaps	baseline	success	-	6.4
+library/sequences:rotations	baseline	success	-	8.3
+library/sequences:large_rotations	baseline	success	-	7.5
+library/sequences:large_fills	baseline	success	-	6.4
+library/sequences:counts	baseline	success	-	10.6
+library/sequences:part_counts	baseline	success	-	8.3
+library/sequences:ended_matches	baseline	success	-	8.1
+library/sequences:against_arrays	baseline	success	-	6.8
+library/simd:integers	baseline	success	-	23.1
+library/simd:floats	baseline	success	-	16.2
+library/simd:faithful	baseline	success	-	12.1
+library/simd:casts	baseline	success	-	7.6
+library/simd:shuffled	baseline	success	-	25.3
+library/simd:moves	baseline	success	-	11.4
+library/simd:shuffles	baseline	success	-	7.4
+library/simd:past_the_end	baseline	success	-	5.3
+library/simd:views	baseline	success	-	5.8
+library/simd:across_copies	baseline	excluded: upstream declares it unproved	-	-
+library/simd:blocks	baseline	success	-	9.4
+library/simd:sum_overflows	baseline	success	-	6.1
+library/simd:difference_overflows	baseline	success	-	5.8
+library/simd:division	baseline	success	-	6.8
+library/simd:zero_divisor	baseline	success	-	6.2
+library/simd:single_lanes	baseline	success	-	12.2
+library/slice_blocks:loose	baseline	success	-	9.9
+library/slice_blocks:order	baseline	success	-	8.4
+library/slice_blocks:lawful	baseline	excluded: upstream declares it unproved	-	-
+library/slice_blocks:lawful_order	baseline	excluded: upstream declares it unproved	-	-
+library/slice_blocks:ascii_runs	baseline	success	-	8.5
+library/slice_blocks:mixed	baseline	success	-	7.3
+library/slice_blocks:short_text	baseline	success	-	8.6
+library/slice_blocks:case_copies	baseline	success	-	8.3
+library/slice_blocks:case_runs	baseline	success	-	9.3
+library/slice_blocks:sorted	baseline	success	-	8.1
+library/slice_blocks:chunks_back	baseline	success	-	7.9
+library/slots:arrays	baseline	success	-	7.0
+library/slots:moves	baseline	excluded: upstream declares it unproved	-	-
+library/slots:large_elements	baseline	success	-	6.3
+library/sorting:moves	baseline	success	-	9.0
+library/sorting:small_items	baseline	success	-	8.9
+library/sorting:sorts	baseline	success	-	8.5
+library/sync:sync	baseline	excluded: upstream declares it unproved	-	-
+library/text:text	baseline	success	-	8.6
+library/text:ascii	baseline	success	-	6.9
+library/text:floats	baseline	success	-	8.4
+library/text:byte_search	baseline	success	-	8.6
+library/text:char_search	baseline	success	-	8.5
+library/text:cow	baseline	success	-	11.9
+library/text:encodings	baseline	success	-	9.8
+library/text:parts	baseline	success	-	9.4
+library/text:positions	baseline	success	-	8.6
+library/text:searches	baseline	success	-	8.3
+library/text:escapes	baseline	success	-	8.2
+library/text:unicode	baseline	success	-	7.7
+library/text:whitespace	baseline	success	-	8.6
+library/text:columns	baseline	success	-	6.6
+library/text:in_place	baseline	success	-	9.2
+library/threads:atomics	baseline	success	-	9.8
+library/threads:detaching	baseline	excluded: upstream declares it unproved	-	-
+library/threads:handles	baseline	success	-	8.8
+library/threads:locks	baseline	success	-	8.7
+library/threads:parking	baseline	success	-	7.7
+library/threads:pointers	baseline	excluded: upstream declares it unproved	-	-
+library/threads:lazy	baseline	success	-	7.7
+library/threads:notices	baseline	success	-	7.5
+library/threads:orphans	baseline	success	-	6.0
+library/threads:deferred	baseline	success	-	6.5
+library/threads:timeouts	baseline	success	-	5.6
+library/threads:turns	baseline	excluded: upstream declares it unproved	-	-
+library/threads:widths	baseline	success	-	8.9
+library/threads/dialect:channels	baseline	success	-	10.7
+library/threads/dialect:downgrading	baseline	success	-	8.0
+library/threads/dialect:locking	baseline	success	-	9.8
+library/threads/dialect:nesting	baseline	success	-	8.8
+library/threads/dialect:pointing	baseline	success	-	7.5
+library/threads/dialect:refused	baseline	success	-	8.6
+library/threads/dialect:spawning	baseline	success	-	8.8
+library/threads/dialect:trying	baseline	success	-	8.2
+library/threads/dialect:waiting	baseline	success	-	7.0
+library/threads/dialect:ending	baseline	excluded: upstream declares it unproved	-	-
+library/threads/dialect:once_local	baseline	success	-	8.0
+library/threads/lasting_room:lasting_room	baseline	excluded: upstream declares it unproved	-	-
+library/time:spans	baseline	success	-	8.4
+library/time:clocks	baseline	success	-	7.3
+library/time:seconds	baseline	success	-	8.7
+library/traits:boxed	baseline	success	-	7.7
+library/traits:written	baseline	success	-	12.6
+library/traits:hasher_defaults	baseline	success	-	7.4
+library/traits:hashed_once	baseline	success	-	8.1
+library/traits:hashed_type_id	baseline	success	-	8.3
+library/traits:constants	baseline	success	-	6.2
+library/traits:counted_objects	baseline	excluded: upstream declares it unproved	-	-
+library/traits:lent_objects	baseline	success	-	8.7
+library/traits:usual	baseline	success	-	12.6
+library/traits:comparison_bounds	baseline	success	-	8.0
+library/traits:extend_impls	baseline	success	-	9.9
+library/traits:extend_bounds	baseline	success	-	8.7
+library/trees:long_array	baseline	success	-	7.4
+library/trees:long_lawful_array	baseline	success	-	5.8
+library/values:impls	baseline	success	-	11.8
+library/values:edges	baseline	success	-	8.1
+library/values:methods	baseline	success	-	8.9
+library/values:sources	baseline	success	-	7.6
+library/values:wrappers	baseline	success	-	8.4
+library/values:waker	baseline	success	-	7.8
+library/values:raw_waker	baseline	success	-	8.1
+library/values:swapping	baseline	success	-	8.3
+library/values:temporaries	baseline	success	-	7.7
+library/values:repeats	baseline	success	-	7.9
+library/values:black_box	baseline	success	-	7.4
+library/values:filtered_borrows	baseline	success	-	6.9
+library/values:transmutes	baseline	excluded: upstream declares it unproved	-	-
+library/values:copies	baseline	excluded: upstream declares it unproved	-	-
+library/values:const_calls	baseline	excluded: upstream declares it unproved	-	-
+library/vec:in_place	baseline	success	-	9.1
+library/vec:in_static	baseline	success	-	7.3
+library/vec:no_room	baseline	excluded: upstream declares it unproved	-	-
+library/vec:shifting	baseline	success	-	7.2
+library/vec:to_array	baseline	success	-	8.5
+library/vec:dangling	baseline	success	-	6.5
+library/vec:same_block	baseline	excluded: upstream declares it unproved	-	-
+library/vec:joined	baseline	success	-	7.7
+library/vec:jumps	baseline	success	-	7.6
+library/vec:retaining	baseline	success	-	8.7
+library/vec:zeros	baseline	excluded: upstream declares it unproved	-	-
+library/wide:arithmetic	baseline	success	-	7.2
+library/wide:bits	baseline	success	-	7.9
+library/wide:overflowing	baseline	success	-	7.6
+library/wide:hashing	baseline	success	-	5.8
+library/wide:division	baseline	success	-	6.9
+main:unit	baseline	success	-	2.9
+main:never	baseline	success	-	2.9
+main:alias	baseline	success	-	2.9
+main:success	baseline	success	-	6.6
+main:failure	baseline	success	-	6.7
+panic:panic	baseline	success	-	3.2
+programs/allocator/app:app	baseline	success	-	5.8
+programs/allocator/dyn_app:dyn_app	baseline	success	-	5.7
+programs/allowing:allowing	baseline	success	-	7.0
+programs/allowing/fallible:fallible	baseline	success	-	7.5
+programs/allowing/frugal:frugal	baseline	success	-	5.7
+programs/allowing/growing:growing	baseline	success	-	6.7
+programs/allowing/jumping:jumping	baseline	success	-	6.3
+programs/allowing/library:library	baseline	success	-	8.2
+programs/allowing/listed:listed	baseline	success	-	6.7
+programs/allowing/logs:logs	baseline	success	-	5.8
+programs/allowing/machine_code:machine_code	baseline	success	-	7.1
+programs/allowing/marked:marked	baseline	success	-	5.6
+programs/allowing/reading:reading	baseline	success	-	6.2
+programs/allowing/system:system	baseline	success	-	7.8
+programs/asm_identity:asm_identity	baseline	success	-	6.6
+programs/assembly:assembly	baseline	success	-	8.4
+programs/assembly/avx512:avx512	baseline	excluded: needs an x86-64 processor	-	-
+programs/assembly/avx512:avx512.v3	baseline	success	-	8.3
+programs/assembly/avx512_copies:avx512_copies	baseline	excluded: needs an x86-64 processor	-	-
+programs/assembly/avx512_copies:avx512_copies.v3	baseline	success	-	9.6
+programs/assembly/avx512_instructions:avx512_instructions	baseline	excluded: needs an x86-64 processor	-	-
+programs/assembly/floats:floats	baseline	excluded: needs an x86-64 processor	-	-
+programs/assembly/floats:floats.v3	baseline	success	-	5.6
+programs/assembly/fma:fma	baseline	success	-	3.4
+programs/assembly/instructions:instructions	baseline	success	-	6.2
+programs/assembly/structs:structs	baseline	success	-	5.9
+programs/assuming:assuming	baseline	success with assumptions	assuming::swap_bytes, assuming::text::*, numbers	3.0
+programs/bare:bare	baseline	success	-	4.3
+programs/blocks:blocks	baseline	success	-	3.4
+programs/boxes:boxes	baseline	success	-	7.2
+programs/by_hand/scan:scan_test	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+programs/cancel:cancel	baseline	success	-	4.2
+programs/cat:cat	baseline	success	-	6.2
+programs/cat/vectored:vectored	baseline	success	-	6.0
+programs/cells:cells	baseline	success	-	5.9
+programs/chosen:chosen	baseline	success	-	5.6
+programs/counter:counter	baseline	success	-	8.1
+programs/cp:cp	baseline	success	-	6.8
+programs/cp/named:named	baseline	success	-	7.3
+programs/dekker:dekker	baseline	success	-	6.9
+programs/destructors/branch:branch	baseline	success	-	5.6
+programs/destructors/cache:cache	baseline	success	-	5.4
+programs/destructors/chain:chain	baseline	excluded: upstream declares it unproved	-	-
+programs/destructors/counted:counted	baseline	success	-	6.0
+programs/destructors/detached:detached	baseline	success	-	6.0
+programs/destructors/diamond/top:top	baseline	success	-	6.3
+programs/destructors/initial:initial	baseline	success	-	6.3
+programs/destructors/late:late	baseline	excluded: upstream declares it unproved	-	-
+programs/destructors/layers/app:app	baseline	success	-	6.2
+programs/destructors/layouts:layouts	baseline	success	-	6.3
+programs/destructors/merging:merging	baseline	success	-	6.3
+programs/destructors/nested:nested	baseline	success	-	6.4
+programs/destructors/uses/buffer:buffer	baseline	success	-	6.1
+programs/ended:ended	baseline	success	-	5.9
+programs/endless:endless	baseline	success	-	5.7
+programs/families/app:app	baseline	success	-	6.1
+programs/feeding/app:app	baseline	success	-	2.7
+programs/forks:forks	baseline	success	-	7.0
+programs/head:head	baseline	success	-	6.7
+programs/hello:hello	baseline	success	-	8.2
+programs/impl_trait/game:game	baseline	success	-	3.0
+programs/impl_trait/plumber:plumber	baseline	success	-	7.8
+programs/importing:importing	baseline	success	-	2.5
+programs/inputs/echo:echo	baseline	success	-	6.3
+programs/inputs/variable:variable	baseline	success	-	5.9
+programs/keyed/app:app	baseline	success	-	4.4
+programs/keyed/bank:bank	baseline	success	-	5.8
+programs/keyed/counting:counting	baseline	success	-	6.4
+programs/keyed/in_order:in_order	baseline	success	-	7.2
+programs/keyed/oneshot:oneshot	baseline	success	-	6.1
+programs/later/app:app	baseline	success	-	2.7
+programs/lending/reader:reader	baseline	success	-	6.5
+programs/levels/app:app	baseline	success	-	3.1
+programs/levels/assembly:assembly	baseline	success	-	4.0
+programs/levels/claim:claim	baseline	success	-	3.0
+programs/levels/instances:instances	baseline	success	-	4.2
+programs/levels/linked:linked	baseline	success	-	3.6
+programs/levels/printing:printing	baseline	success	-	6.3
+programs/levels/specs:specs	baseline	success	-	2.8
+programs/linear:linear	baseline	success	-	5.6
+programs/linear/emptied:emptied	baseline	success	-	6.9
+programs/linux/exists:exists	baseline	success	-	5.8
+programs/linux/options:options	baseline	success	-	10.8
+programs/linux/others:others	baseline	success	-	6.2
+programs/linux/signals:signals	baseline	success	-	6.6
+programs/linux/sockets:sockets	baseline	success	-	5.8
+programs/linux/tcp:tcp	baseline	success	-	11.4
+programs/linux/unclaimed:unclaimed	baseline	success	-	6.3
+programs/local:local	baseline	success	-	6.7
+programs/macros:macros	baseline	success	-	2.9
+programs/migrating:migrating	baseline	success	-	6.0
+programs/mutex:mutex	baseline	success	-	7.4
+programs/noting:noting	baseline	success	-	6.2
+programs/operations:operations	baseline	success	-	2.2
+programs/orders/app:app	baseline	success	-	3.2
+programs/orders/rivals:rivals	baseline	success	-	2.9
+programs/orders/scalars:scalars	baseline	excluded: upstream declares it unproved	-	-
+programs/owner/app:app	baseline	success	-	5.8
+programs/quadratic:quadratic	baseline	success	-	3.2
+programs/quadratic/solve:solve	baseline	success	-	6.6
+programs/queue/app:app	baseline	success	-	6.4
+programs/reports/never:never	baseline	success	-	2.9
+programs/separate/c:c	baseline	success	-	5.8
+programs/set/app:app	baseline	success	-	5.7
+programs/shapes/app:app	baseline	success	-	7.0
+programs/showing:showing	baseline	success	-	8.9
+programs/steps:steps	baseline	success	-	6.2
+programs/steps/gauges:gauges	baseline	success	-	5.8
+programs/steps/natives:natives	baseline	success	-	5.8
+programs/steps/payloads:payloads	baseline	success	-	5.9
+programs/steps/twins:twins	baseline	success	-	6.5
+programs/text:text	baseline	success	-	7.8
+programs/tied:tied	baseline	success	-	5.6
+programs/triples:triples	baseline	success	-	3.1
+programs/triples/closure_specs:closure_specs	baseline	success	-	3.2
+programs/triples/marks:marks	baseline	success	-	3.2
+programs/triples/marks/conditions:conditions	baseline	success	-	3.1
+programs/triples/reports:reports	baseline	success	-	7.2
+programs/vec/app:app	baseline	success	-	5.6
+programs/writers:writers	baseline	success	-	7.9
+prover/axioms/classical:classical	baseline	success with assumptions	Postulates.digit, Prim.Axiom.ac, Prim.Axiom.lem	2.5
+prover/axioms/digits:digits_test	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+prover/claims/inputs:inputs	baseline	success	-	3.0
+prover/claims/never_panics:never_panics	baseline	success	-	2.7
+prover/claims/partial_spec:partial_spec	baseline	success	-	3.0
+prover/claims/rows:rows	baseline	success	-	3.0
+prover/claims/total:total	baseline	success	-	3.0
+prover/claims/total_spec:total_spec	baseline	success	-	2.7
+prover/claims/unconfined:unconfined	baseline	success	-	2.9
+prover/claims/with_io:with_io	baseline	success	-	5.6
+prover/derives/forest:forest	baseline	success	-	7.1
+prover/derives/marked:marked	baseline	success	-	6.0
+prover/diamond/top:top	baseline	success	-	2.9
+prover/given/app:app	baseline	success	-	3.4
+prover/given/shortened:shortened	baseline	success	-	3.1
+prover/libraries/order:order	baseline	success	-	2.6
+prover/linked/app:app	baseline	success	-	3.8
+prover/linked/clauses/app:app	baseline	success	-	3.0
+prover/linked/heap/app:app	baseline	success	-	5.6
+prover/scalars/in_traits:in_traits	baseline	success	-	2.7
+prover/scalars/width:width	baseline	success	-	2.9
+prover/vectors:vectors	baseline	success	-	2.9
+random/sample:app	baseline	excluded: upstream declares it unproved	-	-
+rules:proved_tests	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+rules:unproved_tests	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/checked:checked_test	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/exit_level:exit_level_test	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/halves:halves_test	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/headers:headers_test	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/members:members_test	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/stack:stack_test	baseline	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+unproved/few_zeros:few_zeros	baseline	excluded: upstream declares it unproved	-	-
+arrays/cloned:cloned	o3	excluded: upstream declares it unproved	-	-
+arrays/far:far	o3	excluded: upstream declares it unproved	-	-
+arrays/filled:filled	o3	excluded: upstream declares it unproved	-	-
+arrays/large:large	o3	success	-	6.3
+arrays/lengths:lengths	o3	success	-	6.4
+arrays/lent:lent	o3	excluded: upstream declares it unproved	-	-
+arrays/owned:owned	o3	success	-	6.3
+arrays/parameters:parameters	o3	success	-	6.0
+arrays/passed_back:passed_back	o3	success	-	7.6
+arrays/patterns:patterns	o3	excluded: upstream declares it unproved	-	-
+arrays/placed:results	o3	excluded: upstream declares it unproved	-	-
+arrays/placed:values	o3	excluded: upstream declares it unproved	-	-
+arrays/repeated:repeated	o3	success	-	6.4
+arrays/rows:rows	o3	success	-	8.2
+arrays/temporaries:temporaries	o3	excluded: upstream declares it unproved	-	-
+arrays/tiled:tiled	o3	excluded: upstream declares it unproved	-	-
+buffer_lists:buffer_lists	o3	success	-	6.4
+buffer_lists/messages:messages	o3	success	-	6.4
+buffer_lists/offsets:offsets	o3	success	-	6.2
+claims/copying:copying	o3	success	-	5.6
+claims/mapping:mapping	o3	success	-	7.1
+claims/parsing:parsing	o3	success	-	5.8
+claims/searching:searching	o3	success	-	6.2
+claims/sorting:sorting	o3	success	-	6.2
+config:in_main_overflows	o3	excluded: upstream declares it unproved	-	-
+config:in_main_finishes	o3	excluded: upstream declares it unproved	-	-
+config:in_main_is_given_part_of_a_page	o3	excluded: upstream declares it unproved	-	-
+config:in_main_has_no_limit	o3	excluded: upstream declares it unproved	-	-
+config:in_main_has_a_huge_limit	o3	excluded: upstream declares it unproved	-	-
+config:in_main_overflows_the_default	o3	excluded: upstream declares it unproved	-	-
+config:in_thread_overflows_the_default	o3	excluded: upstream declares it unproved	-	-
+config:in_thread_ignores_a_limit_above_memory	o3	excluded: upstream declares it unproved	-	-
+config:in_thread_fits_the_default	o3	excluded: upstream declares it unproved	-	-
+config:in_main_retries_with_the_default	o3	excluded: upstream declares it unproved	-	-
+config:in_main_retries_with_less	o3	excluded: upstream declares it unproved	-	-
+config:in_thread_overflows	o3	excluded: upstream declares it unproved	-	-
+config:in_thread_finishes	o3	excluded: upstream declares it unproved	-	-
+config:large_locals_come_on_top	o3	excluded: upstream declares it unproved	-	-
+config:deeper_overflows	o3	excluded: upstream declares it unproved	-	-
+config:deeper_finishes	o3	excluded: upstream declares it unproved	-	-
+config:deeper_fits_the_default	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_overflows	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_finishes	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_is_given_part_of_a_page	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_no_limit	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_a_huge_limit	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_overflows_the_default	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_overflows_the_default	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_fits_the_default	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_retries_with_the_default	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_retries_with_less	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_overflows	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_thread_finishes	o3	excluded: upstream declares it unproved	-	-
+config:hosted_large_locals_come_on_top	o3	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_overflows	o3	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_finishes	o3	excluded: upstream declares it unproved	-	-
+config:hosted_deeper_fits_the_default	o3	excluded: upstream declares it unproved	-	-
+config:hosted_in_main_has_no_room_to_start	o3	excluded: upstream declares it unproved	-	-
+config:tables_overflow	o3	excluded: upstream declares it unproved	-	-
+config:tables_fit	o3	excluded: upstream declares it unproved	-	-
+config:large_locals	o3	excluded: upstream declares it unproved	-	-
+config:own_sizes	o3	excluded: upstream declares it unproved	-	-
+config:whole_stack	o3	excluded: upstream declares it unproved	-	-
+config:small_thread	o3	excluded: upstream declares it unproved	-	-
+config:huge_thread	o3	excluded: upstream declares it unproved	-	-
+config:huge_scoped_thread	o3	excluded: upstream declares it unproved	-	-
+config:refused_builder	o3	excluded: upstream declares it unproved	-	-
+config:hosted_own_sizes	o3	excluded: upstream declares it unproved	-	-
+config:hosted_whole_stack	o3	excluded: upstream declares it unproved	-	-
+config:hosted_small_thread	o3	excluded: upstream declares it unproved	-	-
+config:hosted_huge_thread	o3	excluded: upstream declares it unproved	-	-
+config:hosted_huge_scoped_thread	o3	excluded: upstream declares it unproved	-	-
+config:hosted_refused_builder	o3	excluded: upstream declares it unproved	-	-
+config:large_code	o3	excluded: over 2 GiB of code or constants: more memory and disk than this run is given (--large runs them)	-	-
+config:large_code_optimized	o3	excluded: over 2 GiB of code or constants: more memory and disk than this run is given (--large runs them)	-	-
+config:large_data	o3	excluded: over 2 GiB of code or constants: more memory and disk than this run is given (--large runs them)	-	-
+config:large_data_optimized	o3	excluded: over 2 GiB of code or constants: more memory and disk than this run is given (--large runs them)	-	-
+dialect/accepted/associated_lengths:associated_lengths	o3	success	-	6.9
+dialect/accepted/borrowed_calls:borrowed_calls	o3	success	-	6.5
+dialect/accepted/compared_arrays:compared_arrays	o3	success	-	7.2
+dialect/accepted/idle_parts:idle_parts	o3	success	-	7.3
+dialect/accepted/initializer_projections:initializer_projections	o3	success	-	6.7
+dialect/accepted/invariant_recursion:invariant_recursion	o3	success	-	6.9
+dialect/accepted/older_patterns:older_patterns	o3	success	-	6.8
+dialect/accepted/shared_recursion:shared_recursion	o3	success	-	7.3
+dialect/accepted/slice_callbacks:slice_callbacks	o3	success	-	6.9
+dialect/accepted/static_supertraits:static_supertraits	o3	success	-	7.0
+dialect/accepted/tuple_keys:tuple_keys	o3	success	-	9.5
+dialect/accepted/unused_contents:unused_contents	o3	success	-	7.5
+dialect/async_blocks:async_blocks	o3	success	-	7.9
+dialect/awaited:awaited	o3	success	-	7.0
+dialect/borrowed_cow:borrowed_cow	o3	success	-	5.0
+dialect/bounded_defaults:bounded_defaults	o3	excluded: upstream declares it unproved	-	-
+dialect/bounds:bounds	o3	excluded: upstream declares it unproved	-	-
+dialect/bounds/of_methods:of_methods	o3	success	-	8.2
+dialect/boxed_lookup:boxed_lookup	o3	success	-	5.8
+dialect/boxed_number:boxed_number	o3	success	-	7.9
+dialect/boxes:boxes	o3	success	-	8.2
+dialect/boxes/indexed:indexed	o3	success	-	6.9
+dialect/by_less:by_less	o3	success	-	6.5
+dialect/chained_arguments:chained_arguments	o3	success	-	7.6
+dialect/cloned_closures:cloned_closures	o3	success	-	7.4
+dialect/clones:clones	o3	success	-	4.4
+dialect/closure_bounds:closure_bounds	o3	success	-	4.0
+dialect/compared_pointers:compared_pointers	o3	excluded: upstream declares it unproved	-	-
+dialect/compound_assignments:compound_assignments	o3	success	-	6.9
+dialect/conditions:conditions	o3	success	-	8.0
+dialect/conditions/assertions:assertions	o3	success	-	7.6
+dialect/conditions/modules:modules	o3	success	-	6.7
+dialect/constants:constants	o3	success	-	8.2
+dialect/constants/text:text	o3	success	-	8.6
+dialect/corners:corners	o3	excluded: upstream declares it unproved	-	-
+dialect/default_methods:default_methods	o3	success	-	3.2
+dialect/downcasts:downcasts	o3	success	-	7.9
+dialect/dyn_aliases:dyn_aliases	o3	success	-	7.2
+dialect/dyn_bindings:dyn_bindings	o3	excluded: upstream declares it unproved	-	-
+dialect/dyn_ids:dyn_ids	o3	excluded: upstream declares it unproved	-	-
+dialect/dyn_impls:dyn_impls	o3	success	-	9.1
+dialect/earliest:earliest	o3	success	-	7.2
+dialect/early_return:early_return	o3	success	-	5.9
+dialect/elements:elements	o3	success	-	6.7
+dialect/empty_slices:empty_slices	o3	success	-	6.9
+dialect/erased_attributes:erased_attributes	o3	success	-	7.9
+dialect/executor:executor	o3	success	-	7.9
+dialect/expected_closures:expected_closures	o3	success	-	7.3
+dialect/exports:exports	o3	success	-	7.7
+dialect/field_order:field_order	o3	success	-	7.4
+dialect/function_addresses:function_addresses	o3	success	-	10.9
+dialect/function_names:function_names	o3	success	-	3.5
+dialect/function_pointers:function_pointers	o3	success	-	10.1
+dialect/gen_name:gen_name	o3	success	-	8.6
+dialect/generic_threads:generic_threads	o3	success	-	6.4
+dialect/handlers:handlers	o3	success	-	3.8
+dialect/implicit_bounds:implicit_bounds	o3	success	-	8.1
+dialect/inferred_homes:inferred_homes	o3	success	-	6.9
+dialect/inferred_operands:inferred_operands	o3	success	-	8.4
+dialect/inherent_impls:inherent_impls	o3	success	-	7.6
+dialect/inner_bounds:inner_bounds	o3	success	-	4.0
+dialect/inner_drops:inner_drops	o3	success	-	8.3
+dialect/iterators:iterators	o3	success	-	6.3
+dialect/joins:joins	o3	success	-	7.7
+dialect/kept_across_loops:kept_across_loops	o3	success	-	7.9
+dialect/kept_handles:kept_handles	o3	success	-	8.1
+dialect/kept_temporaries:kept_temporaries	o3	success	-	3.4
+dialect/key_ranges:key_ranges	o3	success	-	10.2
+dialect/labeled_tails:labeled_tails	o3	success	-	7.2
+dialect/last_semicolon:last_semicolon	o3	success	-	7.5
+dialect/lasting_cells:lasting_cells	o3	excluded: upstream declares it unproved	-	-
+dialect/late_casts:late_casts	o3	success	-	8.1
+dialect/late_temporaries:late_temporaries	o3	success	-	9.9
+dialect/lent_results:lent_results	o3	success	-	8.8
+dialect/lent_text:lent_text	o3	success	-	8.6
+dialect/local_structs:local_structs	o3	success	-	8.1
+dialect/locals:locals	o3	success	-	7.8
+dialect/locations:locations	o3	excluded: upstream declares it unproved	-	-
+dialect/long_arrays:long_arrays	o3	success	-	7.3
+dialect/loose:loose	o3	success	-	11.3
+dialect/loose_library:loose_library	o3	success	-	10.6
+dialect/macro_signs:macro_signs	o3	success	-	8.0
+dialect/macros:macros	o3	excluded: upstream declares it unproved	-	-
+dialect/mixed:mixed	o3	excluded: upstream declares it unproved	-	-
+dialect/module_paths:module_paths	o3	success	-	6.6
+dialect/moves:moves	o3	success	-	7.9
+dialect/nested_readers:nested_readers	o3	success	-	9.2
+dialect/numbers:numbers	o3	success	-	5.2
+dialect/objects:objects	o3	success	-	12.7
+dialect/objects/calls:calls	o3	success	-	9.4
+dialect/objects/writers:writers	o3	success	-	10.3
+dialect/once:once	o3	success	-	8.4
+dialect/open_number:open_number	o3	success	-	6.5
+dialect/opened_boxes:opened_boxes	o3	success	-	8.1
+dialect/own_bounds:own_bounds	o3	success	-	8.2
+dialect/own_index:own_index	o3	success	-	3.3
+dialect/own_queries:own_queries	o3	success	-	9.6
+dialect/own_supertraits:own_supertraits	o3	excluded: upstream declares it unproved	-	-
+dialect/panics:add	o3	success	-	3.3
+dialect/panics:divide	o3	success	-	3.0
+dialect/panics:divide_by_literal	o3	success	-	3.3
+dialect/panics:from_macro	o3	success	-	3.1
+dialect/panics:generic	o3	success	-	3.5
+dialect/panics:index	o3	success	-	3.6
+dialect/panics:index_by_path	o3	success	-	3.5
+dialect/panics:index_mut_by_path	o3	success	-	3.5
+dialect/panics:late_poll	o3	success	-	3.5
+dialect/panics:multiply	o3	success	-	3.5
+dialect/panics:range	o3	success	-	3.9
+dialect/panics:remainder	o3	success	-	3.4
+dialect/panics:shift	o3	success	-	3.2
+dialect/panics:signed_add	o3	success	-	3.1
+dialect/panics:signed_subtract	o3	success	-	2.8
+dialect/panics:subtract	o3	success	-	2.7
+dialect/panics:wide_shift	o3	success	-	3.3
+dialect/panics:wide_shift_back	o3	success	-	3.4
+dialect/panics:word_shift	o3	success	-	3.8
+dialect/patterns:patterns	o3	success	-	10.2
+dialect/patterns/taken_apart:taken_apart	o3	success	-	10.7
+dialect/pinned_captures:pinned_captures	o3	success	-	8.9
+dialect/pointers:pointers	o3	success	-	3.7
+dialect/polls:polls	o3	success	-	8.3
+dialect/printing_closures:printing_closures	o3	success	-	9.8
+dialect/projected_members:projected_members	o3	success	-	3.9
+dialect/promised_items:promised_items	o3	success	-	8.7
+dialect/queries:queries	o3	success	-	15.1
+dialect/raw_reads:raw_reads	o3	excluded: upstream declares it unproved	-	-
+dialect/raw_writes:raw_writes	o3	excluded: upstream declares it unproved	-	-
+dialect/real_types/users:users	o3	excluded: upstream declares it unproved	-	-
+dialect/renaming:renaming	o3	success	-	7.8
+dialect/repeated_parts:repeated_parts	o3	excluded: upstream declares it unproved	-	-
+dialect/resetting_patterns:resetting_patterns	o3	success	-	4.4
+dialect/returned:returned	o3	excluded: upstream declares it unproved	-	-
+dialect/rs_files:rs_files	o3	success	-	8.2
+dialect/rules:rules	o3	success	-	5.6
+dialect/same_room:same_room	o3	excluded: upstream declares it unproved	-	-
+dialect/scopes:scopes	o3	success	-	9.2
+dialect/shadowed_impls:shadowed_impls	o3	success	-	3.6
+dialect/shared_statics:shared_statics	o3	success	-	8.6
+dialect/shared_witness:shared_witness	o3	success	-	6.9
+dialect/shown_pins:shown_pins	o3	success	-	8.8
+dialect/sizes:sizes	o3	success	-	9.8
+dialect/skipped:skipped	o3	success	-	3.3
+dialect/sorted_by_table:sorted_by_table	o3	success	-	9.8
+dialect/statement_calls:statement_calls	o3	success	-	8.5
+dialect/threads:threads	o3	success	-	8.1
+dialect/trait_results:trait_results	o3	success	-	9.1
+dialect/tree_model:tree_model	o3	excluded: upstream declares it unproved	-	-
+dialect/two_step_projection:two_step_projection	o3	success	-	3.4
+dialect/type_names:type_names	o3	success	-	9.6
+dialect/type_names/constants:constants	o3	excluded: upstream declares it unproved	-	-
+dialect/unsized_paths:unsized_paths	o3	success	-	12.8
+dialect/unwrapping:unwrapping	o3	success	-	8.4
+dialect/upcasts:upcasts	o3	success	-	11.4
+dialect/upcasts/in_numbers:in_numbers	o3	success	-	7.1
+dialect/upcasts/lengths:lengths	o3	success	-	8.6
+dialect/upcasts/narrowed:narrowed	o3	success	-	9.4
+dialect/varint:varint	o3	success	-	3.9
+dialect/views:views	o3	success	-	9.1
+dialect/visible_in:visible_in	o3	success	-	7.8
+dialect/written_futures:written_futures	o3	success	-	9.2
+expansion:crowded_name	o3	excluded: upstream declares it unproved	-	-
+expansion:format_order	o3	excluded: upstream declares it unproved	-	-
+expansion:late_imports	o3	excluded: upstream declares it unproved	-	-
+expansion:macro_writers	o3	excluded: upstream declares it unproved	-	-
+ffi/arguments:arguments	o3	excluded: upstream declares it unproved	-	-
+ffi/callbacks:callbacks	o3	excluded: upstream declares it unproved	-	-
+ffi/called:called	o3	excluded: upstream declares it unproved	-	-
+ffi/chosen_reserve:chosen_reserve	o3	excluded: upstream declares it unproved	-	-
+ffi/closed_peer:closed_peer	o3	excluded: upstream declares it unproved	-	-
+ffi/early:early	o3	excluded: upstream declares it unproved	-	-
+ffi/endless:endless	o3	excluded: upstream declares it unproved	-	-
+ffi/environment:cleared	o3	excluded: upstream declares it unproved	-	-
+ffi/environment:replaced	o3	excluded: upstream declares it unproved	-	-
+ffi/exit:exit	o3	excluded: upstream declares it unproved	-	-
+ffi/forged:forged	o3	success with assumptions	forged	3.4
+ffi/images:fixed	o3	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/images:static	o3	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/images:static_movable	o3	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/large:large	o3	excluded: its executable takes over 5 GB	-	-
+ffi/large_values:large_values	o3	excluded: takes about 22 GB of memory	-	-
+ffi/late_return:late_return	o3	excluded: upstream declares it unproved	-	-
+ffi/libc:libc	o3	excluded: upstream declares it unproved	-	-
+ffi/library:c_main	o3	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/library:o3	o3	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/main_ends:main_ends	o3	excluded: upstream declares it unproved	-	-
+ffi/overflow:overflow	o3	excluded: upstream declares it unproved	-	-
+ffi/reserve:reserve	o3	excluded: upstream declares it unproved	-	-
+ffi/rust:rust	o3	excluded: upstream declares it unproved	-	-
+ffi/rust/handles:handles	o3	success with assumptions	handles	3.8
+ffi/rust/host:host	o3	excluded: code joined to a foreign image; no verdict covers it	-	-
+ffi/signals:signals	o3	excluded: upstream declares it unproved	-	-
+ffi/threads:threads	o3	excluded: upstream declares it unproved	-	-
+ffi/transparent:transparent	o3	excluded: upstream declares it unproved	-	-
+ffi/two_words:two_words	o3	excluded: upstream declares it unproved	-	-
+ffi/values:values	o3	excluded: upstream declares it unproved	-	-
+ffi/verdict:verdict	o3	success with assumptions	verdict	6.4
+ffi/wide_results:wide_results	o3	excluded: upstream declares it unproved	-	-
+files:files	o3	success	-	10.8
+files/offsets:offsets	o3	success	-	8.0
+files/status:status	o3	success	-	7.1
+files/transfers:transfers	o3	success	-	6.6
+first_programs/bank:bank	o3	success	-	10.0
+first_programs/bowling_night:bowling_night	o3	success	-	11.1
+first_programs/dungeon_crawl:dungeon_crawl	o3	success	-	9.7
+first_programs/fraction_arithmetic:fraction_arithmetic	o3	success	-	10.3
+first_programs/game_of_life:game_of_life	o3	success	-	10.4
+first_programs/generic_search_tree:generic_search_tree	o3	success	-	9.6
+first_programs/grades:grades	o3	success	-	11.9
+first_programs/grocery_receipt:grocery_receipt	o3	success	-	11.0
+first_programs/library_loans:library_loans	o3	success	-	11.0
+first_programs/life:life	o3	success	-	10.1
+first_programs/lunar_lander:lunar_lander	o3	success	-	10.4
+first_programs/matrix_product:matrix_product	o3	success	-	10.1
+first_programs/maze:maze	o3	success	-	8.9
+first_programs/maze_solver:maze_solver	o3	success	-	9.9
+first_programs/meter_ring_buffer:meter_ring_buffer	o3	success	-	10.7
+first_programs/prime_explorer:prime_explorer	o3	success	-	9.5
+first_programs/rpn:rpn	o3	success	-	9.0
+first_programs/search_tree:search_tree	o3	success	-	10.5
+first_programs/sequences:sequences	o3	success	-	10.4
+first_programs/settings_parser:settings_parser	o3	success	-	10.0
+first_programs/shape_report:shape_report	o3	success	-	16.4
+first_programs/shapes:shapes	o3	success	-	17.9
+first_programs/tic_tac_toe:tic_tac_toe	o3	success	-	9.3
+first_programs/todo:todo	o3	success	-	9.7
+first_programs/weekly_timesheet:weekly_timesheet	o3	success	-	11.5
+first_programs/word_frequency:word_frequency	o3	success	-	12.2
+language/aligned:addresses	o3	success	-	13.7
+language/binders:binders	o3	excluded: upstream declares it unproved	-	-
+language/comparisons:comparisons	o3	success	-	9.3
+language/constants:constants	o3	excluded: upstream declares it unproved	-	-
+language/constants/across_crates:across_crates	o3	excluded: upstream declares it unproved	-	-
+language/constants/apart:apart	o3	success	-	3.3
+language/constants/apart:apart_linked	o3	excluded: upstream declares it unproved	-	-
+language/constants/array_rests:array_rests	o3	excluded: upstream declares it unproved	-	-
+language/constants/borrowed_fields:borrowed_fields	o3	excluded: upstream declares it unproved	-	-
+language/constants/borrowed_values:borrowed_values	o3	success	-	4.2
+language/constants/borrowed_values/dropped:dropped	o3	excluded: upstream declares it unproved	-	-
+language/constants/closure_types:closure_types	o3	success	-	8.4
+language/constants/closures:closures	o3	excluded: upstream declares it unproved	-	-
+language/constants/forwarded_slices:forwarded_slices	o3	success	-	8.6
+language/constants/generic_statics:generic_statics	o3	excluded: upstream declares it unproved	-	-
+language/constants/kept_pointers:kept_pointers	o3	excluded: upstream declares it unproved	-	-
+language/constants/kept_pointers_proved:kept_pointers_proved	o3	success	-	7.1
+language/constants/late_scalars:late_scalars	o3	excluded: upstream declares it unproved	-	-
+language/constants/maybe_nan:maybe_nan	o3	success	-	6.3
+language/constants/nan:nan	o3	excluded: upstream declares it unproved	-	-
+language/constants/needed_late:needed_late	o3	success	-	8.6
+language/constants/pointers:pointers	o3	excluded: upstream declares it unproved	-	-
+language/constants/promoted_forms:promoted_forms	o3	excluded: upstream declares it unproved	-	-
+language/constants/promoted_numbers:promoted_numbers	o3	success	-	9.3
+language/cyclic_impls:cyclic_impls	o3	success	-	3.1
+language/derefs:derefs	o3	success	-	3.5
+language/derefs/temporary_arrays:temporary_arrays	o3	success	-	7.9
+language/derives:derives	o3	success	-	9.2
+language/derives/both_orders:both_orders	o3	success	-	8.9
+language/derives/conditions:conditions	o3	excluded: upstream declares it unproved	-	-
+language/derives/proved:bounded_derive	o3	success	-	8.0
+language/derives/total_order:total_order	o3	success	-	6.5
+language/erased_runs:erased_runs	o3	success	-	2.5
+language/families/app:app	o3	excluded: upstream declares it unproved	-	-
+language/float_equality:float_equality	o3	success	-	6.6
+language/formatted_dyn:formatted_dyn	o3	success	-	7.9
+language/forms:forms	o3	excluded: upstream declares it unproved	-	-
+language/forms/detours:detours	o3	success	-	7.9
+language/forms/plain:plain	o3	success	-	7.7
+language/forms/rare:rare	o3	success	-	8.2
+language/futures/aborts:holds_itself	o3	excluded: upstream declares it unproved	-	-
+language/futures/aborts:long_chain	o3	excluded: upstream declares it unproved	-	-
+language/futures/app:app	o3	excluded: upstream declares it unproved	-	-
+language/futures/borrowed:borrowed	o3	success	-	9.2
+language/futures/closures:closures	o3	success	-	11.0
+language/futures/lent:lent	o3	success	-	8.5
+language/futures/many_awaits:many_awaits	o3	success	-	14.7
+language/futures/matches:matches	o3	excluded: upstream declares it unproved	-	-
+language/futures/pinned_objects:pinned_objects	o3	success	-	8.4
+language/futures/pinned_temporaries:pinned_temporaries	o3	success	-	8.1
+language/futures/resumes:resumes	o3	excluded: upstream declares it unproved	-	-
+language/futures/returned:returned	o3	excluded: upstream declares it unproved	-	-
+language/futures/sent:sent	o3	excluded: upstream declares it unproved	-	-
+language/futures/sizes:sizes	o3	excluded: upstream declares it unproved	-	-
+language/futures/stack:dyn_call	o3	excluded: upstream declares it unproved	-	-
+language/futures/stack:large_buffer	o3	excluded: upstream declares it unproved	-	-
+language/futures/stack:recursion	o3	excluded: upstream declares it unproved	-	-
+language/futures/stack:wide_integer	o3	excluded: upstream declares it unproved	-	-
+language/futures/suspends:suspends	o3	success	-	9.0
+language/futures/unmoved:unmoved	o3	success	-	8.5
+language/global_paths:global_paths	o3	excluded: upstream declares it unproved	-	-
+language/held_impls:held_impls	o3	success	-	3.9
+language/held_impls/handed:handed	o3	excluded: upstream declares it unproved	-	-
+language/hidden/app:app	o3	excluded: upstream declares it unproved	-	-
+language/hidden/copied:copied	o3	success	-	3.4
+language/hidden/copy_brings_drop:copy_brings_drop	o3	excluded: upstream declares it unproved	-	-
+language/hidden/families:families	o3	excluded: upstream declares it unproved	-	-
+language/hidden/held:held	o3	excluded: upstream declares it unproved	-	-
+language/hidden/stores:stores	o3	success	-	10.9
+language/inference:inference	o3	success	-	10.3
+language/inference/long_body:long_body	o3	success	-	8.5
+language/items:items	o3	excluded: upstream declares it unproved	-	-
+language/keys_for_all:keys_for_all	o3	excluded: upstream declares it unproved	-	-
+language/lent_statics:lent_statics	o3	excluded: upstream declares it unproved	-	-
+language/lexical:lexical	o3	excluded: upstream declares it unproved	-	-
+language/lexical/preamble:preamble	o3	success	-	7.9
+language/lexical/raw_files:raw_files	o3	success	-	3.5
+language/lexical/raw_names:raw_names	o3	success	-	8.9
+language/linked/app:app	o3	success	-	3.5
+language/linked/hidden:hidden	o3	success	-	6.5
+language/linked/mains:mains	o3	excluded: upstream declares it unproved	-	-
+language/linked/unused:unused	o3	excluded: upstream declares it unproved	-	-
+language/local_items:local_items	o3	success	-	3.4
+language/long_division:long_division	o3	success	-	6.6
+language/long_tuples:long_tuples	o3	excluded: upstream declares it unproved	-	-
+language/long_tuples/proved:proved	o3	success	-	6.9
+language/macros/asked_modules:asked_modules	o3	success	-	6.5
+language/macros/binder_docs:binder_docs	o3	success	-	7.5
+language/macros/braced_header:braced_header	o3	success	-	7.8
+language/macros/c:c	o3	excluded: upstream declares it unproved	-	-
+language/macros/corners:corners	o3	success	-	8.5
+language/macros/derived_docs:derived_docs	o3	success	-	8.2
+language/macros/docs:docs	o3	success	-	7.4
+language/macros/fragments:fragments	o3	excluded: upstream declares it unproved	-	-
+language/macros/helpers:helpers	o3	success	-	6.2
+language/macros/helpers:helpers_linked	o3	excluded: upstream declares it unproved	-	-
+language/macros/keyword_variables:keyword_variables	o3	success	-	7.7
+language/macros/lines:lines	o3	success	-	7.3
+language/macros/modules:modules	o3	success	-	7.1
+language/macros/offsets:offsets	o3	excluded: upstream declares it unproved	-	-
+language/macros/places:places	o3	excluded: upstream declares it unproved	-	-
+language/macros/rules:rules	o3	excluded: upstream declares it unproved	-	-
+language/macros/spelling:spelling	o3	success	-	7.3
+language/macros/statement_fragments:statement_fragments	o3	success	-	6.9
+language/macros/statements:statements	o3	success	-	7.3
+language/macros/variables:variables	o3	success	-	7.8
+language/maybe_nan:maybe_nan	o3	success	-	3.3
+language/named_impls:named_impls	o3	excluded: upstream declares it unproved	-	-
+language/nested_linear:nested_linear	o3	success	-	3.1
+language/operators:operators	o3	success	-	4.0
+language/padded/app:app	o3	excluded: upstream declares it unproved	-	-
+language/patterns:patterns	o3	excluded: upstream declares it unproved	-	-
+language/patterns/complete_constants:complete_constants	o3	success	-	6.9
+language/patterns/guarded_mutable:guarded_mutable	o3	success	-	6.7
+language/patterns/guarded_rests:guarded_rests	o3	success	-	8.0
+language/patterns/keys:keys	o3	success	-	8.0
+language/patterns/linear_alternatives:linear_alternatives	o3	success	-	3.2
+language/patterns/linear_elements:linear_elements	o3	success	-	3.4
+language/patterns/linear_fields:linear_fields	o3	success	-	5.9
+language/patterns/moved_elements:moved_elements	o3	success	-	7.5
+language/patterns/numbered_fields:numbered_fields	o3	success	-	7.7
+language/patterns/tags:gaps	o3	success	-	9.2
+language/patterns/tags:tags	o3	success	-	10.4
+language/patterns/wide_tags:wide_tags	o3	success	-	8.1
+language/pins/function_values:function_values	o3	excluded: upstream declares it unproved	-	-
+language/pins/inferred:inferred	o3	success	-	5.3
+language/pins/methods:methods	o3	success	-	7.4
+language/pins/pinned_slices:pinned_slices	o3	success	-	5.8
+language/pins/set:set	o3	success	-	7.9
+language/pins/shared_pins:shared_pins	o3	success	-	6.0
+language/pins/upcasts:upcasts	o3	success	-	7.3
+language/plain_drops:counted	o3	success	-	8.9
+language/plain_drops:parts	o3	success	-	8.5
+language/plain_drops:projected	o3	success	-	6.6
+language/plain_drops:shown	o3	success	-	8.6
+language/plain_drops:bounds	o3	success	-	6.9
+language/plain_drops:cleared	o3	success	-	8.8
+language/proved:proved	o3	success	-	6.3
+language/returned/app:app	o3	excluded: upstream declares it unproved	-	-
+language/ring/b:b	o3	excluded: upstream declares it unproved	-	-
+language/rival_impls/app:app	o3	success	-	8.5
+language/rival_impls/app:app_linked	o3	excluded: upstream declares it unproved	-	-
+language/rival_impls/large:large	o3	excluded: upstream declares it unproved	-	-
+language/rival_impls/promised:promised	o3	success	-	8.2
+language/rival_impls/promised_any:promised_any	o3	excluded: upstream declares it unproved	-	-
+language/rival_impls/remembered:remembered	o3	excluded: upstream declares it unproved	-	-
+language/rival_impls/unseen/app:app	o3	success	-	10.9
+language/supertrait_routes:supertrait_routes	o3	excluded: upstream declares it unproved	-	-
+language/tags:tags	o3	excluded: upstream declares it unproved	-	-
+language/tags/discriminants:discriminants	o3	success	-	9.5
+language/tags/discriminants/proved:proved	o3	success	-	4.0
+language/tags/gaps:gaps	o3	success	-	8.6
+language/tags/many:many	o3	success	-	7.2
+language/tags/many_loose:many_loose	o3	success	-	10.9
+language/tails:tails	o3	success	-	8.3
+language/trivial_drops:trivial_drops	o3	excluded: upstream declares it unproved	-	-
+language/type_ids:type_ids	o3	excluded: upstream declares it unproved	-	-
+language/unsafe_bounds:unsafe_bounds	o3	success	-	3.5
+language/wide:wide	o3	success	-	3.6
+library/bits:bits	o3	success	-	3.6
+library/bits:single_ones	o3	success	-	10.0
+library/collections:comparing	o3	success	-	13.7
+library/collections:editing	o3	success	-	14.1
+library/collections:ends	o3	success	-	10.8
+library/collections:extracting	o3	success	-	13.8
+library/collections:heap_batches	o3	success	-	10.2
+library/collections:impls	o3	success	-	16.9
+library/collections:lopsided	o3	success	-	11.8
+library/collections:methods	o3	success	-	17.9
+library/collections:reserving	o3	success	-	9.7
+library/collections:table_drops	o3	success	-	11.5
+library/collections:tables	o3	success	-	14.3
+library/collections:uneven_sets	o3	success	-	12.6
+library/collections:builders	o3	success	-	16.9
+library/collections:trees	o3	success	-	19.6
+library/collections:borrowed	o3	success	-	21.0
+library/collections:refused	o3	excluded: upstream declares it unproved	-	-
+library/collections:table_promises	o3	excluded: upstream declares it unproved	-	-
+library/collections:weak_hashers	o3	success	-	11.9
+library/collections:tree_hashes	o3	success	-	9.0
+library/collections:named_ranges	o3	excluded: upstream declares it unproved	-	-
+library/deferred:deferred	o3	success	-	8.9
+library/edges:edges	o3	success	-	10.1
+library/errors:downcasts	o3	excluded: upstream declares it unproved	-	-
+library/errors:sources	o3	success	-	8.8
+library/errors:backtraces	o3	success	-	9.3
+library/floats:casts	o3	success	-	11.3
+library/floats:constants	o3	success	-	8.0
+library/floats:exp	o3	success	-	8.1
+library/floats:narrow	o3	success	-	10.1
+library/floats:orders	o3	success	-	9.2
+library/floats:parts	o3	success	-	10.8
+library/floats:fused	o3	success	-	8.5
+library/floats:whole	o3	success	-	9.0
+library/floats:remainders	o3	success	-	8.7
+library/floats:trig	o3	success	-	9.1
+library/floats:spilled	o3	success	-	9.0
+library/formatting:expect	o3	success	-	8.6
+library/formatting:exponents	o3	success	-	8.2
+library/formatting:holes	o3	success	-	9.6
+library/formatting:impls	o3	success	-	9.6
+library/formatting:lazy	o3	success	-	10.3
+library/formatting:options	o3	success	-	9.5
+library/formatting:panics	o3	success	-	8.1
+library/formatting:printing	o3	success	-	10.1
+library/formatting:streams	o3	success	-	8.0
+library/formatting:unwrap	o3	success	-	8.6
+library/formatting:opaque	o3	excluded: upstream declares it unproved	-	-
+library/formatting:frames	o3	success	-	7.5
+library/formatting:wide_prefix	o3	success	-	7.4
+library/formatting:failed_impl	o3	success	-	6.5
+library/formatting:failed_print	o3	success	-	8.3
+library/formatting/arguments:forwarding	o3	success	-	8.1
+library/formatting/arguments:functions	o3	success	-	9.1
+library/formatting/arguments:pointers	o3	success	-	9.6
+library/formatting/arguments:constants	o3	success	-	8.2
+library/formatting/arguments:atomic_pointers	o3	success	-	7.1
+library/formatting/numbers:digits	o3	success	-	8.7
+library/formatting/numbers:long_digits	o3	success	-	10.2
+library/formatting/numbers:places	o3	success	-	8.1
+library/formatting/numbers:shortest	o3	success	-	9.2
+library/formatting/numbers:float_pieces	o3	success	-	7.6
+library/formatting/numbers:integer_exponents	o3	success	-	8.4
+library/formatting/numbers:float_exponents	o3	success	-	7.6
+library/forms:targets	o3	success	-	10.3
+library/forms:conversions	o3	success	-	9.1
+library/forms:mixed_lists	o3	success	-	11.0
+library/forms:shared_boxes	o3	excluded: upstream declares it unproved	-	-
+library/forms:two_views	o3	excluded: upstream declares it unproved	-	-
+library/hashers:hashers	o3	success	-	10.5
+library/hints:sets	o3	success	-	11.0
+library/integers:methods	o3	success	-	10.2
+library/integers:wrappers	o3	success	-	10.9
+library/integers:euclid	o3	success	-	8.3
+library/integers:roots	o3	success	-	10.5
+library/integers:unchecked	o3	excluded: upstream declares it unproved	-	-
+library/integers:constant_divisors	o3	success	-	7.7
+library/integers:niches	o3	excluded: upstream declares it unproved	-	-
+library/integers:byte_orders	o3	success	-	8.7
+library/integers:signed_divisors	o3	success	-	7.5
+library/integers:nonzero_casts	o3	excluded: upstream declares it unproved	-	-
+library/integers:dense_matches	o3	success	-	7.5
+library/integers:shared_arms	o3	success	-	7.5
+library/integers:wrapper_methods	o3	success	-	9.7
+library/integers:nonzero_methods	o3	success	-	10.5
+library/integers:short_loops	o3	success	-	8.3
+library/integers:wrapper_drops	o3	success	-	7.7
+library/integers:zero_bounds_u32	o3	success	-	7.4
+library/integers:zero_bounds_u64	o3	success	-	7.0
+library/integers/mixed_signs:fitting	o3	success	-	8.8
+library/integers/mixed_signs:add_signed_above	o3	success	-	3.3
+library/integers/mixed_signs:add_signed_below	o3	success	-	3.2
+library/integers/mixed_signs:add_unsigned_above	o3	success	-	3.4
+library/integers/mixed_signs:sub_signed_above	o3	success	-	3.2
+library/integers/mixed_signs:sub_signed_below	o3	success	-	3.1
+library/integers/mixed_signs:sub_unsigned_below	o3	success	-	3.2
+library/io:streams	o3	success	-	11.7
+library/io:shared	o3	success	-	9.6
+library/io:many_readers	o3	success	-	8.0
+library/io:copying	o3	success	-	9.9
+library/io:descriptors	o3	success	-	8.6
+library/io:standard	o3	success	-	9.6
+library/io:failed_writes	o3	success	-	9.5
+library/io:pipes	o3	success	-	10.5
+library/io:extensions	o3	success	-	9.9
+library/io:threads	o3	success	-	10.3
+library/io:unknown_codes	o3	success	-	8.4
+library/io:vectored	o3	success	-	12.2
+library/iterators:chunk_jumps	o3	success	-	7.7
+library/iterators:comparing	o3	success	-	11.9
+library/iterators:counting	o3	success	-	8.7
+library/iterators:hints	o3	success	-	12.9
+library/iterators:impls	o3	success	-	11.7
+library/iterators:inclusive	o3	success	-	9.3
+library/iterators:last_char	o3	success	-	7.4
+library/iterators:last_repeat	o3	success	-	7.9
+library/iterators:methods	o3	success	-	11.0
+library/iterators:shown	o3	success	-	13.2
+library/iterators:jumping	o3	success	-	10.5
+library/iterators:overriding	o3	excluded: upstream declares it unproved	-	-
+library/iterators:passing	o3	success	-	8.3
+library/iterators:lent_chunk_jumps	o3	success	-	8.0
+library/iterators:nth_char	o3	success	-	8.4
+library/iterators:nth_char_index	o3	success	-	9.0
+library/listening:listening	o3	success	-	6.8
+library/locals:locals	o3	excluded: upstream declares it unproved	-	-
+library/locals:plain	o3	excluded: upstream declares it unproved	-	-
+library/locals:computed	o3	success	-	9.2
+library/locals:first_set	o3	excluded: upstream declares it unproved	-	-
+library/locals:late_use	o3	excluded: upstream declares it unproved	-	-
+library/locals:reused	o3	success	-	10.0
+library/locals:hidden_names	o3	success	-	7.5
+library/locks:shared_guards	o3	success	-	9.7
+library/locks:shown_locks	o3	success	-	8.8
+library/net:addresses	o3	success	-	8.0
+library/net:parsing	o3	success	-	9.3
+library/net:sockets	o3	success	-	13.3
+library/net:empty	o3	success	-	11.3
+library/net:options	o3	success	-	12.3
+library/net:threads	o3	success	-	14.4
+library/net:unix_names	o3	success	-	9.6
+library/net:patterns	o3	success	-	10.9
+library/operators:borrowed_bits	o3	success	-	7.4
+library/operators:impls	o3	success	-	9.7
+library/operators:methods	o3	success	-	10.5
+library/operators:mixed_order	o3	success	-	8.4
+library/operators:orders	o3	excluded: upstream declares it unproved	-	-
+library/operators:overflow_edges	o3	excluded: upstream declares it unproved	-	-
+library/operators:tags	o3	excluded: upstream declares it unproved	-	-
+library/operators:two_types	o3	success	-	8.6
+library/parsing:float_rounding	o3	success	-	11.7
+library/parsing:integers	o3	success	-	9.2
+library/parsing:radix	o3	success	-	10.6
+library/parsing:utf8	o3	success	-	9.4
+library/paths:flags	o3	success	-	9.6
+library/paths:long	o3	success	-	10.6
+library/paths:attributes	o3	success	-	10.7
+library/paths:paths	o3	success	-	11.7
+library/paths:owners	o3	excluded: upstream declares it unproved	-	-
+library/paths:empty	o3	success	-	8.4
+library/paths:shared	o3	success	-	12.1
+library/paths:tree	o3	success	-	11.7
+library/paths:listing	o3	success	-	8.9
+library/paths:to_end	o3	success	-	9.5
+library/paths:copies	o3	success	-	10.5
+library/paths:every_short_path	o3	success	-	9.3
+library/paths:by_name	o3	success	-	8.5
+library/paths:own_path	o3	excluded: upstream declares it unproved	-	-
+library/paths:hashes	o3	success	-	8.4
+library/paths/c_text:c_strings	o3	success	-	11.8
+library/paths/c_text:c_pointers	o3	excluded: upstream declares it unproved	-	-
+library/paths/c_text:c_raw	o3	excluded: upstream declares it unproved	-	-
+library/paths/c_text:c_literals	o3	success	-	13.5
+library/paths/c_text:terminated_vectors	o3	success	-	12.6
+library/paths/c_text:borrowed_or_owned	o3	success	-	10.5
+library/pointers:borrowed_objects	o3	success	-	15.9
+library/pointers:boxed_slices	o3	success	-	20.5
+library/pointers:empty_weak	o3	success	-	13.3
+library/pointers:forms	o3	success	-	16.7
+library/pointers:locked_objects	o3	success	-	14.0
+library/pointers:no_size	o3	success	-	10.0
+library/pointers:objects	o3	success	-	10.2
+library/pointers:rc	o3	success	-	9.1
+library/pointers:split_borrow	o3	success	-	7.8
+library/pointers:weak_forms	o3	success	-	10.6
+library/pointers:raw_owners	o3	excluded: upstream declares it unproved	-	-
+library/pointers/copy_on_write:copy_on_write	o3	success	-	8.1
+library/pointers/heap:adoption	o3	success	-	9.0
+library/pointers/heap:rebuild	o3	success	-	10.6
+library/pointers/heap:reclaimed	o3	success	-	8.7
+library/pointers/heap:refused	o3	success	-	8.0
+library/pointers/heap:reuse	o3	success	-	9.2
+library/pointers/heap:unclaimed	o3	success	-	8.0
+library/process:exit	o3	success	-	7.9
+library/process:hooks	o3	success	-	9.6
+library/process:variables	o3	success	-	8.2
+library/promised:promised	o3	success	-	7.0
+library/queues:wrapped	o3	success	-	9.9
+library/queues:first_capacities	o3	success	-	8.8
+library/queues:exact_room	o3	success	-	7.8
+library/raw_memory:raw_memory	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:more	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:boxed_room	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:in_constants	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:addresses	o3	success	-	9.7
+library/raw_memory:unchecked	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:rooms	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:kept	o3	success	-	6.8
+library/raw_memory:every_size	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:large_unaligned	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:boxed_arrays	o3	excluded: upstream declares it unproved	-	-
+library/raw_memory:constants	o3	excluded: upstream declares it unproved	-	-
+library/readers:readers	o3	success	-	6.7
+library/searching:borrowed_keys	o3	success	-	8.1
+library/searching:borrowed_ends	o3	success	-	10.6
+library/searching:text_ends	o3	success	-	9.3
+library/sequences:disjoint	o3	success	-	8.1
+library/sequences:exact_chunks	o3	success	-	10.1
+library/sequences:impls	o3	success	-	13.5
+library/sequences:methods	o3	success	-	12.2
+library/sequences:parts	o3	success	-	11.6
+library/sequences:repeats	o3	success	-	11.3
+library/sequences:shrinking	o3	success	-	10.4
+library/sequences:searches	o3	excluded: upstream declares it unproved	-	-
+library/sequences:literals	o3	success	-	9.2
+library/sequences:remainders	o3	success	-	7.7
+library/sequences:swaps	o3	success	-	7.6
+library/sequences:rotations	o3	success	-	9.4
+library/sequences:large_rotations	o3	success	-	7.4
+library/sequences:large_fills	o3	success	-	6.1
+library/sequences:counts	o3	success	-	11.6
+library/sequences:part_counts	o3	success	-	10.1
+library/sequences:ended_matches	o3	success	-	8.3
+library/sequences:against_arrays	o3	success	-	7.1
+library/simd:integers	o3	success	-	29.7
+library/simd:floats	o3	success	-	25.6
+library/simd:faithful	o3	success	-	15.9
+library/simd:casts	o3	success	-	8.4
+library/simd:shuffled	o3	success	-	24.9
+library/simd:moves	o3	success	-	14.1
+library/simd:shuffles	o3	success	-	5.6
+library/simd:past_the_end	o3	success	-	5.9
+library/simd:views	o3	success	-	5.9
+library/simd:across_copies	o3	excluded: upstream declares it unproved	-	-
+library/simd:blocks	o3	success	-	10.1
+library/simd:sum_overflows	o3	success	-	6.5
+library/simd:difference_overflows	o3	success	-	6.1
+library/simd:division	o3	success	-	7.4
+library/simd:zero_divisor	o3	success	-	6.0
+library/simd:single_lanes	o3	success	-	13.5
+library/slice_blocks:loose	o3	success	-	10.9
+library/slice_blocks:order	o3	success	-	9.2
+library/slice_blocks:lawful	o3	excluded: upstream declares it unproved	-	-
+library/slice_blocks:lawful_order	o3	excluded: upstream declares it unproved	-	-
+library/slice_blocks:ascii_runs	o3	success	-	8.9
+library/slice_blocks:mixed	o3	success	-	8.2
+library/slice_blocks:short_text	o3	success	-	9.9
+library/slice_blocks:case_copies	o3	success	-	12.0
+library/slice_blocks:case_runs	o3	success	-	14.2
+library/slice_blocks:sorted	o3	success	-	12.7
+library/slice_blocks:chunks_back	o3	success	-	14.3
+library/slots:arrays	o3	success	-	12.8
+library/slots:moves	o3	excluded: upstream declares it unproved	-	-
+library/slots:large_elements	o3	success	-	12.1
+library/sorting:moves	o3	success	-	13.9
+library/sorting:small_items	o3	success	-	11.0
+library/sorting:sorts	o3	success	-	14.4
+library/sync:sync	o3	excluded: upstream declares it unproved	-	-
+library/text:text	o3	success	-	14.2
+library/text:ascii	o3	success	-	8.7
+library/text:floats	o3	success	-	10.3
+library/text:byte_search	o3	success	-	10.1
+library/text:char_search	o3	success	-	9.6
+library/text:cow	o3	success	-	11.7
+library/text:encodings	o3	success	-	10.5
+library/text:parts	o3	success	-	9.7
+library/text:positions	o3	success	-	8.1
+library/text:searches	o3	success	-	9.0
+library/text:escapes	o3	success	-	9.2
+library/text:unicode	o3	success	-	9.2
+library/text:whitespace	o3	success	-	9.0
+library/text:columns	o3	success	-	7.0
+library/text:in_place	o3	success	-	10.3
+library/threads:atomics	o3	success	-	12.1
+library/threads:detaching	o3	excluded: upstream declares it unproved	-	-
+library/threads:handles	o3	success	-	12.4
+library/threads:locks	o3	success	-	11.1
+library/threads:parking	o3	success	-	13.4
+library/threads:pointers	o3	excluded: upstream declares it unproved	-	-
+library/threads:lazy	o3	success	-	16.2
+library/threads:notices	o3	success	-	13.9
+library/threads:orphans	o3	success	-	12.6
+library/threads:deferred	o3	success	-	9.9
+library/threads:timeouts	o3	success	-	7.8
+library/threads:turns	o3	excluded: upstream declares it unproved	-	-
+library/threads:widths	o3	success	-	12.9
+library/threads/dialect:channels	o3	success	-	16.3
+library/threads/dialect:downgrading	o3	success	-	12.1
+library/threads/dialect:locking	o3	success	-	10.7
+library/threads/dialect:nesting	o3	success	-	10.5
+library/threads/dialect:pointing	o3	success	-	8.3
+library/threads/dialect:refused	o3	success	-	9.7
+library/threads/dialect:spawning	o3	success	-	10.6
+library/threads/dialect:trying	o3	success	-	8.5
+library/threads/dialect:waiting	o3	success	-	7.7
+library/threads/dialect:ending	o3	excluded: upstream declares it unproved	-	-
+library/threads/dialect:once_local	o3	success	-	7.8
+library/threads/lasting_room:lasting_room	o3	excluded: upstream declares it unproved	-	-
+library/time:spans	o3	success	-	8.0
+library/time:clocks	o3	success	-	8.0
+library/time:seconds	o3	success	-	8.4
+library/traits:boxed	o3	success	-	7.6
+library/traits:written	o3	success	-	11.6
+library/traits:hasher_defaults	o3	success	-	6.8
+library/traits:hashed_once	o3	success	-	8.6
+library/traits:hashed_type_id	o3	success	-	8.4
+library/traits:constants	o3	success	-	5.6
+library/traits:counted_objects	o3	excluded: upstream declares it unproved	-	-
+library/traits:lent_objects	o3	success	-	8.8
+library/traits:usual	o3	success	-	14.0
+library/traits:comparison_bounds	o3	success	-	8.7
+library/traits:extend_impls	o3	success	-	10.7
+library/traits:extend_bounds	o3	success	-	8.6
+library/trees:long_array	o3	success	-	8.4
+library/trees:long_lawful_array	o3	success	-	6.9
+library/values:impls	o3	success	-	13.4
+library/values:edges	o3	success	-	8.5
+library/values:methods	o3	success	-	8.9
+library/values:sources	o3	success	-	8.5
+library/values:wrappers	o3	success	-	10.2
+library/values:waker	o3	success	-	8.6
+library/values:raw_waker	o3	success	-	8.4
+library/values:swapping	o3	success	-	9.9
+library/values:temporaries	o3	success	-	8.9
+library/values:repeats	o3	success	-	8.4
+library/values:black_box	o3	success	-	8.0
+library/values:filtered_borrows	o3	success	-	7.6
+library/values:transmutes	o3	excluded: upstream declares it unproved	-	-
+library/values:copies	o3	excluded: upstream declares it unproved	-	-
+library/values:const_calls	o3	excluded: upstream declares it unproved	-	-
+library/vec:in_place	o3	success	-	10.9
+library/vec:in_static	o3	success	-	7.6
+library/vec:no_room	o3	excluded: upstream declares it unproved	-	-
+library/vec:shifting	o3	success	-	8.7
+library/vec:to_array	o3	success	-	9.8
+library/vec:dangling	o3	success	-	7.1
+library/vec:same_block	o3	excluded: upstream declares it unproved	-	-
+library/vec:joined	o3	success	-	8.4
+library/vec:jumps	o3	success	-	8.4
+library/vec:retaining	o3	success	-	10.3
+library/vec:zeros	o3	excluded: upstream declares it unproved	-	-
+library/wide:arithmetic	o3	success	-	6.8
+library/wide:bits	o3	success	-	8.2
+library/wide:overflowing	o3	success	-	7.6
+library/wide:hashing	o3	success	-	6.2
+library/wide:division	o3	success	-	7.7
+main:unit	o3	success	-	2.4
+main:never	o3	success	-	2.8
+main:alias	o3	success	-	2.8
+main:success	o3	success	-	6.8
+main:failure	o3	success	-	6.8
+panic:panic	o3	success	-	3.0
+programs/allocator/app:app	o3	success	-	5.9
+programs/allocator/dyn_app:dyn_app	o3	success	-	5.7
+programs/allowing:allowing	o3	success	-	6.7
+programs/allowing/fallible:fallible	o3	success	-	6.9
+programs/allowing/frugal:frugal	o3	success	-	6.9
+programs/allowing/growing:growing	o3	success	-	8.2
+programs/allowing/jumping:jumping	o3	success	-	7.1
+programs/allowing/library:library	o3	success	-	9.3
+programs/allowing/listed:listed	o3	success	-	7.2
+programs/allowing/logs:logs	o3	success	-	7.3
+programs/allowing/machine_code:machine_code	o3	success	-	8.4
+programs/allowing/marked:marked	o3	success	-	6.5
+programs/allowing/reading:reading	o3	success	-	6.6
+programs/allowing/system:system	o3	success	-	8.5
+programs/asm_identity:asm_identity	o3	success	-	7.3
+programs/assembly:assembly	o3	success	-	9.6
+programs/assembly/avx512:avx512	o3	excluded: needs an x86-64 processor	-	-
+programs/assembly/avx512:avx512.v3	o3	success	-	9.5
+programs/assembly/avx512_copies:avx512_copies	o3	excluded: needs an x86-64 processor	-	-
+programs/assembly/avx512_copies:avx512_copies.v3	o3	success	-	11.0
+programs/assembly/avx512_instructions:avx512_instructions	o3	excluded: needs an x86-64 processor	-	-
+programs/assembly/floats:floats	o3	excluded: needs an x86-64 processor	-	-
+programs/assembly/floats:floats.v3	o3	success	-	5.6
+programs/assembly/fma:fma	o3	success	-	4.5
+programs/assembly/instructions:instructions	o3	success	-	7.1
+programs/assembly/structs:structs	o3	success	-	6.8
+programs/assuming:assuming	o3	success with assumptions	assuming::swap_bytes, assuming::text::*, numbers	3.6
+programs/assuming:assuming.o3	o3	success with assumptions	assuming::swap_bytes, assuming::text::*, numbers	3.7
+programs/bare:bare	o3	success	-	3.1
+programs/blocks:blocks	o3	success	-	3.8
+programs/boxes:boxes	o3	success	-	5.9
+programs/by_hand/scan:scan_test	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+programs/cancel:cancel	o3	success	-	4.4
+programs/cat:cat	o3	success	-	7.1
+programs/cat/vectored:vectored	o3	success	-	7.4
+programs/cells:cells	o3	success	-	8.5
+programs/chosen:chosen	o3	success	-	5.9
+programs/counter:counter	o3	success	-	9.7
+programs/cp:cp	o3	success	-	8.1
+programs/cp/named:named	o3	success	-	7.8
+programs/dekker:dekker	o3	success	-	8.7
+programs/destructors/branch:branch	o3	success	-	7.7
+programs/destructors/cache:cache	o3	success	-	7.4
+programs/destructors/chain:chain	o3	excluded: upstream declares it unproved	-	-
+programs/destructors/counted:counted	o3	success	-	7.2
+programs/destructors/detached:detached	o3	success	-	7.6
+programs/destructors/diamond/top:top	o3	success	-	7.5
+programs/destructors/initial:initial	o3	success	-	8.0
+programs/destructors/late:late	o3	excluded: upstream declares it unproved	-	-
+programs/destructors/layers/app:app	o3	success	-	9.5
+programs/destructors/layouts:layouts	o3	success	-	8.3
+programs/destructors/merging:merging	o3	success	-	6.2
+programs/destructors/nested:nested	o3	success	-	6.9
+programs/destructors/uses/buffer:buffer	o3	success	-	7.1
+programs/ended:ended	o3	success	-	6.2
+programs/endless:endless	o3	success	-	6.3
+programs/families/app:app	o3	success	-	7.1
+programs/feeding/app:app	o3	success	-	3.2
+programs/forks:forks	o3	success	-	7.9
+programs/head:head	o3	success	-	7.8
+programs/hello:hello	o3	success	-	9.0
+programs/impl_trait/game:game	o3	success	-	3.3
+programs/impl_trait/plumber:plumber	o3	success	-	8.5
+programs/importing:importing	o3	success	-	2.7
+programs/inputs/echo:echo	o3	success	-	6.8
+programs/inputs/variable:variable	o3	success	-	6.3
+programs/keyed/app:app	o3	success	-	4.6
+programs/keyed/bank:bank	o3	success	-	6.6
+programs/keyed/counting:counting	o3	success	-	7.0
+programs/keyed/in_order:in_order	o3	success	-	7.7
+programs/keyed/oneshot:oneshot	o3	success	-	6.4
+programs/later/app:app	o3	success	-	3.4
+programs/lending/reader:reader	o3	success	-	7.4
+programs/levels/app:app	o3	success	-	3.3
+programs/levels/assembly:assembly	o3	success	-	4.7
+programs/levels/claim:claim	o3	success	-	3.4
+programs/levels/instances:instances	o3	success	-	4.5
+programs/levels/linked:linked	o3	success	-	4.0
+programs/levels/printing:printing	o3	success	-	6.8
+programs/levels/specs:specs	o3	success	-	3.9
+programs/linear:linear	o3	success	-	6.7
+programs/linear/emptied:emptied	o3	success	-	7.7
+programs/linux/exists:exists	o3	success	-	6.4
+programs/linux/options:options	o3	success	-	12.3
+programs/linux/others:others	o3	success	-	6.2
+programs/linux/signals:signals	o3	success	-	7.2
+programs/linux/sockets:sockets	o3	success	-	7.2
+programs/linux/tcp:tcp	o3	success	-	13.3
+programs/linux/unclaimed:unclaimed	o3	success	-	6.8
+programs/local:local	o3	success	-	6.8
+programs/macros:macros	o3	success	-	3.2
+programs/migrating:migrating	o3	success	-	7.3
+programs/mutex:mutex	o3	success	-	8.7
+programs/noting:noting	o3	success	-	6.4
+programs/operations:operations	o3	success	-	2.9
+programs/orders/app:app	o3	success	-	3.6
+programs/orders/rivals:rivals	o3	success	-	3.1
+programs/orders/scalars:scalars	o3	excluded: upstream declares it unproved	-	-
+programs/owner/app:app	o3	success	-	6.9
+programs/quadratic:quadratic	o3	success	-	3.6
+programs/quadratic/solve:solve	o3	success	-	7.2
+programs/queue/app:app	o3	success	-	7.4
+programs/reports/never:never	o3	success	-	3.1
+programs/separate/c:c	o3	success	-	6.6
+programs/set/app:app	o3	success	-	6.4
+programs/shapes/app:app	o3	success	-	7.7
+programs/showing:showing	o3	success	-	9.7
+programs/steps:steps	o3	success	-	6.9
+programs/steps/gauges:gauges	o3	success	-	6.6
+programs/steps/natives:natives	o3	success	-	6.7
+programs/steps/payloads:payloads	o3	success	-	6.3
+programs/steps/twins:twins	o3	success	-	6.9
+programs/text:text	o3	success	-	8.9
+programs/tied:tied	o3	success	-	6.5
+programs/triples:triples	o3	success	-	3.3
+programs/triples/closure_specs:closure_specs	o3	success	-	3.4
+programs/triples/marks:marks	o3	success	-	3.9
+programs/triples/marks/conditions:conditions	o3	success	-	3.5
+programs/triples/reports:reports	o3	success	-	8.1
+programs/vec/app:app	o3	success	-	7.0
+programs/writers:writers	o3	success	-	8.6
+prover/axioms/classical:classical	o3	success with assumptions	Postulates.digit, Prim.Axiom.ac, Prim.Axiom.lem	2.5
+prover/axioms/digits:digits_test	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+prover/claims/inputs:inputs	o3	success	-	3.5
+prover/claims/never_panics:never_panics	o3	success	-	2.8
+prover/claims/partial_spec:partial_spec	o3	success	-	3.1
+prover/claims/rows:rows	o3	success	-	3.2
+prover/claims/total:total	o3	success	-	3.1
+prover/claims/total_spec:total_spec	o3	success	-	3.2
+prover/claims/unconfined:unconfined	o3	success	-	2.9
+prover/claims/with_io:with_io	o3	success	-	6.2
+prover/derives/forest:forest	o3	success	-	7.9
+prover/derives/marked:marked	o3	success	-	6.7
+prover/diamond/top:top	o3	success	-	3.1
+prover/given/app:app	o3	success	-	3.4
+prover/given/shortened:shortened	o3	success	-	3.5
+prover/libraries/order:order	o3	success	-	2.5
+prover/linked/app:app	o3	success	-	4.1
+prover/linked/clauses/app:app	o3	success	-	3.2
+prover/linked/heap/app:app	o3	success	-	7.0
+prover/scalars/in_traits:in_traits	o3	success	-	3.5
+prover/scalars/width:width	o3	success	-	3.2
+prover/vectors:vectors	o3	success	-	3.1
+random/sample:app	o3	excluded: upstream declares it unproved	-	-
+rules:proved_tests	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+rules:unproved_tests	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/checked:checked_test	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/exit_level:exit_level_test	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/halves:halves_test	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/headers:headers_test	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/members:members_test	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+runner/stack:stack_test	o3	excluded: a harness of #[test] functions, whose verdict is its own test	-	-
+unproved/arguments:arguments	o3	excluded: upstream declares it unproved	-	-
+unproved/few_zeros:few_zeros	o3	excluded: upstream declares it unproved	-	-

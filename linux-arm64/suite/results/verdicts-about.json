@@ -1,0 +1,26 @@
+{
+ "revision": "0a3e4cdcfb40fb52dc8281f6078f86300806147a",
+ "compiler_version": "d0fe4eab722514af",
+ "compiler": "a583c9a83952427f8ee086b4e7b291c6214815023eba37cfc59ebe4c92a16e50",
+ "library_theorems": {
+  "core": "82d1fd32306cf53a2bd8ed41c868d6bddb418e77a9d5c284fd829aeb08eef4d7",
+  "os": "aca227660ec3c48ba466433502382c93feb0e1e7dc9c3d9351c28986d051c1b9",
+  "access": "05d65a4b0249825321e3fba0d790372129cf2bdcb7dfc9563a75f89b072fc159",
+  "heap": "e7bb65adc3c5771049d7867aa42f4a58d2e2aa6346a474b5c46861777932ae68",
+  "global": "af266b87d9643a392e58d5cc9232098d3abdd8af206dfcbcf381bc5a1b662b23",
+  "alloc": "437a53eddf3a079ebc1bdead0d2bd940f870e693e0613fa36ecfb06059f68970",
+  "std": "e1fb050141bdbb353f2b782e5ebc85fc592995fab081657e38398573b5544c8c"
+ },
+ "kernel": "7.0.14-linuxkit",
+ "page_size": 4096,
+ "runs": 3,
+ "refused_limits": [],
+ "more_library_theorems": {
+  "bump": "65afc10e2416d2bcc56758a62d448f41c33b2b811b7c5e580aeaca4e4007038b",
+  "arena": "67988549c77a4b2637f9f7ecb47b688d2aabbdf955fb41b50903dfecfac1f9b7"
+ },
+ "refused_controls": {
+  "overflow": "error: `add` has goals that proofs/ doesn't answer, goal overflow_add-result",
+  "false_ensures": "error: `main` has goals that proofs/ doesn't answer, goal returns"
+ }
+}

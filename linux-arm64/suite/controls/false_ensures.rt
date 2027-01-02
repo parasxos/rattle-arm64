@@ -1,0 +1,7 @@
+//! Has to be refused: the `ensures` is false.
+
+fn main() -> u8
+    ensures { result ≡ 1 }
+{
+    0
+}

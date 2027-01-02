@@ -1,0 +1,10 @@
+//! Has to be refused: nothing shows that the sum fits a byte. It is plain Rattle, since `#![dialect(Rust)]` would let
+//! the sum panic.
+
+fn add(a: u8, b: u8) -> u8 {
+    a + b
+}
+
+fn main() -> u8 {
+    add(200, 100)
+}
