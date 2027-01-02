@@ -31,12 +31,16 @@ trial() {
     mkdir -p rattle/comparison-arm64 rattle/examples/uvr-core
     git -C "$app" cat-file blob "$rev:$driver" > "$driver"
     git -C "$app" cat-file blob "$rev:$suite" > "$suite"
-    [[ $(git hash-object "$driver") == ea082b4f80e074c99295e3ee14852a4d7d57d46d ]] ||
+    original=ea082b4f80e074c99295e3ee14852a4d7d57d46d
+    patched=c79b7f3179f4c44bdb92cc43cc28fcce5ef25ca3
+    [[ $(git hash-object "$driver") == "$original" ]] ||
         fail "expected the original comparison driver"
-    cmp -s "$driver" "$app/$driver" || fail "working comparison driver differs from HEAD"
+    working=$(git hash-object --no-filters "$app/$driver")
+    [[ $working == "$original" || $working == "$patched" ]] ||
+        fail "working comparison driver differs from both HEAD and client-abi.patch"
     echo "Applying client-abi.patch to the scratch Python driver only"
     git apply -
-    [[ $(git hash-object "$driver") == c79b7f3179f4c44bdb92cc43cc28fcce5ef25ca3 ]] ||
+    [[ $(git hash-object "$driver") == "$patched" ]] ||
         fail "unexpected patched driver"
 
     # Follow the Bazel output link once. Hash and load the same private copies.

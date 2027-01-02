@@ -24,9 +24,11 @@ left both trusted libraries in `~/rattle-comparison-arm64` inside the running
 bash community/reuse/uvr/lima-trial.sh
 ```
 
-The [script](lima-trial.sh) checks the UVR revision, dependency pin and
-original comparison driver. It sends the patch over standard input,
-copies both libraries into a temporary directory, prints their hashes
+The [script](lima-trial.sh) checks the UVR revision and dependency pin.
+You can keep [this patch](client-abi.patch) on the guest driver or leave the
+driver untouched. Other edits to the driver stop the trial. The script sends
+the patch over standard input and applies it to a fresh copy from the commit.
+It copies both libraries into a temporary directory, prints their hashes
 and runs 8 comparisons and 17 tests there. No guest clone or rebuild
 is needed. The separate compiler checkout's HEAD cannot establish
 which compiler produced an existing library.
