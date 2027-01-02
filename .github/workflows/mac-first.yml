@@ -23,7 +23,7 @@ jobs:
           sparse-checkout: |
             macos/package/dev
             community/mac-comparison/fixtures
-      - name: Fetch, install and run hello with the public 0.4.2 proofs
+      - name: Fetch, install and run hello with the public 0.4.3 proofs
         run: |
           set -eu
           test "$(uname -m)" = arm64
@@ -41,13 +41,13 @@ jobs:
           start = time.monotonic()
           subprocess.run(['brew', 'tap', 'parasxos/tap'], check=True)
           repo = read('brew', '--repository', 'parasxos/tap')
-          pin = '0e910d7d09197437dfda7b296394e79f55ab779c'
+          pin = 'baad3874d3328e970dba17a0eb750dc01abae6ab'
           subprocess.run(['git', '-C', repo, 'fetch', 'origin', pin], check=True)
           subprocess.run(['git', '-C', repo, 'checkout', '--detach', pin], check=True)
           tap = time.monotonic() - start
           result = json.loads(read('python3', '-IB', 'macos/package/dev/first_result.py', '--install'))
           after = sample["received"]()
-          if result['version'] != '0.4.2' or result['source'] != '5682cfff3f6e0c4182c35f7bc048be98712c1c17':
+          if result['version'] != '0.4.3' or result['source'] != '0a3e4cdcfb40fb52dc8281f6078f86300806147a':
               raise SystemExit('unexpected release')
           result.update(tap_seconds=round(tap, 3),
                         with_tap_seconds=round(tap + result['install_to_result_seconds'], 3),

@@ -21,7 +21,7 @@ jobs:
       - uses: ./setup-rattle
         id: setup
         with:
-          version: '0.4.2'
+          version: '0.4.3'
           proof: unproved
       - name: Preview the local sender's change, apply it and undo
         env:
@@ -30,4 +30,4 @@ jobs:
           sw_vers
           test "$(uname -m)" = arm64
           echo "089cb983957fd2ba9d1355fdd47d1499668985a87fd4d91d2b4361d5c456c88a  macos/page/exchange-example.json" | shasum -a 256 -c -
-          "$RATTLE_PREFIX/tools/python3" -B macos/page/test_exchange.py --receive macos/page/exchange-example.json
+          "$RATTLE_PREFIX/tools/python3" -B macos/page/test_exchange.py --installed --receive macos/page/exchange-example.json

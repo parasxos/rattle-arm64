@@ -6,6 +6,10 @@ on:
         description: Path to the trusted .rt or .crates project in the caller repository
         required: true
         type: string
+      version:
+        description: Pinned Mac kit for both the build and the optional receipt
+        type: string
+        default: '0.4.2'
       release_check:
         description: Check from scratch and save a receipt with JUnit. Publishes no release.
         type: boolean
@@ -35,6 +39,11 @@ jobs:
         run: |
           echo '::error::A private Mac requires a push or manual run on the protected default branch.'
           exit 1
+      - name: Require a kit with project tests
+        if: inputs.version != '0.4.2' && inputs.version != '0.4.3'
+        run: |
+          echo '::error::Select Rattle 0.4.2 or 0.4.3 for a project test.'
+          exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           path: project
@@ -42,16 +51,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: parasxos/rattle-arm64
-          ref: 3afd4ecd40aa635d09593b4f7dbb327ffe5ef196
+          ref: b56284c0a51c893e66b3f4ee1e3eabd06c792d87
           sparse-checkout: |
             setup-rattle
             macos/package/dev/host
           path: reporter
           persist-credentials: false
-      - uses: parasxos/rattle-arm64/setup-rattle@e9bd322fabb9243b2fbea0d733054905e336a4b3
+      - uses: parasxos/rattle-arm64/setup-rattle@b56284c0a51c893e66b3f4ee1e3eabd06c792d87
         id: setup
         with:
-          version: '0.4.2'
+          version: ${{ inputs.version }}
           proof: checked
           add-to-path: 'true'
       - name: Check program MIR and run tests separately
@@ -78,12 +87,13 @@ jobs:
         env:
           PROJECT: ${{ inputs.project }}
           KIT: ${{ steps.setup.outputs.kit }}
+          VERSION: ${{ inputs.version }}
           RATTLE_PROOF_CACHE: 'off'
           RATTLE_MACOS_MIN: '26.0'
           MACOSX_DEPLOYMENT_TARGET: '26.0'
         run: |
           "$KIT/tools/python3" -IB "$GITHUB_WORKSPACE/reporter/setup-rattle/release_check.py" \
-            --kit "$KIT" --dest "$RUNNER_TEMP" -- "$PROJECT"
+            --kit "$KIT" --version "$VERSION" --dest "$RUNNER_TEMP" -- "$PROJECT"
           test -s "$RUNNER_TEMP/rattle-junit.xml"
           test -s "$RUNNER_TEMP/rattle-receipt.json"
       - name: Save release receipt and JUnit results
