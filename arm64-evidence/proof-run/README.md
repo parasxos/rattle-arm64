@@ -159,6 +159,42 @@ Commit `579d2d49d28f9c0946e343bcca74045b042b314f`, 30 and 31 December 2026, on a
    in this version. The fingerprints of what those statements unfold to weren't taken in this run, so this page
    doesn't say that they are equal, and the trusted processor text did change, by `fmla`.
 
+## The version of 0.4.3
+
+Commit `0a3e4cdcfb40fb52dc8281f6078f86300806147a`, 1 and 2 January 2027, on arm64 Linux. (For 0.4.2 no section was written.)
+
+1. **The whole inventory, from scratch:** 274 of 274 proof tests pass in one run of 3,992 s, in an emptied workspace with no
+   disk cache. [release-0.4.3-targets.txt](release-0.4.3-targets.txt) names them: 135 of the AArch64 backend, 139 that it
+   shares with x86-64. The run had the compiler of 0.4.2. After it, two test files changed (`link/tests/src/relink.rt`, and
+   `codegen/tests/src/errors.rt`, which still expected the old limit of 4 GiB). `codegen_tests_test` and
+   `link_tests_test` passed again on the release's commit, and no other file that a proof reads changed.
+2. **Two planted errors** in the stubs for programs over 4 GiB, a wrong page and a wrong return address, each put in every
+   formula except the one that says what the processor does. Each is refused by the theorem about the processor, in
+   `Far.antt` and in `FarStubbed.antt`.
+3. `./bootstrap.sh`, unchanged and from an empty folder, builds the compiler in 2 h 50: its stages 4 and 5 are equal,
+   112,120,336 bytes, SHA-256 `a583c9a83952427f8ee086b4e7b291c6214815023eba37cfc59ebe4c92a16e50`. No theorem covers that file.
+4. With that compiler, in the workspace of the first step and with `--disk_cache=`, 15 tests pass in 2,152 s:
+   `//compiler/backend/aarch64/baseline_driver/verified:verified_verdict_test`,
+   `//compiler/backend/aarch64/macos/writer:macho_writer_test`, `//compiler/backend/aarch64/notes:notes_test`,
+   `//compiler/backend/aarch64/o3_driver/verified:verified_verdict_test`,
+   `//compiler/backend/aarch64/o3_driver:o3_driver_test`, `//compiler/backend/aarch64/proofs/build:backend_test`,
+   `//compiler/backend/aarch64/proofs/flat:flat_test`,
+   `//compiler/backend/aarch64/proofs/refinement/macho_witness:macho_witness_test`,
+   `//compiler/backend/aarch64/proofs/refinement/macquick:macquick_test`,
+   `//compiler/backend/aarch64/verified/tests:calls_test`, `//compiler/backend/aarch64:twins_test`,
+   `//compiler/cli/rattle:rattle_verdict_test`, `//compiler/cli/tests/recursion:rattle_test`,
+   `//compiler/cli/verified:verified_verdict_test`, `//compiler/cli:cli_test`.
+   Unlike for 0.4.1, the workspace was not emptied before. 9 of them ran again. The other 6 (`twins_test`, `calls_test`
+   and the four verdict tests), and 5,248 build and proof steps, had the same inputs as in the first step and kept its
+   results. 1,894 steps ran.
+5. The ten theorems of [release-0.4.3.tsv](release-0.4.3.tsv), checked again from their terms by `antt-core` with each of
+   its two kernels: all pass, none rests on an axiom, and each kernel refuses the false claim. The nine theorems of 0.4.0 are
+   printed the same in this version. The fingerprints of what the ten statements unfold to all differ from those of
+   0.4.1, and this page doesn't trace which definitions did that.
+
+Tests, not proofs, on the same sources: the compiler's 75 compiled suites, and programs of 4.4 GB from the baseline
+generator, Quick and O3. `link/large:constants`, a safe program of 4.5 GB, passes with its proof at each of those levels.
+
 ## By obligation
 
 The parts are those of [PORT.md](../../rattle/compiler/backend/aarch64/PORT.md#what-is-proved), which has the exact statements
