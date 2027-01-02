@@ -74,7 +74,7 @@ def stage(tmp, cache, tools):
         (lib / item).parent.mkdir(parents=True, exist_ok=True)
         (host / item).rename(lib / item)
     (host / 'SHA256SUMS').rename(lib / 'HOST.sha256')
-    unpack(driver, lib / 'share/rattle/host', ['rattle-emit'])
+    unpack(driver, lib / 'share/rattle/host', ['rattle-emit', 'rattle-mac-check'])
     proof_url, proof_hash = pairs[-1]
     (lib / 'share/rattle/proofs.sha256').write_text(f"{proof_hash}  {proof_url.rsplit('/', 1)[1]}\n")
     subprocess.run([tools['python3'], '-IB', lib / 'share/rattle/host/install_proofs.py',

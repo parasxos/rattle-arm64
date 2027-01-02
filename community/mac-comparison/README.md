@@ -49,8 +49,9 @@ python3 -B compare.py --ours "$OUR" --mpe "$MPE"
 ```
 
 The installer reads the pinned Homebrew formula as data. It verifies
-the formula, downloads and inventories, checks the binary signatures and
-installs the proof records. It uses matching downloads from the Homebrew
+the formula, downloads and inventories, checks all six ad hoc signatures
+including `rattle-mac-check`, then installs the proof records. It uses
+matching downloads from the Homebrew
 cache when available. Budget 2 GB of free space. It refuses to overwrite a
 destination and never adds a tap, changes PATH in the caller or links a keg.
 Remove the private installation by moving the new Rattle 0.4.2 folder
