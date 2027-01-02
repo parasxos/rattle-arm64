@@ -1,5 +1,34 @@
 # Did the Mac print the same thing as Linux?
 
+On 2 January 2027 the Foundation's [0.1.0 Mac package](https://rattlefoundation.org/install/)
+ran all three examples unchanged on an M2 Max with macOS 27.3. We used
+the authors' expected files as the reference. The maintainer reported
+the same outputs on x86 Linux in [issue 794](https://github.com/rattle-foundation/rattle/issues/794).
+
+| Program | Tests passed | Matched stdout, bytes |
+| --- | ---: | ---: |
+| [utf8_scan](https://github.com/rattle-foundation/rattle/issues/794#issuecomment-8193379805) | 5 | 200 |
+| [lease](https://github.com/rattle-foundation/rattle/issues/794#issuecomment-8186082002) with [rattle-time](https://github.com/papaonlegs/rattle-time/tree/f4002b55edc308506e24555db0e0c45f8463d9e7) | 3 | 293 |
+| [checkpoint](https://github.com/oxura/rattle/tree/7a06602940692d6346184321b2140e2a7857d333/rattle/examples/checkpoint) | 2 | 60 |
+
+With `KIT` set to the absolute path of the extracted Foundation Mac
+package at [c65ee4e](https://github.com/rattle-foundation/rattle/tree/c65ee4e79bbffa41661898e4fb940f5ed2bbbc75),
+run from each example directory. Save the expected stdout of
+`utf8_scan` as `expected.txt` including the last newline.
+
+```sh
+out=$(mktemp)
+python3 -IB "$KIT/cargo-rattle" run --compiler "$KIT" > "$out" &&
+  cmp expected.txt "$out" &&
+  python3 -IB "$KIT/cargo-rattle" test --compiler "$KIT"
+```
+
+This [Mac result](https://github.com/rattle-foundation/rattle/issues/794#issuecomment-8313944823)
+covers compilation, execution and tests. The Foundation package is
+external to our distribution. No proofs were run on the Mac for this comparison.
+
+## Compare two sets of raw captures
+
 The [Foundation maintainer](https://github.com/rattle-foundation/rattle/issues/794#issuecomment-8231674267)
 asked to compare the entire output of three programs from the same revisions.
 This tool checks recordings. It does not build the programs or check proofs.
@@ -32,4 +61,4 @@ To test the comparison with synthetic data use
 
 ## More Foundation comparisons
 
-[Time shuffled frees on ARM64 Linux](heap/README.md) · [Compare the server on ARM64 and x86](server/README.md)
+[Retained memory after freeing vectors](heap/retention/) · [Time shuffled frees on ARM64 Linux](heap/README.md) · [Compare the server on ARM64 and x86](server/README.md)
