@@ -1,34 +1,32 @@
 name: Share a build or a blocker
-description: Tell us what you tried to build and where you got to.
+description: Share a working command or the first thing that stopped you.
 title: "[Build] "
 body:
   - type: markdown
     attributes:
       value: |
-        One working example or the first error is enough. This is public.
-        Leave out private code, usernames, local paths and credentials.
+        This issue is public. Leave out private code, usernames, local paths and credentials.
   - type: input
     id: project
     attributes:
       label: What did you try to build?
-      placeholder: My own program, a Maraca starter or the hello example
+      placeholder: An example I tested, my own tool or our library in CI
     validations:
       required: true
   - type: input
     id: setup
     attributes:
       label: Machine, operating system and Rattle version
-      description: Include the version or commit if you know it.
-      placeholder: Apple M2, macOS 26, Homebrew 0.4.1
+      placeholder: Apple M2, macOS 26, Rattle version or commit
   - type: textarea
     id: result
     attributes:
-      label: Which command did you run and what happened?
-      description: The output you saw or the first step that stopped you is enough.
+      label: What happened?
+      description: Share the command and what worked, or just the first error or blocker.
     validations:
       required: true
   - type: input
     id: revision
     attributes:
-      label: Public commit or CI run
-      description: If you tried another revision, add its link in the same issue.
+      label: Public link to the project commit or CI run
+      description: Tried a different project revision? Add the new link and result to this issue.
