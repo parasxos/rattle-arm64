@@ -155,5 +155,5 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           pattern: results-*
-      - name: Compare raw output, exit codes and signals
-        run: python3 -B "$TOOLS/compare.py" results-x86_64-linux/results.json results-aarch64-linux/results.json
+      - name: Compare outcomes and report raw differences including benchmark timing
+        run: python3 -B "$TOOLS/compare.py" --benchmark results-x86_64-linux/results.json results-aarch64-linux/results.json

@@ -14,6 +14,31 @@ import run
 
 
 class Workers(unittest.TestCase):
+    def test_limit_exception_to_the_measured_fields(self):
+        recordings = Path(__file__).with_name("results") / "2027-01-02"
+        x, arm = (compare.load(recordings / f"{arch}-linux.json")[run.WIDE_NAME]
+                  for arch in ("x86_64", "aarch64"))
+
+        def replay(right, benchmark=True):
+            with redirect_stdout(io.StringIO()):
+                return compare.compare({run.WIDE_NAME: x}, {run.WIDE_NAME: right}, benchmark=benchmark)
+
+        self.assertEqual(replay(arm, False), [run.WIDE_NAME])
+        self.assertEqual(replay(arm), [])
+        for before, after in ((b"wide-*: 6", b"wide-*: 5"),
+                              (b"8 with 2000", b"7 with 2000"),
+                              (b"800 requests", b"799 requests"),
+                              (b"210 with 200", b"209 with 200"),
+                              (b"ms\n", b"error\n")):
+            with self.subTest(before=before):
+                changed = arm["stdout"].replace(before, after)
+                self.assertNotEqual(changed, arm["stdout"])
+                self.assertEqual(replay(dict(arm, stdout=changed)), [run.WIDE_NAME])
+        for change in (dict(stderr=b"!"), dict(status=-signal.SIGILL),
+                       dict(timeout=True), dict(missing=True)):
+            self.assertEqual(replay(dict(arm, **change)), [run.WIDE_NAME])
+        self.assertFalse(compare.measurements_only(dict(x, id="0" * 16), arm))
+
     def test_require_the_linux_count_and_completion(self):
         results = Path(__file__).with_name("results")
         for target in run.MACHINES:

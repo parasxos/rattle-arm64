@@ -1,5 +1,49 @@
 # Do the same server tests behave alike on Linux?
 
+## 2 January 2027
+
+The 2,000 connection test now completes on both architectures with the
+Foundation sources unchanged. Linux reports all six worker names.
+Both servers handled 800 more requests while keeping the connections open.
+
+The [native Linux run](https://github.com/parasxos/rattle-arm64/actions/runs/53340985156)
+recorded the same 157 statuses on ARM64 and x86. The raw comparison job
+failed. The only differing bytes in the Rattle output were two elapsed
+times and a request rate in that test. The Rust harness printed a different
+duration too. All stderr streams matched across machines.
+
+| From the December list | ARM64 and x86 |
+| --- | --- |
+| 144 ordinary Rattle cases | All returned 50. 143 had identical output. |
+| 12 panic recovery cases | All terminated with SIGILL as [listed upstream](https://github.com/rattle-foundation/rattle/blob/c65ee4e79bbffa41661898e4fb940f5ed2bbbc75/stack/rattle.sh). All 12 rustc controls passed on each machine. |
+| 1 memory accounting case | Passed under rustc only. Rattle does not export the unwind module. |
+
+[ARM64](results/2027-01-02/aarch64-linux.json) · [x86](results/2027-01-02/x86_64-linux.json) ·
+[ARM64 controls](results/2027-01-02/aarch64-linux-controls.json) · [x86 controls](results/2027-01-02/x86_64-linux-controls.json)
+
+Replay the two comparisons from this directory. The first reports a failure.
+The second reports the same raw differences and succeeds. It permits the
+two durations and rate to vary in that one named Rattle case. It requires
+six workers and identical thread counts. Both commands treat the Rust
+control separately and require it to have run successfully.
+
+```sh
+cd results/2027-01-02
+python3 ../../compare.py x86_64-linux.json aarch64-linux.json
+python3 ../../compare.py --benchmark x86_64-linux.json aarch64-linux.json
+```
+
+The [workflow](https://github.com/parasxos/rattle-arm64/actions/workflows/foundation-server.yml)
+now uses the second check. Both targets use the same compiler bootstrapped
+from the Foundation's x86 0.1.0 package at its [ARM64 commit](https://github.com/rattle-foundation/rattle/tree/c65ee4e79bbffa41661898e4fb940f5ed2bbbc75).
+The server sources match [0.1.0](https://github.com/rattle-foundation/rattle/tree/df87be9e853fe0140a8286f93207a58004025fd7/stack/server/src).
+No December adapters or thread patches were applied. We kept the original
+157 names and IDs from the 260 declarations now present. Of those 157
+test functions, 28 changed since December. The 2,000 connection test did
+not change. The 103 additions were outside this comparison.
+
+## December baseline
+
 [31 December 2026](https://github.com/parasxos/rattle-arm64/actions/runs/52943763855).
 All 157 process statuses matched on native ARM64 and x86 Linux.
 Rattle exported 156 cases. The last case ran only under Rust.
@@ -27,10 +71,9 @@ Run `python3 compare.py results/x86_64-linux.json results/aarch64-linux.json`
 from this directory. It exits with failure for the six additional panic cases
 and the thread count assertion. The original expectations stay in place.
 
-## What ran
+### What ran in December
 
-[Run the comparison](https://github.com/parasxos/rattle-arm64/actions/workflows/foundation-server.yml)
-on the two native GitHub Linux runners. It uses the [Foundation source](https://github.com/rattle-foundation/rattle/tree/3e22653e6810e6b75ae012f654f33dd083a10882)
+The December run on the two native GitHub Linux runners used the [Foundation source](https://github.com/rattle-foundation/rattle/tree/3e22653e6810e6b75ae012f654f33dd083a10882)
 and that project's compiler. The question comes from [issue 31](https://github.com/rattle-foundation/rattle/issues/31#issuecomment-8227049294).
 This is an external compatibility experiment. None of its compiler or library
 files enter our distribution.
@@ -102,16 +145,15 @@ instead of zero. Both servers answered 800 new requests while holding
 2,000 connections open. Each of the 2,000 answered a second request.
 The test then checked that shutdown cut off no connections.
 
-To repeat [the experiment](https://github.com/parasxos/rattle-arm64/actions/runs/52960020477),
-select **Experiment with Linux names in the 2000 connection test only**
-in the workflow. It applies [one small change](publish-names.patch) to
+[The December experiment](https://github.com/parasxos/rattle-arm64/actions/runs/52960020477)
+applied [one small change](publish-names.patch) to
 the pinned standard library in the build job. Each named child passes
 up to 15 bytes of its name to Linux before starting work. The three
 server build adaptations stay the same. The runner requires six names
 in the test output because the test can skip its count if `/proc` is unavailable.
 
-Only this one case ran with the change. The original 157 results above
-stand. The Foundation 0.1.0 release still needs a separate run.
+Only this one case ran with the change. The January run above used
+the Foundation's own naming support for all 157.
 
 ## Which tests survive a source update?
 
