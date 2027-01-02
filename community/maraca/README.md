@@ -87,16 +87,19 @@ a trusted starter project with `maraca.toml` at its root. On pushes to
 
 ## See a test fail
 
-From the root of a [Rattle ARM64 checkout](https://github.com/parasxos/rattle-arm64),
-pass the path to the fresh starter you created above.
+From a [Rattle ARM64 checkout](https://github.com/parasxos/rattle-arm64),
+pass the directory of your trusted binary starter. You can use any valid
+crate name. Keep the original `test_checked_add` and its overflow assertion.
 
 ```sh
 bash community/maraca/run-seed.sh /path/to/hello_rattle
 ```
 
-The [check](run-seed.sh) runs the original, checks the directory for changes,
-then replaces `None` with `Some(0)` in a temporary copy. The same test now
-fails with exit code 1.
+The [check](run-seed.sh) asks the compiler for your test’s ID, runs just
+that test and checks the directory for changes. It replaces `None` with
+`Some(0)` in a temporary copy and runs the same ID again. The script
+succeeds only if the second run fails with a panic and exit code 1.
+For `hello_rattle` you should see the following lines.
 
 ```text
 FAILED  hello_rattle::test_checked_add: panicked
