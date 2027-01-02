@@ -103,7 +103,7 @@ python3 -B community/by-example/reading_files.py "$GUIDE" --head \
 ```
 
 This reads the guide’s current commit, ignoring uncommitted changes.
-The six runtime cases use 0.4.2 with proofs off. A change to the lesson
+The six runtime cases use the selected kit with proofs off. A change to the lesson
 source stops the check before compilation so the maintainer can review
 it and update the digest. Omitting `--head` keeps the original fixed
 revision.
@@ -117,27 +117,27 @@ has not run in the guide repository.
 
 ### Compare two kits on the same lesson
 
-For a guide repository that has installed the workflow, select the same
-trusted branch in Actions for both runs. Choose 0.4.1 and then 0.4.2.
-Check that the full revision printed after `Reading files at` matches.
-Each run uses a clean Mac and the same pinned setup action. Pushes
-continue to use 0.4.2.
-
-To repeat the older build, choose 0.4.1 again. From that repository the
-equivalent command is
+In the guide repository, use the same trusted branch for all three runs.
+In Actions, choose 0.4.2, try 0.4.3 and return to 0.4.2. The equivalent
+commands are
 
 ```sh
-gh workflow run reading-files.yml --ref main -f version=0.4.1
+gh workflow run reading-files.yml --ref main -f version=0.4.2
+gh workflow run reading-files.yml --ref main -f version=0.4.3
+gh workflow run reading-files.yml --ref main -f version=0.4.2
 ```
 
-This changes one run. The workflow on the branch and the compiler on a
-developer's Mac stay as they were. Version 0.4.2 adds `rattle-mac test`.
-The lesson uses only the build command common to both releases.
+Check that the full revision printed after `Reading files at` matches
+across all three runs. Each run uses a clean Mac and the same pinned
+setup action. Pushes still use 0.4.2. You can also select 0.4.1 for a
+manual run. The lesson uses the build command common to all three kits.
 
 On 1 January 2027 we ran the six cases locally on guide revision
 `9134a74ce0c38f2eff424023d7138f126b6b898f`. We selected a private copy
 of the 0.4.1 release staging directory, the installed 0.4.2 Homebrew kit,
 then the 0.4.1 copy again with `--driver`. Each build used `--unproved`.
 The three logs matched byte for byte, including the missing file,
-invalid UTF-8 and missing argument diagnostics. The hosted setup and a
-run by the guide maintainer are still untested.
+invalid UTF-8 and missing argument diagnostics. On 2 January the same
+lesson passed all six runtime cases locally with the 0.4.3 Homebrew kit
+and `--unproved`. The hosted setup and a run by the guide maintainer
+are still untested.

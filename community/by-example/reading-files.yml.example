@@ -10,6 +10,7 @@ on:
         type: choice
         default: '0.4.2'
         options:
+          - '0.4.3'
           - '0.4.2'
           - '0.4.1'
   push:
@@ -39,7 +40,7 @@ jobs:
           sparse-checkout: community/by-example
           persist-credentials: false
       - id: setup
-        uses: parasxos/rattle-arm64/setup-rattle@08824bea167d949a89223fe11c8e8b83d2649232
+        uses: parasxos/rattle-arm64/setup-rattle@b56284c0a51c893e66b3f4ee1e3eabd06c792d87
         with:
           version: ${{ inputs.version || '0.4.2' }}
           proof: unproved
