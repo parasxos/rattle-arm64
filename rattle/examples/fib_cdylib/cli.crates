@@ -1,0 +1,2 @@
+fib src/lib.rt core
+app cli/main.rt fib std

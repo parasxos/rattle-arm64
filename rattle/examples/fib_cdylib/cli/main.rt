@@ -22,6 +22,6 @@ fn main() -> u8 {
         return usage();
     }
 
-    println!("Fibonacci({n}) = {}", fibonacci::fib(n));
+    println!("Fibonacci({n}) = {}", fib::fib(n));
     0
 }

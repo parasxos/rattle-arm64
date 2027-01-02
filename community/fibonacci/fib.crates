@@ -1,2 +1,1 @@
-fibonacci src/lib.rt core
-app src/main.rt fibonacci std
+../../rattle/examples/fib_cdylib/cli.crates

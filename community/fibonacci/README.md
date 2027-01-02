@@ -27,24 +27,28 @@ the example in a fresh directory, then writes `build/libfib.so`. Use
 `python3 driver.py --library /path/to/libfib.so 10` to try another trusted
 build, or set `FIB_LIB` to its absolute path for the tests.
 
-## What was checked
+## Check the library on Apple Silicon
 
-The [Preview 3](https://github.com/parasxos/rattle-arm64/releases/tag/v0.1.0-arm64-preview.3)
-compiler (`a091973a863e`) passed all 48 inputs on ARM64 Linux.
-This example uses the [original C ABI source](https://github.com/parasxos/rattle-arm64/pull/1/commits/db799cfa596c6038888968ac301828b33e56883e)
-with a portable build script and a bounded Python caller. It links with
-`--unproved`. Simon's [separate contract and proof](https://github.com/parasxos/rattle-arm64/pull/1/commits/c3ca8037c9073c44f5eec579577a3d1b3e2fa44f)
-are for a different crate. The shared object has no proof.
+The Python example and the Mac program use [the same function](../../rattle/examples/fib_cdylib/src/lib.rt).
+Its contract promises the Fibonacci number for an unsigned input up to 47.
+With [rattle-mac](../../macos/package/dev/README.md) installed, check
+[Simon's proof](../../rattle/examples/fib_cdylib/proofs) from the repository root.
+
+```sh
+rattle-mac rattle/examples/fib_cdylib/fib.crates --prove --library
+```
+
+The 0.4.3 kit checked the library. Changing the return value for zero to
+one in a scratch copy made the theorem check fail. The proof assumes the
+input limit. The Python and Mac callers enforce it. The Linux build links
+with `--unproved`. The shared object and the callers have no proof.
 
 ## Run the same function on Apple Silicon
 
-This [command line example](src/main.rt) adapts
+This [command line example](../../rattle/examples/fib_cdylib/cli/main.rt) adapts
 [Simon Massey's CLI](https://github.com/UnboundedViewstampedReplication/rattle-aarch64/blob/c3ca8037c9073c44f5eec579577a3d1b3e2fa44f/examples/fib/main.rt)
 from [PR #1](https://github.com/parasxos/rattle-arm64/pull/1).
-It checks the index before calling [the Python example's `fib`](src/lib.rt).
-
-With [rattle-mac](../../macos/package/dev/README.md) installed, run from
-the repository root.
+From the repository root, build and run it with three consecutive inputs.
 
 ```sh
 out=$(mktemp -d)
