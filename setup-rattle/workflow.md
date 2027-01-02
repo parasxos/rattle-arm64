@@ -14,7 +14,7 @@ permissions:
   contents: read
 jobs:
   mac:
-    uses: parasxos/rattle-arm64/.github/workflows/rattle-mac-project.yml@7cdd02b9408d61f190027fe35eea58092bddceb6
+    uses: parasxos/rattle-arm64/.github/workflows/rattle-mac-project.yml@63261ef5b7ec1efa8a3e2bfb1d4ab4fdc1aa9c90
     with:
       project: app.crates
 ```
