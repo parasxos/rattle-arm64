@@ -1,0 +1,1 @@
+{"revision": "3141a7c2d", "compiler": "23a2dd6053df6deb2cb8f68044c7a65df918aabdc544bced037e452b53c28d72", "kernel": "7.0.14-linuxkit", "page_size": 4096, "machine": "aarch64", "runs": 3, "cc": "gcc (Ubuntu 13.3.0-6ubuntu2~24.04.2) 13.3.0", "rustc": "rustc 1.99.0-nightly (d453bdd8f 2026-08-14)", "refused_limits": []}

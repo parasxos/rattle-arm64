@@ -1,0 +1,3 @@
+test	modes	kind	reason
+ffi/chosen_reserve:chosen_reserve	o3	documented	The recursion never ends. At O3 a call just before a return may be a jump, so it may spin where other levels overflow (rattle/docs/REFERENCE.md). Upstream declares no O3 test of it.
+ffi/reserve:reserve	o3	documented	The recursion never ends. At O3 a call just before a return may be a jump, so it may spin where other levels overflow (rattle/docs/REFERENCE.md). Upstream declares no O3 test of it.
