@@ -18,11 +18,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Install Rattle 0.4.2
+      - name: Install Rattle 0.4.3
         run: |
           brew tap parasxos/tap
           tap=$(brew --repository parasxos/tap)
-          rev=0e910d7d09197437dfda7b296394e79f55ab779c
+          rev=baad3874d3328e970dba17a0eb750dc01abae6ab
           git -C "$tap" fetch --no-tags origin "$rev"
           git -C "$tap" checkout --detach "$rev"
           brew install parasxos/tap/rattle-arm64

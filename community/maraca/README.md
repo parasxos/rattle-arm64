@@ -18,7 +18,7 @@ ok      hello_rattle::test_checked_add
 ```
 
 Already have Rattle? Run `brew upgrade parasxos/tap/rattle-arm64` if you
-have an older version. [0.4.2](https://github.com/parasxos/rattle-arm64/releases/tag/v0.4.2)
+have an older version. [0.4.3](https://github.com/parasxos/rattle-arm64/releases/tag/v0.4.3)
 includes the test runner. Tests run without proof checking.
 
 ## Try a pinned kit on your own starter
@@ -82,7 +82,7 @@ function still satisfied its contract. The test expected the wrong answer.
 
 Copy [mac-test.yml](mac-test.yml) to `.github/workflows/mac-test.yml` in
 a trusted starter project with `maraca.toml` at its root. On pushes to
-`main`, an Apple Silicon runner installs the pinned 0.4.2 formula and runs
+`main`, an Apple Silicon runner installs the pinned 0.4.3 formula and runs
 `rattle-mac test`. A failing test fails the job.
 
 ## See a test fail
