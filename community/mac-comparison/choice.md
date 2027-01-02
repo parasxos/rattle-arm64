@@ -1,5 +1,9 @@
 # Which kit did you use for the next build?
 
+To time a build, skip to the [hardware check](#separate-checks-for-a-mac-or-an-outside-project)
+or [try a source change with 0.4.3](#try-a-change-from-another-mac).
+Neither needs MPE or counts as a kit choice.
+
 This [trial](cohort.md) is optional. Use one Apple Silicon Mac with macOS 26
 or newer, the same SDK throughout and Python 3.11 or newer. Use
 [ARM64 0.4.2 and MPE 2026.12.30](pins.json) for this comparison even if
@@ -57,14 +61,33 @@ not decided, leave it unanswered. Keep names, paths, logs and code private.
 
 ## Separate checks for a Mac or an outside project
 
-For the hardware check alone, use the [installed Mac test](../../macos/package/dev/INSTALL-TEST.md#compare-the-same-work-across-macs).
-It times a checked hello, checks a library and clicks a counter. It uses
-the Homebrew installation. The temporary kit above stays separate.
+Use Apple Silicon with macOS 26 or newer, Homebrew and the Xcode Command
+Line Tools. Run one of these commands from the checkout root.
+
+**Already have Homebrew Rattle ARM64?** Keep it in place.
+
+```sh
+python3 -IB macos/package/dev/first_result.py --scenarios
+```
+
+**No Rattle yet?** If you want to install it, start here before running
+`brew install`. This times the download and installation and leaves Rattle installed.
+
+```sh
+python3 -IB macos/package/dev/first_result.py --install --scenarios
+```
+
+The [timer](../../macos/package/dev/INSTALL-TEST.md#compare-the-same-work-across-macs)
+prints local JSON and uploads nothing. On a base M1 or M2, look for
+`"base_model": true`. `first_result_seconds` times the checked hello.
+`install_to_result_seconds` includes the download and is null on an existing kit.
+The library check and counter click come afterwards. Look for
+`"library": "multiply checked"` and `"live_state": 10`.
+
+To observe [memory pressure](pressure.md) on an installed kit, use that
+sampling command instead. Leave your usual apps running.
 The [full rebuild comparison](../mac-reproduction/README.md#compare-a-second-mac-with-the-m2-max)
 requires the same tool versions as the reference Mac.
-If you want to observe [memory pressure](pressure.md) during the hardware
-check, use the sampling command there in place of the installed Mac test.
-Leave your usual apps running. There is no need to force memory pressure.
 
 For a project with its own tests, see the [Maraca example](../maraca/README.md).
 Keep the project's revision and the kit version with the result. A project
