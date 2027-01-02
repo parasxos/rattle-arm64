@@ -119,6 +119,44 @@ def run_operands(linux, work, routine=None):
     return cases, runs, different
 
 
+LSE = re.compile(r"(casp?|swp|(ld|st)(add|clr|eor|set|smax|smin|umax|umin))(al|a|l)?[bh]?")
+
+
+def whole_mac_file(path, inside):
+    """Every LSE mnemonic that otool shows in a section of the linked Mac file that holds instructions,
+    counted by section and symbol. The runtime and Clang's members that were linked in are there too.
+    Also the number of such words of the program's image that are data: its words outside the
+    functions, whose indices `inside` has."""
+    def otool(*words):
+        return subprocess.run(["otool", *words, str(path)], capture_output=True, text=True, check=True).stdout
+
+    sections, found, data = [], collections.Counter(), 0
+    for block in otool("-l").split("\nSection\n")[1:]:
+        # The first of each name: the next load command follows a segment's last section.
+        field = {}
+        for line in block.splitlines():
+            field.setdefault(*(line.split() + ["", ""])[:2])
+        if int(field["flags"], 16) & 0x80000400:
+            sections.append((field["segname"], field["sectname"], int(field["size"], 16)))
+    for segment, section, size in sections:
+        symbol, shown = "(no symbol)", 0
+        for line in otool("-v", "-s", segment, section).splitlines()[2:]:
+            if line.endswith(":"):
+                symbol = line[:-1]
+                continue
+            shown += 1
+            words = line.split()
+            if len(words) > 1 and LSE.fullmatch(words[1]):
+                if segment == "__RTEXT" and shown - 1 not in inside:
+                    data += 1
+                    continue
+                found[f"{segment},{section} {symbol}"] += 1
+        must(shown == size // 4, f"otool showed {shown} of the {size // 4} words of {segment},{section}")
+    must(("__RTEXT", "__text") in [s[:2] for s in sections] and ("__TEXT", "__text") in [s[:2] for s in sections],
+         f"a code section is missing: {sections}")
+    return found, data
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--kit", type=Path, required=True)
@@ -293,6 +331,20 @@ def main():
         done = subprocess.run([out], capture_output=True, text=True, timeout=120)
         must((done.returncode, done.stdout) == (0, EXPECTED["widths"]), f"macOS {choice}: {done.stdout}{done.stderr}")
         print(f"ok aarch64-macos {choice}: the contended totals are the same")
+    record["LSE in the whole Mac file"] = {}
+    for level in ("dev", "O3"):
+        left, data = {}, {}
+        twin = llsc.Elf(built["widths", level][0].read_bytes())
+        inside = {(a - twin.text()["addr"]) // 4 for _, a in twin.function_offsets()}
+        for choice in ("lse", "llsc"):
+            out, _ = made(f"whole-{level}-{choice}", "widths", target="aarch64-macos", atomics=choice, level=level)
+            left[choice], data[choice] = whole_mac_file(out, inside)
+        must(left["lse"], f"{level}: the search finds no atomic in the default build")
+        must(not left["llsc"], f"{level}: LSE left in the Mac file: {dict(left['llsc'])}")
+        record["LSE in the whole Mac file"][level] = {"default": sum(left["lse"].values()), "llsc": 0,
+                                                     "data words that read as LSE": data["llsc"]}
+        print(f"ok aarch64-macos {level}: otool shows {sum(left['lse'].values())} LSE instructions in the default "
+              f"file and none in the llsc file; {data['llsc']} data words of the image read like one")
     assembly, count = made("mac.s", "widths", target="aarch64-macos", atomics="llsc")
     text = assembly.read_text()
     code = text.partition("__RTEXT,__text")[2].partition(".section __RDATA")[0]

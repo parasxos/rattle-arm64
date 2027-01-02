@@ -58,7 +58,8 @@ def build(kit, source, output, target="aarch64-linux", atomics=None, level="dev"
             compile_(kit, source, folder / "twin", "aarch64-linux", level)
             new, count = llsc.rewrite_mac(text.read_text(), (folder / "twin").read_bytes(), folder)
             text.write_text(new)
-            environment["RATTLE_CFLAGS"] = "-march=armv8-a"
+            # -march=armv8-a leaves LSE in for an Apple target.
+            environment["RATTLE_CFLAGS"] = "-mcpu=generic"
         if text != output:
             done = subprocess.run(["sh", LINK, text, output], env=environment, capture_output=True, text=True)
             if done.returncode:

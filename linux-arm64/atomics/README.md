@@ -63,6 +63,9 @@ modes in turn. The record has every time, the load at each run and the processor
 - A routine keeps up to 64 bytes below `sp` while it runs.
 - Only `swp`, `ldadd` and `cas` are rewritten, which are what the compiler writes. Another one
   stops the build.
-- On a Mac the runtime is compiled for ARMv8.0 too, but `libSystem` is Apple's. Every Apple Silicon
-  Mac has the ARMv8.1 atomics, so there the mode only exercises the loops.
+- On a Mac the runtime is compiled for ARMv8.0 too, and `otool` shows no LSE instruction in the
+  linked file, Clang's members included. `libSystem` is Apple's, and every Apple Silicon Mac has the
+  ARMv8.1 atomics, so there the mode only exercises the loops.
+- The program's image holds tables between its functions. A few of their words read like atomics in a
+  disassembly. They are data, which the rewrite leaves as it is.
 - `--library` images, archives, shared libraries and programs with C objects were not tried.

@@ -187,11 +187,23 @@
   }
  },
  "stops": {
-  "llsc": 3544,
-  "llsc on cortex-a53": 5227
+  "llsc": 1148,
+  "llsc on cortex-a53": 3720
  },
  "operand overlaps in the built programs": {
   "rs = rt": 784,
   "x8 to x15 as operands": 864
+ },
+ "LSE in the whole Mac file": {
+  "dev": {
+   "default": 171,
+   "llsc": 0,
+   "data words that read as LSE": 1
+  },
+  "O3": {
+   "default": 399,
+   "llsc": 0,
+   "data words that read as LSE": 2
+  }
  }
 }
