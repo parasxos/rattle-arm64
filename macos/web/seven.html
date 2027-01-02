@@ -29,7 +29,7 @@
   <div class="wrap opening">
     <div>
       <h1>Which 7 wins?</h1>
-      <p>Both integers start at 7. <span id="question">Change <code>a</code>&nbsp;to&nbsp;8. Which reference reads 8 now?</span><span id="changed" hidden>Which reference follows <code>a</code> when you change it again?</span></p>
+      <p>Both integers start at 7. <span id="question">If you change <code>a</code>&nbsp;to&nbsp;8, which reference will read 8?</span><span id="changed" hidden><code>first</code> follows <code>a</code> and <code>second</code> follows <code>b</code>. <a href="#tie">Why?</a></span></p>
       <div class="actions">
         <a class="button" href="https://github.com/parasxos/rattle-arm64#run-your-first-program">Get Rattle ARM64 ↗</a>
         <a class="link" href="#rattle">Run the test ↓</a>
@@ -66,6 +66,10 @@ const int&amp; <span class="right">second</span> = a &gt; b ? a : b;</code></pre
         <div class="pair readings" aria-live="polite" aria-atomic="true">
           <span class="left">first<span class="sr"> reads a</span> = <b id="first">7</b></span>
           <span class="right">second<span class="sr"> reads b</span> = <b id="second">7</b></span>
+        </div>
+        <div id="playground">
+          <a class="link" href="https://parasxos.github.io/rattle-arm64/editor.html#proof">Run Rattle in your browser ↗</a>
+          <div>Click <strong>Compile and run</strong>. Leave the promise at <code>42</code> and change the return value to <code>43</code>. Will it run again?</div>
         </div>
         <input id="case-url" type="text" aria-label="Link to this pair" readonly hidden>
         <span class="sr" role="status" id="case-status"></span>

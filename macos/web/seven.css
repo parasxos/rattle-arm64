@@ -11,6 +11,9 @@
 .experiment pre { font-size: clamp(.92rem, 1.37vw, 1.15rem); line-height: 1.7; padding-bottom: 1.1rem }
 .left { color: var(--gold) }
 .right { color: #acc3ff }
+/* Reveal the matching colours and reference targets after the first change. */
+.opening:has(#changed[hidden]) :is(.experiment pre, .readings) span { color: inherit }
+.opening:has(#changed[hidden]) .readings .sr { display: none }
 .toolbar, .adjust { display: flex; align-items: center; justify-content: space-between }
 .toolbar { flex-wrap: wrap; column-gap: .6rem; padding-top: .5rem; border-top: 1px solid #525865; font: 550 1.05rem var(--display) }
 .experiment button { background: transparent; padding: 0; min-height: 44px; min-width: 44px }
@@ -26,6 +29,9 @@
 .adjust button:enabled:hover { background: var(--paper); color: var(--ink) }
 .readings { font: clamp(.95rem, 1.45vw, 1.2rem) var(--mono) }
 .readings > span::before { content: ""; display: block; width: 2px; height: 1.6rem; margin: .5rem auto .7rem; background: currentColor }
+#playground { margin-top: 1.2rem; border-top: 1px solid #525865; font-size: 1rem }
+#playground a { display: inline-block; color: var(--gold); padding-block: .8rem .5rem }
+#playground a:focus-visible { outline-color: white }
 .explanation { padding-block: clamp(2.6rem, 5vw, 4.4rem) }
 #rattle h2 { margin-bottom: .45em }
 #rattle p a { color: var(--blue) }
