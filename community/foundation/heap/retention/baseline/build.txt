@@ -1,0 +1,10 @@
+Sat Jan  2 18:36:23 UTC 2027
+Linux 7.0.14-linuxkit aarch64
+4096
+[always] madvise never
+a583c9a83952427f8ee086b4e7b291c6214815023eba37cfc59ebe4c92a16e50  $RATTLE
+71711ad2df03a57bb5d28fd87488ed80b2f1cf0ffdb6a7d0b0d866b045cebb65  main.rt
+acf4b1e2558a05cb75b5ec7a2d1dddcd5a2907e1dbfe4d0df651c4361949d566  build.sh
+note: this build checks no proof, so no theorem covers it
+  Machine:                           AArch64
+e0fc3e16ca2c39873c7b63cc99bf266098a69f4fd5019b79afb1c04f1352ed25  rss

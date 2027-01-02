@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+#![dialect(Rust)]
+
+use std::io::{stdin, stdout, Read, Write};
+use std::time::Instant;
+
+fn command() -> u8 {
+    let mut tag = [0u8; 1];
+    stdin().read_exact(&mut tag).unwrap();
+    tag[0]
+}
+
+fn pause() {
+    stdout().flush().unwrap();
+    assert_eq!(command(), 1);
+}
+
+fn main() {
+    loop {
+        let size: usize = match command() {
+            0 => break,
+            1 => 64,
+            2 => 4096,
+            3 => 1048576,
+            _ => panic!(),
+        };
+        println!("start {}", size);
+        pause();
+        let count = 268435456 / size;
+        let begin = Instant::now();
+        let mut blocks = Vec::with_capacity(count);
+        for _ in 0..count {
+            blocks.push(vec![7u8; size]);
+        }
+        let fill = begin.elapsed().as_nanos();
+        println!("held {} {}", blocks.len(), fill);
+        pause();
+        assert_eq!(blocks[count-1][size-1], 7);
+        let begin = Instant::now();
+        drop(blocks);
+        let free = begin.elapsed().as_nanos();
+        println!("drop {}", free);
+        pause();
+    }
+    std::alloc::release_kept();
+    println!("released");
+    pause();
+}

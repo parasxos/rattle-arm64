@@ -1,0 +1,14 @@
+
+// SPDX-License-Identifier: Apache-2.0
+// Test-only, valid in the single-threaded probe at a quiescent barrier.
+pub unsafe fn probe_spares() -> (usize, usize, usize, usize) {
+    unsafe {
+        let p = shared::spares();
+        let spare = if operations::addr(*shared::spare_segment()) == 0 { 0usize } else { 1usize };
+        ((*p).count, (*p).limit, (*p).given_up, spare)
+    }
+}
+
+pub fn probe_clear() {
+    unsafe { vacant::clear(shared::spares()); }
+}

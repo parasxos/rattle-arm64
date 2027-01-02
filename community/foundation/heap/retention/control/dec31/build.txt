@@ -1,0 +1,15 @@
+source/rattle/library/heap/src/lib.rt: OK
+40d9edc9d116ca3ccd74455209caf79d5df6e421520e34b341390d832bd3f5eb  source/rattle/library/heap/src/lib.rt
+45fa2a0f7b6bcbbf1426fa08721b057be24bcbb28f08d50219bd671a16ebaf34  source/rattle/library/heap/src/vacant.rt
+0fb364eaa1f5839a3970b1099b76c55f9b2e460972b5c4e183675fa4c5906e29  hook.rt
+40fd7bb4e36248ee0957263f08d597bdeb8dcdfe699037ffe993abc65d42b4ff  source/rattle/library/heap/src/lib.rt
+Sat Jan  2 18:47:02 UTC 2027
+Linux 7.0.14-linuxkit aarch64
+4096
+[always] madvise never
+a583c9a83952427f8ee086b4e7b291c6214815023eba37cfc59ebe4c92a16e50  $RATTLE
+17a9c7d4071b22b72ab58202fa477b2e847a9f712fd156b6e327cf849a2b2972  main.rt
+acf4b1e2558a05cb75b5ec7a2d1dddcd5a2907e1dbfe4d0df651c4361949d566  build.sh
+note: this build checks no proof, so no theorem covers it
+  Machine:                           AArch64
+9839330347a394bfdff14c26fe39a80a4f871362323a9ca2f46315c522b2dd39  rss

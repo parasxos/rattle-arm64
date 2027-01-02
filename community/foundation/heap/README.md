@@ -1,5 +1,7 @@
 # How long do frees take after the allocating thread exits?
 
+For retained memory between allocation rounds, see the [separate RSS experiment](retention/).
+
 Freeing 2,000 shuffled blocks took 19,834 ns after the allocating thread
 exited and 6,459 ns on the current thread’s own pages. That’s 3.07 times
 as long. This is
