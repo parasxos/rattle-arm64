@@ -16,9 +16,9 @@ and Apple's command line tools. The wheel is called `rattle-arm64-py`.
 It still imports as `rattle_py`, so use a fresh environment if you have the
 older `rattle-py` package. No Python dependencies are required.
 
-The bridge version is `0.1.0`. The compiler kit has its own version,
-`0.4.2`. This is a local installation. No public package name or release
-is claimed. From a checkout, build the wheel directory offline with
+Use the [0.4.3 Mac kit](https://github.com/parasxos/rattle-arm64/releases/tag/v0.4.3)
+with bridge version `0.1.0`. These steps use a local wheel and require
+no PyPI release. From the checkout root, build the wheel offline.
 
 ```sh
 python3 -m pip wheel --no-index --no-deps --no-build-isolation -w wheels ./macos/python
@@ -45,10 +45,12 @@ PYTHON
 ```
 
 The bridge finds `rattle-mac` on PATH and uses its bundled bootstrap driver.
-The doctor runs the kit's runtime probe. For 0.4.2 it reads the Homebrew keg
-version and build metadata. Newer kits report their own identity and refuse
-mixed installations. The example runs without proof checking. Checked modules
-still need the checkout and an explicit kit as described below.
+The doctor runs the kit's runtime probe. With 0.4.3 it checks the version,
+source commit, architecture and installation path reported by
+`rattle-mac --version --json` and rejects mixed installations. With 0.4.2
+it reads the Homebrew keg version and build metadata. The example runs
+without proof checking. Checked modules still need the checkout and an
+explicit kit as described below.
 
 To repeat the full local check, run this from the checkout root with
 the kit on PATH.
@@ -57,14 +59,15 @@ the kit on PATH.
 python3 -B macos/python/test_discovery.py --installed
 ```
 
-On 1 January 2027, in a fresh arm64 Python 3.13 environment on macOS
-27.3, the check installed by name from the temporary wheel directory
-with the index and cache disabled. The doctor found kit 0.4.2, and
-importing `scoreops.rt` from the installed wheel returned 10 for
-`advance(7, 3)`. The same environment ran `python -m rattle_py live`
-on a copy of the [demo](../page/demo/app.crates). The check loaded
-the local page, sent `add`, saw `count 10` and stopped the server.
-These calls run trusted local code without proof checking.
+This check passed on macOS 27.3 with kit 0.4.2 on 1 January 2027 and
+0.4.3 on 2 January. Each run installed the bridge by name in a fresh
+arm64 Python 3.13 environment with the index and cache disabled.
+The doctor found the expected kit and reported `runtime_probe` as `passed`.
+Importing `scoreops.rt` from the wheel returned 10 for `advance(7, 3)`.
+The check then ran `python -m rattle_py live` on a copy of the
+[demo](../page/demo/app.crates), loaded the local page, sent `add`,
+saw `count 10` and stopped the server. These calls run trusted local
+code without proof checking.
 
 To select a [local bootstrap](../bootstrap/README.md) instead, set
 `RATTLE_PY_NATIVE` to its prefix and `RATTLE_PY_DRIVER` to the absolute path
