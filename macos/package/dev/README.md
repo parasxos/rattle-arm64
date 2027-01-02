@@ -67,8 +67,9 @@ to try the examples or `brew uninstall parasxos/tap/rattle-arm64` to remove it.
 
 [Install and upgrade results](INSTALL-TEST.md) cover upgrades through 0.4.3 on macOS 27.3.
 The deployment target is 26.0. GitHub's runner with macOS 26.7.3 passed the same install and upgrade for [0.4.0](https://github.com/parasxos/rattle-arm64/actions/runs/52718498826),
-[0.4.1](https://github.com/parasxos/rattle-arm64/actions/runs/52887238669)
-and [0.4.2](https://github.com/parasxos/rattle-arm64/actions/runs/53023321959).
+[0.4.1](https://github.com/parasxos/rattle-arm64/actions/runs/52887238669),
+[0.4.2](https://github.com/parasxos/rattle-arm64/actions/runs/53023321959)
+and [0.4.3](https://github.com/parasxos/rattle-arm64/actions/runs/53254671509).
 
 The [0.2.0 base archive](https://github.com/parasxos/rattle-arm64/tree/413d91d2cd668ee17446b78d2d7be0aca1e7ccfa)
 contains a bootstrap compiler, its 21 library files and a

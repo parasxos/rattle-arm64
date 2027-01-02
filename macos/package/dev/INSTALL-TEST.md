@@ -129,6 +129,15 @@ the tap and makes the same checks. It [passed on GitHub's runner](https://github
 On macOS 27.3, `brew upgrade parasxos/tap/rattle-arm64` put 0.4.2 in place of 0.4.1 from the public tap, on
 31 December 2026. The checked `hello.rt` printed `Hello from ARM64`, and `rattle-mac test` ran a file with one test.
 
+## Upgrade to 0.4.3
+
+The [workflow of 0.4.3](https://github.com/parasxos/rattle-arm64/blob/bffd7a2feb6e8d66f23f84ddae25ff720a616368/.github/workflows/mac-tap.yml) installs 0.4.2, upgrades it to 0.4.3 through
+the tap and makes the same checks. It [passed on GitHub's runner](https://github.com/parasxos/rattle-arm64/actions/runs/53254671509) with macOS 26.7.3.
+
+On macOS 27.3, `brew upgrade parasxos/tap/rattle-arm64` put 0.4.3 in place of 0.4.2 from the public tap in 2 minutes
+46 seconds, on 2 January 2027. The checked `hello.rt` printed `Hello from ARM64`, `brew test` passed, and the page of
+`rattle-live new --web` kept its state in Safari through an edit, a reload and an undo.
+
 ## Time a first checked result
 
 With an existing Homebrew installation of Rattle, run this from a checkout.
