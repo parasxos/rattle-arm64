@@ -1,0 +1,93 @@
+--- a/projects/bounded-queue/src/lib.rt
++++ b/projects/bounded-queue/src/lib.rt
+@@ -85,7 +85,7 @@
+         }
+         let tail = self.head + self.len;
+         let slot = if tail >= self.buf.len() { tail - self.buf.len() } else { tail };
+-        self.buf.at_mut(slot) = value;
++        self.buf[slot] = value;
+         self.len += 1;
+         true
+     }
+@@ -93,7 +93,7 @@
+     #[total]
+     pub fn pop(&mut self) -> Option<u64>
+         ensures {
+-            (specs.model self.old ≡ x :: rest →
++            ((x : ℕ) (rest : List ℕ) → specs.model self.old ≡ x ∷ rest →
+                  result ≡ Some x × specs.model self.new ≡ rest)
+             × (specs.model self.old ≡ [] →
+                  result ≡ None × self.new ≡ self.old)
+@@ -104,7 +104,7 @@
+         if self.len == 0 {
+             return None;
+         }
+-        let value = *self.buf.at(self.head);
++        let value = self.buf[self.head];
+         let next = self.head + 1;
+         self.head = if next == self.buf.len() { 0 } else { next };
+         self.len -= 1;
+@@ -114,14 +114,14 @@
+     #[total]
+     pub fn peek(&self) -> Option<u64>
+         ensures {
+-            (specs.model self.now ≡ x :: rest → result ≡ Some x)
++            ((x : ℕ) (rest : List ℕ) → specs.model self.now ≡ x ∷ rest → result ≡ Some x)
+             × (specs.model self.now ≡ [] → result ≡ None)
+         }
+     {
+         if self.len == 0 {
+             None
+         } else {
+-            Some(*self.buf.at(self.head))
++            Some(self.buf[self.head])
+         }
+     }
+
+--- a/projects/bounded-queue/specs/Lib.antt
++++ b/projects/bounded-queue/specs/Lib.antt
+@@ -5,9 +5,10 @@
+ -- the contract: if the model read slots in the wrong order, every
+ -- ensures clause would prove the wrong queue correct.
+
+-from Prim.Native.Nat use ℕ
+-
+-from std.List use length, nth
++from Prim.Native.Nat use suc, zero
++from Rattle.bounded_queue.types use Queue
++from RattleGenerated.Prelude use List, [], cond, eqb, length, ℕ, ◌+◌, ◌<◌, ◌∷◌, ◌≡◌, ◌≤◌
++from native.List use get_or
+
+ abbrev pub capacity : Queue → ℕ
+
+@@ -21,16 +22,14 @@
+ -- at capacity, for len elements. Defined by recursion on the
+ -- element count; the wraparound case in every proof is this
+ -- recursion crossing the end of buf.
++abbrev pub seq : List ℕ → ℕ → ℕ → ℕ → List ℕ
++seq buf head zero cap = []
++seq buf head (suc n) cap =
++    get_or buf head 0 ∷ seq buf (cond (eqb (head + 1) cap) 0 (head + 1)) n cap
++
+ abbrev pub model : Queue → List ℕ
+
+ model q = seq q.buf q.head q.len (capacity q)
+-
+-abbrev pub seq : List ℕ → ℕ → ℕ → ℕ → List ℕ
+-
+-seq buf head 0 cap = []
+-
+-seq buf head (n + 1) cap =
+-    nth buf head :: seq buf (if head + 1 ≡ cap then 0 else head + 1) n cap
+
+ -- The ghost invariant every Queue carries: the buffer is
+ -- non-empty, head names a real slot, and the count fits. `new`
+@@ -39,7 +38,7 @@
+ -- < capacity) and the no-overflow obligation on head + len
+ -- (head + len < 2 * capacity, with capacity bounded by the
+ -- allocation the Vec actually holds).
+-abbrev pub well_formed : Queue → Prop
++abbrev pub well_formed : Queue → Type 0
+
+ well_formed q =
+     0 < capacity q
