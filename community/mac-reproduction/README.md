@@ -1,6 +1,8 @@
 # Check the Mac 0.4.2 build inputs
 
-[Rebuild the commands and libraries](REBUILD.md#run-the-frozen-recipe)
+[Recover all seven inputs](REBUILD.md#prepare-the-seven-inputs) from the
+public 0.3.2 Mac kit, this repository and the locked Cargo dependencies.
+Then [rebuild the commands and libraries](REBUILD.md#run-the-frozen-recipe)
 in a private directory on Apple Silicon. The check compares a fresh build
 with the fixed local recipe and reports differences from the published
 kit separately. It leaves the installed Homebrew package alone.
@@ -142,8 +144,9 @@ the same frozen build to check the writer and four related compiler crates.
 ## Compare a second Mac with the M2 Max
 
 The [first receipt](builder-m2-max-20270101.json) came from one M2 Max.
-To compare another machine, start the [frozen build](REBUILD.md#run-the-frozen-recipe)
-there with the same trusted inputs. Keep its output on that Mac. Run
+On another Mac, [prepare the inputs](REBUILD.md#prepare-the-seven-inputs)
+and run the [frozen build](REBUILD.md#run-the-frozen-recipe) once.
+Keep its output on that Mac. Run
 these commands on that machine using the same Python, Rust and Apple tools.
 
 ```sh

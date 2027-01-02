@@ -30,11 +30,53 @@ host SHA256 begins `116707cf`. The shipped host begins `6021289d`. The
 original temporary path was not recorded. Neither installation comparison
 justifies substituting one binary for the other.
 
-## Before you start
+## Prepare the seven inputs
 
-The [seven input pins](0.4.2.json) include two older compiler executables.
-You need a trusted copy of those inputs. The released Homebrew binaries
-are the comparison target. They cannot replace the older seeds.
+If you already have [all seven inputs](0.4.2.json), skip to the
+[frozen build](#run-the-frozen-recipe). Otherwise start from a trusted
+checkout of this repository with the `v0.4.2` tag and the
+[matching Mac tools](TOOLCHAIN.md). Keep your Homebrew installation.
+The [0.3.2 Mac archive](https://github.com/parasxos/rattle-arm64/releases/tag/v0.3.2)
+provides the two older compilers and the dependency notices.
+
+Run this from the repository root. Choose a new directory for the inputs.
+
+```sh
+(
+  set -e
+  work=$(mktemp -d)
+  seed="$work/rattle-arm64-0.3.2-macos.tar.gz"
+  curl --proto '=https' --proto-redir '=https' -fLsS -o "$seed" \
+    https://github.com/parasxos/rattle-arm64/releases/download/v0.3.2/rattle-arm64-0.3.2-macos.tar.gz
+  python3.15 -IB community/mac-reproduction/recover.py "$seed" "$HOME/rattle-inputs"
+)
+```
+
+[The helper](recover.py) checks the archive against its SHA256 before
+unpacking it. It reads [three generated sources](GENERATED.md) from this
+checkout and uses Homebrew Cargo to download the crates locked at 0.4.2.
+Append `--vendor /path/to/vendor` for an offline run with those crates.
+Both paths require the same tree digest.
+
+The seed compiler builds the interfaces needed by `compiler/antt` and
+generates the Rust bindings. Only their first comment differs from the
+original supplied file. The helper restores that comment and checks the
+digest before building the static archive offline. Rust includes vendor
+paths in this archive. The helper maps the temporary vendor path back to
+the recorded spelling at compile time. It never uses the original
+directory or edits the compiled archive.
+
+The command requires every digest to match before saving the inputs.
+This step prepares the build. A second Mac still has to build the kit
+and [compare its receipt](README.md#compare-a-second-mac-with-the-m2-max).
+
+On 2 January 2027 the staged recovery on the original M2 Max matched
+all seven pins. The 152,839,144 byte archive matched
+`53c5503ad12c5a7a29d29762cb3b1c65e9fa4695dc76742aa21b062f56403270`.
+The original builder’s copy served only as a comparison. The new build
+used the published seed, 15 sets of interfaces, freshly generated bindings
+and 21 Cargo dependencies. A file with the wrong seed digest was refused
+before extraction. This covers the inputs for the January 1 build.
 
 | Path under `inputs` | Required material |
 | --- | --- |
