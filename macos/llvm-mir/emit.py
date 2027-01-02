@@ -953,6 +953,10 @@ class Body:
             x = self.extend(a, kind, wide, signed)
             y = self.extend(b, kind, wide, signed)
             product = self.value(f"mul {wide} {x}, {y}")
+            # The third and fourth operands are added to the product, which can't overflow it.
+            for more in ops[2:]:
+                z = self.extend(self.integer(more)[2], kind, wide, signed)
+                product = self.value(f"add {wide} {product}, {z}")
             self.store(kind, self.value(f"trunc {wide} {product} to {kind}"), self.at(to, first))
             high = self.value(f"lshr {wide} {product}, {bits}")
             self.store(kind, self.value(f"trunc {wide} {high} to {kind}"), self.at(to, second))

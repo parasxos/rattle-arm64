@@ -1,0 +1,18 @@
+use super::{Measure, Square};
+
+#[derive(Copy, Clone)]
+pub struct Cube(pub u64);
+
+impl Measure for Cube {
+    fn measure(&self) -> u64 {
+        Square(self.0).measure().wrapping_mul(self.0)
+    }
+}
+
+pub fn unit() -> Cube {
+    Cube(1)
+}
+
+pub fn sides() -> u64 {
+    6
+}

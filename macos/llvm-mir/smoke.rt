@@ -26,6 +26,10 @@ fn main() {
     }
     println!("names {text}");
 
+    // 128-bit arithmetic past 64 bits, which the library does with a widening multiply and add.
+    let big = std::hint::black_box(34_028_236_692_093_846_346_337_460_743_176_821_145u128);
+    println!("product {:?}", big.checked_mul(10));
+
     let mut body = BodyBuf::new();
     body.push(&Statement::Label(7));
     body.push(&Statement::Return(Operand::constant(Ty::Usize, 42)));

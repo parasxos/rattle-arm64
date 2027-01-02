@@ -1,0 +1,24 @@
+//! Names that have to be looked up: modules, re-exports, a trait and a macro.
+
+pub mod flat;
+pub mod solid;
+
+pub use flat::{Square, sides as edges};
+pub use solid::*;
+
+pub trait Measure {
+    fn measure(&self) -> u64;
+
+    fn twice(&self) -> u64 {
+        2u64.wrapping_mul(self.measure())
+    }
+}
+
+#[macro_export]
+macro_rules! total {
+    ($($x:expr),*) => {{
+        let sum = 0u64;
+        $( let sum = sum.wrapping_add($crate::Measure::measure(&$x)); )*
+        sum
+    }};
+}

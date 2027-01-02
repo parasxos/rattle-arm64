@@ -3,6 +3,7 @@
 module in dependency order, and links them."""
 import collections
 import concurrent.futures
+import hashlib
 import re
 import shlex
 import shutil
@@ -74,12 +75,34 @@ def mir(kit, units, work):
     return [work / f"{u['name']}.mir" for u in units]
 
 
-def units_of(target, extra=()):
+def generate(antt, work):
+    """The two generated sources that the compiler's command has, as `rattle/build` would hold them:
+    the table's listings, which AnTT prints, and the hash of the compiler's own sources."""
+    tree = ROOT / "rattle"
+    tables = "compiler/backend/aarch64/tables"
+    text = run([antt, "nf", "--whole", "--no-cache", f"{tables}/assembly/src/Print.antt", "text"], tree)
+    made = work / f"build/{tables}/listings/src/lib.rt"
+    made.parent.mkdir(parents=True)
+    made.write_text((tree / tables / "listings/line.rt").read_text() + text.replace('"', ""))
+    units = capture.plan(tree, "compiler/cli/bootstrap")
+    files = {str(p.relative_to(tree)): hashlib.sha256(p.read_bytes()).hexdigest()
+             for p in (tree / "compiler").rglob("*.rt")}
+    files.update({str(p.relative_to(work)): hashlib.sha256(p.read_bytes()).hexdigest()
+                  for p in (work / "build").rglob("*.rt")})
+    hashed = work / "build/compiler/cli/source-hash/src/lib.rt"
+    hashed.parent.mkdir(parents=True)
+    hashed.write_text('#![dialect(Rust)]\npub const HASH: &[u8] = b"'
+                      + capture.compiler_id(units, files) + '";\n')
+
+
+def units_of(target, extra=(), generated=None):
     """The crates below a compiler crate, in dependency order, and then `extra`."""
     tree = ROOT / "rattle"
     found = capture.plan(tree, target)
     for unit in found:
         unit["path"] = tree / unit["source"]
+        if unit["source"].startswith("build/"):
+            unit["path"] = generated / unit["source"]
     return found + list(extra)
 
 

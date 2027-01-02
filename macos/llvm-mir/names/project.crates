@@ -1,0 +1,2 @@
+shapes shapes/src/lib.rt std
+app app/src/main.rt shapes std

@@ -1,0 +1,14 @@
+use crate::Measure;
+
+#[derive(Copy, Clone)]
+pub struct Square(pub u64);
+
+impl Measure for Square {
+    fn measure(&self) -> u64 {
+        self.0.wrapping_mul(self.0)
+    }
+}
+
+pub fn sides() -> u64 {
+    4
+}

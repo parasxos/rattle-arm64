@@ -8,8 +8,34 @@
 
 const uint64_t rat_entry = 0;
 
-// The program's arguments, which the translated programs here don't read.
-uint64_t rt_input_bounds[2], rt_input_bytes[1], rt_input_pointers[1];
+// Where the arguments and the variables lie, as the start code of a Rattle executable records them:
+// the strings of both, one after the other, and a list of their addresses with a null after each
+// kind.
+uint64_t rt_input_bounds[6], rt_input_bytes[1], rt_input_pointers[1];
+
+static int record_inputs(int argc, char **argv, char **envp) {
+    size_t size = 0, envc = 0;
+    for (int i = 0; i < argc; i++) size += strlen(argv[i]) + 1;
+    for (; envp[envc]; envc++) size += strlen(envp[envc]) + 1;
+    char *at = malloc(size);
+    char **list = calloc(argc + envc + 2, sizeof *list);
+    if (at == NULL || list == NULL) return 0;
+    rt_input_bounds[0] = (uint64_t)at;
+    for (int i = 0; i < argc; i++) {
+        list[i] = at;
+        at = stpcpy(at, argv[i]) + 1;
+    }
+    rt_input_bounds[1] = (uint64_t)at;
+    for (size_t i = 0; i < envc; i++) {
+        list[argc + 1 + i] = at;
+        at = stpcpy(at, envp[i]) + 1;
+    }
+    rt_input_bounds[2] = (uint64_t)at;
+    rt_input_bounds[3] = (uint64_t)list;
+    rt_input_bounds[4] = (uint64_t)(list + argc + 1);
+    rt_input_bounds[5] = (uint64_t)(list + argc + envc + 2);
+    return 1;
+}
 
 void rattle_main(void *result);
 
@@ -165,13 +191,16 @@ uint8_t rt_spawn(void (*entry)(void *, void *), void *argument, uint64_t size) {
     return !failed;
 }
 
+// `main` gives nothing, or an exit status in one byte.
+static uint64_t exit_status[2];
+
 static void *run_main(void *unused) {
-    uint64_t result[2];
-    rattle_main(result);
+    rattle_main(exit_status);
     return NULL;
 }
 
-int main(void) {
+int main(int argc, char **argv, char **envp) {
+    if (!record_inputs(argc, argv, envp)) return 125;
     // A thread of our own, for a large stack: a copy of each value lives there.
     pthread_attr_t attributes;
     pthread_attr_init(&attributes);
@@ -179,5 +208,5 @@ int main(void) {
     pthread_t thread;
     if (pthread_create(&thread, &attributes, run_main, NULL) != 0) return 125;
     pthread_join(thread, NULL);
-    return 0;
+    return *(unsigned char *)exit_status;
 }

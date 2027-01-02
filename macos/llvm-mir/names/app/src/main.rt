@@ -1,0 +1,29 @@
+use shapes::*;
+use shapes::solid::{self, sides as faces};
+use shapes::{total, Measure as Sized_};
+
+mod local {
+    pub use shapes::flat::Square as Tile;
+
+    // Hides the glob's `unit`.
+    pub fn unit() -> u64 {
+        1
+    }
+}
+
+use local::{Tile, unit};
+
+fn largest<T: Sized_ + Copy + Drop>(all: &[T]) -> u64 {
+    let mut found = 0u64;
+    for one in all.iter() {
+        found = found.max(one.twice());
+    }
+    found
+}
+
+fn main() {
+    let tiles = [Tile(2), Square(3)];
+    let cube = solid::unit();
+    println!("{} {} {}", largest(&tiles), largest(&[cube, Cube(3)]), total!(Tile(5), cube));
+    println!("{} {} {} {}", edges(), faces(), unit(), <Square as Sized_>::measure(&Square(7)));
+}

@@ -56,3 +56,27 @@ Limits: nothing here is proved. The smoke test runs a small part of what is buil
 translated functions have only been compiled. Values are passed by pointer, not in Rattle's ABI, so
 these modules can't be linked with the compiler's objects. Threads and most system calls are
 written and not tested.
+
+## The compiler's frontend in that host
+
+[hosts.py](hosts.py) builds the compiler's command with the steps that compile, `compiler/cli/bootstrap`,
+twice from one set of sources: once through LLVM as above, and once with the installed kit. AnTT
+prints the table's listings that both need. The script below takes the folder that it makes.
+
+```sh
+python3 -B macos/llvm-mir/hosts.py "$KIT" "$ANTT" /tmp/hosts
+```
+
+[frontend.py](frontend.py) runs the frontend of both on the standard library and on the two crates in
+[names](names), with re-exports, globs, renamed imports, a trait and a macro. Interfaces, codegen
+interfaces and MIR have to be the same byte for byte. Controls: a name that resolves elsewhere
+changes the program's MIR, and both refuse a missing name in the same words. This comparison found a
+fault of the translator (a widening multiply that lost what it adds), which is fixed, and
+`support.py`'s smoke test now has a line for it.
+
+```sh
+python3 -B macos/llvm-mir/frontend.py /tmp/hosts /tmp/frontend
+```
+
+Limits: nothing here is proved, the compiler built here has no optimizer and no prover, and equal
+files show that the two builds behaved alike on these inputs, not that either is right.
