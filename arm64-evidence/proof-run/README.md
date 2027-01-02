@@ -195,6 +195,23 @@ Commit `0a3e4cdcfb40fb52dc8281f6078f86300806147a`, 1 and 2 January 2027, on arm6
 Tests, not proofs, on the same sources: the compiler's 75 compiled suites, and programs of 4.4 GB from the baseline
 generator, Quick and O3. `link/large:constants`, a safe program of 4.5 GB, passes with its proof at each of those levels.
 
+## Since 0.4.3
+
+On 2 January 2027 Quick stopped testing the alignment of a stack slot whose offset is a multiple of the access's width.
+`sp` is a multiple of 16 there, so the slot is aligned. No trust was added. The 274 tests of 0.4.3 and the two size
+programs of Quick were run on that change, in the workspace of the release's run, so a step with unchanged inputs was
+reused. All 276 pass, but not in one run:
+
+- The long run passed 268, 249 of them run again and 19 reused.
+- Seven had no result: the script that frees disk space had deleted theorem files of the library that a verdict reads.
+  They passed in two further runs on the same commit, both verdicts of the compiler among them.
+- `codegen/optimizing/tests/ordered` prints how many plain accesses and barriers Quick writes, and there are none left
+  in its function. With the new expected output it passes. So do 72 other tests of Quick and of what it builds,
+  some of them outside the 276.
+
+As a control, the multiple-of-the-width condition was dropped from the definition and from the code together. Their
+contract still matches, and the lemma that the slot is aligned is refused.
+
 ## By obligation
 
 The parts are those of [PORT.md](../../rattle/compiler/backend/aarch64/PORT.md#what-is-proved), which has the exact statements
