@@ -1,0 +1,144 @@
+{
+  "quick_gates": "incomplete",
+  "kernels": [
+    "antt-checked-98/0.0.0/src-eaceac92ccd33fb7e5fe636c8199dc025e701c3c2388c54933ee75dfce6a8a14.bid-904840426a6548e22c779e26f93caca3e7d6feff"
+  ],
+  "gates": {
+    "link": {
+      "xml": "passed",
+      "missing": [],
+      "invalid": [],
+      "kernels": [
+        "antt-checked-98/0.0.0/src-eaceac92ccd33fb7e5fe636c8199dc025e701c3c2388c54933ee75dfce6a8a14.bid-904840426a6548e22c779e26f93caca3e7d6feff"
+      ],
+      "source": "9e7da331575dd0376faacf3974debb8fcfefedd72b45b47b0fc8bd79abc0b245",
+      "checked": {
+        "specs.Memory": [
+          "IsLinkedBody"
+        ],
+        "crate-proofs.Answers.Root": [
+          "link-returns-clause-body",
+          "link-returns-then-is_small-clause-body",
+          "link-returns-clause-succeeds",
+          "link-returns-then-is_small-clause-succeeds",
+          "write-returns-clause-body",
+          "write-returns-clause-succeeds"
+        ],
+        "crate-proofs.Answers.Elf": [
+          "elf-write-returns-clause-body"
+        ],
+        "crate-needs": [
+          "link-returns-clause-body",
+          "link-returns-then-is_small-clause-body",
+          "link-returns-clause-succeeds",
+          "link-returns-then-is_small-clause-succeeds",
+          "write-returns-clause-body",
+          "write-returns-clause-succeeds",
+          "elf-write-returns-clause-body"
+        ]
+      },
+      "target": "//compiler/backend/aarch64/proofs/link:link_test",
+      "state": "mismatch",
+      "matched": false,
+      "log": "pending"
+    },
+    "codegen": {
+      "xml": "passed",
+      "missing": [],
+      "invalid": [],
+      "kernels": [
+        "antt-checked-98/0.0.0/src-eaceac92ccd33fb7e5fe636c8199dc025e701c3c2388c54933ee75dfce6a8a14.bid-904840426a6548e22c779e26f93caca3e7d6feff"
+      ],
+      "source": "31d53cb97c0e6658a05076e4862a975ba4dd69753a5928c3a852343ada14521f",
+      "checked": {
+        "specs.Internal.Pieces": [
+          "IsLinkOf"
+        ],
+        "crate-proofs.Answers.Linked": [
+          "linked-link_with-returns"
+        ],
+        "crate-needs": [
+          "linked-link_with-returns"
+        ]
+      },
+      "target": "//compiler/backend/aarch64/proofs/codegen:codegen_test",
+      "state": "mismatch",
+      "matched": false,
+      "log": "pending"
+    },
+    "specialized": {
+      "xml": "missing",
+      "missing": [
+        "contracts",
+        "theorem",
+        "typing",
+        "specs.Driver",
+        "specs.Lemmas.Items.Theorem"
+      ],
+      "invalid": [],
+      "kernels": [],
+      "source": "5292f37848aab8fd27333e93ef2411974249824c7b8b4b9f51c051a6f5f0459c",
+      "checked": {},
+      "target": "//compiler/backend/aarch64/proofs/specialized:specialized_test",
+      "state": "pending",
+      "matched": true,
+      "log": "pending"
+    },
+    "specializing": {
+      "xml": "missing",
+      "missing": [
+        "contracts",
+        "theorem",
+        "typing",
+        "specs.Internal.Parts",
+        "specs.Lemmas.Joining",
+        "crate-proofs.Answers.Root",
+        "crate-needs"
+      ],
+      "invalid": [],
+      "kernels": [],
+      "source": "9ec75a8d0b834f736772697c790ab7c1e591172c6411a92b9b04f37a9b84ca86",
+      "checked": {},
+      "target": "//compiler/backend/build/specializing:specializing_test",
+      "state": "pending",
+      "matched": true,
+      "log": "pending"
+    },
+    "backend": {
+      "xml": "missing",
+      "missing": [
+        "contracts",
+        "theorem",
+        "typing",
+        "crate-needs"
+      ],
+      "invalid": [],
+      "kernels": [],
+      "source": "15c9268d62da0b00504bbc0830cdd6c1f78dbc506d4a92ecb0eded40ab3778f1",
+      "checked": {},
+      "target": "//compiler/backend/aarch64/proofs/build:backend_test",
+      "state": "pending",
+      "matched": true,
+      "log": "pending"
+    },
+    "macquick": {
+      "xml": "missing",
+      "missing": [
+        "contracts",
+        "theorem",
+        "typing",
+        "specs.Quick",
+        "specs.BuiltBeside",
+        "specs.BuiltQuick"
+      ],
+      "invalid": [],
+      "kernels": [],
+      "source": "a68544c92b2ce62e22d0295447ca2d10835c7cf65732afd1103a4921c3ff122a",
+      "checked": {},
+      "target": "//compiler/backend/aarch64/proofs/refinement/macquick:macquick_test",
+      "state": "mismatch",
+      "matched": false,
+      "log": "pending"
+    }
+  }
+}

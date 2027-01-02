@@ -5,6 +5,12 @@ If a compiler replaced both programs with a constant, checking the exit
 status would miss the difference. Here the second file must actually call
 the byte specialization and return through it.
 
+The [compiler proof](../../../arm64-evidence/quick/quick-run/README.md)
+answers a separate question. Given the successful Quick stage's two
+contracts and the foreign code premises, it derives the specialized form
+and link for the bytes that attempt returned. A baseline retry cannot
+inherit the Quick result. The file checks below use the earlier 0.4.2 kit.
+
 Use the 0.4.2 Homebrew kit with the packed core proof and a trusted
 [0.4.2 rebuild](../../../community/mac-reproduction/REBUILD.md). Set
 `out` to the build output containing `gen2` and `sources`. The current

@@ -1,0 +1,6 @@
+//compiler/backend/aarch64/proofs/build:backend_test PASSED in 0.0s
+//compiler/backend/aarch64/proofs/codegen:codegen_test PASSED in 0.2s
+//compiler/backend/aarch64/proofs/link:link_test PASSED in 0.0s
+//compiler/backend/aarch64/proofs/refinement/macquick:macquick_test PASSED in 0.0s
+//compiler/backend/aarch64/proofs/specialized:specialized_test PASSED in 0.1s
+//compiler/backend/build/specializing:specializing_test PASSED in 0.1s

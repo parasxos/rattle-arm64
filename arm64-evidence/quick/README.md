@@ -5,6 +5,10 @@ development generator), by the baseline generator and by rustc, and compares
 what each function gives. It also names the functions that Quick leaves to
 the baseline generator.
 
+For the proof of what one successful Quick attempt returns, see
+[the six compiler checks](quick-run/README.md). The [Mac file example](../../macos/proofs/quick/README.md)
+follows a real specialized call through a request to exit with 42.
+
 On an Apple M2 Max with macOS 27.3, Quick, the baseline and rustc 1.100.1
 agreed on every function and every trap case, with main's compiler of
 28 December 2026 ([main.json](main.json)) and with the released 0.3.0 kit

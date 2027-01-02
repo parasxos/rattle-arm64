@@ -1,0 +1,110 @@
+{
+  "link": {
+    "xml": "passed",
+    "missing": [
+      "specs.Memory",
+      "crate-proofs.Answers.Root",
+      "crate-proofs.Answers.Elf",
+      "crate-needs"
+    ],
+    "invalid": [],
+    "kernels": [],
+    "source": "9e7da331575dd0376faacf3974debb8fcfefedd72b45b47b0fc8bd79abc0b245",
+    "checked": {}
+  },
+  "codegen": {
+    "xml": "passed",
+    "missing": [
+      "specs.Internal.Pieces",
+      "crate-proofs.Answers.Linked",
+      "crate-needs"
+    ],
+    "invalid": [],
+    "kernels": [],
+    "source": "31d53cb97c0e6658a05076e4862a975ba4dd69753a5928c3a852343ada14521f",
+    "checked": {}
+  },
+  "specialized": {
+    "xml": "passed",
+    "missing": [],
+    "invalid": [],
+    "kernels": [
+      "antt-checked-98/0.0.0/src-eaceac92ccd33fb7e5fe636c8199dc025e701c3c2388c54933ee75dfce6a8a14.bid-904840426a6548e22c779e26f93caca3e7d6feff"
+    ],
+    "source": "5292f37848aab8fd27333e93ef2411974249824c7b8b4b9f51c051a6f5f0459c",
+    "checked": {
+      "specs.Driver": [
+        "AreBuiltFast"
+      ],
+      "specs.Lemmas.Items.Theorem": [
+        "items_are_built_fast"
+      ]
+    }
+  },
+  "specializing": {
+    "xml": "passed",
+    "missing": [],
+    "invalid": [],
+    "kernels": [
+      "antt-checked-98/0.0.0/src-eaceac92ccd33fb7e5fe636c8199dc025e701c3c2388c54933ee75dfce6a8a14.bid-904840426a6548e22c779e26f93caca3e7d6feff"
+    ],
+    "source": "9ec75a8d0b834f736772697c790ab7c1e591172c6411a92b9b04f37a9b84ca86",
+    "checked": {
+      "specs.Internal.Parts": [
+        "BuildsFast",
+        "HasFastForm"
+      ],
+      "specs.Lemmas.Joining": [
+        "fast_of_code",
+        "fast_of_verdict"
+      ],
+      "crate-proofs.Answers.Root": [
+        "build_with-returns-clause-quick"
+      ],
+      "crate-needs": [
+        "build_with-returns-clause-quick",
+        "build-returns-clause-quick"
+      ]
+    }
+  },
+  "backend": {
+    "xml": "passed",
+    "missing": [],
+    "invalid": [],
+    "kernels": [
+      "antt-checked-98/0.0.0/src-eaceac92ccd33fb7e5fe636c8199dc025e701c3c2388c54933ee75dfce6a8a14.bid-904840426a6548e22c779e26f93caca3e7d6feff"
+    ],
+    "source": "15c9268d62da0b00504bbc0830cdd6c1f78dbc506d4a92ecb0eded40ab3778f1",
+    "checked": {
+      "crate-needs": [
+        "quick-executable-returns-clause-quick",
+        "quick-executable-returns-clause-fresh"
+      ]
+    }
+  },
+  "macquick": {
+    "xml": "passed",
+    "missing": [],
+    "invalid": [],
+    "kernels": [
+      "antt-checked-98/0.0.0/src-eaceac92ccd33fb7e5fe636c8199dc025e701c3c2388c54933ee75dfce6a8a14.bid-904840426a6548e22c779e26f93caca3e7d6feff"
+    ],
+    "source": "a68544c92b2ce62e22d0295447ca2d10835c7cf65732afd1103a4921c3ff122a",
+    "checked": {
+      "specs.Quick": [
+        "HasQuickForm",
+        "mac_follows_quick",
+        "mac_fair_quick",
+        "mac_witness_quick"
+      ],
+      "specs.BuiltBeside": [
+        "mac_follows_built_beside"
+      ],
+      "specs.BuiltQuick": [
+        "quick_of_form",
+        "quick_of_build",
+        "quick_of_success"
+      ]
+    }
+  }
+}

@@ -1,5 +1,8 @@
 # Check an existing Quick proof run
 
+The [2 January run](quick-run/README.md) includes the six observations,
+the final test results and a command to compare them with this checkout.
+
 [The collector](bazel.py) reads six Bazel targets. It starts no build and
 does no kernel replay. Use the original Rattle workspace with its
 `bazel-bin` and `bazel-testlogs`, the log of that same invocation and
