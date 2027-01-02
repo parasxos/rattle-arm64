@@ -96,6 +96,14 @@ python3 -B macos/llvm-mir/complete.py /tmp/hosts /tmp/complete \
 With `--target compiler/cli/bootstrap` it makes the bootstrap compiler instead, without optimizer
 and prover, and needs neither file.
 
+[rebuild.py](rebuild.py) has the native-built compiler compile the same target, and compares every
+file, the executable among them, with those of `complete.py`. Control: a changed constant changes its
+crate's files. What the two builds trust together is listed at the top of the script.
+
+```sh
+python3 -B macos/llvm-mir/rebuild.py /tmp/hosts /tmp/complete /tmp/rebuild --bundle "$BUNDLE"
+```
+
 Limits: nothing here is proved about these compilers. The proved program is proved by the command's
 own checker, which is the Rust code of the bridge and was not built here, and no theorem covers the
 command, its baseline objects or the link. The MIR that the LLVM-built compiler comes from was
