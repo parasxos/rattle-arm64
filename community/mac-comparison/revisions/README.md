@@ -67,3 +67,45 @@ project testing. The parent command's new reference to `test --help`
 does not add a flag to the project builder. The reader now refuses the
 generic help response in the test slot. Retain the original response with
 the refusal record and use `[absent]` only after a behavior check.
+
+## Live editing in 0.4.3
+
+On 2 January 2027, the Homebrew kit on the same M2 Max gained a
+browser starter. MPE already opened a local web app. Its formula and
+the four measured help texts stayed unchanged. The earlier comparison
+included only the compiler and driver help for MPE. We captured the
+live and trace commands on both sides of this upgrade too.
+
+The [release record](upgrade-20270102.json) lists the words that
+appeared in help. For example, `--trace` appears in the trace help
+because it describes how to start `rattle-live web`. The reference to
+`project --help` also shows up in the parent command. Counting those
+words would overstate what changed.
+
+From the repository root with 0.4.3 installed, run each check separately
+on a Mac desktop. Safari needs Remote Automation enabled. The canvas
+check uses Chrome.
+
+```sh
+kit="$(brew --prefix rattle-arm64)/libexec"
+python3 -IB macos/package/dev/live/web_smoke.py "$kit" --safari
+python3 -IB macos/package/dev/live/web_smoke.py "$kit" --canvas
+python3 -IB macos/package/dev/live/smoke.py "$kit"
+```
+
+In Safari the counter kept 10 through a saved edit and reload. A click
+made 17. Undo restored the old increment and the next click made 27.
+The canvas kept both views ticking through a rejected edit. The
+AppKit counter also passed its click, migration and undo checks.
+
+All five `--version --json` results identified the same compiler,
+source revision and SDK. The starter listed the same test ID as 0.4.2.
+The new test help offers `--workspace` for several crates or members.
+These checks do not compare workspace coverage between ports.
+
+The [first checked build](first-20270102.json) took 30.072 seconds.
+It used the installed proof records and an empty user home. Run
+`python3 -IB macos/package/dev/first_result.py --scenarios` to
+repeat it. The library check and the click ran after timing. This
+measurement excludes installation and uses a Max chip. It cannot
+establish first use time on a base Mac.

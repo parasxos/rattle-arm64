@@ -1,0 +1,202 @@
+{
+  "add": [],
+  "changes": [
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-live --canvas",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-live --tick",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-live --web",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-mac --help",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-mac --json",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-mac --version",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-mac test --workspace",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-trace --demo",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-trace --event",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-trace --follow",
+      "port": "ours"
+    },
+    {
+      "after": true,
+      "before": null,
+      "key": "rattle-trace --trace",
+      "port": "ours"
+    }
+  ],
+  "environment_changed": false,
+  "from_date": "2027-01-01",
+  "help_sha256": {
+    "0.4.2": {
+      "rattle": "bd458caa27affde8b02884fffbb65e66ae853f4a47e465738c711902f38aca37",
+      "rattle-live": "1712c4ca02535e32275d850f2ad0e5f8864ce5e013cdc234e1892e0be5984ad6",
+      "rattle-mac": "feeb56799b0fc709e21c730926c84db2a9f01f145b23c75ba2966eaeaf3c8043",
+      "rattle-mac test": "34140ad066fff5f503f6fdf1da57fe13171e9d1733423ba8ec812e5d3c51a3c8",
+      "rattle-trace": "2b39d4dc7de64046ad9c7a5a4132edb9d534f1b07b650f7d667fb862e43d7dd9"
+    },
+    "0.4.3": {
+      "rattle": "bd458caa27affde8b02884fffbb65e66ae853f4a47e465738c711902f38aca37",
+      "rattle-live": "0085607702c05e43b9010a89d076f23ed1ab54dafdc525753a3bfee9b4a7596c",
+      "rattle-mac": "b1238990e0bc9ac81793c7cee48fc9c8b0fa29c0979a878dde3afba71ee35b99",
+      "rattle-mac test": "cc130ba9549bcb9014ba18f595e71f6b8bbffc0faf383817996ed66d518e2313",
+      "rattle-trace": "8d506e54e13d7998b74a133796591058a3e2f1ac53e7da765ec4926638bdfc82"
+    },
+    "2026.12.30": {
+      "rattle": "0b13f044f0917ac78ced04b6fbd5512dfd8037bb88a3f0dd9010ffdc6146a7cc",
+      "rattle-live": "84b7a21233b616bed5bb6047db236a332e605aafd4da6623034739fb30fb70aa",
+      "rattle-mac": "4515ca34096197dc7ce2ec5beb729f93ec93dd35d63916d0405f6c90da62396a",
+      "rattle-trace": "0f5696b8a3c7a39784a79b3184062df5fb505be1d5098f1ccbc7cd7f8244de85"
+    }
+  },
+  "host": "Apple M2 Max, macOS 27.3 (26C62), arm64",
+  "identity": {
+    "arch": "arm64",
+    "commands": [
+      "rattle",
+      "rattle-live",
+      "rattle-mac",
+      "rattle-mac test",
+      "rattle-trace"
+    ],
+    "commit": "0a3e4cdcfb40fb52dc8281f6078f86300806147a",
+    "minimum": "26.0",
+    "mixed": false,
+    "version": "0.4.3"
+  },
+  "list": {
+    "0.4.2": {
+      "last_line": "9d1ef3827a24c4c3 app::check_answer",
+      "status": 0
+    },
+    "0.4.3": {
+      "last_line": "9d1ef3827a24c4c3 app::check_answer",
+      "status": 0
+    },
+    "arguments": [
+      "test",
+      "app.crates",
+      "--list"
+    ],
+    "inputs": {
+      "app.crates": "570b95c0f61b75f5caa799c7bb7bd56fe0d1db9ab0754b33d79d35cd2d1697a8",
+      "main.rt": "54be01466960a450c8646b4798d04af87323130407becb26d51fec90732103f7"
+    }
+  },
+  "live": {
+    "appkit": [
+      "PASS single-command watcher and AppKit startup, click and shutdown",
+      "PASS relocated commands, help and exact Rattle declaration",
+      "PASS AppKit Win clicks, matching selected Rattle branches, stale action refusal",
+      "PASS native watch, rejected edit, migration 10 to [10], rollback [30] to 30, win 40",
+      "PASS LLVM counter in a separate session",
+      "PASS native C probe, source marker and PC, HTML, stale source rejection, event 3 changed 21 to 28"
+    ],
+    "canvas": [
+      "PASS two views, 30 continuous ticks, speeds {1: 7, 2: 7, 3: 3}, failed edit and recovery"
+    ],
+    "receive": {
+      "apply": "migrated local data",
+      "preview": "unchanged",
+      "received_sha256": "089cb983957fd2ba9d1355fdd47d1499668985a87fd4d91d2b4361d5c456c88a",
+      "undo": "restored files, program and data",
+      "wrong_base": "refused before build or execution"
+    },
+    "safari": [
+      "PASS web starter, source trace, state, edit, reload and undo"
+    ]
+  },
+  "releases": {
+    "mpe": [
+      {
+        "formula": "https://raw.githubusercontent.com/punnerud/homebrew-rattle/5033c7079cc144a4806085d04f101d0661576787/Formula/rattle-macos.rb",
+        "sha256": "92b9cfa499bab2ccebbcddd047a60396bb44ccdca359f9aeb2a4db32086e33d3",
+        "source": "c676bd1a9c7bed3dc210485ce60e24fa589e6dcb",
+        "version": "2026.12.30"
+      },
+      {
+        "formula": "https://raw.githubusercontent.com/punnerud/homebrew-rattle/5033c7079cc144a4806085d04f101d0661576787/Formula/rattle-macos.rb",
+        "sha256": "92b9cfa499bab2ccebbcddd047a60396bb44ccdca359f9aeb2a4db32086e33d3",
+        "source": "c676bd1a9c7bed3dc210485ce60e24fa589e6dcb",
+        "version": "2026.12.30"
+      }
+    ],
+    "ours": [
+      {
+        "formula": "https://raw.githubusercontent.com/parasxos/homebrew-tap/0e910d7d09197437dfda7b296394e79f55ab779c/Formula/rattle-arm64.rb",
+        "sha256": "72a111c6b37e74c18753771eb380c32b9dcc4fc9631511f2f7251a6c7ecf5588",
+        "source": "5682cfff3f6e0c4182c35f7bc048be98712c1c17",
+        "version": "0.4.2"
+      },
+      {
+        "formula": "https://raw.githubusercontent.com/parasxos/homebrew-tap/baad3874d3328e970dba17a0eb750dc01abae6ab/Formula/rattle-arm64.rb",
+        "sha256": "3bed4661715155f7ec0c55ade55f86d6e30d39cd392c6c514da36b45bfd6dee7",
+        "source": "0a3e4cdcfb40fb52dc8281f6078f86300806147a",
+        "version": "0.4.3"
+      }
+    ]
+  },
+  "review_help": [
+    [
+      "ours",
+      "rattle-live"
+    ],
+    [
+      "ours",
+      "rattle-mac test"
+    ],
+    [
+      "ours",
+      "rattle-mac"
+    ],
+    [
+      "ours",
+      "rattle-trace"
+    ]
+  ],
+  "sdk": "MacOSX 27.3 (26C57), Xcode 27.3 (27C47)",
+  "to_date": "2027-01-02"
+}

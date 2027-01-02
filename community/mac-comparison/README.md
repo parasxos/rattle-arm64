@@ -3,6 +3,10 @@
 [Read the results from one M2 Max](measured.md), including the warm edit,
 proof settings, failures and live counter.
 
+[What changed in 0.4.3](revisions/README.md#live-editing-in-043)
+includes the Safari counter and the first checked build on this Mac.
+The original timings and the optional choice trial still use 0.4.2.
+
 Use the [frozen inputs](pins.json) for Rattle ARM64 0.4.2 and Rattle MPE
 2026.12.30. Both ports provide a command called `rattle-mac`. Select the
 two absolute paths explicitly and use a separate work directory for each.

@@ -71,17 +71,17 @@ build or a hardware measurement counts separately from a compiler choice.
 
 The [sample change](../../macos/page/exchange-example.json) edits two files
 and migrates a counter. Review it first. To try it from the checkout root
-with Homebrew 0.4.2, use the repository's [receiver](../../macos/page/test_exchange.py).
+with Homebrew 0.4.3, use the [installed receiver](../../macos/package/dev/live/README.md).
 It works on a temporary project and needs no server.
 
 ```sh
 export RATTLE_PREFIX="$(brew --prefix rattle-arm64)/libexec"
 echo '089cb983957fd2ba9d1355fdd47d1499668985a87fd4d91d2b4361d5c456c88a  macos/page/exchange-example.json' | shasum -a 256 -c - &&
-  "$RATTLE_PREFIX/tools/python3" -B macos/page/test_exchange.py --receive macos/page/exchange-example.json
+  "$RATTLE_PREFIX/tools/python3" -B macos/page/test_exchange.py --installed --receive macos/page/exchange-example.json
 ```
 
 Look for a refused wrong base, an unchanged preview, a migration of local
-data and then restoration of the files, program and data. A kit with the
-[installed exchange command](../../macos/package/dev/live/README.md) can
-also run the same receiver with `--installed`. The two runs exercise
-different launchers. Keep the kit version and command with your result.
+data and then restoration of the files, program and data. With 0.4.2
+omit `--installed` to use the [checkout receiver](../../macos/page/test_exchange.py).
+Keep the kit version and command with your result. This separate check
+does not change the pinned versions for the choice trial.
