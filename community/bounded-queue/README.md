@@ -27,10 +27,31 @@ rattle-mac queue.crates --prove --library
 ```
 
 The interface and contracts passed. The theorem step stopped with 11
-diagnostics. The queue is **unproved**. The first useful goal is
-`size`. It promises that the count fits the buffer. Its input facts only
-give ranges for the integers and the vector. The struct still needs to
-carry the invariant that relates the count and the buffer across method calls.
+diagnostics. Consider `size`. It promises that the count fits the buffer.
+Its input facts only give ranges for the integers and the vector.
 
-The patch is a proposed change to the original project and carries its
-[MIT licence](LICENSE). It does not modify the proof file.
+## Carry the bounds across calls
+
+The [next patch](invariant.patch) adds a ghost field requiring the head
+to be inside the buffer and the count to fit. This makes construction
+and updates responsible for maintaining the bounds. It also supplies
+the constructor's loop invariant and decreasing measure and uses the
+generated names for the constructor and size proofs.
+
+After applying the first patch, start again at the project repository root.
+
+```sh
+git apply --check /path/to/invariant.patch &&
+  git apply /path/to/invariant.patch
+cd projects/bounded-queue
+rattle-mac queue.crates --prove --library
+```
+
+The checker no longer listed the size, constructor, indexing or overflow
+goals. Four return goals remained out of 18, two in `push`, one in `pop`
+and one in `peek`. It also reported three unresolved proof names and
+a failed roundtrip tactic. The command exited 1. The queue is **unproved**.
+One useful next lemma would show that `seq buf head n cap` has length
+`n` by induction, allowing the head to vary at each step.
+
+Both proposed patches carry the original project's [MIT licence](LICENSE).

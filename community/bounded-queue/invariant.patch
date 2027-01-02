@@ -1,0 +1,57 @@
+--- a/projects/bounded-queue/src/lib.rt
++++ b/projects/bounded-queue/src/lib.rt
+@@ -43,6 +43,7 @@
+     buf: Vec<u64>,
+     head: usize,
+     len: usize,
++    ghost bounded: { head < length buf × len ≤ length buf },
+ }
+
+ impl Queue {
+--- a/projects/bounded-queue/proofs/Lib.antt
++++ b/projects/bounded-queue/proofs/Lib.antt
+@@ -9,15 +9,16 @@
+ mod proofs ⦃this_target : ThisTarget⦄ where
+
+ use Rattle.bounded_queue.crate.needs as needs
++pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic
+
+ -- `new`: loop invariant — buf holds buf.len() zero slots and
+ -- buf.len() ≤ capacity; measure (capacity - buf.len()) decreases.
+ -- Exit: length buf ≡ capacity, head = 0 < capacity (the requires
+ -- clause), len = 0, so model ≡ [] by seq's base case and
+ -- well_formed holds by arithmetic.
+-pub new {𝓁} : needs.new-needs {𝓁}
++pub impl-Queue-new-returns {𝓁} : needs.impl-Queue-new-returns-goal {𝓁}
+
+-new = record { returns = λ known. grind_qf }
++impl-Queue-new-returns known = grind_qf
+
+ -- `push`: two branch families.
+ -- - Full (len = capacity): the return precedes any mutation, so
+@@ -63,9 +64,9 @@
+
+ -- `size`: the result is len by definition; the bound is
+ -- well_formed's third component.
+-pub size {𝓁} : needs.size-needs {𝓁}
++pub impl-Queue-size-returns {𝓁} : needs.impl-Queue-size-returns-goal {𝓁}
+
+-size = record { returns = λ known. grind_qf }
++impl-Queue-size-returns known = grind_qf
+
+ -- `push_pop_roundtrip`: composition, not search. push on an
+ -- empty queue (model ≡ [], so size 0 < capacity by well_formed)
+--- /dev/null
++++ b/projects/bounded-queue/proofs/Invariants.antt
+@@ -0,0 +1,11 @@
++from RattleGenerated.Prelude use ThisTarget
++mod invariants ⦃this_target : ThisTarget⦄ where
++
++from Rattle.bounded_queue.crate.given use impl-Queue-new-given
++from RattleGenerated.Prelude use length, ◌-◌, ◌≤◌
++
++abbrev pub impl-Queue-new {𝓁} : impl-Queue-new-given {𝓁, _}
++impl-Queue-new = record {
++  loop-buf = λ now. length now.buf ≤ now.capacity;
++  loop-buf-measure = λ now. now.capacity - length now.buf;
++}
