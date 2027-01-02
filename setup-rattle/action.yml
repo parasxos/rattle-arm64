@@ -2,7 +2,7 @@ name: Set up Rattle on Apple Silicon
 description: Set up a pinned Mac kit and build a project or check the bundled hello program.
 inputs:
   version:
-    description: Pinned Mac package version (0.4.2 or 0.4.1).
+    description: Pinned Mac package version (0.4.3, 0.4.2 or 0.4.1).
     default: '0.4.2'
   project:
     description: Path to a trusted .rt or .crates file. Omit for the bundled hello.
@@ -17,7 +17,7 @@ inputs:
     description: Add this kit's bin directory to PATH in subsequent steps.
     default: 'false'
   run-tests:
-    description: Also run rattle-mac test on the project. Requires 0.4.2.
+    description: Also run rattle-mac test on the project. Requires 0.4.2 or 0.4.3.
     default: 'false'
 outputs:
   cache-hit:

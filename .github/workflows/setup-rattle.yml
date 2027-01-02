@@ -8,6 +8,12 @@ on:
       - macos/package/dev/test-example/**
       - .github/workflows/setup-rattle.yml
   workflow_dispatch:
+    inputs:
+      version:
+        description: Rattle version to install and test
+        type: choice
+        default: '0.4.2'
+        options: ['0.4.2', '0.4.3']
 
 permissions:
   contents: read
@@ -16,6 +22,8 @@ jobs:
   install:
     runs-on: macos-26
     timeout-minutes: 20
+    env:
+      TEST_VERSION: ${{ inputs.version || '0.4.2' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -25,6 +33,8 @@ jobs:
             macos/package/dev/test-example
       - uses: ./setup-rattle
         id: rattle
+        with:
+          version: ${{ env.TEST_VERSION }}
       - name: Check the project MIR and run the example from the returned paths
         env:
           PREFIX: ${{ steps.rattle.outputs.prefix }}
@@ -32,7 +42,7 @@ jobs:
           VERSION: ${{ steps.rattle.outputs.version }}
         run: |
           set -euo pipefail
-          test "$VERSION" = 0.4.2
+          test "$VERSION" = "$TEST_VERSION"
           "$PREFIX/bin/rattle-mac" "$KIT/examples/hello.crates" -o "$RUNNER_TEMP/project" 2>&1 | tee "$RUNNER_TEMP/build.log"
           grep -Fxq 'Program MIR checked. No Mac process theorem covers the executable.' "$RUNNER_TEMP/build.log"
           "$RUNNER_TEMP/project" > "$RUNNER_TEMP/result.txt"
@@ -46,7 +56,7 @@ jobs:
       - uses: ./setup-rattle
         id: project
         with:
-          version: '0.4.2'
+          version: ${{ env.TEST_VERSION }}
           project: 'new project/app.crates'
           proof: checked
           run-tests: 'true'
@@ -67,8 +77,12 @@ jobs:
           KIT: ${{ steps.rattle.outputs.kit }}
         run: |
           set -euo pipefail
-          # HOST.sha256, bin/rattle-host from the 0.4.2 package at e6af3f25c846.
-          pin=6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8
+          # HOST.sha256, bin/rattle-host from each pinned kit.
+          case "$TEST_VERSION" in
+            0.4.2) pin=6021289df967dd6fa3c72d20e9d9232014cf8805835367e63a300f18463784d8 ;;
+            0.4.3) pin=669dccaaeaa7df05dd8eb9c972bf0fc20a8bcd1e3d30ec8b3dd17d2cb71db182 ;;
+            *) exit 1 ;;
+          esac
           actual=$(shasum -a 256 < "$KIT/bin/rattle-host")
           test "${actual%% *}" = "$pin"
           altered=$(mktemp "$RUNNER_TEMP/altered.XXXXXXXX")

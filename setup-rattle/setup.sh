@@ -10,13 +10,16 @@ fail() { echo "::error::$1" >&2; exit 1; }
 
 version=$RATTLE_VERSION
 case "$version" in
+  0.4.3)
+    revision=baad3874d3328e970dba17a0eb750dc01abae6ab
+    digest=3bed4661715155f7ec0c55ade55f86d6e30d39cd392c6c514da36b45bfd6dee7 ;;
   0.4.2)
     revision=0e910d7d09197437dfda7b296394e79f55ab779c
     digest=72a111c6b37e74c18753771eb380c32b9dcc4fc9631511f2f7251a6c7ecf5588 ;;
   0.4.1)
     revision=4e67040971a326c1611e0be476a2607f33e5ef61
     digest=12755ddf2b623675e4fbf113a965a8031010c227795b0173b6e839f948746edc ;;
-  *) fail 'Select a pinned Rattle version, 0.4.2 or 0.4.1.' ;;
+  *) fail 'Select a pinned Rattle version, 0.4.3, 0.4.2 or 0.4.1.' ;;
 esac
 case "$RATTLE_PROOF" in
   checked) mode=--prove ;;
@@ -32,7 +35,8 @@ if [[ -n $project ]]; then
   [[ -f $project && ( $project == *.rt || $project == *.crates ) ]] || fail 'Point project to an existing .rt or .crates file.'
 fi
 if [[ $RATTLE_TESTS == true ]]; then
-  [[ -n $project && $version == 0.4.2 ]] || fail 'run-tests needs project and 0.4.2.'
+  [[ -n $project && ( $version == 0.4.2 || $version == 0.4.3 ) ]] ||
+    fail 'run-tests needs project and 0.4.2 or 0.4.3.'
 fi
 
 rack="$(brew --cellar)/rattle-arm64"
