@@ -28,6 +28,8 @@ def phase(name, command):
                                     for line in job.stdout.splitlines())
         if job.returncode == 0:
             result["status"] = "passed" if result["mir_checked"] else "no_verdict"
+        elif job.returncode == 2:
+            result["status"] = "not_run"  # No usable proof records, and the build says what to do.
     elif job.returncode == 0:
         counts = re.search(rb"(?:^|\n)(\d+) passed, 0 failed, (\d+) ignored\s*\Z", job.stdout)
         result["status"] = "no_tests"
@@ -43,6 +45,8 @@ def main():
     parser.add_argument("input", type=Path, help="a .rt program or a .crates project with a main")
     parser.add_argument("--json", action="store_true", help="write the summary as JSON on stdout")
     parser.add_argument("--workspace", action="store_true", help="test all crates instead of just the last")
+    parser.add_argument("--prove", action="store_true",
+                        help="without proof records, prove the libraries here (about 30 minutes)")
     args = parser.parse_args()
     source = args.input.resolve()
     if not source.is_file() or source.suffix not in (".rt", ".crates"):
@@ -51,7 +55,7 @@ def main():
         parser.error("--workspace requires a .crates file")
     mac = Path(__file__).resolve().parents[4] / "bin/rattle-mac"
     with tempfile.TemporaryDirectory() as work:
-        proof = phase("proof", [mac, source, "--prove", "-o", Path(work) / "program"])
+        proof = phase("proof", [mac, source, *["--prove"] * args.prove, "-o", Path(work) / "program"])
     tests = phase("tests", [mac, "test", source] + (["--workspace"] if args.workspace else []))
     ok = proof["status"] == tests["status"] == "passed"
     if args.json:

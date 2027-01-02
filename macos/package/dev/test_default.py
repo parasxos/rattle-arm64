@@ -47,6 +47,19 @@ class Default(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (0, expected + "\n"), done.stderr)
         self.assertEqual("no theorem covers it" in done.stderr, noted, done.stderr)
 
+    def test_a_report_proves_no_library_unasked(self):
+        (self.kit / "share/rattle/host/tests").mkdir()
+        shutil.copy(HERE / "host/check_and_test.py", self.kit / "share/rattle/host/tests/report.py")
+        # The build that finds no records: it stops with 2, unless somebody typed --prove.
+        (self.kit / "share/rattle/host/build.py").write_text(
+            "import sys\nif '--default' in sys.argv: sys.exit(2)\nprint('Program MIR checked. So it says.')\n")
+        source = self.kit / "main.rt"
+        source.write_text("fn main() {}\n")
+        for words, expected in ([], "not_run"), (["--prove"], "passed"):
+            done = self.run_it("report", source, "--json", *words)
+            self.assertEqual(json.loads(done.stdout)["proof"]["status"], expected, done.stderr)
+            self.assertEqual(done.returncode, 1)
+
     def test_a_plain_build_checks_proofs(self):
         self.started(["a.rt", "-o", "a"], "build.py --prove --default a.rt -o a", False)
         self.started(["p.crates", "-o", "a", "--run", "--", "--unproved"],
