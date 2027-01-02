@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Check the native signature layer of a local 0.4.2 Homebrew installation offline."""
+"""Check the native signature layer of a local 0.4.2 or 0.4.3 Homebrew installation offline."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -12,6 +13,14 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import darwin_signatures
 from delivery import COMMIT, RECORD, digest
+
+SOURCE_043 = "0a3e4cdcfb40fb52dc8281f6078f86300806147a"
+# Pin the records themselves so dropping an entry cannot shrink the check.
+RECORDS = {
+    COMMIT: (RECORD, "abafac7343eb6c3fab84e6a581356ed882a4d5a38ea98973269f3756ff8467db"),
+    SOURCE_043: (RECORD.with_name("0.4.3-commands.json"),
+                 "93d58688bb835689eb3354bae7065cec77c505720387bae7f2c5e2e258529ed1"),
+}
 
 # These names check completeness. File headers, including in subdirectories
 # and files without execute permissions, determine what actually gets checked.
@@ -26,6 +35,22 @@ ALIASES = {"bin/rattle": "../libexec/bin/rattle-host",
 TOOLS = {"libexec/tools/bash", "libexec/tools/python3"}
 MACHO = {magic.to_bytes(4, order) for magic in (0xfeedface, 0xfeedfacf, 0xcafebabe, 0xcafebabf)
          for order in ("little", "big")}
+
+
+def delivery_pins(source):
+    if source not in RECORDS:
+        raise ValueError("expected a 0.4.2 or 0.4.3 installation root containing libexec/SOURCE")
+    path, expected = RECORDS[source]
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != expected:
+        raise ValueError(f"changed delivery record: {path.name}")
+    release = json.loads(data)
+    if release["source"] != source:
+        raise ValueError(f"wrong source in {path.name}")
+    pins = release["installed"]
+    if source == SOURCE_043:
+        pins["BUILDINFO.json"] = release["buildinfo_sha256"]
+    return pins
 
 
 def inventory(root):
@@ -72,25 +97,27 @@ def audit(root, team=None):
         elif kind != "data":
             groups[kind].append(name)
 
-    release = json.loads(RECORD.read_text())
-    source = files.get("libexec/SOURCE")
-    if not source or source.read_text().strip() != COMMIT or release["source"] != COMMIT:
-        raise ValueError("expected the 0.4.2 installation root containing libexec/SOURCE")
+    marker = files.get("libexec/SOURCE")
+    source = marker.read_text().strip() if marker else ""
     different = []
-    for name, expected in release["installed"].items():
+    for name, expected in delivery_pins(source).items():
         key = "libexec/" + name
         if key not in files or digest(files[key]) != expected:
             different.append(key)
 
-    layout = (set(binaries) == NATIVE and set(groups["script"]) == SCRIPTS
+    scripts, aliases = SCRIPTS, ALIASES
+    if source == SOURCE_043:
+        scripts = scripts | {"bin/rattle", "libexec/bin/rattle"}
+        aliases = {"bin/rattle-bootstrap": ALIASES["bin/rattle-bootstrap"]}
+    layout = (set(binaries) == NATIVE and set(groups["script"]) == scripts
               and not groups["unknown"]
-              and set(links) == set(ALIASES) | TOOLS
-              and all(links[name] == target for name, target in ALIASES.items()))
+              and set(links) == set(aliases) | TOOLS
+              and all(links[name] == target for name, target in aliases.items()))
     verified = bool(binaries) and all(row["status"] == 0 for row in binaries.values())
     developer_id = verified and all(row["developer_id"] for row in binaries.values())
-    gate = bool(team) and layout and developer_id and all(
+    gate = bool(team) and layout and not different and developer_id and all(
         row["executable"] and row["hardened_runtime"] for row in binaries.values())
-    return dict(source=COMMIT, macos=platform.mac_ver()[0], arch=platform.machine(),
+    return dict(source=source, macos=platform.mac_ver()[0], arch=platform.machine(),
                 regular_files=len(files),
                 libexec_files=sum(name.startswith("libexec/") for name in files),
                 changed_or_missing_delivery_pins=different, expected_executable_layout=layout,

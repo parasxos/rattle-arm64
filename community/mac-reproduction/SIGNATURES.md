@@ -1,4 +1,33 @@
-# Offline signature inventory for 0.4.2
+# Offline signature inventory for the Mac kits
+
+## Homebrew 0.4.3
+
+The [2 January inventory](signatures-0.4.3-20270102.json) found six
+native binaries on arm64 macOS 27.3. All six had valid ad hoc signatures.
+None met the Developer ID requirement or had the hardened runtime flag.
+The installed kit remains a development build.
+
+The public `rattle` command now goes through a Homebrew script and the
+kit's `bin/rattle` script. The earlier version used a link to the host
+compiler. The 0.4.3 scan found 11 executable scripts and three links.
+
+The [command pins](0.4.3-commands.json) come from `rattle/BUILDINFO.json`
+inside [the base package](https://github.com/parasxos/rattle-arm64/tree/54497727b3e513f06901be9ea3fd3a996b5cf7c8).
+We checked its archive digest against the [pinned formula](https://github.com/parasxos/homebrew-tap/blob/baad3874d3328e970dba17a0eb750dc01abae6ab/Formula/rattle-arm64.rb).
+The installed metadata and all 15 listed files matched, including both
+native helpers. This checks selected files. It does not authenticate
+the whole installation or assess notarization.
+
+```sh
+root="$(brew --prefix rattle-arm64)"
+python3 -IB community/mac-reproduction/signatures.py "$root"
+python3 -IB community/mac-reproduction/check_signatures.py "$root"
+```
+
+Expect exit 1 from the inventory for this ad hoc kit. The second command
+checks the refusal and the controls below.
+
+## Homebrew 0.4.2
 
 **Local development build.** On January 2, 2027 the installed kit on
 arm64 macOS 27.3 had six valid **ad hoc** signatures. Every executable
@@ -35,8 +64,8 @@ requirement uses the Apple anchor and both Developer ID extension checks
 from [Apple TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements).
 No signing identity or keychain search is requested. There is no online
 revocation check. Provide `--team TEAM_ID` to require the release owner's
-public Team ID. Exit 0 requires that option, the expected executable
-layout and valid Developer ID signatures with hardened runtime on all
+public Team ID. Exit 0 requires that option, matching delivery pins,
+the expected executable layout and valid Developer ID signatures with hardened runtime on all
 six executable files. Exit 2 indicates a usage or inspection failure.
 This check only addresses native signatures. A newly signed kit will
 need new delivery hashes and proof records tied to its signed compiler.

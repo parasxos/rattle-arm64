@@ -1,0 +1,25 @@
+{
+  "archive": "rattle-tahoe-0.4.3.tar.gz",
+  "archive_sha256": "bfc0e894152a4904a1e5356270113255fae4798803ad9c42ea62d60cfde1639a",
+  "buildinfo_sha256": "db091d35621162e9ad86a18dffeed6dc07611dd8a8b48b8db868087ed6ef2abc",
+  "formula": "baad3874d3328e970dba17a0eb750dc01abae6ab",
+  "formula_sha256": "3bed4661715155f7ec0c55ade55f86d6e30d39cd392c6c514da36b45bfd6dee7",
+  "installed": {
+    "bin/antt-core": "c9da8bd76fb57c48e64c5af685060bf4b3d09515be6ccc55624a10801aaf208b",
+    "bin/rattle": "8b2e759548534202595368055fab7bf37fe9ebd3e0285831df5c7752d09faede",
+    "bin/rattle-baseline": "fd829e7bfbd0c2da614d24977b3fc2051f0b577928ac600ea08cb5ec5985a366",
+    "bin/rattle-bootstrap": "234b96b347f47e83c229d1fc76da5ecbf919019431ef705d658de869638e0bf8",
+    "bin/rattle-host": "669dccaaeaa7df05dd8eb9c972bf0fc20a8bcd1e3d30ec8b3dd17d2cb71db182",
+    "bin/rattle-live": "0346a9fb41ac9e98a6080b1cc6a2c62489de8cef14e7e4f848f098ee7d77fb48",
+    "bin/rattle-mac": "c757d40252ebfe61ffe632f73a32d90c812a58865750fd2beb51dae57b098ca7",
+    "bin/rattle-native": "84174e1c6c256e4134b12772b643c1b45710680ae01cb30b0e99b00d2507a9e3",
+    "bin/rattle-trace": "de6aea0294fd7ce0bb6c58d5adf5b15fb811e19c0ef86379452ce82428a33adb",
+    "share/rattle/host/build.py": "864a4b80ff0b8e9f4be7d41d8352ff7f50cd11708165f2715dabedcadcc7d913",
+    "share/rattle/host/rattle-emit": "bb6a3be47c3b300af95a58166867838f25738834ea50012d442437e288043a09",
+    "share/rattle/host/rattle-mac-check": "725ecde509523f16d8a5766c98ca97144d819df5f402198e81473ba08cf93032",
+    "share/rattle/host/tests/test_runner.py": "b95b6eecefb30e783585aae52c90c67a6a72766904e9b016f1a407ebf4cca47f",
+    "share/rattle/identity.py": "b6d366fb2a6eb24c9f89805963176bae15d204c8cbf9b9fc67fef2a7afcd86d2",
+    "share/rattle/preflight.py": "6e73f5dd002c70653940d74dcabd34db05b30979e6a4ed637a9b00ed06eaa4e9"
+  },
+  "source": "0a3e4cdcfb40fb52dc8281f6078f86300806147a"
+}
