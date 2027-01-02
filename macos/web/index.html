@@ -164,6 +164,16 @@ rattle-mac "$sample" -o "$(mktemp -d)/hello" --run</code></pre>
         <p>Look for <code>Program MIR checked</code> and <code>Hello from ARM64</code>. The default proof checks the program’s intermediate representation. It does not cover the running Mac process.</p>
         <p><a href="https://github.com/parasxos/rattle-arm64/blob/main/community/mac-comparison/first-build.md#give-the-same-program-two-different-expectations">See a proof pass and a test fail on the same program</a> with <code>rattle-mac report</code> in 0.4.3.</p>
       </details>
+      <details id="mac-check">
+        <summary>How long until the first checked result on your Mac?</summary>
+        <p>Download the <a href="https://parasxos.github.io/rattle-arm64/mac-check.zip" download>timing scripts and example</a> · <a href="https://parasxos.github.io/rattle-arm64/mac-check.zip.sha256">SHA256</a>. Open the README before installing if you want to time the download too.</p>
+        <p>Already installed 0.4.3? Open Terminal in the extracted folder. This checks hello, verifies a library and clicks a native counter. Results stay on your Mac.</p>
+        <div class="command">
+          <pre><code>python3 -IB macos/package/dev/first_result.py --scenarios</code></pre>
+          <button type="button" aria-label="Copy timing command" hidden>Copy</button>
+          <span class="sr" role="status"></span>
+        </div>
+      </details>
       <details id="counter" open>
         <summary>Run a live counter in your browser</summary>
         <p>Use a trusted folder. Saving an edit can run code without checking proofs.</p>

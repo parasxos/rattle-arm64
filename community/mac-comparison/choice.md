@@ -62,7 +62,9 @@ not decided, leave it unanswered. Keep names, paths, logs and code private.
 ## Separate checks for a Mac or an outside project
 
 Use Apple Silicon with macOS 26 or newer, Homebrew and the Xcode Command
-Line Tools. Run one of these commands from the checkout root.
+Line Tools. Download the [timing scripts and example](https://parasxos.github.io/rattle-arm64/mac-check.zip)
+([SHA256](https://parasxos.github.io/rattle-arm64/mac-check.zip.sha256)).
+Run one command in the extracted folder or at the root of a full checkout.
 
 **Already have Homebrew Rattle ARM64?** Keep it in place.
 
@@ -89,6 +91,7 @@ sampling command instead. Leave your usual apps running.
 The [full rebuild comparison](../mac-reproduction/README.md#compare-a-second-mac-with-the-m2-max)
 requires the same tool versions as the reference Mac.
 
+The rebuild, project and source exchange checks need a full checkout.
 For a project with its own tests, see the [Maraca example](../maraca/README.md).
 Keep the project's revision and the kit version with the result. A project
 build or a hardware measurement counts separately from a compiler choice.

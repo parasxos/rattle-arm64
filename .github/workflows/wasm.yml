@@ -7,6 +7,10 @@ on:
       - 'macos/web/**'
       - 'macos/editor/**'
       - 'macos/mir/**/*.mjs'
+      - 'macos/package/dev/first_result.py'
+      - 'community/mac-comparison/pressure.py'
+      - 'community/mac-comparison/fixtures/library.crates'
+      - 'community/mac-comparison/fixtures/multiply.rt'
       - 'community/flags/pack.py'
       - 'community/flags/pi4.sh'
       - 'community/flags/va.sh'
@@ -24,6 +28,10 @@ on:
       - 'macos/web/**'
       - 'macos/editor/**'
       - 'macos/mir/**/*.mjs'
+      - 'macos/package/dev/first_result.py'
+      - 'community/mac-comparison/pressure.py'
+      - 'community/mac-comparison/fixtures/library.crates'
+      - 'community/mac-comparison/fixtures/multiply.rt'
       - 'community/flags/pack.py'
       - 'community/flags/pi4.sh'
       - 'community/flags/va.sh'
@@ -52,6 +60,8 @@ jobs:
             macos/editor
             macos/mir
             community/flags
+            community/mac-comparison/fixtures
+            macos/package/dev
             rattle/compiler/backend/aarch64/baseline/tests/lowering
             rattle/compiler/backend/aarch64/model/tests/litmus
       - name: Check generated modules and compare with Rust
@@ -83,6 +93,11 @@ jobs:
           python3 -B macos/editor/package.py site
           cp macos/editor/vsix.sha256 site/rattle-arm64-0.1.0.vsix.sha256
           (cd site && sha256sum -c rattle-arm64-0.1.0.vsix.sha256)
+      - name: Bundle the Mac timing scripts and example
+        run: |
+          set -eu
+          python3 -B macos/web/pack.py --mac-check site/mac-check.zip
+          (cd site && sha256sum mac-check.zip > mac-check.zip.sha256)
       - name: Stage the listed public files
         if: github.repository == 'parasxos/rattle-arm64' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         run: |
@@ -132,6 +147,8 @@ jobs:
             macos/editor
             macos/mir
             community/flags
+            community/mac-comparison/fixtures
+            macos/package/dev
             rattle/compiler/backend/aarch64/baseline/tests/lowering
             rattle/compiler/backend/aarch64/model/tests/litmus
       - name: Verify the public deployment against the integrated source
@@ -142,6 +159,8 @@ jobs:
           python3 -B macos/editor/package.py macos/web
           cp macos/editor/vsix.sha256 macos/web/rattle-arm64-0.1.0.vsix.sha256
           python3 -B macos/web/pack.py macos/web/meetup.zip
+          python3 -B macos/web/pack.py --mac-check macos/web/mac-check.zip
+          (cd macos/web && sha256sum mac-check.zip > mac-check.zip.sha256)
           python3 -B community/flags/pack.py macos/web/pi4.tar.gz
           (cd macos/web && sha256sum pi4.tar.gz > pi4.tar.gz.sha256)
           while IFS= read -r asset; do
@@ -152,8 +171,8 @@ jobs:
               sleep 4
             done
             cmp "$RUNNER_TEMP/$asset" "macos/web/$asset"
-          done < <(cat macos/web/public.txt "$RUNNER_TEMP/editor.list" && printf '%s\n' meetup.zip pi4.tar.gz pi4.tar.gz.sha256 rattle-arm64-0.1.0.vsix rattle-arm64-0.1.0.vsix.sha256)
-          (cd "$RUNNER_TEMP" && sha256sum -c pi4.tar.gz.sha256)
+          done < <(cat macos/web/public.txt "$RUNNER_TEMP/editor.list" && printf '%s\n' meetup.zip mac-check.zip mac-check.zip.sha256 pi4.tar.gz pi4.tar.gz.sha256 rattle-arm64-0.1.0.vsix rattle-arm64-0.1.0.vsix.sha256)
+          (cd "$RUNNER_TEMP" && sha256sum -c pi4.tar.gz.sha256 mac-check.zip.sha256)
           google-chrome --headless=new --user-data-dir="$RUNNER_TEMP/public" \
             --dump-dom "$url?rev=$GITHUB_SHA" > "$RUNNER_TEMP/public.html"
           grep -F 'WebAssembly ran 64 inputs. Module size 52 bytes.' "$RUNNER_TEMP/public.html"
