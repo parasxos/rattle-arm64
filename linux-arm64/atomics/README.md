@@ -52,6 +52,26 @@ python3 -B linux-arm64/atomics/bench.py --kit KIT --container NAME --record time
 Eight threads add 2,000,000 times in all to one counter, on macOS and in the Linux container, in both
 modes in turn. The record has every time, the load at each run and the processors.
 
+[times.json](times.json) has two rounds of nine runs each, with kit 0.4.3 on an Apple M2 Max
+(Mac14,5, 12 processors, macOS 27.3). The Linux programs ran in a virtual machine on that Mac
+(kernel 7.0.14-linuxkit, 12 processors, which `lscpu` doesn't name). Times are in milliseconds for
+2,000,000 `SeqCst` additions, and every run ended with the counter at 2,000,000.
+
+| Program | Round 1 median (least to most) | Round 2 median (least to most) |
+|---|---|---|
+| macOS, `lse` | 68.3 (64.7 to 115.6) | 66.3 (65.3 to 71.3) |
+| macOS, `llsc` | 28.9 (18.7 to 47.2) | 34.1 (18.1 to 51.1) |
+| Linux, `lse` | 66.8 (65.1 to 84.4) | 66.6 (65.0 to 76.7) |
+| Linux, `llsc` | 41.9 (19.3 to 48.5) | 43.1 (22.6 to 47.1) |
+| Load on the Mac (1-minute average) | 6.8 to 7.0 | 8.9 to 9.0 |
+
+No median moved between the rounds by more than its spread. The `llsc` times are widely spread, so
+the ratio between the modes is rough. The load counts the builds just before each round and the
+benchmark's own eight threads, so it is not a measure of other work. The timing ran at nice 10.
+
+This is one machine, Linux on it is a virtual machine, and one kind of contention. It shows nothing
+about other processors, or that the loops are faster in general.
+
 ## Limits
 
 - The emulation is QEMU's user mode: a real ARMv8.0 processor was not used, and QEMU's exclusive

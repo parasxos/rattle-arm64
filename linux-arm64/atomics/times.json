@@ -1,0 +1,671 @@
+{
+ "increments": 2000000,
+ "threads": 8,
+ "ordering": "SeqCst",
+ "macOS": {
+  "version": "27.3",
+  "cpu": "Apple M2 Max",
+  "model": "Mac14,5",
+  "processors": 12,
+  "lse": "1"
+ },
+ "Linux": {
+  "kernel": "7.0.14-linuxkit",
+  "cpu": "-",
+  "processors": 12,
+  "lse": true,
+  "machine": "a container in a virtual machine on the same Mac"
+ },
+ "kit": "0.4.3",
+ "nice": 10,
+ "runs": [
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 0,
+   "counter": 2000000,
+   "nanoseconds": 67525041,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 0,
+   "counter": 2000000,
+   "nanoseconds": 19317083,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 0,
+   "counter": 2000000,
+   "nanoseconds": 70532000,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 0,
+   "counter": 2000000,
+   "nanoseconds": 47168000,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 1,
+   "counter": 2000000,
+   "nanoseconds": 45020750,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 1,
+   "counter": 2000000,
+   "nanoseconds": 65056958,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 1,
+   "counter": 2000000,
+   "nanoseconds": 27573000,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 1,
+   "counter": 2000000,
+   "nanoseconds": 67984000,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 2,
+   "counter": 2000000,
+   "nanoseconds": 68730250,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 2,
+   "counter": 2000000,
+   "nanoseconds": 48500583,
+   "load": 6.81
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 2,
+   "counter": 2000000,
+   "nanoseconds": 66789000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 2,
+   "counter": 2000000,
+   "nanoseconds": 43734000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 3,
+   "counter": 2000000,
+   "nanoseconds": 45755042,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 3,
+   "counter": 2000000,
+   "nanoseconds": 65292625,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 3,
+   "counter": 2000000,
+   "nanoseconds": 18661000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 3,
+   "counter": 2000000,
+   "nanoseconds": 64680000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 4,
+   "counter": 2000000,
+   "nanoseconds": 70428791,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 4,
+   "counter": 2000000,
+   "nanoseconds": 42382166,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 4,
+   "counter": 2000000,
+   "nanoseconds": 69441000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 4,
+   "counter": 2000000,
+   "nanoseconds": 28944000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 5,
+   "counter": 2000000,
+   "nanoseconds": 32478375,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 5,
+   "counter": 2000000,
+   "nanoseconds": 66785375,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 5,
+   "counter": 2000000,
+   "nanoseconds": 32702000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 5,
+   "counter": 2000000,
+   "nanoseconds": 68369000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 6,
+   "counter": 2000000,
+   "nanoseconds": 65982125,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 6,
+   "counter": 2000000,
+   "nanoseconds": 39900626,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 6,
+   "counter": 2000000,
+   "nanoseconds": 66923000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 6,
+   "counter": 2000000,
+   "nanoseconds": 21899000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 7,
+   "counter": 2000000,
+   "nanoseconds": 41875083,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 7,
+   "counter": 2000000,
+   "nanoseconds": 84396125,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 7,
+   "counter": 2000000,
+   "nanoseconds": 38078000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 7,
+   "counter": 2000000,
+   "nanoseconds": 115640000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 8,
+   "counter": 2000000,
+   "nanoseconds": 66174041,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 8,
+   "counter": 2000000,
+   "nanoseconds": 39835791,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 8,
+   "counter": 2000000,
+   "nanoseconds": 68324000,
+   "load": 6.99
+  },
+  {
+   "round": 1,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 8,
+   "counter": 2000000,
+   "nanoseconds": 19683000,
+   "load": 6.99
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 0,
+   "counter": 2000000,
+   "nanoseconds": 66291250,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 0,
+   "counter": 2000000,
+   "nanoseconds": 45442209,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 0,
+   "counter": 2000000,
+   "nanoseconds": 66327000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 0,
+   "counter": 2000000,
+   "nanoseconds": 36514000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 1,
+   "counter": 2000000,
+   "nanoseconds": 39054750,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 1,
+   "counter": 2000000,
+   "nanoseconds": 65585875,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 1,
+   "counter": 2000000,
+   "nanoseconds": 21296000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 1,
+   "counter": 2000000,
+   "nanoseconds": 65316000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 2,
+   "counter": 2000000,
+   "nanoseconds": 65010041,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 2,
+   "counter": 2000000,
+   "nanoseconds": 47071458,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 2,
+   "counter": 2000000,
+   "nanoseconds": 71307000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 2,
+   "counter": 2000000,
+   "nanoseconds": 28036000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 3,
+   "counter": 2000000,
+   "nanoseconds": 43080875,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 3,
+   "counter": 2000000,
+   "nanoseconds": 67293709,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 3,
+   "counter": 2000000,
+   "nanoseconds": 34090000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 3,
+   "counter": 2000000,
+   "nanoseconds": 65385000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 4,
+   "counter": 2000000,
+   "nanoseconds": 65675792,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 4,
+   "counter": 2000000,
+   "nanoseconds": 31760250,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 4,
+   "counter": 2000000,
+   "nanoseconds": 65257000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 4,
+   "counter": 2000000,
+   "nanoseconds": 36749000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 5,
+   "counter": 2000000,
+   "nanoseconds": 46801666,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 5,
+   "counter": 2000000,
+   "nanoseconds": 66597375,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 5,
+   "counter": 2000000,
+   "nanoseconds": 18091000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 5,
+   "counter": 2000000,
+   "nanoseconds": 66838000,
+   "load": 9.03
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 6,
+   "counter": 2000000,
+   "nanoseconds": 71170958,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 6,
+   "counter": 2000000,
+   "nanoseconds": 39633000,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 6,
+   "counter": 2000000,
+   "nanoseconds": 67217000,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 6,
+   "counter": 2000000,
+   "nanoseconds": 34513000,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 7,
+   "counter": 2000000,
+   "nanoseconds": 22649417,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 7,
+   "counter": 2000000,
+   "nanoseconds": 76697333,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 7,
+   "counter": 2000000,
+   "nanoseconds": 51091000,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 7,
+   "counter": 2000000,
+   "nanoseconds": 70678000,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "lse",
+   "run": 8,
+   "counter": 2000000,
+   "nanoseconds": 66713375,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "Linux",
+   "mode": "llsc",
+   "run": 8,
+   "counter": 2000000,
+   "nanoseconds": 44055667,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "lse",
+   "run": 8,
+   "counter": 2000000,
+   "nanoseconds": 65898000,
+   "load": 8.87
+  },
+  {
+   "round": 2,
+   "os": "macOS",
+   "mode": "llsc",
+   "run": 8,
+   "counter": 2000000,
+   "nanoseconds": 29018000,
+   "load": 8.87
+  }
+ ]
+}
