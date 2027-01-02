@@ -11,7 +11,9 @@ import signal
 
 def load(path):
     rows = json.loads(path.read_text())
-    if (Counter(r["kind"] for r in rows) != {"ordinary": 150, "abort": 6, "unwind": 1}
+    if (Counter(r["kind"] for r in rows) not in (
+            {"ordinary": 150, "abort": 6, "unwind": 1},  # December recording
+            {"ordinary": 144, "abort": 12, "unwind": 1})
             or len({r["name"] for r in rows}) != 157 or len({r["id"] for r in rows}) != 157):
         raise ValueError(f"{path} lacks the full inventory")
     for row in rows:
@@ -48,7 +50,8 @@ def compare(left, right):
             for field in ("stdout", "stderr"):
                 if field in differences:
                     print(f"  {field} x86={x[field][:280]!r} arm={arm[field][:280]!r}")
-    for kind, total in (("ordinary", 150), ("abort", 6), ("unwind", 1)):
+    totals = Counter(row["kind"] for row in left.values())
+    for kind, total in sorted(totals.items()):
         print(f"{kind}: {counts[kind]}/{total} expected results on both, "
               f"{counts[kind + '_equal']}/{total} identical status, stdout and stderr")
     return unexpected

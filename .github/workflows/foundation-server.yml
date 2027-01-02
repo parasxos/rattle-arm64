@@ -7,7 +7,7 @@ on:
         type: boolean
         default: false
       named_workers:
-        description: Experiment with Linux names in the 2000 connection test only
+        description: Only run the 2000 connection test and check its six thread names
         type: boolean
         default: false
 
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 env:
-  SOURCE: 3e22653e6810e6b75ae012f654f33dd083a10882
+  SOURCE: c65ee4e79bbffa41661898e4fb940f5ed2bbbc75
   TOOLS: ${{ github.workspace }}/community/foundation/server
 
 jobs:
@@ -50,13 +50,6 @@ jobs:
           args=()
           if [ "${{ inputs.thread_name }}" = true ]; then
             args+=(--thread-name)
-          else
-            if [ "${{ inputs.named_workers }}" = true ]; then
-              git apply "$TOOLS/publish-names.patch"
-              trap 'git -C "$GITHUB_WORKSPACE/foundation" apply -R "$TOOLS/publish-names.patch"' EXIT
-              git diff --stat
-            fi
-            python3 -B "$TOOLS/build.py" stage
           fi
           python3 -B "$TOOLS/build.py" x86_64-linux ../binaries/x86_64-linux "${args[@]}" &
           pid=$!

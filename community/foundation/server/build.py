@@ -17,17 +17,13 @@ import subprocess
 import sys
 import tempfile
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import runtime
-
 sys.path.insert(0, str(Path("rattle/bootstrap/macos").resolve()))
 import build_rattle
 import generate_sources
 
 BOOTSTRAP = Path("rattle/build/stage1/bootstrap").resolve()
-STAGED = Path("rattle/build/server-inputs")
 MACHINES = {"x86_64-linux": 62, "aarch64-linux": 183}
-STACK_DEPS = ("http", "http2", "runtime")
+STACK_DEPS = ("http", "http2", "runtime", "datetime")
 BASE = ("core", "alloc", "std")
 
 
@@ -86,9 +82,8 @@ def compile_linux(target, out, work, thread_name=False):
 
     # Both targets must record the same file names in panic diagnostics.
     for name in STACK_DEPS:
-        parent = STAGED if name == "runtime" else Path("stack")
-        crate(name, parent / name / "src/lib.rs", BASE)
-    crate("server", STAGED / "server/src/lib.rs", BASE + STACK_DEPS, test=True)
+        crate(name, Path("stack") / name / "src/lib.rs", BASE)
+    crate("server", Path("stack/server/src/lib.rs"), BASE + STACK_DEPS, test=True)
 
     # The bootstrap compiler lacks test-list. Exported test symbols carry their
     # ID in decimal, whereas the harness accepts 16 lowercase hex digits.
@@ -105,18 +100,10 @@ def compile_linux(target, out, work, thread_name=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("target", choices=[*MACHINES, "stage"])
-    parser.add_argument("out", type=Path, nargs="?")
+    parser.add_argument("target", choices=list(MACHINES))
+    parser.add_argument("out", type=Path)
     parser.add_argument("--thread-name", action="store_true", help="build only the Linux thread name check")
     options = parser.parse_args()
-    if options.target == "stage":
-        if options.out is not None:
-            parser.error("stage takes no output path")
-        runtime.prepare(STAGED / "runtime")
-        runtime.prepare_server(STAGED / "server")
-        sys.exit(0)
-    if options.out is None:
-        parser.error("missing output path")
     options.out.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir="rattle/build", prefix="server-") as directory:
         compile_linux(options.target, options.out.resolve(), Path(directory).resolve(), options.thread_name)

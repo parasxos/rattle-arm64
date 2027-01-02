@@ -24,13 +24,16 @@ WIDE_NAME = ("server::tests::asynch::two_thousand_idle_connections_and_active_re
 def inventory(out):
     rows = json.loads((out / "inventory.json").read_text())
     exports = json.loads((out / "exported.json").read_text())
-    if (Counter(r["kind"] for r in rows) != {"ordinary": 150, "abort": 6, "unwind": 1}
+    if (Counter(r["kind"] for r in rows) != {"ordinary": 144, "abort": 12, "unwind": 1}
             or len({r["name"] for r in rows}) != 157 or len({r["id"] for r in rows}) != 157
             or any(not r["name"].startswith("server::") or not re.fullmatch("[0-9a-f]{16}", r["id"])
                    for r in rows)):
         raise ValueError("invalid or incomplete server inventory")
     expected = sorted(r["id"] for r in rows if r["kind"] != "unwind")
-    if exports != expected:
+    if exports != sorted(set(exports)):
+        raise ValueError("unsorted or duplicate server exports")
+    print(f"{len(exports)} Rattle exports, selecting the original {len(expected)}")
+    if set(expected) - set(exports):
         raise ValueError(f"server export mismatch: expected 156 unique sorted IDs, got {len(exports)}, "
                          f"missing {set(expected) - set(exports)}, extra {set(exports) - set(expected)}")
     return rows
@@ -132,8 +135,8 @@ def main():
     missing = [row["name"] for row in results + controls if row["missing"]]
     if missing:
         raise SystemExit(f"tests not selected: {missing}")
-    if args.named_workers:
-        check_workers(results[0])
+    wide, = [row for row in results if row["id"] == WIDE_ID and row["name"] == WIDE_NAME]
+    check_workers(wide)
 
 
 if __name__ == "__main__":

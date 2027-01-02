@@ -8,8 +8,8 @@ test "$(uname -m)" = x86_64
 mkdir -p rattle/build/stage1
 seed=$(mktemp -d)
 trap 'rm -rf "$seed"' EXIT
-curl -fsSL --retry 3 https://github.com/rattle-foundation/rattle/releases/download/v0.1.0-preview.4/rattle-x86_64-linux.tar.xz -o "$seed/release.tar.xz"
-echo "28c8ecdd1abdf68c17d87b962b176458b3c00cf6e19b6eb7bab692b1baa77ef8  $seed/release.tar.xz" | sha256sum -c -
+curl -fsSL --retry 3 https://github.com/rattle-foundation/rattle/releases/download/v0.1.0/rattle-x86_64-linux.tar.xz -o "$seed/release.tar.xz"
+echo "0c0d88eb9463ae985c1b6c8ad1cec70fd7b8b2e40870dc09d3365bae72830979  $seed/release.tar.xz" | sha256sum -c -
 tar -xJf "$seed/release.tar.xz" --strip-components=1 -C "$seed" rattle-x86_64-linux/{rattle,antt}
 cd rattle
 export PATH="$seed:/usr/bin:/bin"
