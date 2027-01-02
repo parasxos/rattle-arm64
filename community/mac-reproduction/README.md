@@ -146,17 +146,26 @@ the same frozen build to check the writer and four related compiler crates.
 The [first receipt](builder-m2-max-20270101.json) came from one M2 Max.
 On another Mac, [prepare the inputs](REBUILD.md#prepare-the-seven-inputs)
 and run the [frozen build](REBUILD.md#run-the-frozen-recipe) once.
-Keep its output on that Mac. Run
-these commands on that machine using the same Python, Rust and Apple tools.
+Keep its output on that Mac. Run these commands from the repository root
+with the same Python, Rust and Apple tools.
+
+The commands fetch the 0.4.2 formula from the [pinned tap commit](../mac-comparison/pins.json)
+and verify its SHA256 without installing it or requiring a local tap.
+To work offline, replace the `curl` line with
+`cp /path/to/rattle-arm64.rb "$dir/formula.rb"`. Run `shasum` in either case.
 
 ```sh
 (
   set -e
+  dir=$(mktemp -d)
+  pins=community/mac-comparison/pins.json
+  url=$(plutil -extract ours.formula raw "$pins")
+  sha=$(plutil -extract ours.sha256 raw "$pins")
+  curl -qfsS --proto '=https' "$url" -o "$dir/formula.rb"
+  printf '%s  %s\n' "$sha" "$dir/formula.rb" | shasum -a 256 -c -
+
   export PATH="$(brew --prefix rust)/bin:$(brew --prefix python@3.15)/bin:$PATH"
   d=community/mac-reproduction
-  dir=$(mktemp -d)
-  git -C "$(brew --repository parasxos/tap)" show \
-    0e910d7d09197437dfda7b296394e79f55ab779c:Formula/rattle-arm64.rb > "$dir/formula.rb"
   python3.15 -IB "$d/builders.py" record /private/tmp/rattle-0.4.2-rebuild \
     "$dir/formula.rb" "$dir/second.json"
   echo "$dir/second.json"
