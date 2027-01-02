@@ -16,7 +16,7 @@ Look for `Hello from ARM64`. Run `brew list --versions rattle-arm64` to see whic
 | Version | What the command above checks |
 | --- | --- |
 | [0.3.2](https://github.com/parasxos/rattle-arm64/blob/v0.3.2/macos/package/dev/README.md) | It builds and runs the example. Add `--prove` to check the program's intermediate representation (MIR). |
-| 0.4.0 to 0.4.2 | It checks the MIR by default. Use `--unproved` to skip this check. |
+| 0.4.0 to 0.4.3 | It checks the MIR by default. Use `--unproved` to skip this check. |
 
 The MIR verdict covers neither the Mac executable nor the runtime. Since 0.4.2 each Mac file that
 `rattle-native` writes from a program is also [checked against the linked image](../../native/README.md#what-is-proved-of-the-written-file).
@@ -24,20 +24,19 @@ That is a separate statement, with its own limits.
 [Run a crate's tests on Apple Silicon](../../../community/maraca/README.md)
 with `rattle-mac test`, new in 0.4.2. It supports a single file, a
 `.crates` project or a standalone Maraca binary starter. Tests exercise the
-program without proof checking. Newer development kits also support
+program without proof checking. 0.4.3 adds
 [local workspaces and dependency tests](WORKSPACE.md).
 
 [Compare a Rust program with rustc](../../dialect/README.md) using
-`rattle-mac compare-rust --unproved main.rs` in a development kit.
+`rattle-mac compare-rust --unproved main.rs`, new in 0.4.3.
 
-Development kits also include a [Rattle library for redundant computation](../../redundant/README.md).
+0.4.3 also includes a [Rattle library for redundant computation](../../redundant/README.md).
 Its sample injects an incorrect answer and identifies which run disagreed.
 
-### Identify a development kit
+### Identify an installation
 
-Kits built from this checkout add `--version` to `rattle`, `rattle-mac`,
-`rattle-mac test`, `rattle-live` and `rattle-trace`. The published 0.4.2
-kit predates this option.
+`rattle`, `rattle-mac`, `rattle-mac test`, `rattle-live` and `rattle-trace`
+have `--version` since 0.4.3.
 
 Run `rattle-mac --version --json` for the release (`version`), source
 `commit`, `arch`, `minimum` macOS version, `sdk` selected by xcrun
@@ -45,7 +44,7 @@ Run `rattle-mac --version --json` for the release (`version`), source
 A mismatch in the source record, packaged commands or the tools found
 on `PATH` sets `mixed` to true, lists the `problems` and exits with status 2.
 
-Run `rattle-mac --doctor` before your first build. In a development kit
+Run `rattle-mac --doctor` before your first build. Since 0.4.3
 it lists conflicting commands and prints one shell command to put this kit
 first. Run it in the current terminal and try the doctor again. No shell
 profile changes. Run the hello example above after `runtime_probe` passes.
@@ -59,14 +58,14 @@ runtime probe runs after these checks.
 
 ### Upgrade
 
-The rest of this guide describes 0.4.2.
+The rest of this guide describes 0.4.3.
 
 For an existing installation, use `brew upgrade parasxos/tap/rattle-arm64`.
 The aliases in this tap are `rattle` and `rattle-macos`. Prefer the full
 name when several taps provide Rattle. Run `brew test parasxos/tap/rattle-arm64`
 to try the examples or `brew uninstall parasxos/tap/rattle-arm64` to remove it.
 
-[Install and upgrade results](INSTALL-TEST.md) cover upgrades through 0.4.2 on macOS 27.3.
+[Install and upgrade results](INSTALL-TEST.md) cover upgrades through 0.4.3 on macOS 27.3.
 The deployment target is 26.0. GitHub's runner with macOS 26.7.3 passed the same install and upgrade for [0.4.0](https://github.com/parasxos/rattle-arm64/actions/runs/52718498826),
 [0.4.1](https://github.com/parasxos/rattle-arm64/actions/runs/52887238669)
 and [0.4.2](https://github.com/parasxos/rattle-arm64/actions/runs/53023321959).
@@ -98,8 +97,8 @@ The one command that shows which compiler each form starts and when it stops, wi
 
 ## Hosted compiler
 
-[Formula 0.4.2](https://github.com/parasxos/homebrew-tap/blob/0e910d7d09197437dfda7b296394e79f55ab779c/Formula/rattle-arm64.rb)
-adds the [hosted resources](https://github.com/parasxos/rattle-arm64/tree/e6af3f25c846ddf4e9f119f27f555d14c67e5c03)
+[Formula 0.4.3](https://github.com/parasxos/homebrew-tap/blob/baad3874d3328e970dba17a0eb750dc01abae6ab/Formula/rattle-arm64.rb)
+adds the [hosted resources](https://github.com/parasxos/rattle-arm64/tree/54497727b3e513f06901be9ea3fd3a996b5cf7c8)
 in the same installation. It includes the full `rattle` CLI, matching
 library sources, 42 logic libraries and the proof driver. To try Quick
 with the installed project, use a fresh output name.
@@ -118,7 +117,7 @@ project="$(brew --prefix rattle-arm64)/libexec/examples/hello.crates"
 rattle-mac "$project" --prove -o "$(mktemp -d)/checked" --run
 ```
 
-It reports `Program MIR checked` and prints `Hello from ARM64`. Formula 0.4.2
+It reports `Program MIR checked` and prints `Hello from ARM64`. Formula 0.4.3
 installs the libraries' proof records, so only the program is checked. Without
 matching records, checking the libraries can take many minutes and several GB of
 memory. Since 0.3.2 the driver reads [project specifications and proof terms](host/README.md#project-specifications-and-proof-terms)

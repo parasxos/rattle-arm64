@@ -123,7 +123,7 @@ took all seven libraries from the installed records, reported `Program MIR check
 
 ## Upgrade to 0.4.2
 
-The [workflow](../../../.github/workflows/mac-tap.yml) installs 0.4.1, upgrades it to 0.4.2 through
+The [workflow of 0.4.2](https://github.com/parasxos/rattle-arm64/blob/8efc69943e3324989f5fd0cbd170b3ae0d0f599d/.github/workflows/mac-tap.yml) installs 0.4.1, upgrades it to 0.4.2 through
 the tap and makes the same checks. It [passed on GitHub's runner](https://github.com/parasxos/rattle-arm64/actions/runs/53023321959).
 
 On macOS 27.3, `brew upgrade parasxos/tap/rattle-arm64` put 0.4.2 in place of 0.4.1 from the public tap, on
