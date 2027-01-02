@@ -7,6 +7,7 @@
     "share/rattle/host/rattle-emit",
     "share/rattle/host/rattle-mac-check"
   ],
+  "arch": "arm64",
   "archives": {
     "rattle-driver-0.4.2.tar.gz": "e8c566c05e4c79d7f18f7224ccfaeab45a4de533f7110dbdc85914dd0cbd7ea3",
     "rattle-host-0.4.2.tar.xz.a": "034b287c6915e0169271d4b051aa80c6c12ed2b936b478baf769e41816ee6589",
@@ -28,7 +29,9 @@
       "seed": "3e58d3b5affb01d3e256103bde583e33b62d1a8690eeef71f329cd6cd4b65492"
     }
   ],
+  "github_actions": false,
   "hardware_model": "Mac14,5",
+  "hypervisor": 0,
   "installed_files": 5039,
   "macos": "27.3",
   "page_bytes": 16384,

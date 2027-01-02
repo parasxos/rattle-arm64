@@ -3,6 +3,7 @@
 """Record or compare private Mac builds. This program never establishes who ran them."""
 import argparse
 import json
+import os
 from pathlib import Path
 import platform
 import re
@@ -18,6 +19,10 @@ from check import COMMIT, HERE, digest, require
 TAP = HERE.parent / "mac-comparison/pins.json"
 SIGNED = ("bin/rattle-native", "bin/rattle-bootstrap", "bin/rattle-host",
           "bin/antt-core", "share/rattle/host/rattle-emit", "share/rattle/host/rattle-mac-check")
+FIELDS = {"source", "tap", "chip", "macos", "page_bytes", "hardware_model", "arch",
+          "hypervisor", "github_actions", "toolchain", "release_record_sha256",
+          "compiler_generations", "stage_seconds", "ad_hoc", "installed_files",
+          "sorted_file_manifest_sha256", "payload", "archives"}
 
 
 def read(path):
@@ -60,6 +65,8 @@ def capture(out, formula):
         require("Signature=adhoc" in desc.splitlines(), f"Not ad hoc signed: {name}")
     require(not any(p.is_symlink() for p in prefix.rglob("*")), "Unexpected symlink")
     return dict(source=COMMIT, tap=pin, chip=toolchain.output("sysctl", "-n", "machdep.cpu.brand_string"),
+                arch=platform.machine(), hypervisor=int(toolchain.output("sysctl", "-n", "kern.hv_vmm_present")),
+                github_actions=os.environ.get("GITHUB_ACTIONS") == "true",
                 macos=platform.mac_ver()[0], page_bytes=int(toolchain.output("sysctl", "-n", "hw.pagesize")),
                 hardware_model=toolchain.output("sysctl", "-n", "hw.model"),
                 toolchain=observed, release_record_sha256=digest(delivery.RECORD),
@@ -71,6 +78,17 @@ def capture(out, formula):
 
 def validate(data):
     release, pin, fixed = reference()
+    require(data.keys() == FIELDS, "Missing or unexpected receipt fields")
+    require(data["arch"] == "arm64" and data["github_actions"] is False
+            and type(data["hypervisor"]) is int and data["hypervisor"] == 0
+            and re.fullmatch(r"(?:Mac|iMac)[A-Za-z]*[0-9]+,[0-9]+", data["hardware_model"])
+            and re.fullmatch(r"Apple [A-Za-z0-9 ]+", data["chip"]),
+            "Expected a native, non-hosted Apple Silicon Mac")
+    require(type(data["page_bytes"]) is int and data["page_bytes"] > 0
+            and re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,2}", data["macos"])
+            and int(data["macos"].split(".")[0]) >= 26, "Invalid page size or unsupported macOS")
+    require(type(data["installed_files"]) is int and data["installed_files"] > 0,
+            "Expected a positive installed file count")
     require(data["source"] == COMMIT and data["tap"] == pin, "Wrong source or tap")
     require(data["toolchain"] == read(HERE / "toolchain.json")
             and data["release_record_sha256"] == digest(delivery.RECORD),
@@ -104,6 +122,10 @@ def compare(a, b):
         bad.extend(delivery.differences(record["payload"], fixed_payload))
         bad.extend(delivery.differences(record["archives"], fixed["archives"]))
     require(not bad, "Different outputs: " + ", ".join(sorted(set(bad))))
+    # With matching outputs, changing only a host description leaves no
+    # distinct build observation. Two identical Mac models remain eligible.
+    require(a["stage_seconds"] != b["stage_seconds"],
+            "All build times and outputs are identical. Check the original logs with both operators.")
     print("Both records match the fixed build. The published kit differs at bin/rattle-host.")
     print("Confirm separate physical Macs and build provenance with the operators.")
 

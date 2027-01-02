@@ -182,9 +182,16 @@ library and host files before Homebrew wraps them. The file inventory
 covers names and contents, excluding timestamps. The published host
 still differs because the earlier build used a different path.
 
-The receipt contains model, chip, page size, OS version, stage times and
-hashes. It omits the computer name, serial number and local paths. Nothing
-is uploaded. Only exchange records with permission. The comparison rejects
-a duplicate record. Different records alone cannot demonstrate separate
-physical machines. Check with both operators which machine ran the full
-recipe and whether they reused any build outputs.
+On 2 January we read the saved 1 January build again on the same M2 Max.
+All original fields matched. We added the architecture, the macOS
+hypervisor flag and the GitHub Actions flag observed when recording it.
+These describe the Mac running the recorder. Run it on the machine that
+built the files. The receipt omits the computer name, serial number and
+local paths. Nothing is uploaded. Only exchange records with permission.
+
+The comparison rejects incomplete hardware information, virtual Macs,
+GitHub Actions runs and duplicate receipts. If every output and all 20
+stage times match, review the original logs. Two Macs can have the same
+model. Different records alone cannot demonstrate separate physical
+machines. Check with both operators which machine ran the full recipe
+and whether they reused any build outputs.
