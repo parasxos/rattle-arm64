@@ -42,7 +42,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: parasxos/rattle-arm64
-          ref: dc5c31d50bbc6d0fe7989d0ec4beaaae417fba8c
+          ref: 3afd4ecd40aa635d09593b4f7dbb327ffe5ef196
           sparse-checkout: |
             setup-rattle
             macos/package/dev/host
