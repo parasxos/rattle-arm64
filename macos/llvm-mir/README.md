@@ -78,5 +78,26 @@ fault of the translator (a widening multiply that lost what it adds), which is f
 python3 -B macos/llvm-mir/frontend.py /tmp/hosts /tmp/frontend
 ```
 
-Limits: nothing here is proved, the compiler built here has no optimizer and no prover, and equal
-files show that the two builds behaved alike on these inputs, not that either is right.
+[complete.py](complete.py) has the LLVM-built compiler compile every crate of the whole command,
+`compiler/cli/rattle`, with optimizer and prover, as baseline objects, and links it as
+[macos/hosted](../hosted/README.md) does. AnTT isn't built here: `$BRIDGE` is a `librattle_host.a`
+with it that fits the generated shims, and `$BUNDLE` has the three generated crates of
+[macos/rebuild](../rebuild/REGENERATE.md). [full.py](full.py) says which compiler runs each step. The
+command that comes out builds the project in `names` in its three modes, baseline, Quick and -O3,
+then [proved.py](proved.py) has it prove and build a program, which exits with 42, and refuse the
+same program with a false contract. `manifest.json` has the SHA-256 of every file. The proofs of the
+standard library take about an hour the first time; `--cache` keeps them.
+
+```sh
+python3 -B macos/llvm-mir/complete.py /tmp/hosts /tmp/complete \
+  --bundle "$BUNDLE" --bridge "$BRIDGE" --kit "$KIT" --cache /tmp/proofs
+```
+
+With `--target compiler/cli/bootstrap` it makes the bootstrap compiler instead, without optimizer
+and prover, and needs neither file.
+
+Limits: nothing here is proved about these compilers. The proved program is proved by the command's
+own checker, which is the Rust code of the bridge and was not built here, and no theorem covers the
+command, its baseline objects or the link. The MIR that the LLVM-built compiler comes from was
+written by the installed kit. The link of the whole command uses Apple's tools.
+Equal files show that builds behaved alike on these inputs, not that they are right.
