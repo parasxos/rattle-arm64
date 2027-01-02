@@ -246,11 +246,14 @@ static int emptied(uint64_t host, uint64_t page, uint64_t at, uint64_t end) {
 }
 
 /* Linux's pages have 4 KiB and this machine's 16. A host page that is only partly inside the range
-   goes with the last guest page in it, or each thread's stack would leave one behind. */
-static int64_t unmap(uint64_t at, uint64_t length) {
+   goes with the last guest page in it, or each thread's stack would leave one behind. Takes `spare`,
+   which is NULL if there was no room. */
+static int64_t unmap(uint64_t at, uint64_t length, struct guest_range *spare) {
     uint64_t end, page = getpagesize();
-    if (!length || !guest_end(at, length, &end) || end > UINT64_MAX - page) return -22;
-    struct guest_range *spare = spare_range();
+    if (!length || !guest_end(at, length, &end) || end > UINT64_MAX - page) {
+        free(spare);
+        return -22;
+    }
     if (!spare) return -12;
     uint64_t low = at & -page, high = (end + page - 1) & -page;
     if (low < at && !emptied(low, page, at, end)) low += page;
@@ -396,14 +399,18 @@ void rat_linux_call(struct frame *f) {
         if (x[8] == 216 && x[3] != 1) goto unknown;
         if (x[8] == 233 && x[2] != 4 && x[2] != 14 && x[2] != 15) goto unknown;
         pthread_mutex_lock(&memory_lock);
-        if (x[8] == 215) r = unmap(x[0], x[1]);
+        if (x[8] == 215) r = unmap(x[0], x[1], spare_range());
         else if (x[8] == 222) r = map(x);
         else if (x[8] == 233) r = x[2] == 4 ? discard(x[0], x[1]) : 0;
         else { /* mremap, which may move: a new mapping and a copy */
-            r = map((uint64_t[]){0, x[2], PROT_READ | PROT_WRITE, 0x22, UINT64_MAX, 0});
+            /* Room to give up the old range comes first, or it would stay behind. */
+            struct guest_range *spare = spare_range();
+            r = spare ? map((uint64_t[]){0, x[2], PROT_READ | PROT_WRITE, 0x22, UINT64_MAX, 0}) : -12;
             if (r >= 0) {
                 memcpy((void *)r, (void *)x[0], x[1] < x[2] ? x[1] : x[2]);
-                unmap(x[0], x[1]);
+                unmap(x[0], x[1], spare);
+            } else {
+                free(spare);
             }
         }
         pthread_mutex_unlock(&memory_lock);

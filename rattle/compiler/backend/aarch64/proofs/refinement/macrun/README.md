@@ -129,8 +129,7 @@ both planted changes refused. SHA-256 of the two files:
   neither loads from those addresses nor jumps to them but through a gate.
 - No instruction of the file names `x18`.
 - The program is started with at least one argument, and the arguments fit what a loaded file may have.
-- No `mremap` finds the shim without room for its old range: it then leaves that range mapped and
-  still answers the new one. Any other refused allocation is a failed call or ends the process.
+- An allocation that the shim is refused is a failed call or ends the process.
 - `mmap` gives fresh, zeroed pages, aligned to 16 KiB, above 4 GiB.
 - The words show no more on Arm's weak memory than on the model's store buffers, as for Linux.
 

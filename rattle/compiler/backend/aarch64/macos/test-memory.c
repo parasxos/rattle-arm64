@@ -125,6 +125,19 @@ static void no_room(size_t page) {
     }
     allocations = -1;
     for (size_t i = 0; i < n; ++i) CHECK(p[i] == 0x4d);
+    /* A move that finds no room for both ranges makes no second mapping, and the old one stays. */
+    unsigned char *old = reserve(page, RW);
+    old[0] = 7;
+    for (int room = 0; room < 2; ++room) {
+        allocations = room;
+        CHECK(CALL(216, (uint64_t)old, page, 2 * page, 1) == -12);
+        CHECK(mapped(old) && old[0] == 7);
+    }
+    allocations = 2;
+    int64_t moved = CALL(216, (uint64_t)old, page, 2 * page, 1);
+    allocations = -1;
+    CHECK(moved > 0 && *(unsigned char *)moved == 7 && !mapped(old));
+    RELEASE(moved, 2 * page);
     /* The tail behind the page that couldn't go is still the guest's, so its host page stays. */
     RELEASE(p + page, 4096);
     for (size_t i = page + 4096; i < n; ++i) CHECK(p[i] == 0x4d);
